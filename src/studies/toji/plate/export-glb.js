@@ -37,7 +37,10 @@ export function poseKit(pose) {
     const e = (1 - smooth(HALF[0] - LID.fade.from, HALF[0] - LID.fade.to, Math.abs(cx))) * (1 - smooth(HALF[1] - LID.fade.from, HALF[1] - LID.fade.to, Math.abs(cz)));
     return dome + sample(u, v) * SWELL * (.3 + .7 * rise) * e;
   };
-  const groundNormal = (x, z) => { const e = 1.5; return norm([groundY(x - e, z) - groundY(x + e, z), 2 * e, groundY(x, z - e) - groundY(x, z + e)]); };
+  // The exported lid's own normal step. Not a mirror: the GPU lid normal (MAKIE_GROUND_FRAG_GLSL) differences the soft
+  // and fine maps with its own steps, and adds the fine relief the glb does not carry.
+  const GROUND_NORMAL_STEP = 1.5;
+  const groundNormal = (x, z) => { const e = GROUND_NORMAL_STEP; return norm([groundY(x - e, z) - groundY(x + e, z), 2 * e, groundY(x, z - e) - groundY(x, z + e)]); };
 
   /** PART_MOTION_GLSL kyotoMotion for one vertex. owner = (index, foot, ax, az), style = (hinge, mat, 0, bias). */
   const partVertex = (pos, nrm, owner, style) => {

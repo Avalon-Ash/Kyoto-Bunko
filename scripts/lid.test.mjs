@@ -8,6 +8,30 @@ import {PLATE} from '../src/studies/toji/plate/vocab.js';
 import {LID_HALF_X, LID_HALF_Z} from '../src/studies/toji/interaction.js';
 
 const read = path => readFileSync(new URL(`../src/studies/toji/${path}`, import.meta.url), 'utf8');
+/** Source without comments: the fence looks at code only. */
+const code = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+/** A number in any spelling JS or GLSL may use (360, 360., 360.0; .35, 0.35, 0.350), and not the start of another number. */
+const N = v => {
+  const [whole, frac = ''] = String(Math.abs(v)).split('.');
+  return `(?<![\\d.])${whole === '0' ? '0?' : whole}${frac ? `\\.${frac}0*` : '(?:\\.0*)?'}(?![\\d.])`;
+};
+const re = (...parts) => new RegExp(parts.join(''));
+const {picture: pic, rim} = LID;
+/** @type {[RegExp, string][]} The lid's numbers as the files spelt them before ADR 0029, and their equivalents. */
+const LID_LITERALS = [
+  [re('vec2\\(\\s*', N(pic.halfW), '\\s*,\\s*', N(pic.halfH), '\\s*\\)'), 'picture as a vec2'],
+  [re('\\[\\s*', N(pic.halfW), '\\s*,\\s*', N(pic.halfH), '\\s*\\]'), 'picture as an array'],
+  [re('halfW:\\s*', N(pic.halfW), '\\s*,\\s*halfH:\\s*', N(pic.halfH)), 'picture as an object'],
+  [re('/\\s*', N(rim.halfW)), 'over the rim (x)'], [re('/\\s*', N(rim.halfH)), 'over the rim (z)'],
+  [re('LID_HALF_[XZ]\\s*=\\s*\\d'), 'rim for taps'], [re('hx:\\s*', N(rim.halfW)), 'rim of the box top'],
+  [re(N(LID.dome), '\\s*\\*'), 'dome height'], [re('SWELL\\s*=\\s*', N(LID.swell)), 'swell'],
+  [re('(?:HALF|PICTURE)[^,()]*-\\s*', N(LID.fade.from)), 'fade from'], [re('(?:HALF|PICTURE)[^,()]*-\\s*', N(LID.fade.to)), 'fade to'],
+  [re('uOpening\\s*\\*\\s*', N(LID.open.lift)), 'opening lift'], [re('uOpening\\s*\\*\\s*', N(LID.open.slide)), 'opening slide'],
+  [re('vec3\\(\\s*0?\\.?0*\\s*,\\s*-\\s*', N(-LID.pivotY)), 'pivot in GLSL'], [re('[+-]\\s*', N(-LID.pivotY)), 'pivot in JS'],
+  [re('smooth(?:step)?\\(\\s*', N(LID.standUp[0]), '\\s*,\\s*', N(LID.standUp[1]), '\\s*,\\s*A(?:\\.y|\\[1\\])'), 'stand-up range (of the stand state A.y; other .1-.7 ramps are not this)'],
+  [re('\\beps\\s*=\\s*', N(LID.slopeStep)), 'slope step'],
+  [re('(?:B\\.z|B\\[2\\])\\s*\\+\\s*', N(LID.rest.part)), 'part / mist rest'], [re('(?:B\\.z|B\\[2\\])\\s*\\+\\s*', N(LID.rest.tree)), 'tree rest'],
+];
 
 test('lid: the JS sides read the table', () => {
   assert.equal(PLATE, LID.picture, 'PLATE is LID.picture');
@@ -35,24 +59,30 @@ test('lid: LID_GLSL holds the table exactly, as floats', async () => {
 
 // Fence: these files held the lid's numbers before ADR 0029. They may name them (LID_*, LID.*), never spell them.
 test('lid: no second copy of the lid in the shaders, the CPU mirror, the box, the cords or the taps', async () => {
-  const {LID_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
-  const pack = read('plate/three-pack.js');
   const files = {
-    'three-pack.js': pack, 'export-glb.js': read('plate/export-glb.js'), 'box.js': read('plate/box.js'),
+    'three-pack.js': read('plate/three-pack.js'), 'export-glb.js': read('plate/export-glb.js'), 'box.js': read('plate/box.js'),
     'three-renderer.js': read('plate/three-renderer.js'), 'interaction.js': read('interaction.js'),
   };
-  /** @type {[RegExp, string][]} */
-  const spelt = [
-    [/vec2\(\s*360\.?0*\s*,\s*230\.?0*\s*\)/, 'picture 360x230'], [/\[\s*360\s*,\s*230\s*\]/, 'picture [360, 230]'],
-    [/\/\s*370\b|\b370\s*\*\*|\/370\./, 'dome over the rim 370'], [/\/\s*240\b|\/240\./, 'dome over the rim 240'],
-    [/\b3\.2\s*\*/, 'dome height 3.2'], [/\bSWELL\s*=\s*17\b|SWELL=17\./, 'swell 17'], [/-\s*44\.?\b/, 'fade 44'],
-    [/\*\s*360\.(?!\d)/, 'opening lift 360'], [/\*\s*650\.?(?!\d)/, 'opening slide 650'], [/-48\.|\+ 48\b|- 48\b/, 'pivot 48'],
-    [/smoothstep\(\.1,\.7,A\.y\)|smooth\(\.1, \.7/, 'stand-up range .1-.7'], [/eps\s*=\s*1\.5/, 'slope step 1.5'],
-    [/\+\s*\.35\s*[+,]|B\.z\+\.35/, 'part rest .35'], [/B\.z\+\.6|\+ \.6 \+/, 'tree rest .6'], [/LID_HALF_X\s*=\s*370/, 'rim 370 for taps'],
+  for (const [name, src] of Object.entries(files)) {
+    for (const [re, what] of LID_LITERALS) assert.doesNotMatch(code(src), re, `${name}: ${what}`);
+  }
+  assert.doesNotMatch(files['three-pack.js'], /\bDOME_GLSL\b/, 'the dead DOME_GLSL is gone');
+});
+
+// The fence itself: it must catch the old spellings and the equivalent ones a later edit might write, and must not trip
+// on comments or on a different number that starts with the same digits.
+test('lid: the fence catches equivalent spellings and lets other numbers and comments pass', () => {
+  const caught = [
+    'const vec2 K_HALF=vec2(360.,230.);', 'const HALF = [360, 230]', 'PLATE = {halfW: 360, halfH: 230}',
+    'p.y+=uOpening*360.;', 'p.y+=uOpening*360;', 'p.z-=uOpening * 650.0;', 'vec3 centre=vec3(0.,-48.,0.);', 'vec3(0., -48, 0.)',
+    'c.anchor[1] + 48', 'tilt[7] * z - 48', 'smoothstep(.1,.7,A.y)', 'smoothstep(0.1, 0.7, A.y)', 'smooth(.1, .7, A[1])',
+    'float eps=1.5;', 'eps = 1.50', '3.2*(1.-(p.x/370.)', '(px / 370) ** 2', '(pz / 240.0) ** 2', 'LID_HALF_X=370', 'LID_HALF_Z = 240',
+    'hx: 370, hz: 240', 'K_SWELL=17.;', 'SWELL = 17', 'smoothstep(K_HALF-44.,K_HALF-6.,abs(c))', 'smooth(HALF[0] - 44, HALF[0] - 6, x)',
+    'gy+B.z+.35,foot', 'gy + B[2] + 0.35 +', 'gy+B.z+.6,foot', 'gy + B[2] + .6 +',
   ];
-  for (const [name, src] of Object.entries(files)) for (const [re, what] of spelt) assert.doesNotMatch(src, re, `${name}: ${what}`);
-  assert.doesNotMatch(read('plate/three-pack.js'), /\bDOME_GLSL\b/, 'the dead DOME_GLSL is gone');
-  assert.ok(LID_GLSL.length > 0);
+  const passed = ['// the box leans about -48 on its centre line', '/* opening 360 */', 'SWELL = 17.5', 'smoothstep(.1,.7,Ht)','p.y+=uOpening*3600.;', 'eps = 1.25', 'x / 3700'];
+  for (const text of caught) assert.ok(LID_LITERALS.some(([re]) => re.test(code(text))), `not caught: ${text}`);
+  for (const text of passed) assert.ok(!LID_LITERALS.some(([re]) => re.test(code(text))), `caught by mistake: ${text}`);
 });
 
 test('lid: every vertex chunk that moves with the lid uses the one pose template', async () => {
