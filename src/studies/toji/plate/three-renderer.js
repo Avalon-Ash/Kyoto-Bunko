@@ -20,6 +20,7 @@ import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
 import {MESH_COAT} from './mat.js';
+import {LID} from './lid.js';
 import {
   MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
@@ -1080,8 +1081,9 @@ void main() {`)
     drift.offset = offset; drift.velocity = velocity;
     const strands = [];
     for (const c of cords) {
-      const [x, y, z] = [c.anchor[0], c.anchor[1] + 48, c.anchor[2]];
-      const pin = [tilt[0] * x + tilt[3] * y + tilt[6] * z, tilt[1] * x + tilt[4] * y + tilt[7] * z - 48, tilt[2] * x + tilt[5] * y + tilt[8] * z];
+      // The box leans about LID.pivotY (as lidPoseGlsl does for the meshes); the ring the cord hangs from leans with it.
+      const [x, y, z] = [c.anchor[0], c.anchor[1] - LID.pivotY, c.anchor[2]];
+      const pin = [tilt[0] * x + tilt[3] * y + tilt[6] * z, tilt[1] * x + tilt[4] * y + tilt[7] * z + LID.pivotY, tilt[2] * x + tilt[5] * y + tilt[8] * z];
       if (quiet) c.cord.settle(pin); else c.cord.step(dt, {anchor: pin, ax: pull, kick: (f.kick ?? 0) * 420});
       strands.push(...cordTube(c.cord.points, c.out));
     }

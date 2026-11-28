@@ -16,8 +16,10 @@ import {meshRoof, meshStorey, meshPagoda, meshHall, meshRomon, meshSanmon, meshK
 import {meshLantern} from './lantern-mesh.js';
 import {meshFox, meshPhoenix, meshBird, meshSandCone, meshMoonBowl, meshWall, feetCentre} from './creature-mesh.js';
 
-export const PLATE = {halfW: 360, halfH: 230};
+/** The painted field's half size (lid.js, docs/adr/0029). */
+export const PLATE = LID.picture;
 import {MAT} from './mat.js';
+import {LID} from './lid.js';
 export {MAT};
 export const KIND = {still: 0, tier: 1, pine: 2, rock: 3, hill: 4, water: 5, mist: 6, bird: 7};
 

@@ -3,6 +3,7 @@
 import {MAT, KIND} from './vocab.js';
 import {MAT_LOOK, lookOf, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
+import {LID} from './lid.js';
 import {MAX_PARTS} from './parts.js';
 import {packMeshes} from './mesh-geometry.js';
 import {limbMesh, stampInstances} from './limbs.js';
@@ -195,22 +196,46 @@ export function sliceBox(data, from, to) {
   return new Map([...lists].map(([mat, l]) => [mat, {position: new Float32Array(l.position), normal: new Float32Array(l.normal), uv: new Float32Array(l.uv), part: new Float32Array(l.part)}]));
 }
 
-/** The lid's ground has no height field yet (T1): the dome only, same formula as buildBox. */
-export const DOME_GLSL = `float groundY(vec2 p){ return 3.2*(1.-(p.x/370.)*(p.x/370.))*(1.-(p.y/240.)*(p.y/240.)); }`;
+/**
+ * LID (lid.js, docs/adr/0029) as GLSL constants: the lid's geometry and the pieces' pose numbers. Guarded, so a shader that
+ * takes several chunks holding it defines it once. The shaders name these and never spell a value of the lid themselves
+ * (scripts/lid.test.mjs).
+ */
+export const LID_GLSL = [
+  '#ifndef KYOTO_LID',
+  '#define KYOTO_LID',
+  `const vec2 LID_PICTURE=vec2(${glslFloat(LID.picture.halfW)},${glslFloat(LID.picture.halfH)}),LID_RIM=vec2(${glslFloat(LID.rim.halfW)},${glslFloat(LID.rim.halfH)});`,
+  `const float ${Object.entries({
+    LID_DOME: LID.dome, LID_SWELL: LID.swell, LID_FADE_FROM: LID.fade.from, LID_FADE_TO: LID.fade.to,
+    LID_REST_PART: LID.rest.part, LID_REST_TREE: LID.rest.tree, LID_REST_MIST: LID.rest.mist,
+    LID_STAND_FROM: LID.standUp[0], LID_STAND_TO: LID.standUp[1], LID_SLOPE_STEP: LID.slopeStep,
+    LID_OPEN_LIFT: LID.open.lift, LID_OPEN_SLIDE: LID.open.slide, LID_PIVOT_Y: LID.pivotY,
+  }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
+  '#endif',
+].join('\n');
+
+/**
+ * Opening and leaning, for a point p in a vertex chunk that declares uOpening and uTilt: the lid (and what is on it) rises
+ * and slides back with the opening, then the whole box leans about the pivot. A text template expanded where it is used,
+ * not a GLSL function (docs/adr/0028 B0, docs/adr/0029). `opens` is the GLSL condition for "this point moves with the lid"
+ * ('' when it always does).
+ */
+const lidPoseGlsl = (opens = '') =>
+  `${opens ? `${opens}{` : ''}p.y+=uOpening*LID_OPEN_LIFT; p.z-=uOpening*LID_OPEN_SLIDE;${opens ? '}' : ''}
+  vec3 centre=vec3(0.,LID_PIVOT_Y,0.); p=uTilt*(p-centre)+centre;`;
 
 /** Layer 0 height field: the shallow dome plus the blurred soft swell modulated by each bank's rise state. */
 export const GROUND_GLSL = `
 uniform sampler2D uSoft0, uIdent0;
-const vec2 K_HALF=vec2(360.,230.);
-const float K_SWELL=17.;
+${LID_GLSL}
 float groundY(vec2 p){
-  vec2 c=clamp(p,-K_HALF,K_HALF),uv=(c+K_HALF)/(2.*K_HALF);
+  vec2 c=clamp(p,-LID_PICTURE,LID_PICTURE),uv=(c+LID_PICTURE)/(2.*LID_PICTURE);
   ivec2 sz=textureSize(uIdent0,0);
   int id=int(texelFetch(uIdent0,clamp(ivec2(uv*vec2(sz)),ivec2(0),sz-1),0).r*255.+.5);
   float rise=texelFetch(uState,ivec2(id,0),0).z;
-  float dome=3.2*(1.-(p.x/370.)*(p.x/370.))*(1.-(p.y/240.)*(p.y/240.));
-  vec2 e=1.-smoothstep(K_HALF-44.,K_HALF-6.,abs(c));
-  return dome+textureLod(uSoft0,uv,0.).r*K_SWELL*mix(.3,1.,rise)*e.x*e.y;
+  float dome=LID_DOME*(1.-(p.x/LID_RIM.x)*(p.x/LID_RIM.x))*(1.-(p.y/LID_RIM.y)*(p.y/LID_RIM.y));
+  vec2 e=1.-smoothstep(LID_PICTURE-LID_FADE_FROM,LID_PICTURE-LID_FADE_TO,abs(c));
+  return dome+textureLod(uSoft0,uv,0.).r*LID_SWELL*mix(.3,1.,rise)*e.x*e.y;
 }`;
 
 /**
@@ -288,9 +313,9 @@ void kyotoMotion(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   float foot=aOwner.y; vec2 anchor=aOwner.zw;
   float theta=A.y*aStyle.x, ct=cos(theta), st=sin(theta), cs=cos(A.x), sn=sin(A.x);
   vec2 r=aPos.xz-anchor, q=anchor+vec2(cs*r.x-sn*r.y,sn*r.x+cs*r.y)+B.xy;
-  float upF=aStyle.x>0.?smoothstep(.1,.7,A.y):0.;
+  float upF=aStyle.x>0.?smoothstep(LID_STAND_FROM,LID_STAND_TO,A.y):0.;
   float gy=mix(groundY(q),groundY(vec2(q.x,foot)),upF);
-  float eps=1.5;
+  float eps=LID_SLOPE_STEP;
   float gyX0=mix(groundY(q-vec2(eps,0.)),groundY(vec2(q.x-eps,foot)),upF);
   float gyX1=mix(groundY(q+vec2(eps,0.)),groundY(vec2(q.x+eps,foot)),upF);
   float dgyX=(gyX1-gyX0)/(2.*eps);
@@ -300,9 +325,8 @@ void kyotoMotion(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 jx=tx+vec3(0.,dgyX*cs+dgyZ*sn,0.), jy=up, jz=tz+vec3(0.,-dgyX*sn+dgyZ*cs,0.);
   vec3 nLocal=cross(jy,jz)*aNormal.x+cross(jz,jx)*aNormal.y+cross(jx,jy)*aNormal.z;
   float height=aPos.y+aStyle.w;
-  vec3 p=vec3(q.x,gy+B.z+.35,foot)+down*(q.y-foot)+up*height;
-  p.y+=uOpening*360.; p.z-=uOpening*650.;
-  vec3 centre=vec3(0.,-48.,0.); p=uTilt*(p-centre)+centre;
+  vec3 p=vec3(q.x,gy+B.z+LID_REST_PART,foot)+down*(q.y-foot)+up*height;
+  ${lidPoseGlsl()}
   outPos=p; outNormal=uTilt*normalize(nLocal);
   vGlow=A.w; vLift=height;
 }`;
@@ -478,11 +502,10 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
   vec3 up=vec3(0.,ct,st), down=vec3(0.,-st,ct), right=vec3(1.,0.,0.);
   vec3 tx=right*cs+down*sn, tz=-right*sn+down*cs;
   // Lying, each point rests on the ground under it; standing, on the line the tree stands on (as PART_MOTION_GLSL does).
-  float upF=style.x>0.?smoothstep(.1,.7,A.y):0.;
+  float upF=style.x>0.?smoothstep(LID_STAND_FROM,LID_STAND_TO,A.y):0.;
   float gy=mix(groundY(q),groundY(vec2(q.x,foot)),upF);
-  vec3 p=vec3(q.x,gy+B.z+.6,foot)+down*(q.y-foot)+up*height;
-  p.y+=uOpening*360.; p.z-=uOpening*650.;
-  vec3 centre=vec3(0.,-48.,0.); p=uTilt*(p-centre)+centre;
+  vec3 p=vec3(q.x,gy+B.z+LID_REST_TREE,foot)+down*(q.y-foot)+up*height;
+  ${lidPoseGlsl()}
   outPos=p;
   outNormal=uTilt*normalize(tx*localN.x+up*localN.y+tz*localN.z);
   outTanX=uTilt*(tx*along.x+tz*along.y);
@@ -518,10 +541,10 @@ export const BOX_MOTION_GLSL = `
 uniform mat3 uTilt; uniform float uOpening;
 attribute float aPart;
 varying float vGlow;
+${LID_GLSL}
 void kyotoBox(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=aPos;
-  if(aPart<.5){p.y+=uOpening*360.; p.z-=uOpening*650.;}
-  vec3 centre=vec3(0.,-48.,0.); p=uTilt*(p-centre)+centre;
+  ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
 }`;
 
@@ -535,8 +558,7 @@ varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
 ${GROUND_GLSL}
 void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(aPos.x,groundY(aPos.xz),aPos.z);
-  if(aPart<.5){p.y+=uOpening*360.; p.z-=uOpening*650.;}
-  vec3 centre=vec3(0.,-48.,0.); p=uTilt*(p-centre)+centre;
+  ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
   vKyotoPlate=aPos.xz; vKyotoWorld=p; vKyotoNormal=outNormal;
   vKyotoTanX=uTilt*vec3(1.,0.,0.); vKyotoTanZ=uTilt*vec3(0.,0.,1.);
@@ -549,8 +571,7 @@ attribute float aPart;
 ${GROUND_GLSL}
 void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(aPos.x,groundY(aPos.xz),aPos.z);
-  if(aPart<.5){p.y+=uOpening*360.; p.z-=uOpening*650.;}
-  vec3 centre=vec3(0.,-48.,0.); p=uTilt*(p-centre)+centre;
+  ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal;
 }`;
 
@@ -619,9 +640,9 @@ uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
 uniform vec3 uTrails[20];
 uniform sampler2D uSoft0, uIdent0;
-const vec2 M_HALF=vec2(360.,230.);
+${LID_GLSL}
 const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=vec3(.66,.66,.64);
-const float M_SWELL=17., M_AMB=.17, M_KEY=.44, M_POOL=1.75;
+const float M_AMB=.17, M_KEY=.44, M_POOL=1.75;
 // The lacquer's window (ThreeRT reference, docs/agent-runs/2026-11-14-threert-reference.md L3), in two layers: the
 // coat mirrors a narrow warm-white band (M_BAND_*), and the powder under it a broad gold sheen that brightens the
 // body without whitening it (M_SHEEN_*). SWEEP: how fast the place follows the lean; FALL: how fast it fades across
@@ -646,10 +667,10 @@ const vec3 M_TARNISH=vec3(.46,.42,.36);
 const float M_AGE_GLOSS=.35, M_AGE_SHEEN=.25, M_AGE_POOL=.28, M_AGE_PALE=.42;
 const float M_BAND_SWEEP=6.5, M_BAND_FALL=1., M_BAND_WIDTH=2.2, M_BAND_GAIN=.14, M_SHEEN_WIDTH=.35, M_SHEEN_GAIN=.55;
 const mat2 M_R1=mat2(.940,.342,-.342,.940), M_R2=mat2(.766,-.643,.643,.766), M_R3=mat2(.5,.866,-.866,.5);
-vec2 mPuv(vec2 q){return (clamp(q,-M_HALF,M_HALF)+M_HALF)/(2.*M_HALF);}
+vec2 mPuv(vec2 q){return (clamp(q,-LID_PICTURE,LID_PICTURE)+LID_PICTURE)/(2.*LID_PICTURE);}
 ivec2 mIdent0(vec2 p){
   ivec2 sz=textureSize(uIdent0,0);
-  return ivec2(texelFetch(uIdent0,clamp(ivec2((p+M_HALF)/(2.*M_HALF)*vec2(sz)),ivec2(0),sz-1),0).rg*255.+.5);
+  return ivec2(texelFetch(uIdent0,clamp(ivec2((p+LID_PICTURE)/(2.*LID_PICTURE)*vec2(sz)),ivec2(0),sz-1),0).rg*255.+.5);
 }
 float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -937,12 +958,12 @@ ${MAKIE_COMMON_GLSL}`;
 export const MAKIE_GROUND_FRAG_GLSL = `
 if(uOpening>.999)discard;
 vec2 kp=vKyotoPlate;
-if(abs(kp.x)>M_HALF.x||abs(kp.y)>M_HALF.y){
-  vec2 e=abs(kp)-M_HALF;float out_=max(e.x,e.y);
+if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
+  vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
   vec3 bc=out_>7.4?mMetal(M_GOLD*.92,1.):out_>6.4?mMetal(M_GOLD*.6,1.):mNashiji(.9,M_GOLD);
   // The lip is where hands lift the lid: its gold has worn through to the lacquer in patches, most at the corners.
-  float corner=smoothstep(.86,1.,min(abs(kp.x)/M_HALF.x,abs(kp.y)/M_HALF.y));
+  float corner=smoothstep(.86,1.,min(abs(kp.x)/LID_PICTURE.x,abs(kp.y)/LID_PICTURE.y));
   float worn=uAge*step(6.4,out_)*smoothstep(.46-.22*corner,.86,mVnoise(kp*.045+2.))*.5;
   bc=mix(bc,M_UNDER*(.3+mLight()),worn);
 #ifdef KYOTO_COAT_ON
@@ -954,7 +975,7 @@ if(abs(kp.x)>M_HALF.x||abs(kp.y)>M_HALF.y){
   ivec2 im=mIdent0(kp);int id=im.x,mat=im.y,mi=clamp(mat,0,LOOK_N-1); // mi: the material's row in MAT_LOOK (the T_ arrays)
   float rise=texelFetch(uState,ivec2(id,0),0).z,glow=texelFetch(uState,ivec2(id,0),0).w;
   vec4 fine=texture(uFine0,mPuv(kp));float hs=texture(uSoft0,mPuv(kp)).r;
-  float eS=3.,sH=M_SWELL*mix(.3,1.,rise),cH=T_CH_RIDGE[mi]?T_CH[mi]*smoothstep(.56,.72,fine.g):T_CH[mi],lH=T_LH[mi],eC=max(uPx*.9,.55);
+  float eS=3.,sH=LID_SWELL*mix(.3,1.,rise),cH=T_CH_RIDGE[mi]?T_CH[mi]*smoothstep(.56,.72,fine.g):T_CH[mi],lH=T_LH[mi],eC=max(uPx*.9,.55);
   vec4 st=vec4(texture(uSoft0,mPuv(kp+vec2(eS,0.))).r,texture(uSoft0,mPuv(kp-vec2(eS,0.))).r,
                texture(uSoft0,mPuv(kp+vec2(0.,eS))).r,texture(uSoft0,mPuv(kp-vec2(0.,eS))).r);
   vec2 gs=vec2(st.x-st.y,st.z-st.w)/(2.*eS)*sH;
@@ -1259,9 +1280,8 @@ void main(){
   int id=int(aOwner.x+.5);vec4 B=texelFetch(uState,ivec2(id,1),0);
   vec2 q=position.xz+B.xy;
   float gy=groundY(q);
-  vec3 p=vec3(q.x,gy+B.z+.35,q.y);
-  p.y+=uOpening*360.;p.z-=uOpening*650.;
-  vec3 centre=vec3(0.,-48.,0.);p=uTilt*(p-centre)+centre;
+  vec3 p=vec3(q.x,gy+B.z+LID_REST_MIST,q.y);
+  ${lidPoseGlsl()}
   vKyotoWorld=p;vKyotoNormal=uTilt*vec3(0.,1.,0.);
   vKyotoUv=position.xz;vKyotoMeta=q;vPartId=aOwner.x;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -1279,7 +1299,7 @@ ${MAKIE_COMMON_GLSL}
 void main(){
   if(uOpening>.999)discard;
   ivec2 sz=textureSize(uMistIdent,0);
-  int id=int(texelFetch(uMistIdent,clamp(ivec2((vKyotoUv+M_HALF)/(2.*M_HALF)*vec2(sz)),ivec2(0),sz-1),0).r*255.+.5);
+  int id=int(texelFetch(uMistIdent,clamp(ivec2((vKyotoUv+LID_PICTURE)/(2.*LID_PICTURE)*vec2(sz)),ivec2(0),sz-1),0).r*255.+.5);
   if(id==0||id!=int(vPartId+.5))discard;
   vec4 fine=texture(uMistFine,mPuv(vKyotoUv));
   // The band is sprinkled, not cut: its coverage is taken over a few units round the pixel, so that it thins toward its edge, and the
@@ -1291,7 +1311,7 @@ void main(){
   cov/=14.;
   float grain=mVnoise(vKyotoUv*1.7+vPartId*5.)*.6+mVnoise(vKyotoUv*.35+vPartId)*.4;
   float core=smoothstep(.5,.92,cov),alpha=smoothstep(.22+.2*grain,.58+.22*grain,cov)*.92;
-  vec2 lip=1.-smoothstep(M_HALF-5.,M_HALF-1.,abs(vKyotoMeta));
+  vec2 lip=1.-smoothstep(LID_PICTURE-5.,LID_PICTURE-1.,abs(vKyotoMeta));
   alpha*=lip.x*lip.y;
   if(alpha<.01)discard;
   float rise=texelFetch(uState,ivec2(id,0),0).z;

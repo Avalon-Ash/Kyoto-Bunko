@@ -12,7 +12,9 @@ export function isTap(start,end){
   return Boolean(start&&end&&!start.moved&&start.id===end.id&&Math.hypot(end.x-start.x,end.y-start.y)<=TAP_SLOP_PX&&end.time>=start.time&&end.time-start.time<TAP_MAX_MS);
 }
 /** Half the lid's width and depth (world units): the bounds of onLid; study.js keeps its light trail a little inside them. */
-export const LID_HALF_X=370,LID_HALF_Z=240;
+import {LID} from './plate/lid.js';
+/** The lid top's half size: taps and the light trail stop at its edge (lid.js, docs/adr/0029). */
+export const LID_HALF_X=LID.rim.halfW,LID_HALF_Z=LID.rim.halfH;
 export function onLid(x,z){return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=LID_HALF_X&&Math.abs(z)<=LID_HALF_Z;}
 
 // The standalone study retains its quick-swipe collection rail: a quick, mostly level flick (at most SWIPE_MAX_MS long,

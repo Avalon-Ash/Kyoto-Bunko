@@ -10,8 +10,10 @@ import {MAT} from './vocab.js';
 import {MAT_LOOK} from './mat.js';
 import {MATERIALS, BOX_MATERIALS, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox} from './three-pack.js';
 import {bakeStamps} from './stamps.js';
+import {LID} from './lid.js';
 
-const HALF = [360, 230], SWELL = 17;
+// The lid and the pose numbers the GPU motion uses, from the one table (lid.js, docs/adr/0029).
+const HALF = [LID.picture.halfW, LID.picture.halfH], SWELL = LID.swell, [STAND_FROM, STAND_TO] = LID.standUp;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -31,8 +33,8 @@ export function poseKit(pose) {
     const cx = Math.max(-HALF[0], Math.min(HALF[0], px)), cz = Math.max(-HALF[1], Math.min(HALF[1], pz));
     const u = (cx + HALF[0]) / (2 * HALF[0]), v = (cz + HALF[1]) / (2 * HALF[1]);
     const rise = a[ident[identAt(u, v)] * 4 + 2];
-    const dome = 3.2 * (1 - (px / 370) ** 2) * (1 - (pz / 240) ** 2);
-    const e = (1 - smooth(HALF[0] - 44, HALF[0] - 6, Math.abs(cx))) * (1 - smooth(HALF[1] - 44, HALF[1] - 6, Math.abs(cz)));
+    const dome = LID.dome * (1 - (px / LID.rim.halfW) ** 2) * (1 - (pz / LID.rim.halfH) ** 2);
+    const e = (1 - smooth(HALF[0] - LID.fade.from, HALF[0] - LID.fade.to, Math.abs(cx))) * (1 - smooth(HALF[1] - LID.fade.from, HALF[1] - LID.fade.to, Math.abs(cz)));
     return dome + sample(u, v) * SWELL * (.3 + .7 * rise) * e;
   };
   const groundNormal = (x, z) => { const e = 1.5; return norm([groundY(x - e, z) - groundY(x + e, z), 2 * e, groundY(x, z - e) - groundY(x, z + e)]); };
@@ -43,7 +45,7 @@ export function poseKit(pose) {
     const foot = owner[1], anchor = [owner[2], owner[3]];
     const theta = A[1] * style[0], ct = Math.cos(theta), st = Math.sin(theta), cs = Math.cos(A[0]), sn = Math.sin(A[0]);
     const r = [pos[0] - anchor[0], pos[2] - anchor[1]], q = [anchor[0] + cs * r[0] - sn * r[1] + B[0], anchor[1] + sn * r[0] + cs * r[1] + B[1]];
-    const upF = style[0] > 0 ? smooth(.1, .7, A[1]) : 0, mix = (x, y) => x + (y - x) * upF, eps = 1.5;
+    const upF = style[0] > 0 ? smooth(STAND_FROM, STAND_TO, A[1]) : 0, mix = (x, y) => x + (y - x) * upF, eps = LID.slopeStep;
     const gy = mix(groundY(q[0], q[1]), groundY(q[0], foot));
     const dgyX = (mix(groundY(q[0] + eps, q[1]), groundY(q[0] + eps, foot)) - mix(groundY(q[0] - eps, q[1]), groundY(q[0] - eps, foot))) / (2 * eps);
     const dgyZ = (1 - upF) * (groundY(q[0], q[1] + eps) - groundY(q[0], q[1] - eps)) / (2 * eps);
@@ -53,7 +55,7 @@ export function poseKit(pose) {
     const c1 = cross(jy, jz), c2 = cross(jz, jx), c3 = cross(jx, jy);
     const n = norm([0, 1, 2].map(k => c1[k] * nrm[0] + c2[k] * nrm[1] + c3[k] * nrm[2]));
     const height = pos[1] + style[3], d = q[1] - foot;
-    return {p: [q[0] + down[0] * d + up[0] * height, gy + B[2] + .35 + down[1] * d + up[1] * height, foot + down[2] * d + up[2] * height], n};
+    return {p: [q[0] + down[0] * d + up[0] * height, gy + B[2] + LID.rest.part + down[1] * d + up[1] * height, foot + down[2] * d + up[2] * height], n};
   };
   /** TREE_MOTION_CORE_GLSL kyotoTreeTransform: rest (x, z) in the plate, height above it. */
   const treeVertex = (rest, height, localN, owner, style) => {
@@ -62,8 +64,8 @@ export function poseKit(pose) {
     const theta = A[1] * style[0], ct = Math.cos(theta), st = Math.sin(theta), cs = Math.cos(A[0]), sn = Math.sin(A[0]);
     const r = [rest[0] - anchor[0], rest[1] - anchor[1]], q = [anchor[0] + cs * r[0] - sn * r[1] + B[0], anchor[1] + sn * r[0] + cs * r[1] + B[1]];
     const up = [0, ct, st], down = [0, -st, ct], tx = [cs, down[1] * sn, down[2] * sn], tz = [-sn, down[1] * cs, down[2] * cs];
-    const upF = style[0] > 0 ? smooth(.1, .7, A[1]) : 0, gy = pose.treeAtAnchor ? groundY(anchor[0], anchor[1]) : groundY(q[0], q[1]) + (groundY(q[0], foot) - groundY(q[0], q[1])) * upF, d = q[1] - foot;
-    const p = [q[0] + down[0] * d + up[0] * height, gy + B[2] + .6 + down[1] * d + up[1] * height, foot + down[2] * d + up[2] * height];
+    const upF = style[0] > 0 ? smooth(STAND_FROM, STAND_TO, A[1]) : 0, gy = pose.treeAtAnchor ? groundY(anchor[0], anchor[1]) : groundY(q[0], q[1]) + (groundY(q[0], foot) - groundY(q[0], q[1])) * upF, d = q[1] - foot;
+    const p = [q[0] + down[0] * d + up[0] * height, gy + B[2] + LID.rest.tree + down[1] * d + up[1] * height, foot + down[2] * d + up[2] * height];
     return {p, n: norm([0, 1, 2].map(k => tx[k] * localN[0] + up[k] * localN[1] + tz[k] * localN[2]))};
   };
 
