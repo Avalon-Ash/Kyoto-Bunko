@@ -2,6 +2,7 @@
 // ring fittings and the ground shadow underlay, as one vertex list (10 floats per vertex: position, normal, uv, material, part).
 // three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/MAKIE_THREE_PLAN.md.
 import {normalize} from '../geometry.js';
+import {LID} from './lid.js';
 
 const STRIDE = 10;
 
@@ -12,11 +13,12 @@ export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -
 export function buildBox() {
   const out = [];
   const v = (p, n, uv, mat, part) => out.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], mat, part);
-  const dome = (x, z) => 3.2 * (1 - (x / 370) ** 2) * (1 - (z / 240) ** 2);
+  const {halfW: RX, halfH: RZ} = LID.rim, H = LID.dome;
+  const dome = (x, z) => H * (1 - (x / RX) ** 2) * (1 - (z / RZ) ** 2);
   const NX = 120, NZ = 78;
   const top = (i, j) => {
-    const x = -370 + 740 * i / NX, z = -240 + 480 * j / NZ;
-    const n = normalize([3.2 * 2 * x / 370 ** 2 * (1 - (z / 240) ** 2), 1, 3.2 * 2 * z / 240 ** 2 * (1 - (x / 370) ** 2)]);
+    const x = -RX + 2 * RX * i / NX, z = -RZ + 2 * RZ * j / NZ;
+    const n = normalize([H * 2 * x / RX ** 2 * (1 - (z / RZ) ** 2), 1, H * 2 * z / RZ ** 2 * (1 - (x / RX) ** 2)]);
     return [[x, dome(x, z), z], n, [x, z]];
   };
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const t = top(i + a, j + b); v(t[0], t[1], t[2], 0, 0); }
@@ -34,7 +36,7 @@ export function buildBox() {
       run += length;
     }
   };
-  band({hx: 370, hz: 240, y: 0}, {hx: 372.6, hz: 242.6, y: -3}, 26, 0, .12, .88);
+  band({hx: RX, hz: RZ, y: 0}, {hx: 372.6, hz: 242.6, y: -3}, 26, 0, .12, .88);
   band({hx: 372.6, hz: 242.6, y: -3}, {hx: 372.6, hz: 242.6, y: -33}, 20, 0, 1, 1);
   band({hx: 373.5, hz: 243.5, y: -33}, {hx: 373.5, hz: 243.5, y: -37.5}, 21, 0, 1, 1);
   band({hx: 372.6, hz: 242.6, y: -33}, {hx: 373.5, hz: 243.5, y: -33}, 21, 0, 0, 0);

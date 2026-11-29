@@ -98,3 +98,4 @@
 - [0026 首盤分步建造；任何一次建造失敗都退回降級圖](0026-ward-builds-in-tasks-and-failed-builds-fall-back.md)：沿用 0025 的分步建造，換函時同步建造丟錯也交 `fallback`，顯示該區降級圖（取代 0025；已由 0027 取代）。
 - [0027 首頁第一次載入全程分步：渲染器啟動、構圖與每一次建造都依同一個切片預算讓出](0027-first-load-in-steps-one-slice-budget.md)：`TASK_SLICE_MS`／`taskSlice` 只在 `ward-build.js`；渲染器啟動是生成器；構圖是 `composition(steps)`；預建依 idle deadline 跑細步（取代 0026）。
 - [0028 蒔繪盤的房間只定義在 room.js，環境貼圖由公式畫出](0028-plate-room-one-source-environment-drawn-from-it.md)：房間正本在 `room.js`，`roomLightGlsl` 供蓋面與球面環境共用；單張日色貼圖加 `uRoomTint` 與每材質 `roomGain` 接縫；窗只留環境裡，蓋面 0 差異。
+- [0029 蓋的幾何與部件的姿勢數字只定義在 lid.js](0029-plate-lid-geometry-and-pose-one-source.md)：畫面與蓋頂範圍、穹、軟隆起與淡出、離地高度、站起區間、開蓋位移與傾斜樞紐只在 `lid.js`；GLSL 讀 `LID_GLSL` 的具名常數，開蓋與傾斜用文字樣板 `lidPoseGlsl` 展開，CPU 鏡像與盒繩讀同一張表。
