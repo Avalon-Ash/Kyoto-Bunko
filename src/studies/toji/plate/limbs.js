@@ -17,8 +17,12 @@ export function limbMesh(parts, sides = 12) {
   const out = [];
   for (const p of parts) for (const limb of p.limbs) {
     const pts = limb.points, rings = []; let length = 0;
-    // Limbs share the part vertex layout; the third style slot carries the bark flag (parts use it for the bird flag).
-    const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, limb.mat ?? p.mat, limb.bark ?? 0, 0];
+    // Limbs share the part vertex layout; their PART_VERTEX.flag is the bark flag (the renderer's vBark).
+    const owner = [p.index, p.foot, ...p.anchor], style = [];
+    style[PART_VERTEX.style - PART_VERTEX.style] = p.hinge;
+    style[PART_VERTEX.mat - PART_VERTEX.style] = limb.mat ?? p.mat;
+    style[PART_VERTEX.flag - PART_VERTEX.style] = limb.bark ?? 0;
+    style[PART_VERTEX.bias - PART_VERTEX.style] = 0;
     pts.forEach(([x, z, r], i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len;

@@ -151,7 +151,7 @@ export function meshesByMaterial(parts) {
     let at = 0;
     for (const p of only) {
       const n = p.mesh.reduce((sum, c) => sum + c.vertices.length / VERTEX_FLOATS, 0);
-      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * PART_VERTEX.stride + PART_VERTEX.birdFlag] = 1;
+      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * PART_VERTEX.stride + PART_VERTEX.flag] = 1;
       at += n;
     }
     out.set(mat, packed);
