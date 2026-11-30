@@ -304,6 +304,13 @@ $ rg -n "vec3\(\.3,\.55,\.15\)" src/studies/toji/plate/three-pack.js
 | 頂點資料 | `.shots/coupling/vertex-dump.mjs`（盒、盒切片、盒繩、十一區部件、樹枝、印花的緩衝區 SHA-256） | base 與最終 `5a2b674` 相同（`49ee5d2d…`） |
 | 像素 | `scripts/plate-matrix.sh … base lightoff mobile`，同一個 dev server、同一個無頭 Chrome，先拍 `0abd1ac` 的 `src`＋`scripts` 再拍 `5a2b674`；`scripts/plate-diff.mjs` | 蓋面 22、光移開 11、手機 3，**36 張逐像素相同**（tol 0） |
 | 全套 | `npm run lint`；`npx --no-install tsx validate_data.js`；`npm test`；`node scripts/plate-parts-hash.mjs --check`；`npm run build`；`node scripts/smoke.mjs` | 全部退出 0；ERROR 0、WARN 0；測試 212＋94；parts-hash 11／11；smoke 無 console 錯誤 |
+| 作舊與透漆 | 同「像素」那列的做法，`new`（`?years=0`，#6 的式子裡 `uAge` 會動）與 `coat0` 兩組 | 22 張逐像素相同 |
+| 傾斜、開蓋 | `.shots/burn/lid-proof.sh` 的 tilt（8 張）與 open（4 張），base 拍一次、HEAD 拍兩次；`plate-diff.mjs <HEAD> <base> --noise <HEAD 第二次>`，再用 `.shots/coupling/heat.py` 畫差異圖 | 同一份程式拍兩次的差異（tilt 47,938、open 98,022 像素）比改前對改後（34,969、58,436）還大；遮罩後剩下的差異只在部件、樹、背景的雲和盒繩上，這些地方同一份程式兩次也會跳；**盒身沒有差異**。和蓋那一包（`2026-11-29-burn.md` §6）同樣的判讀 |
+| 穿插 | `node scripts/plate-clip.mjs`，base 與 HEAD | findings 0，兩份 JSON 逐位元組相同 |
+| 圍欄有效 | 把舊數字放回 `study.js`（`/ 11`）、`three-pack.js`（`uTrails[20]`、`M_TARNISH` 字面值）、`box.js`（`/ 10`），各跑 `node --test scripts/coupling.test.mjs` | 四次都轉紅（fail 1），還原後 19／19 |
 
+- 光跡（#4）沒有另拍有光跡的畫面：固定時鐘下光跡是 0。著色器字串逐字相同，renderer 的迴圈上限從字面值 20 改成 `trails.length`（＝`FEEL.trailMaxPoints`＝20），行為相同。
+- Codex 的實際設定：`~/.codex/sessions/2026/11/30/rollout-2026-11-30T22-52-51-…jsonl` 記的是 `gpt-6.2-sol`、`xhigh`，有 `task_complete`。Codex 週額度用了約 10 點（剩 85%）。
+- 回退：#13 #14 #4 #5 #10 #12 #6 各自 `git revert` 一個 commit 就好；#7 #8 #11 的收尾在 `5a2b674`，回退這三條要連同 `5a2b674` 一起 revert。中間的 commit 沒有各自跑過 lint。
 - 部署影響：#6 讓 5 個著色器字串改變，訪客會冷編譯一次（期間先顯示降級圖）；像素相同，降級圖不用重拍。
 - 碰到但沒處理的既有耦合（只回報）：`clip-probe.js` 的 `STANDS` 抄了 `parts.js` `STAND_REST` 的休止角；盒繩的材質 27 在 `cord.js` 與 `three-renderer.js` 各寫一份；`plate-doha-measure.mjs` 另外辨認銀土坡，沒讀 `DOHA_TONE` 的色調鍵；樹枝借用部件頂點 style 的第三格放樹皮旗標（部件那格是鳥的旗標），同一格兩種意思。
