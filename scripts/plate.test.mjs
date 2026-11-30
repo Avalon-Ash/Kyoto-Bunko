@@ -7,7 +7,7 @@ import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
 import {KIND, MAT, PLATE, roof, storey, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
-import {buildBox} from '../src/studies/toji/plate/box.js';
+import {buildBox, BOX_VERTEX} from '../src/studies/toji/plate/box.js';
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
@@ -219,10 +219,10 @@ test('dwelling on a part makes it answer once; the bird changes perch', () => {
 
 test('the box mesh is closed into the ranges the renderer draws', () => {
   const box = buildBox();
-  assert.equal(box.data.length, box.total * 10);
+  assert.equal(box.data.length, box.total * BOX_VERTEX.stride);
   assert.ok(0 < box.lidTop && box.lidTop < box.opaque && box.opaque < box.total);
-  for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * 10 + 8], 0, 'the lid top comes first');
-  for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * 10 + 8], 25, 'the floor shadow comes last');
+  for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 0, 'the lid top comes first');
+  for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 25, 'the floor shadow comes last');
   assert.ok(box.data.every(Number.isFinite));
 });
 
@@ -247,7 +247,7 @@ test('a cord keeps its length, stays on the floor and out of the box, and comes 
   for (let i = 0; i < 60; i++) cord.step(1 / 60);
   cord.points.forEach((p, i) => assert.ok(Math.hypot(p[0] - before[i][0], p[1] - before[i][1], p[2] - before[i][2]) < .05, `node ${i} is at rest`));
   const tube = cordTube(cord.points, out);
-  assert.equal(tube.length, (cord.points.length - 1) * 6 * 6 * 10);
+  assert.equal(tube.length, (cord.points.length - 1) * 6 * 6 * BOX_VERTEX.stride);
   assert.ok(tube.every(Number.isFinite));
 });
 
@@ -295,7 +295,7 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
 test('a four-unit twig keeps its actual width and elliptical height without a blur map', async () => {
   const {limbMesh,LIMB_HEIGHT}=await import('../src/studies/toji/plate/limbs.js');
   const mesh=limbMesh([{index:1,foot:0,anchor:[0,0],hinge:1.1,mat:MAT.gold,limbs:[{points:[[0,0,2],[0,-20,2]]}]}]);
-  const xs=[],ys=[];for(let i=0;i<mesh.length;i+=16){xs.push(mesh[i]);ys.push(mesh[i+1]);}
+  const xs=[],ys=[];for(let i=0;i<mesh.length;i+=PART_VERTEX.stride){xs.push(mesh[i+PART_VERTEX.position]);ys.push(mesh[i+PART_VERTEX.position+1]);}
   assert.equal(Math.max(...xs)-Math.min(...xs),4);
   assert.ok(Math.abs(Math.max(...ys)-2*LIMB_HEIGHT)<1e-6);assert.equal(Math.min(...ys),0);
 });
@@ -539,27 +539,27 @@ test('life syncs butai rigidGroup motion while keeping materials independent, an
     const parts = preparePlate(PLATES[ward]()).parts;
     const meshParts = parts.filter(p => p.mesh);
     const buf = packMeshes(meshParts);
-    assert.ok(buf instanceof Float32Array && buf.length > 0 && buf.length % 16 === 0);
+    assert.ok(buf instanceof Float32Array && buf.length > 0 && buf.length % PART_VERTEX.stride === 0);
     for (let i = 0; i < buf.length; i++) assert.ok(Number.isFinite(buf[i]));
     let cursor = 0;
     for (const p of meshParts) {
       for (const chunk of p.mesh) {
         const count = chunk.vertices.length / 8;
         for (let k = 0; k < count; k++) {
-          const base = (cursor + k) * 16;
-          assert.equal(buf[base + 8], p.index);
-          assert.equal(buf[base + 9], Math.fround(p.foot));
-          assert.equal(buf[base + 10], Math.fround(p.anchor[0]));
-          assert.equal(buf[base + 11], Math.fround(p.anchor[1]));
-          assert.equal(buf[base + 12], Math.fround(p.hinge));
-          assert.equal(buf[base + 13], chunk.mat);
-          assert.equal(buf[base + 14], 0);
-          assert.equal(buf[base + 15], Math.fround(p.bias));
+          const base = (cursor + k) * PART_VERTEX.stride;
+          assert.equal(buf[base + PART_VERTEX.owner], p.index);
+          assert.equal(buf[base + PART_VERTEX.owner + 1], Math.fround(p.foot));
+          assert.equal(buf[base + PART_VERTEX.owner + 2], Math.fround(p.anchor[0]));
+          assert.equal(buf[base + PART_VERTEX.owner + 3], Math.fround(p.anchor[1]));
+          assert.equal(buf[base + PART_VERTEX.style], Math.fround(p.hinge));
+          assert.equal(buf[base + PART_VERTEX.mat], chunk.mat);
+          assert.equal(buf[base + PART_VERTEX.birdFlag], 0);
+          assert.equal(buf[base + PART_VERTEX.bias], Math.fround(p.bias));
         }
         cursor += count;
       }
     }
-    assert.equal(cursor, buf.length / 16);
+    assert.equal(cursor, buf.length / PART_VERTEX.stride);
   }
 });
 
@@ -1006,7 +1006,7 @@ test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.
 // ---- three.js renderer (T0–T1): pure data checks. The WebGL side is checked by screenshots (.claude/dispatch/shot.mjs). ----
 import {readFileSync} from 'node:fs';
 import {grainUv, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
-import {packMeshes} from '../src/studies/toji/plate/mesh-geometry.js';
+import {packMeshes, PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
 import {limbMesh, stampInstances} from '../src/studies/toji/plate/limbs.js';
 import {createThreeRenderer} from '../src/studies/toji/plate/three-renderer.js';
 
@@ -1044,13 +1044,13 @@ test('three: life state packs into one float texture, row 0 = a, row 1 = b', () 
 test('three: part meshes regroup by material without losing a vertex', () => {
   for (const ward of Object.keys(PLATES)) {
     const {parts} = preparePlate(PLATES[ward]());
-    const total = packMeshes(parts.filter(p => p.mesh)).length / 16, groups = meshesByMaterial(parts);
+    const total = packMeshes(parts.filter(p => p.mesh)).length / PART_VERTEX.stride, groups = meshesByMaterial(parts);
     let n = 0;
     for (const [mat, data] of groups) {
       assert.ok(MATERIALS[mat], `${ward}: mesh material ${mat} is in the table`);
-      assert.equal(data.length % 16, 0);
-      for (let i = 0; i < data.length; i += 16) assert.equal(data[i + 13], mat, 'style.y carries the material');
-      n += data.length / 16;
+      assert.equal(data.length % PART_VERTEX.stride, 0);
+      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'style.y carries the material');
+      n += data.length / PART_VERTEX.stride;
     }
     assert.equal(n, total, `${ward}: vertex count`);
     assert.ok(total > 0, `${ward}: has meshes`);
@@ -1115,14 +1115,14 @@ test('three: tree limbs and stamps regroup by material without losing a vertex o
   for (const ward of Object.keys(PLATES)) {
     const {parts} = preparePlate(PLATES[ward]());
     const treeParts = parts.filter(p => p.limbs);
-    const totalLimbVerts = limbMesh(treeParts).length / 16;
+    const totalLimbVerts = limbMesh(treeParts).length / PART_VERTEX.stride;
     const limbGroups = limbsByMaterial(parts);
     let limbVerts = 0;
     for (const [mat, data] of limbGroups) {
       assert.ok(MATERIALS[mat], `${ward}: limb material ${mat} is in the table`);
-      assert.equal(data.length % 16, 0);
-      for (let i = 0; i < data.length; i += 16) assert.equal(data[i + 13], mat, 'limb style.y carries material');
-      limbVerts += data.length / 16;
+      assert.equal(data.length % PART_VERTEX.stride, 0);
+      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'limb style.y carries material');
+      limbVerts += data.length / PART_VERTEX.stride;
     }
     assert.equal(limbVerts, totalLimbVerts, `${ward}: limb vertex count`);
     assert.ok(limbVerts > 0, `${ward}: has limbs`);
@@ -1265,9 +1265,9 @@ test('R2: a bird rider is built at its drawn perch and slid with its fills to th
       assert.ok(Math.hypot(uv[0] - cx, uv[1] - cz) < 12, `${ward}/${p.id}: uv is the perch point (${uv})`);
     }
     let flagged = 0;
-    for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += 16) {
-      assert.ok(data[i + 14] === 0 || data[i + 14] === 1);
-      if (data[i + 14] === 1) flagged++;
+    for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
+      assert.ok(data[i + PART_VERTEX.birdFlag] === 0 || data[i + PART_VERTEX.birdFlag] === 1);
+      if (data[i + PART_VERTEX.birdFlag] === 1) flagged++;
     }
     const expected = birds.reduce((n, p) => n + p.mesh.reduce((m, c) => m + c.vertices.length / 8, 0), 0);
     assert.equal(flagged, expected, `${ward}: only the uguisu vertices are flagged`);

@@ -6,7 +6,8 @@ import {ROOM} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
-import {packMeshes} from './mesh-geometry.js';
+import {packMeshes, PART_VERTEX, VERTEX_FLOATS} from './mesh-geometry.js';
+import {BOX_VERTEX} from './box.js';
 import {limbMesh, stampInstances} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
 
@@ -138,8 +139,8 @@ export function meshesByMaterial(parts) {
     const packed = packMeshes(only);
     let at = 0;
     for (const p of only) {
-      const n = p.mesh.reduce((sum, c) => sum + c.vertices.length / 8, 0);
-      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * 16 + 14] = 1;
+      const n = p.mesh.reduce((sum, c) => sum + c.vertices.length / VERTEX_FLOATS, 0);
+      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * PART_VERTEX.stride + PART_VERTEX.birdFlag] = 1;
       at += n;
     }
     out.set(mat, packed);
@@ -187,16 +188,18 @@ export function stampsByMaterial(parts) {
   return out;
 }
 
-const BOX_STRIDE = 10;
 /** Splits buildBox's vertices [from, to) by box material id: Map(id → {position, normal, uv, part}) of Float32Arrays. */
 export function sliceBox(data, from, to) {
+  const {position, normal, uv, mat: matOffset, part, stride} = BOX_VERTEX;
   const lists = new Map();
   for (let v = from; v < to; v++) {
-    const i = v * BOX_STRIDE, mat = data[i + 8];
+    const i = v * stride, mat = data[i + matOffset];
     if (!lists.has(mat)) lists.set(mat, {position: [], normal: [], uv: [], part: []});
     const l = lists.get(mat);
-    l.position.push(data[i], data[i + 1], data[i + 2]); l.normal.push(data[i + 3], data[i + 4], data[i + 5]);
-    l.uv.push(data[i + 6], data[i + 7]); l.part.push(data[i + 9]);
+    for (let k = position; k < normal; k++) l.position.push(data[i + k]);
+    for (let k = normal; k < uv; k++) l.normal.push(data[i + k]);
+    for (let k = uv; k < matOffset; k++) l.uv.push(data[i + k]);
+    l.part.push(data[i + part]);
   }
   return new Map([...lists].map(([mat, l]) => [mat, {position: new Float32Array(l.position), normal: new Float32Array(l.normal), uv: new Float32Array(l.uv), part: new Float32Array(l.part)}]));
 }

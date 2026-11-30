@@ -8,6 +8,7 @@
 import {poseKit} from './export-glb.js';
 import {meshesByMaterial, limbsByMaterial, stampsByMaterial} from './three-pack.js';
 import {KIND} from './vocab.js';
+import {PART_VERTEX} from './mesh-geometry.js';
 
 const GRID = 4;
 /** How far a group is up in the postures measured: its rise is full, and it stands this far (.14 is rest; 1 is the dwell). */
@@ -17,20 +18,25 @@ const STANDS = [.14, .4, .7, 1];
 function geometryOf(pose, kit) {
   const out = new Map();
   const slot = i => { if (!out.has(i)) out.set(i, {tris: [], pts: [], local: []}); return out.get(i); };
+  const {stride, position, normal, uv, owner, style, bias} = PART_VERTEX;
+  const triangle = stride * 3;
   const pack = (byMat, fn) => {
     for (const data of byMat.values()) {
-      for (let i = 0; i + 48 <= data.length; i += 48) {
-        const tri = [], id = Math.round(data[i + 8]), s = slot(id);
+      for (let i = 0; i + triangle <= data.length; i += triangle) {
+        const tri = [], id = Math.round(data[i + owner]), s = slot(id);
         for (let k = 0; k < 3; k++) {
-          const v = data.subarray(i + k * 16, i + k * 16 + 16), r = fn(v);
+          const at = i + k * stride;
+          const xyz = Array.from(data.subarray(at + position, at + normal));
+          const nrm = Array.from(data.subarray(at + normal, at + uv));
+          const r = fn(xyz, nrm, data.subarray(at + owner, at + style), data.subarray(at + style, at + stride), data[at + bias]);
           tri.push(...r.p); s.pts.push(r.p); s.local.push(r.h);
         }
         s.tris.push(tri);
       }
     }
   };
-  pack(meshesByMaterial(pose.parts), v => ({p: kit.partVertex([v[0], v[1], v[2]], [v[3], v[4], v[5]], v.subarray(8, 12), v.subarray(12, 16)).p, h: v[1] + v[15]}));
-  pack(limbsByMaterial(pose.parts), v => ({p: kit.treeVertex([v[0], v[2]], v[1], [v[3], v[4], v[5]], v.subarray(8, 12), v.subarray(12, 16)).p, h: v[1]}));
+  pack(meshesByMaterial(pose.parts), (xyz, nrm, owner, style, bias) => ({p: kit.partVertex(xyz, nrm, owner, style).p, h: xyz[1] + bias}));
+  pack(limbsByMaterial(pose.parts), ([x, y, z], nrm, owner, style) => ({p: kit.treeVertex([x, z], y, nrm, owner, style).p, h: y}));
   for (const s of stampsByMaterial(pose.parts).values()) {
     for (let n = 0; n < s.count; n++) {
       const pl = s.placement.subarray(n * 4, n * 4 + 4), st = s.stamp.subarray(n * 4, n * 4 + 4), owner = s.owner.subarray(n * 4, n * 4 + 4), style = s.style.subarray(n * 4, n * 4 + 4);

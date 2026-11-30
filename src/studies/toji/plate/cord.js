@@ -1,5 +1,7 @@
 // The kumihimo that hangs from each ring fitting: a short chain of nodes on fixed-length links.
 // Pure: no DOM, no WebGL. Positions are world units; y is up.
+import {BOX_VERTEX} from './box.js';
+
 const H = 1 / 120, GRAVITY = -900, DAMP = .992;
 
 /**
@@ -81,7 +83,11 @@ export function cordTube(points, out, extra = [27, 1], sides = 6) {
   }
   for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) {
     const q = [rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k]];
-    for (const j of [0, 1, 2, 0, 2, 3]) data.push(...q[j], ...extra);
+    for (const j of [0, 1, 2, 0, 2, 3]) {
+      const at = data.length;
+      for (let k = 0; k < BOX_VERTEX.mat; k++) data[at + k] = q[j][k];
+      for (let k = 0; k < extra.length; k++) data[at + BOX_VERTEX.mat + k] = extra[k];
+    }
   }
   return data;
 }

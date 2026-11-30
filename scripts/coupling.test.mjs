@@ -84,3 +84,35 @@ halves.flatMap(half => ['Math.max(' + half.toExponential() + ', h * aspect)', 'M
 fence('10 view', [toji + 'view.js'], numeric('Math\\.max\\(\\s*', literal(BASE_HALF.w), '\\s*,\\s*', literal(BASE_HALF.h), '\\s*\\*'),
   ['Math.max(' + BASE_HALF.w + ', ' + BASE_HALF.h + '.0 * aspect)'],
   ['Math.max(BASE_HALF.w, BASE_HALF.h * aspect)']);
+
+const {PART_VERTEX} = await import('../src/studies/toji/plate/mesh-geometry.js');
+const {BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
+const partStride = literal(PART_VERTEX.stride), boxStride = literal(BOX_VERTEX.stride);
+const vertexCopies = [
+  numeric('InterleavedBuffer\\(\\s*data\\s*,\\s*', partStride),
+  // The width and offset pair identifies one of the interleaved attributes.
+  ...['position', 'normal', 'uv', 'owner', 'style'].map((field, i, fields) => numeric(
+    'InterleavedBufferAttribute\\(\\s*buffer\\s*,\\s*',
+    literal((PART_VERTEX[fields[i + 1]] ?? PART_VERTEX.stride) - PART_VERTEX[field]),
+    '\\s*,\\s*', literal(PART_VERTEX[field]), '\\s*\\)',
+  )),
+  numeric('(?:data|buf|mesh)\\.length\\s*[/%]\\s*', partStride),
+  numeric('\\b(?:i|at)\\s*\\+=\\s*', partStride, '\\s*[;)]'),
+  numeric('\\*\\s*', partStride, '\\s*\\+\\s*', literal(PART_VERTEX.birdFlag)),
+  numeric('subarray\\(\\s*', literal(PART_VERTEX.owner), '\\s*,\\s*', literal(PART_VERTEX.style), '\\s*\\)'),
+  numeric('subarray\\(\\s*', literal(PART_VERTEX.style), '\\s*,\\s*', partStride, '\\s*\\)'),
+  numeric('(?:\\bBOX_STRIDE|\\bSTRIDE)\\s*=\\s*', boxStride),
+  numeric('(?:out|strands)\\.length\\s*/\\s*', boxStride),
+  numeric('\\*\\s*', boxStride, '\\s*\\+\\s*', literal(BOX_VERTEX.mat)),
+  numeric('\\bv\\s*\\*\\s*(?:BOX_)?STRIDE\\s*,\\s*mat\\s*=\\s*data\\[i\\s*\\+\\s*', literal(BOX_VERTEX.mat)),
+];
+fence(8, [toji + 'plate/mesh-geometry.js', pack, renderer, toji + 'plate/box.js', toji + 'plate/cord.js',
+  toji + 'plate/clip-probe.js', toji + 'plate/export-glb.js', toji + 'plate/limbs.js', 'scripts/plate.test.mjs'],
+src => vertexCopies.some(detect => detect(src)),
+['new THREE.InterleavedBuffer(data, 0x' + PART_VERTEX.stride.toString(16) + ')',
+  'v.subarray(' + PART_VERTEX.owner.toExponential() + ', ' + PART_VERTEX.style + ')',
+  'packed[(at + v) * ' + PART_VERTEX.stride + ' + ' + PART_VERTEX.birdFlag + '.0] = 1',
+  'const BOX_STRIDE = ' + BOX_VERTEX.stride.toExponential(),
+  'const i = v * BOX_STRIDE, mat = data[i + ' + BOX_VERTEX.mat + ']'],
+['new THREE.InterleavedBuffer(data, PART_VERTEX.stride)', 'const n = strands.length / BOX_VERTEX.stride',
+  'const radius = width / ' + PART_VERTEX.stride, 'v.subarray(owner, style)']);

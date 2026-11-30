@@ -14,7 +14,8 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, FITTINGS} from './box.js';
+import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
+import {PART_VERTEX} from './mesh-geometry.js';
 import {bakeStamps} from './stamps.js';
 import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -47,7 +48,6 @@ const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDire
 export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
-const STRIDE = 10;
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
@@ -598,7 +598,8 @@ void main() {`)
   cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial));
   let cordMesh = null, cordCount = 0;
   const setCords = strands => {
-    const n = strands.length / STRIDE;
+    const {position, normal, stride} = BOX_VERTEX;
+    const n = strands.length / stride;
     if (!cordMesh || cordCount !== n) {
       if (cordMesh) { scene.remove(cordMesh); cordMesh.geometry.dispose(); }
       const g = new THREE.BufferGeometry();
@@ -608,8 +609,11 @@ void main() {`)
     }
     const pos = cordMesh.geometry.attributes.position, nor = cordMesh.geometry.attributes.normal;
     for (let i = 0; i < n; i++) {
-      pos.array[i * 3] = strands[i * STRIDE]; pos.array[i * 3 + 1] = strands[i * STRIDE + 1]; pos.array[i * 3 + 2] = strands[i * STRIDE + 2];
-      nor.array[i * 3] = strands[i * STRIDE + 3]; nor.array[i * 3 + 1] = strands[i * STRIDE + 4]; nor.array[i * 3 + 2] = strands[i * STRIDE + 5];
+      const at = i * stride;
+      for (let k = 0; k < 3; k++) {
+        pos.array[i * 3 + k] = strands[at + position + k];
+        nor.array[i * 3 + k] = strands[at + normal + k];
+      }
     }
     pos.needsUpdate = nor.needsUpdate = true;
   };
@@ -781,12 +785,15 @@ void main() {`)
       const addInterleaved = (byMat, getMaterial, depth) => {
         let vertices = 0;
         for (const [mat, data] of byMat) {
-          const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, 16);
-          g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 3));
-          g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, 2, 6));
-          g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, 4, 8)); g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, 4, 12));
+          const {stride, position, normal, uv, owner, style} = PART_VERTEX;
+          const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, stride);
+          g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, normal - position, position));
+          g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, uv - normal, normal));
+          g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, owner - uv, uv));
+          g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
+          g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
           group.add(mesh(g, getMaterial(mat), depth));
-          vertices += data.length / 16;
+          vertices += data.length / stride;
         }
         return vertices;
       };
