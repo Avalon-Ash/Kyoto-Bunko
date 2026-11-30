@@ -59,7 +59,10 @@ const quad = (a, c, b, n = 10) => Array.from({length: n + 1}, (_, i) => {
  */
 
 /** @returns {Part} */
-const part = (id, kind, layer, mat, anchor, extra = {}) => ({id, kind, group: id, order: 0, layer, mat, reach: 4, thick: 24, bias: 0, anchor, fills: [], lines: [], ...extra});
+export function basePart(id, kind, layer, mat, anchor, extra = {}) {
+  return {id, kind, group: id, order: 0, layer, mat, reach: 4, thick: 0, bias: 0, anchor, fills: [], lines: [], ...extra};
+}
+const part = (id, kind, layer, mat, anchor, extra = {}) => basePart(id, kind, layer, mat, anchor, {thick: 24, ...extra});
 
 /** An organic closed outline. */
 export function blob(cx, cz, rx, rz, seed, wobble = .1, n = 44) {

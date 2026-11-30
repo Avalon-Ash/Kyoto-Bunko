@@ -4,17 +4,17 @@
 import {KIND, MAT, PLATE} from './vocab.js';
 import {stepSpring, stepDamped} from './spring.js';
 import {validateMesh} from './mesh-geometry.js';
-import {minami} from './minami.js';
-import {fushimi} from './fushimi.js';
-import {higashiyama} from './higashiyama.js';
-import {kita} from './kita.js';
-import {ukyo} from './ukyo.js';
-import {nishikyo} from './nishikyo.js';
-import {sakyo} from './sakyo.js';
-import {kamigyo} from './kamigyo.js';
-import {shimogyo} from './shimogyo.js';
-import {nakagyo} from './nakagyo.js';
-import {yamashina} from './yamashina.js';
+import {minami, PIECES as minamiPieces} from './minami.js';
+import {fushimi, PIECES as fushimiPieces} from './fushimi.js';
+import {higashiyama, PIECES as higashiyamaPieces} from './higashiyama.js';
+import {kita, PIECES as kitaPieces} from './kita.js';
+import {ukyo, PIECES as ukyoPieces} from './ukyo.js';
+import {nishikyo, PIECES as nishikyoPieces} from './nishikyo.js';
+import {sakyo, PIECES as sakyoPieces} from './sakyo.js';
+import {kamigyo, PIECES as kamigyoPieces} from './kamigyo.js';
+import {shimogyo, PIECES as shimogyoPieces} from './shimogyo.js';
+import {nakagyo, PIECES as nakagyoPieces} from './nakagyo.js';
+import {yamashina, PIECES as yamashinaPieces} from './yamashina.js';
 
 export const MAX_PARTS = 64, LAYERS = 4;
 export const DWELL_MS = 400;
@@ -22,8 +22,22 @@ export const DWELL_MS = 400;
 export const HINGE = {[KIND.tier]: 1.2, [KIND.pine]: 1.1, [KIND.bird]: 1.1};
 /** Even at rest a standing part is never quite flat: the picture always has some body. */
 export const STAND_REST = .14;
-/** The plate of each ward (all eleven). */
-export const PLATES = {W_MINAMI: minami, W_FUSHIMI: fushimi, W_HIGASHIYAMA: higashiyama, W_KITA: kita, W_UKYO: ukyo, W_NISHIKYO: nishikyo, W_SAKYO: sakyo, W_KAMIGYO: kamigyo, W_SHIMOGYO: shimogyo, W_NAKAGYO: nakagyo, W_YAMASHINA: yamashina};
+/** Composition and the source ground-piece specs used to measure it. */
+const plateDefinitions = {
+  W_MINAMI: {build: minami, pieces: minamiPieces},
+  W_FUSHIMI: {build: fushimi, pieces: fushimiPieces},
+  W_HIGASHIYAMA: {build: higashiyama, pieces: higashiyamaPieces},
+  W_KITA: {build: kita, pieces: kitaPieces},
+  W_UKYO: {build: ukyo, pieces: ukyoPieces},
+  W_NISHIKYO: {build: nishikyo, pieces: nishikyoPieces},
+  W_SAKYO: {build: sakyo, pieces: sakyoPieces},
+  W_KAMIGYO: {build: kamigyo, pieces: kamigyoPieces},
+  W_SHIMOGYO: {build: shimogyo, pieces: shimogyoPieces},
+  W_NAKAGYO: {build: nakagyo, pieces: nakagyoPieces},
+  W_YAMASHINA: {build: yamashina, pieces: yamashinaPieces},
+};
+export const PLATES = Object.fromEntries(Object.entries(plateDefinitions).map(([ward, {build}]) => [ward, build]));
+export const platePieces = ward => plateDefinitions[ward].pieces;
 export const hasPlate = ward => Object.hasOwn(PLATES, ward);
 
 /** Bounds, centre and radius for each part; ids become 1-based indices (0 is the bare ground). */

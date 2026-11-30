@@ -1,13 +1,19 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
-import {MAT, KIND} from './vocab.js';
-import {MAT_LOOK, lookOf, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
+import {KIND} from './vocab.js';
+import {MAT_LOOK, lookOf, hasLeafGrain, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
+import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
-import {packMeshes} from './mesh-geometry.js';
-import {limbMesh, stampInstances} from './limbs.js';
+import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
+import {BOX_VERTEX} from './box.js';
+import {limbMesh, stampInstances, STAMP_INSTANCE} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
+
+/** Luminance weights shared by the box surfaces and the picture on the lid. */
+export const M_LUMA = [.3, .55, .15];
+const lumaGlsl = glslCompactVec3(M_LUMA);
 
 /** MAT → a raised part's MeshPhysicalMaterial parameters and shader columns: the `mesh` column of MAT_LOOK (mat.js). */
 export const MATERIALS = Object.freeze(Object.fromEntries(Object.entries(MAT_LOOK).filter(([, row]) => row.mesh).map(([id, row]) => [id, row.mesh])));
@@ -41,7 +47,7 @@ export const BOX_INNER_FRAG_GLSL = `
   vec3 nn=abs(normalize(vKyotoSideN)),w=vKyotoSideW;
   vec2 sp=nn.y>.6?w.xz:(nn.x>nn.z?w.zy:w.xy);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
-  float lit=dot(outgoingLight,vec3(.3,.55,.15));
+  float lit=dot(outgoingLight,${lumaGlsl});
   vec3 nj=mNashiji(1.05,M_GOLD)*vec3(1.,.86,.62);
   outgoingLight=mix(outgoingLight*.55,nj*(.5+2.3*lit),.8);
 }`;
@@ -59,7 +65,7 @@ export const BOX_PAPER_FRAG_GLSL = `
     vec2 g=floor(sp/7.),f=fract(sp/7.)-.5,o=(mHash2(g)-.5)*.4;float h=mHash(g+7.);
     float sq=step(max(abs(f.x-o.x),abs(f.y-o.y)),.2+.14*h)*step(.8-.55*cloud,h);
     float dust=step(.9-.34*cloud,mHash(floor(sp/1.5)+3.));
-    float lit=dot(outgoingLight,vec3(.3,.55,.15));
+    float lit=dot(outgoingLight,${lumaGlsl});
     outgoingLight*=mix(vec3(1.),vec3(.90,.80,.62),cloud*.8);
     outgoingLight=mix(outgoingLight,vec3(.80,.50,.13)*(.5+.7*lit),max(sq,dust*.8));
   }
@@ -103,19 +109,30 @@ export function placedMesh(p) {
   return shiftChunks(p.mesh, cx - p.feet0[0], cz - p.feet0[1], true);
 }
 
+/** Shift encoded grain UVs away from ordinary texture coordinates. The shader tests halfway to the offset. */
+export const GRAIN_UV_OFFSET = 1000;
+export const GRAIN_UV_THRESHOLD = GRAIN_UV_OFFSET / 2;
+
 /**
- * Gold leaf on a long member shows the wood under it. A MAT.gold chunk at least 1.6 times longer than it is wide, in plan,
- * gets uv = (1000 + across, along) so the shader can run a grain down its length; any other chunk keeps its uv (and gets no grain).
+ * Leaf on a long member shows the wood under it. Encode UV as (offset + across, along) on slender leaf-coated chunks;
+ * other chunks keep their UVs.
  */
 export function grainUv(chunk) {
-  if (chunk.mat !== MAT.gold) return chunk;
+  if (!hasLeafGrain(lookOf(chunk.mat).mesh)) return chunk;
   const v = chunk.vertices;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (let i = 0; i < v.length; i += 8) { x0 = Math.min(x0, v[i]); x1 = Math.max(x1, v[i]); z0 = Math.min(z0, v[i + 2]); z1 = Math.max(z1, v[i + 2]); }
+  const {x, z, u, v: uvV} = VERTEX_OFFSET;
+  for (let i = 0; i < v.length; i += VERTEX_FLOATS) {
+    x0 = Math.min(x0, v[i + x]); x1 = Math.max(x1, v[i + x]);
+    z0 = Math.min(z0, v[i + z]); z1 = Math.max(z1, v[i + z]);
+  }
   const dx = x1 - x0, dz = z1 - z0, long = Math.max(dx, dz), short = Math.min(dx, dz);
   if (long < 6 || long < 1.6 * short) return chunk;
   const out = v.slice(), alongX = dx > dz;
-  for (let i = 0; i < v.length; i += 8) { out[i + 6] = 1000 + (alongX ? v[i + 2] : v[i]); out[i + 7] = alongX ? v[i] : v[i + 2]; }
+  for (let i = 0; i < v.length; i += VERTEX_FLOATS) {
+    out[i + u] = GRAIN_UV_OFFSET + v[i + (alongX ? z : x)];
+    out[i + uvV] = v[i + (alongX ? x : z)];
+  }
   return {...chunk, vertices: out};
 }
 
@@ -133,8 +150,8 @@ export function meshesByMaterial(parts) {
     const packed = packMeshes(only);
     let at = 0;
     for (const p of only) {
-      const n = p.mesh.reduce((sum, c) => sum + c.vertices.length / 8, 0);
-      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * 16 + 14] = 1;
+      const n = p.mesh.reduce((sum, c) => sum + c.vertices.length / VERTEX_FLOATS, 0);
+      if (p.kind === KIND.bird) for (let v = 0; v < n; v++) packed[(at + v) * PART_VERTEX.stride + PART_VERTEX.birdFlag] = 1;
       at += n;
     }
     out.set(mat, packed);
@@ -142,7 +159,7 @@ export function meshesByMaterial(parts) {
   return out;
 }
 
-/** Tree limbs grouped by material id: Map(mat → Float32Array of 16 floats per vertex, the limbMesh layout). */
+/** Tree limbs grouped by material id: Map(mat → Float32Array in the PART_VERTEX layout, from limbMesh). */
 export function limbsByMaterial(parts) {
   const mats = new Set();
   for (const p of parts) for (const limb of p.limbs ?? []) mats.add(limb.mat ?? p.mat);
@@ -167,31 +184,29 @@ export function stampsByMaterial(parts) {
     const only = parts.filter(p => p.stamps?.some(s => s.mat === mat))
       .map(p => ({...p, stamps: p.stamps.filter(s => s.mat === mat)}));
     const packed = stampInstances(only);
-    const count = packed.length / 16;
-    const placement = new Float32Array(count * 4), stamp = new Float32Array(count * 4);
-    const owner = new Float32Array(count * 4), style = new Float32Array(count * 4);
+    const {stride, width} = STAMP_INSTANCE, count = packed.length / stride;
+    const fields = ['placement', 'stamp', 'owner', 'style'];
+    const split = Object.fromEntries(fields.map(f => [f, new Float32Array(count * width)]));
     for (let i = 0; i < count; i++) {
-      const b = i * 16, o = i * 4;
-      placement.set(packed.subarray(b, b + 4), o);
-      stamp.set(packed.subarray(b + 4, b + 8), o);
-      owner.set(packed.subarray(b + 8, b + 12), o);
-      style.set(packed.subarray(b + 12, b + 16), o);
+      for (const f of fields) split[f].set(packed.subarray(i * stride + STAMP_INSTANCE[f], i * stride + STAMP_INSTANCE[f] + width), i * width);
     }
-    out.set(mat, {placement, stamp, owner, style, count});
+    out.set(mat, {...split, count});
   }
   return out;
 }
 
-const BOX_STRIDE = 10;
 /** Splits buildBox's vertices [from, to) by box material id: Map(id → {position, normal, uv, part}) of Float32Arrays. */
 export function sliceBox(data, from, to) {
+  const {position, normal, uv, mat: matOffset, part, stride} = BOX_VERTEX;
   const lists = new Map();
   for (let v = from; v < to; v++) {
-    const i = v * BOX_STRIDE, mat = data[i + 8];
+    const i = v * stride, mat = data[i + matOffset];
     if (!lists.has(mat)) lists.set(mat, {position: [], normal: [], uv: [], part: []});
     const l = lists.get(mat);
-    l.position.push(data[i], data[i + 1], data[i + 2]); l.normal.push(data[i + 3], data[i + 4], data[i + 5]);
-    l.uv.push(data[i + 6], data[i + 7]); l.part.push(data[i + 9]);
+    for (let k = position; k < normal; k++) l.position.push(data[i + k]);
+    for (let k = normal; k < uv; k++) l.normal.push(data[i + k]);
+    for (let k = uv; k < matOffset; k++) l.uv.push(data[i + k]);
+    l.part.push(data[i + part]);
   }
   return new Map([...lists].map(([mat, l]) => [mat, {position: new Float32Array(l.position), normal: new Float32Array(l.normal), uv: new Float32Array(l.uv), part: new Float32Array(l.part)}]));
 }
@@ -333,6 +348,10 @@ void kyotoMotion(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
 
 /** A number as a GLSL float, written out in full (String, not toFixed), so the shader holds exactly the table's value. */
 function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
+/** Use the compact spelling of legacy inline colors so the generated shaders keep their cache keys. */
+export function glslCompactVec3(color, separator = ',') {
+  return `vec3(${color.map(v => glslFloat(v).replace(/^(-?)0\./, '$1.')).join(separator)})`;
+}
 const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
 /**
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
@@ -396,25 +415,25 @@ float kyotoVnoise(vec2 p){
 }
 float kyotoPowderFine(){ return 1.-smoothstep(.5,1.4,length(fwidth(vKyotoRest))*K_POW_FREQ); }
 float kyotoPowderDensity(){ return kyotoVnoise(vKyotoRest.xz*.11+vKyotoRest.y*.07)*.6+kyotoVnoise(vKyotoRest.xz*.37-vKyotoRest.y*.2)*.4; }
-float kyotoLeafOn(){ return step(500.,vKyotoUv.x); }
+float kyotoLeafOn(){ return step(${glslFloat(GRAIN_UV_THRESHOLD)},vKyotoUv.x); }
 float kyotoLeafFine(){ return kyotoLeafOn()*(1.-smoothstep(.5,1.4,length(fwidth(vKyotoUv))*K_LEAF_FREQ)); }
 // Wood under the foil: lines run along the member (uv.y), wander slowly, and come in two widths.
 float kyotoWood(){
-  float across=vKyotoUv.x-1000., along=vKyotoUv.y;
+  float across=vKyotoUv.x-${glslFloat(GRAIN_UV_OFFSET)}, along=vKyotoUv.y;
   float wander=kyotoVnoise(vec2(along*.045,across*.31))*3.;
   return kyotoVnoise(vec2(across*K_LEAF_FREQ+wander,along*.018))*.6+kyotoVnoise(vec2(across*K_LEAF_FREQ*2.7+wander,along*.04))*.4;
 }`;
 
 /** Shared diamond-halftone kirikane & gold/oxidized-silver helpers for tree trunks and rock bodies. */
 export const PART_KIRIKANE_GLSL = `
-const vec3 K_M_OXID=vec3(.66,.66,.64); // oxidized silver-grey on shaded faces (matches M_OXID)
+const vec3 K_M_OXID=${glslCompactVec3(AGE_COLORS.silver.oxid)}; // oxidized silver-grey on shaded faces (matches M_OXID)
 const vec3 K_KIRI_GOLD=vec3(.92,.62,.14); // bright cut-gold foil color for halftone kirikane pieces
 const vec3 K_KIRI_GOLD_AGED=vec3(.80,.66,.40); // the same foil gone pale and flat with age
 vec3 kyotoKiriGold(){return mix(K_KIRI_GOLD,K_KIRI_GOLD_AGED,uAge);}
 // Silver sulphides with age: K_TARNISH is what is left of it at age 1 (a warm dark grey). k is how exposed the place
 // is to it: 1 in the hollows and the shade, less on ridges and foil that handling keeps rubbed bright.
-const vec3 K_TARNISH=vec3(.46,.42,.36);
-const vec3 K_ROCK_FOOT=vec3(.43,.29,.14); // the aged ground's tone, which a rock keeps at its foot
+const vec3 K_TARNISH=${glslCompactVec3(AGE_COLORS.silver.tarnish)};
+const vec3 K_ROCK_FOOT=${glslCompactVec3(AGE_COLORS.ground)}; // the aged ground's tone, which a rock keeps at its foot
 const float K_ROCK_FOOT_H=9., K_ROCK_FOOT_AMT=.6; // how high the ground's tone climbs the rock, and how fully it takes it
 vec3 kyotoAgedSilver(vec3 c,float k){return c*mix(vec3(1.),K_TARNISH,clamp(uAge*k,0.,1.));}
 const vec3 K_ROCK_BODY_GOLD=vec3(.45,.29,.09); // dark bronze ground between the gold foil on the lit face of a rock
@@ -610,14 +629,23 @@ export const DENSITY = {width: 256, falloff: 80, more: .65, less: .22, refShift:
  * Colours are what the film leaves a ray crossing it twice at right angles through thickness 1 (OpenPBR coat_color); the absorption is
  * -ln(C) per unit thickness, along the key and the view, each bent by the index. gain keeps the luminance of the class where it applies.
  */
-export const COAT = {sunk: [.955, .76, .44], edge: [.50, .28, .10], top: [.985, .93, .80], faint: [.995, .975, .93], sunkGain: 1.2, topGain: 1.03, index: 1.5, shine: .32, shineRough: .1, edgeWidth: [.6, .5]};
-const v3 = c => c.map(v => v.toFixed(3)).join(',');
+export const COAT = {sunk: [.955, .76, .44], edge: [.50, .28, .10], top: [.985, .93, .80], faint: [.995, .975, .93], sunkGain: 1.2, topGain: 1.03, index: 1.5, shine: .32, shineRough: .1,
+  edgeWidth: [.6, .5],
+  edgeNoise: {base: .75, amplitude: .5, frequency: .9, phase: 3},
+};
+
+/** Inline the same uneven coat edge on the ground and mist, preserving each shader's expression tree. */
+function coatEdgeWidthGlsl(uv) {
+  const [width, agedWidth] = COAT.edgeWidth.map(glslFloat);
+  const {base, amplitude, frequency, phase} = COAT.edgeNoise;
+  return `(${width}+${agedWidth}*uAge)*(${glslFloat(base)}+${glslFloat(amplitude)}*mVnoise(${uv}*${glslFloat(frequency)}+${glslFloat(phase)}))`;
+}
 export const COAT_GLSL = `
 #ifndef KYOTO_COAT_DEFS
 #define KYOTO_COAT_DEFS
 uniform float uCoatK; uniform vec3 uCoatUp, uCoatV, uCoatL;
-const vec3 K_COAT_AS=-log(vec3(${v3(COAT.sunk)})), K_COAT_AE=-log(vec3(${v3(COAT.edge)})), K_COAT_AT=-log(vec3(${v3(COAT.top)})), K_COAT_AF=-log(vec3(${v3(COAT.faint)}));
-const float K_COAT_RN2=1./(${(COAT.index * COAT.index).toFixed(3)}), K_COAT_GS=${COAT.sunkGain.toFixed(3)}, K_COAT_GT=${COAT.topGain.toFixed(3)};
+const vec3 K_COAT_AS=-log(${glslVec3(COAT.sunk)}), K_COAT_AE=-log(${glslVec3(COAT.edge)}), K_COAT_AT=-log(${glslVec3(COAT.top)}), K_COAT_AF=-log(${glslVec3(COAT.faint)});
+const float K_COAT_RN2=1./(${glslFloat(COAT.index * COAT.index)}), K_COAT_GS=${glslFloat(COAT.sunkGain)}, K_COAT_GT=${glslFloat(COAT.topGain)};
 vec3 kyotoCoatT(vec3 A,float thick,float cv,float cl){
   float tv=sqrt(1.-(1.-cv*cv)*K_COAT_RN2),tl=sqrt(1.-(1.-cl*cl)*K_COAT_RN2);
   return exp(-A*thick*.5*(1./tv+1./tl)*uCoatK);
@@ -638,10 +666,10 @@ ${COAT_GLSL}
 uniform vec3 uView, uKey, uLamp;
 uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
-uniform vec3 uTrails[20];
+uniform vec3 uTrails[${FEEL.trailMaxPoints}];
 uniform sampler2D uSoft0, uIdent0;
 ${LID_GLSL}
-const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=vec3(.66,.66,.64);
+const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=${glslCompactVec3(AGE_COLORS.silver.oxid)};
 const float M_AMB=.17, M_KEY=.44, M_POOL=1.75;
 // The lacquer's window (ThreeRT reference, docs/agent-runs/2026-11-14-threert-reference.md L3), in two layers: the
 // coat mirrors a narrow warm-white band (M_BAND_*), and the powder under it a broad gold sheen that brightens the
@@ -663,7 +691,7 @@ const float M_AGE_BOKASHI=2.4;
 const float M_AGE_HAZE=1.1, M_AGE_MURA=.26, M_AGE_WEAR=.3;
 const vec3 M_UNDER=vec3(.21,.075,.04);
 const vec3 M_CORAL=vec3(.60,.115,.06);
-const vec3 M_TARNISH=vec3(.46,.42,.36);
+const vec3 M_TARNISH=${glslCompactVec3(AGE_COLORS.silver.tarnish)};
 const float M_AGE_GLOSS=.35, M_AGE_SHEEN=.25, M_AGE_POOL=.28, M_AGE_PALE=.42;
 const float M_BAND_SWEEP=6.5, M_BAND_FALL=1., M_BAND_WIDTH=2.2, M_BAND_GAIN=.14, M_SHEEN_WIDTH=.35, M_SHEEN_GAIN=.55;
 const mat2 M_R1=mat2(.940,.342,-.342,.940), M_R2=mat2(.766,-.643,.643,.766), M_R3=mat2(.5,.866,-.866,.5);
@@ -854,7 +882,7 @@ vec3 mNashiji(float dens,vec3 tint){
   return col+glint*(1.+2.2*mBand*mix(1.,M_AGE_GLOSS,uAge)+1.2*sheen)+M_AGE_VEIL*uAge*(mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh)+mCoat()*.18;
 }
 vec3 mMetal(vec3 f0,float rise){
-  f0=mix(f0,vec3(dot(f0,vec3(.3,.55,.15)))*vec3(1.05,1.,.90),M_AGE_PALE*uAge);
+  f0=mix(f0,vec3(dot(f0,${lumaGlsl}))*vec3(1.05,1.,.90),M_AGE_PALE*uAge);
   vec3 c=f0*f0*mMetA+f0*mMetB*.85+mix(f0,vec3(1.),.14)*mMetC;
   return mix(c*vec3(.80,.60,.36)*.8,c,smoothstep(.12,.85,rise));
 }
@@ -907,7 +935,7 @@ vec4 mFinish(vec3 c,float a){
     c=c*T+mCoat()*(1.-T)*.3;
   }
 #endif
-  c*=1.25;float l=max(dot(c,vec3(.3,.55,.15)),1e-4),t=l/(1.+l*.42);
+  c*=1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
   c=mix(c*(t/l),vec3(t),smoothstep(.9,2.6,l)*.55);c=min(c,vec3(1.));
   c=mix(c,c*vec3(.92,.96,1.05)+vec3(.003,.005,.009),uNight*.6);
   return vec4(pow(c,vec3(.4545)),a);
@@ -949,7 +977,7 @@ uniform float uDensView, uDensMean;
 // less of everything else (M_OCC_ALL). It is light withheld, never a colour laid on, and it fades out with no edge.
 const float M_OCC_AMB=.85, M_OCC_ALL=.16;
 ${MAT_LOOK_GLSL}
-const float M_DENS_MORE=${DENSITY.more.toFixed(3)}, M_DENS_LESS=${DENSITY.less.toFixed(3)};
+const float M_DENS_MORE=${glslFloat(DENSITY.more)}, M_DENS_LESS=${glslFloat(DENSITY.less)};
 varying vec2 vKyotoPlate;
 varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
 ${MAKIE_COMMON_GLSL}`;
@@ -984,7 +1012,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   vec2 grad=gs+vec2((fx1.g-fx0.g)*cH+(fx1.b-fx0.b)*lH,(fz1.g-fz0.g)*cH+(fz1.b-fz0.b)*lH)/(2.*eC)*mix(.55,1.,rise);
   grad*=min(1.,2.4/max(length(grad),1e-4));
   mWake=0.;float ring=0.;
-  for(int i=0;i<20;i++){
+  for(int i=0;i<${FEEL.trailMaxPoints};i++){
     vec2 d=vKyotoWorld.xz-uTrails[i].xy;float dd=dot(d,d),tw=uTrails[i].z;
     mWake=max(mWake,exp(-dd/900.)*tw);
     float l=sqrt(dd);ring+=tw*exp(-l/46.)*sin(l*.55-(1.-tw)*26.);
@@ -1008,7 +1036,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     // Which kind of coat this pixel has (three-pack COAT): sunk chips; a flush inlay's edge, wrapped by the lacquer, in a soft ring inside the outline;
     // or a thin film. Hills, banks and sandbars are raised toward their crest and fade out at the foot: no ring, the crest keeps its own light.
     mKS=0.;mKT=1.;mKE=0.;float mFlat=0.;
-    float er=(${COAT.edgeWidth[0].toFixed(2)}+${COAT.edgeWidth[1].toFixed(2)}*uAge)*(.75+.5*mVnoise(kp*.9+3.))*(.8+.4*mThick);
+    float er=${coatEdgeWidthGlsl('kp')}*(.8+.4*mThick);
     int ck=T_COAT[mi];
     if(ck==COAT_SUNK){mKS=1.;mKT=0.;}
     else if(ck==COAT_HALF){mKS=.45;mKT=.55;}
@@ -1318,7 +1346,7 @@ void main(){
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,vKyotoUv);
 #ifdef KYOTO_COAT_ON
   if(uCoatK>0.){ // mist is ground flush: bare face, wrapped edge
-    float ke=smoothstep(.0,.4,mEdgeOut(uMistFine,2,vKyotoUv,(${COAT.edgeWidth[0].toFixed(2)}+${COAT.edgeWidth[1].toFixed(2)}*uAge)*(.75+.5*mVnoise(vKyotoUv*.9+3.)),.45,.6));
+    float ke=smoothstep(.0,.4,mEdgeOut(uMistFine,2,vKyotoUv,${coatEdgeWidthGlsl('vKyotoUv')},.45,.6));
     mKS=0.;mKE=ke;mKT=1.-ke;
   }
 #endif

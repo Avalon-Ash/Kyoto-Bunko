@@ -1,6 +1,6 @@
 // Explicit 3D builder for stone lanterns: chamfered stepped base, slender semi-elliptical shaft,
 // mid-platform, recessed four-frame fire-box with lacquer backing and cut-gold window, hexagonal cap, and hoju finial.
-import {MAT, KIND} from './vocab.js';
+import {MAT, KIND, basePart} from './vocab.js';
 import {extrudeConvex, sweepHalfTube, ribbonMesh} from './mesh-geometry.js';
 
 /** @type {[number, number, number][]} */
@@ -262,9 +262,7 @@ export function meshLantern(id, x, z, s = 1) {
   /** @returns {[number, number]} */
   const P = (a, h) => [x + a * s, z - h * s];
   /** @returns {import('./vocab.js').Part} */
-  const part = (pid, layer, mat, extra = {}) => ({
-    id: pid, kind: KIND.tier, group: id, order: 0, layer, mat, reach: .6, thick: 0, bias: 0, anchor: [x, z], fills: [], lines: [], ...extra,
-  });
+  const part = (pid, layer, mat, extra = {}) => basePart(pid, KIND.tier, layer, mat, [x, z], {group: id, reach: .6, ...extra});
 
   const stoneId = `${id}-stone`;
   const stone = part(stoneId, 2, MAT.nashijiLight, {rigidGroup: true});

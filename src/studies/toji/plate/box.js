@@ -3,8 +3,13 @@
 // three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/MAKIE_THREE_PLAN.md.
 import {normalize} from '../geometry.js';
 import {LID} from './lid.js';
+import {VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
 
-const STRIDE = 10;
+/** The box and its cords add material and part ids to the unpacked geometry. */
+export const BOX_VERTEX = Object.freeze({
+  position: VERTEX_OFFSET.x, normal: VERTEX_OFFSET.nx, uv: VERTEX_OFFSET.u,
+  mat: VERTEX_FLOATS, part: VERTEX_FLOATS + 1, stride: VERTEX_FLOATS + 2,
+});
 
 /** Where each cord leaves its ring: on the two sides of the body that face the viewer. `out` points away from the wall. */
 export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -72, -30], out: [1, 0]}];
@@ -12,7 +17,14 @@ export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -
 /** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, ring fittings, and its ground shadow. */
 export function buildBox() {
   const out = [];
-  const v = (p, n, uv, mat, part) => out.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], mat, part);
+  const v = (p, n, uv, mat, part) => {
+    const at = out.length;
+    for (let i = 0; i < BOX_VERTEX.normal - BOX_VERTEX.position; i++) out[at + BOX_VERTEX.position + i] = p[i];
+    for (let i = 0; i < BOX_VERTEX.uv - BOX_VERTEX.normal; i++) out[at + BOX_VERTEX.normal + i] = n[i];
+    for (let i = 0; i < BOX_VERTEX.mat - BOX_VERTEX.uv; i++) out[at + BOX_VERTEX.uv + i] = uv[i];
+    out[at + BOX_VERTEX.mat] = mat;
+    out[at + BOX_VERTEX.part] = part;
+  };
   const {halfW: RX, halfH: RZ} = LID.rim, H = LID.dome;
   const dome = (x, z) => H * (1 - (x / RX) ** 2) * (1 - (z / RZ) ** 2);
   const NX = 120, NZ = 78;
@@ -22,7 +34,7 @@ export function buildBox() {
     return [[x, dome(x, z), z], n, [x, z]];
   };
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const t = top(i + a, j + b); v(t[0], t[1], t[2], 0, 0); }
-  const lidTop = out.length / STRIDE;
+  const lidTop = out.length / BOX_VERTEX.stride;
   // Four trapezoids between an upper and a lower rectangular ring. ka/kb: 0 = normal up, 1 = normal outward.
   const band = (a, b, mat, part, ka, kb, sign = 1, ox = 0) => {
     const corners = r => [[ox - r.hx, r.y, -r.hz], [ox + r.hx, r.y, -r.hz], [ox + r.hx, r.y, r.hz], [ox - r.hx, r.y, r.hz]];
@@ -105,7 +117,7 @@ export function buildBox() {
       for (const j of [0, 1, 2, 0, 2, 3]) v(q[j][0], q[j][1], q[j][2], 24, 1);
     }
   }
-  const opaque = out.length / STRIDE;
+  const opaque = out.length / BOX_VERTEX.stride;
   flat(640, 470, -94.5, 25, 1);
-  return {data: new Float32Array(out), lidTop, opaque, total: out.length / STRIDE};
+  return {data: new Float32Array(out), lidTop, opaque, total: out.length / BOX_VERTEX.stride};
 }

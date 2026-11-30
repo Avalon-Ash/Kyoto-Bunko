@@ -11,6 +11,7 @@ import {MAT_LOOK} from './mat.js';
 import {MATERIALS, BOX_MATERIALS, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox} from './three-pack.js';
 import {bakeStamps} from './stamps.js';
 import {LID} from './lid.js';
+import {PART_VERTEX} from './mesh-geometry.js';
 
 // The lid and the pose numbers the GPU motion uses, from the one table (lid.js, docs/adr/0029).
 const HALF = [LID.picture.halfW, LID.picture.halfH], SWELL = LID.swell, [STAND_FROM, STAND_TO] = LID.standUp;
@@ -130,9 +131,12 @@ export function plateScene(doc, pose) {
   const addPacked = (byMat, kind) => {
     for (const [mat, data] of byMat) {
       const pos = [], nrm = [];
-      for (let i = 0; i < data.length; i += 16) {
-        const v = data.subarray(i, i + 16), owner = v.subarray(8, 12), style = v.subarray(12, 16);
-        const out = kind === 'limb' ? treeVertex([v[0], v[2]], v[1], [v[3], v[4], v[5]], owner, style) : partVertex([v[0], v[1], v[2]], [v[3], v[4], v[5]], owner, style);
+      const {stride, position, normal, uv, owner: ownerOffset, style: styleOffset} = PART_VERTEX;
+      for (let i = 0; i < data.length; i += stride) {
+        const xyz = Array.from(data.subarray(i + position, i + normal)), [x, y, z] = xyz;
+        const normalVec = Array.from(data.subarray(i + normal, i + uv));
+        const owner = data.subarray(i + ownerOffset, i + styleOffset), style = data.subarray(i + styleOffset, i + stride);
+        const out = kind === 'limb' ? treeVertex([x, z], y, normalVec, owner, style) : partVertex(xyz, normalVec, owner, style);
         pos.push(...out.p); nrm.push(...out.n);
       }
       scene.add(new THREE.Mesh(geometry(pos, nrm), physical(MATERIALS[mat] ?? MATERIALS[MAT.gold])));

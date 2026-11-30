@@ -1,5 +1,5 @@
 // Trees are pure data. The fills are exact projected coverage for bounds and picking only.
-import {MAT, KIND, rand} from './vocab.js';
+import {MAT, KIND, rand, basePart} from './vocab.js';
 import {STAMP, stampOutline} from './stamps.js';
 import {limbOutline} from './limbs.js';
 
@@ -16,8 +16,9 @@ function curve(points, radii) {
   out.push([...points.at(-1), radii.at(-1)]); return out;
 }
 export function stampedTree(id, x, z, h, lean, seed, species) {
-  const p = {id: id+'-trunk', kind: KIND.pine, group: id, order: 0, layer: 3, mat: MAT.gold,
-    anchor: [x,z], reach: 1, thick: 0, bias: 0, fills: [], lines: [], limbs: [], stamps: [], species};
+  // Keep the tree's serialized field order: its anchor comes before the shape fields.
+  const {reach, thick, bias, fills, lines, ...root} = basePart(id+'-trunk', KIND.pine, 3, MAT.gold, [x,z], {group: id, reach: 1});
+  const p = {...root, reach, thick, bias, fills, lines, limbs: [], stamps: [], species, perch: []};
   const r = rand(seed), dir = Math.sign(lean) || 1;
   const at = (dx, up) => [x + lean * up + dx * h, z - up * h];
   const limb = (pts, radii) => { const points = curve(pts, radii); p.limbs.push({points, bark: species === 'pine' ? 1 : 0, mat: species === 'cherry' ? MAT.gold : MAT.silver}); };

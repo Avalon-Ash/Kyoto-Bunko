@@ -6,7 +6,7 @@
 // foot there are flat pebbles. All of it is written by hand in the ward's file; only the surface is computed here.
 // Pure geometry. Returns one plate part (`mesh` + `fills` for the bake and for picking), like the other mesh builders.
 import {MAT} from './mat.js';
-import {KIND} from './vocab.js';
+import {KIND, basePart} from './vocab.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -235,7 +235,7 @@ export function meshCrag(id, cx, cz, spec0) {
   const fills = loops.map(d => ({d, soft: .35, crisp: .7, }));
   fills.push({d: loops[0].map(([x, z]) => { const m = loops[0].reduce((s, q) => [s[0] + q[0] / loops[0].length, s[1] + q[1] / loops[0].length], [0, 0]); return [m[0] + (x - m[0]) * .55, m[1] + (z - m[1]) * .55]; }), soft: .5, crisp: 1});
   const near = Math.max(...loops[0].map(q => q[1]));
-  return [{id, kind: KIND.rock, group: id, order: 0, layer: spec.layer ?? 1, mat: MAT.rockGold, reach: 4, thick: 0, bias: 0, anchor: [cx, near - 2], fills, lines: [], mesh}];
+  return [basePart(id, KIND.rock, spec.layer ?? 1, MAT.rockGold, [cx, near - 2], {fills, mesh})];
 }
 
 /** The numbers of a cluster for the report and the tests: per crag, its footprint width and depth, its height, its blocks and summits. */

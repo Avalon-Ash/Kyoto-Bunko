@@ -15,20 +15,25 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {decodePng} from './plate-diff.mjs';
 import {MAT} from '../src/studies/toji/plate/mat.js';
+import {MATERIAL_KIND} from '../src/studies/toji/plate/three-renderer.js';
 
 /**
  * The groups a mask may name. `names` are keys of MAT (checked below, so a renamed material fails here and not silently);
- * `kinds` are what the renderer tags a material with (three-renderer.js: part, limb, stamp, box, cord).
+ * `kinds` come from the renderer's material tags.
  * gold and silver are the polished and powdered metals of the pieces; parts is everything standing on the lid;
  * room is everything lit by three.js and so by the environment map (the lid itself is not: it computes its own light).
  */
 export const MASK_GROUPS = {
-  gold: {names: ['gold', 'hyomonGold', 'kirikane', 'roofPowder'], kinds: ['part']},
-  silver: {names: ['silver', 'kirigin', 'hyomonSilver'], kinds: ['part']},
-  parts: {names: null, kinds: ['part', 'limb', 'stamp']},
-  room: {names: null, kinds: ['part', 'limb', 'stamp', 'box', 'cord']},
+  gold: {names: ['gold', 'hyomonGold', 'kirikane', 'roofPowder'], kinds: [MATERIAL_KIND.part]},
+  silver: {names: ['silver', 'kirigin', 'hyomonSilver'], kinds: [MATERIAL_KIND.part]},
+  parts: {names: null, kinds: [MATERIAL_KIND.part, MATERIAL_KIND.limb, MATERIAL_KIND.stamp]},
+  room: {names: null, kinds: Object.values(MATERIAL_KIND)},
 };
-for (const [group, {names}] of Object.entries(MASK_GROUPS)) for (const name of names ?? []) if (!(name in MAT)) throw new Error(`plate-room-stats: ${group} names ${name}, which is not in MAT`);
+const kinds = new Set(Object.values(MATERIAL_KIND));
+for (const [group, mask] of Object.entries(MASK_GROUPS)) {
+  for (const name of mask.names ?? []) if (!Object.hasOwn(MAT, name)) throw new Error(`plate-room-stats: ${group} names ${name}, which is not in MAT`);
+  for (const kind of mask.kinds) if (!kinds.has(kind)) throw new Error(`plate-room-stats: ${group} uses unknown material kind ${kind}`);
+}
 
 /** The thresholds of the plan's §4 (starting values; the plan says when they may be changed). 8-bit luminance unless noted. */
 export const LIMITS = {

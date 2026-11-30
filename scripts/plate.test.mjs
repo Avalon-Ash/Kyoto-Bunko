@@ -7,7 +7,7 @@ import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
 import {KIND, MAT, PLATE, roof, storey, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
-import {buildBox} from '../src/studies/toji/plate/box.js';
+import {buildBox, BOX_VERTEX} from '../src/studies/toji/plate/box.js';
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
@@ -30,9 +30,10 @@ test('P3b compositions keep their margins and both bird feet on a solid carrier'
   for (const ward of p3bWards.filter(hasPlate)) {
     const {parts} = preparePlate(PLATES[ward]());
     for (const p of parts) {
-      const limit = p.layer === 0 ? [372, 232] : [360, 230];
+      // Flat ground can extend past the picture by this composition test's bleed allowance.
+      const bleed = p.layer === 0 ? {x: 12, z: 2} : {x: 0, z: 0};
       for (const shape of [...p.fills, ...p.lines]) for (const [x, z] of shape.d) {
-        assert.ok(Math.abs(x) <= limit[0] && Math.abs(z) <= limit[1], `${ward}: ${p.id} stays within the picture`);
+        assert.ok(Math.abs(x) <= PLATE.halfW + bleed.x && Math.abs(z) <= PLATE.halfH + bleed.z, `${ward}: ${p.id} stays within the picture`);
       }
     }
     for (const bird of parts.filter(p => p.kind === KIND.bird)) {
@@ -68,9 +69,12 @@ test('P3b ground fields reserve about a third of the lid and all eight wards are
     assert.ok(doha && !nineWards.has(ward) ? rocks >= 3 && rocks <= 20 : rocks >= 1 && rocks <= 3, `${ward} has ${doha && !nineWards.has(ward) ? 'three to twenty' : 'one to three'} rocks`);
     // Sample the source silhouettes, not shadows or material brightness. Thin line work is not a ground field.
     let bare = 0, total = 0;
-    for (let x = -356; x < 360; x += 8) for (let z = -226; z < 230; z += 8) {
-      total++;
-      if (!fills.some(p => inside([x, z], p))) bare++;
+    const step = 8;
+    for (let x = -PLATE.halfW + step / 2; x < PLATE.halfW; x += step) {
+      for (let z = -PLATE.halfH + step / 2; z < PLATE.halfH; z += step) {
+        total++;
+        if (!fills.some(p => inside([x, z], p))) bare++;
+      }
     }
     if (doha) { assert.ok(bare / total >= .35 && bare / total <= .75, `${ward} keeps its bare ground (${(100 * bare / total).toFixed(1)}%)`); continue; }
     assert.ok(bare / total >= .26 && bare / total <= .46, `${ward} reserves ${(100 * bare / total).toFixed(1)}% of its source picture`);
@@ -215,10 +219,10 @@ test('dwelling on a part makes it answer once; the bird changes perch', () => {
 
 test('the box mesh is closed into the ranges the renderer draws', () => {
   const box = buildBox();
-  assert.equal(box.data.length, box.total * 10);
+  assert.equal(box.data.length, box.total * BOX_VERTEX.stride);
   assert.ok(0 < box.lidTop && box.lidTop < box.opaque && box.opaque < box.total);
-  for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * 10 + 8], 0, 'the lid top comes first');
-  for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * 10 + 8], 25, 'the floor shadow comes last');
+  for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 0, 'the lid top comes first');
+  for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 25, 'the floor shadow comes last');
   assert.ok(box.data.every(Number.isFinite));
 });
 
@@ -243,7 +247,7 @@ test('a cord keeps its length, stays on the floor and out of the box, and comes 
   for (let i = 0; i < 60; i++) cord.step(1 / 60);
   cord.points.forEach((p, i) => assert.ok(Math.hypot(p[0] - before[i][0], p[1] - before[i][1], p[2] - before[i][2]) < .05, `node ${i} is at rest`));
   const tube = cordTube(cord.points, out);
-  assert.equal(tube.length, (cord.points.length - 1) * 6 * 6 * 10);
+  assert.equal(tube.length, (cord.points.length - 1) * 6 * 6 * BOX_VERTEX.stride);
   assert.ok(tube.every(Number.isFinite));
 });
 
@@ -280,7 +284,7 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
       for(const s of p.stamps) {
         assert.ok(s.w>=1&&s.w<=160&&s.h>=1&&s.h<=160);
         assert.ok(Object.values(MAT).includes(s.mat));
-        for(const [x,z] of stampOutline(s)) assert.ok(Math.abs(x)<=360&&Math.abs(z)<=230,ward+': '+p.id+' stamp stays on lid');
+        for(const [x,z] of stampOutline(s)) assert.ok(Math.abs(x)<=PLATE.halfW&&Math.abs(z)<=PLATE.halfH,ward+': '+p.id+' stamp stays on lid');
       }
     }
     assert.ok(limbMesh(trees).every(Number.isFinite));assert.ok(stampInstances(trees).every(Number.isFinite));
@@ -291,7 +295,7 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
 test('a four-unit twig keeps its actual width and elliptical height without a blur map', async () => {
   const {limbMesh,LIMB_HEIGHT}=await import('../src/studies/toji/plate/limbs.js');
   const mesh=limbMesh([{index:1,foot:0,anchor:[0,0],hinge:1.1,mat:MAT.gold,limbs:[{points:[[0,0,2],[0,-20,2]]}]}]);
-  const xs=[],ys=[];for(let i=0;i<mesh.length;i+=16){xs.push(mesh[i]);ys.push(mesh[i+1]);}
+  const xs=[],ys=[];for(let i=0;i<mesh.length;i+=PART_VERTEX.stride){xs.push(mesh[i+PART_VERTEX.position]);ys.push(mesh[i+PART_VERTEX.position+1]);}
   assert.equal(Math.max(...xs)-Math.min(...xs),4);
   assert.ok(Math.abs(Math.max(...ys)-2*LIMB_HEIGHT)<1e-6);assert.equal(Math.min(...ys),0);
 });
@@ -535,27 +539,27 @@ test('life syncs butai rigidGroup motion while keeping materials independent, an
     const parts = preparePlate(PLATES[ward]()).parts;
     const meshParts = parts.filter(p => p.mesh);
     const buf = packMeshes(meshParts);
-    assert.ok(buf instanceof Float32Array && buf.length > 0 && buf.length % 16 === 0);
+    assert.ok(buf instanceof Float32Array && buf.length > 0 && buf.length % PART_VERTEX.stride === 0);
     for (let i = 0; i < buf.length; i++) assert.ok(Number.isFinite(buf[i]));
     let cursor = 0;
     for (const p of meshParts) {
       for (const chunk of p.mesh) {
         const count = chunk.vertices.length / 8;
         for (let k = 0; k < count; k++) {
-          const base = (cursor + k) * 16;
-          assert.equal(buf[base + 8], p.index);
-          assert.equal(buf[base + 9], Math.fround(p.foot));
-          assert.equal(buf[base + 10], Math.fround(p.anchor[0]));
-          assert.equal(buf[base + 11], Math.fround(p.anchor[1]));
-          assert.equal(buf[base + 12], Math.fround(p.hinge));
-          assert.equal(buf[base + 13], chunk.mat);
-          assert.equal(buf[base + 14], 0);
-          assert.equal(buf[base + 15], Math.fround(p.bias));
+          const base = (cursor + k) * PART_VERTEX.stride;
+          assert.equal(buf[base + PART_VERTEX.owner], p.index);
+          assert.equal(buf[base + PART_VERTEX.owner + 1], Math.fround(p.foot));
+          assert.equal(buf[base + PART_VERTEX.owner + 2], Math.fround(p.anchor[0]));
+          assert.equal(buf[base + PART_VERTEX.owner + 3], Math.fround(p.anchor[1]));
+          assert.equal(buf[base + PART_VERTEX.style], Math.fround(p.hinge));
+          assert.equal(buf[base + PART_VERTEX.mat], chunk.mat);
+          assert.equal(buf[base + PART_VERTEX.birdFlag], 0);
+          assert.equal(buf[base + PART_VERTEX.bias], Math.fround(p.bias));
         }
         cursor += count;
       }
     }
-    assert.equal(cursor, buf.length / 16);
+    assert.equal(cursor, buf.length / PART_VERTEX.stride);
   }
 });
 
@@ -845,6 +849,7 @@ test('all three ward lanterns migrate to rigidGroup mesh while keeping part coun
   const {lantern, rand} = await import('../src/studies/toji/plate/vocab.js');
 
   /** @type {[keyof typeof PLATES, number, string[]][]} */
+  /** @type {[string, number, string[]][]} */
   const wardLanterns = [
     ['W_NISHIKYO', 34, ['shore-lantern']], // 34: R5b added the Katsura fence
     ['W_YAMASHINA', 39, ['west-lantern', 'east-lantern']], // 39: R5b added the stair-foot grass, P3b the coral leaves; the nine-wards run replaced the ground and hill by two heads' parts and the banks
@@ -1001,9 +1006,9 @@ test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.
 
 // ---- three.js renderer (T0–T1): pure data checks. The WebGL side is checked by screenshots (.claude/dispatch/shot.mjs). ----
 import {readFileSync} from 'node:fs';
-import {grainUv, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
-import {packMeshes} from '../src/studies/toji/plate/mesh-geometry.js';
-import {limbMesh, stampInstances} from '../src/studies/toji/plate/limbs.js';
+import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
+import {packMeshes, PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
+import {limbMesh, stampInstances, STAMP_INSTANCE} from '../src/studies/toji/plate/limbs.js';
 import {createThreeRenderer} from '../src/studies/toji/plate/three-renderer.js';
 
 test('three: every MAT has a material entry with sane physical parameters', () => {
@@ -1040,13 +1045,13 @@ test('three: life state packs into one float texture, row 0 = a, row 1 = b', () 
 test('three: part meshes regroup by material without losing a vertex', () => {
   for (const ward of Object.keys(PLATES)) {
     const {parts} = preparePlate(PLATES[ward]());
-    const total = packMeshes(parts.filter(p => p.mesh)).length / 16, groups = meshesByMaterial(parts);
+    const total = packMeshes(parts.filter(p => p.mesh)).length / PART_VERTEX.stride, groups = meshesByMaterial(parts);
     let n = 0;
     for (const [mat, data] of groups) {
       assert.ok(MATERIALS[mat], `${ward}: mesh material ${mat} is in the table`);
-      assert.equal(data.length % 16, 0);
-      for (let i = 0; i < data.length; i += 16) assert.equal(data[i + 13], mat, 'style.y carries the material');
-      n += data.length / 16;
+      assert.equal(data.length % PART_VERTEX.stride, 0);
+      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'style.y carries the material');
+      n += data.length / PART_VERTEX.stride;
     }
     assert.equal(n, total, `${ward}: vertex count`);
     assert.ok(total > 0, `${ward}: has meshes`);
@@ -1111,19 +1116,19 @@ test('three: tree limbs and stamps regroup by material without losing a vertex o
   for (const ward of Object.keys(PLATES)) {
     const {parts} = preparePlate(PLATES[ward]());
     const treeParts = parts.filter(p => p.limbs);
-    const totalLimbVerts = limbMesh(treeParts).length / 16;
+    const totalLimbVerts = limbMesh(treeParts).length / PART_VERTEX.stride;
     const limbGroups = limbsByMaterial(parts);
     let limbVerts = 0;
     for (const [mat, data] of limbGroups) {
       assert.ok(MATERIALS[mat], `${ward}: limb material ${mat} is in the table`);
-      assert.equal(data.length % 16, 0);
-      for (let i = 0; i < data.length; i += 16) assert.equal(data[i + 13], mat, 'limb style.y carries material');
-      limbVerts += data.length / 16;
+      assert.equal(data.length % PART_VERTEX.stride, 0);
+      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'limb style.y carries material');
+      limbVerts += data.length / PART_VERTEX.stride;
     }
     assert.equal(limbVerts, totalLimbVerts, `${ward}: limb vertex count`);
     assert.ok(limbVerts > 0, `${ward}: has limbs`);
 
-    const totalStamps = stampInstances(treeParts).length / 16;
+    const totalStamps = stampInstances(treeParts).length / STAMP_INSTANCE.stride;
     const stampGroups = stampsByMaterial(parts);
     let stampCount = 0;
     for (const [mat, s] of stampGroups) {
@@ -1261,9 +1266,9 @@ test('R2: a bird rider is built at its drawn perch and slid with its fills to th
       assert.ok(Math.hypot(uv[0] - cx, uv[1] - cz) < 12, `${ward}/${p.id}: uv is the perch point (${uv})`);
     }
     let flagged = 0;
-    for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += 16) {
-      assert.ok(data[i + 14] === 0 || data[i + 14] === 1);
-      if (data[i + 14] === 1) flagged++;
+    for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
+      assert.ok(data[i + PART_VERTEX.birdFlag] === 0 || data[i + PART_VERTEX.birdFlag] === 1);
+      if (data[i + PART_VERTEX.birdFlag] === 1) flagged++;
     }
     const expected = birds.reduce((n, p) => n + p.mesh.reduce((m, c) => m + c.vertices.length / 8, 0), 0);
     assert.equal(flagged, expected, `${ward}: only the uguisu vertices are flagged`);
@@ -1337,7 +1342,7 @@ test('roof faces are gold powder; gold leaf stays on small parts and carries a g
   for (let i = 0; i < slab.length; i += 8) assert.ok(slab[i + 6] >= -1 && slab[i + 6] <= 1 && slab[i + 7] >= 0 && slab[i + 7] <= 1, 'roof uv is (across, t)');
   const beam = {mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 40, 0, 0, 0, 1, 0, 0, 0, 40, 0, 6, 0, 1, 0, 0, 0]};
   const g = grainUv(beam).vertices;
-  assert.ok(g[14] === 1000 && g[15] === 40 && g[22] === 1006, 'a long gold chunk is flagged for grain: uv = (1000 + across, along)');
+  assert.ok(g[14] === GRAIN_UV_OFFSET && g[15] === 40 && g[22] === GRAIN_UV_OFFSET + beam.vertices[18], 'a long gold chunk is flagged for grain');
   const stub = {mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 2, 0, 1, 0, 0, 0]};
   assert.equal(grainUv(stub), stub, 'a short gold chunk keeps its uv');
   assert.ok(meshesByMaterial(parts).has(MAT.roofPowder));

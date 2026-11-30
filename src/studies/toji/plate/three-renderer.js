@@ -14,18 +14,20 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, FITTINGS} from './box.js';
+import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
+import {PART_VERTEX} from './mesh-geometry.js';
 import {bakeStamps} from './stamps.js';
 import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {MESH_COAT} from './mat.js';
+import {AGE_COLORS, hasLeafGrain, MESH_COAT} from './mat.js';
+import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
   MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
   mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL,
+  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_VERT_GLSL, MAKIE_MIST_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
@@ -42,8 +44,10 @@ const COAT_ON = Number.isFinite(COAT_PARAM) && COAT_PARAM > 0 ? Math.min(1, COAT
 const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
+/** Material kinds emitted by the renderer's dev mask hook. */
+export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', box: 'box', cord: 'cord'});
+
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
-const STRIDE = 10;
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
@@ -181,7 +185,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const stampTex = own(bakeStampTexture(doc, maxAniso));
   yield 'stamp-texture';
-  const trails = Array.from({length: 20}, () => new THREE.Vector3());
+  const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
@@ -232,7 +236,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   /** Faces are lit by their own normals whichever way they wind. */
   const patchMaterial = (material, spec, glsl, call) => {
     const isPart = call === 'kyotoMotion';
-    tag(material, spec, isPart ? 'part' : 'box');
+    tag(material, spec, isPart ? MATERIAL_KIND.part : MATERIAL_KIND.box);
     // The columns are the material's own (mat.js meshLook): this function reads them and decides nothing per material.
     // Among 3D part meshes only materials with a `rock` column (mura: the stone wall) take the rock-foil branch. Its foil is gold:
     // the silver rock and its body (muraSilver) went with rock() (2026-11-24, chain-2 F4).
@@ -241,7 +245,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isRockP = isPart && spec.rockPowder;
     const isCoat = COAT_ON > 0 && spec.coat !== 'none';
     const coatClass = MESH_COAT[spec.coat];
-    const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && spec.grain === 'leaf', isGrain = isPowder || isLeaf;
+    const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
     material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isRockP ? '-rockp-v1' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
@@ -286,7 +290,7 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
   float rn = fract(sin(dot(rg, vec2(12.9898, 78.233))) * 43758.5453);
   float rl = smoothstep(-.4, .6, dot(inverseTransformDirection(normalize(vNormal), viewMatrix), normalize(uKey)));
   diffuseColor.rgb *= (.9 + .1 * rn) * mix(.78, 1.12, rl);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.43, .29, .14), (1. - smoothstep(0., 6., vLift)) * .35 * uAge);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${glslCompactVec3(AGE_COLORS.ground, ', ')}, (1. - smoothstep(0., 6., vLift)) * .35 * uAge);
 }`);
       }
       if (isPowder) {
@@ -355,7 +359,7 @@ diffuseColor.rgb *= 1. + (kyotoVnoise(vKyotoRest.xz * .23 + vKyotoRest.y * .1) -
   const patchLimbMaterial = (material, spec) => {
     // Wood is silver where the foliage is gold (Hatsune); a tree that flowers in silver keeps gold wood.
     const silver = spec.wood === 'silver', foil = silver ? 'kyotoAgedSilver(K_ROCK_FOIL_SILVER, .35)' : 'kyotoKiriGold()';
-    tag(material, spec, 'limb');
+    tag(material, spec, MATERIAL_KIND.limb);
     material.customProgramCacheKey = () => `kyoto-limb-${spec.glow ? 1 : 0}-${silver ? 's' : 'g'}-kiri-v3${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
@@ -397,7 +401,7 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
     return material;
   };
   const patchStampMaterial = (material, spec) => {
-    tag(material, spec, 'stamp');
+    tag(material, spec, MATERIAL_KIND.stamp);
     material.customProgramCacheKey = () => `kyoto-stamp-${spec.glow ? 1 : 0}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
@@ -589,12 +593,13 @@ void main() {`)
   for (const c of cords) c.cord.settle();
   const cordMaterial = physical(BOX_MATERIALS[27]);
   // The cords take no patch of their own, only the room's tint: they mirror the same environment as everything else.
-  tag(cordMaterial, BOX_MATERIALS[27], 'cord');
+  tag(cordMaterial, BOX_MATERIALS[27], MATERIAL_KIND.cord);
   cordMaterial.customProgramCacheKey = () => 'kyoto-cord';
   cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial));
   let cordMesh = null, cordCount = 0;
   const setCords = strands => {
-    const n = strands.length / STRIDE;
+    const {position, normal, stride} = BOX_VERTEX;
+    const n = strands.length / stride;
     if (!cordMesh || cordCount !== n) {
       if (cordMesh) { scene.remove(cordMesh); cordMesh.geometry.dispose(); }
       const g = new THREE.BufferGeometry();
@@ -604,8 +609,11 @@ void main() {`)
     }
     const pos = cordMesh.geometry.attributes.position, nor = cordMesh.geometry.attributes.normal;
     for (let i = 0; i < n; i++) {
-      pos.array[i * 3] = strands[i * STRIDE]; pos.array[i * 3 + 1] = strands[i * STRIDE + 1]; pos.array[i * 3 + 2] = strands[i * STRIDE + 2];
-      nor.array[i * 3] = strands[i * STRIDE + 3]; nor.array[i * 3 + 1] = strands[i * STRIDE + 4]; nor.array[i * 3 + 2] = strands[i * STRIDE + 5];
+      const at = i * stride;
+      for (let k = 0; k < 3; k++) {
+        pos.array[i * 3 + k] = strands[at + position + k];
+        nor.array[i * 3 + k] = strands[at + normal + k];
+      }
     }
     pos.needsUpdate = nor.needsUpdate = true;
   };
@@ -777,12 +785,15 @@ void main() {`)
       const addInterleaved = (byMat, getMaterial, depth) => {
         let vertices = 0;
         for (const [mat, data] of byMat) {
-          const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, 16);
-          g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 3));
-          g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, 2, 6));
-          g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, 4, 8)); g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, 4, 12));
+          const {stride, position, normal, uv, owner, style} = PART_VERTEX;
+          const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, stride);
+          g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, normal - position, position));
+          g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, uv - normal, normal));
+          g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, owner - uv, uv));
+          g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
+          g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
           group.add(mesh(g, getMaterial(mat), depth));
-          vertices += data.length / 16;
+          vertices += data.length / stride;
         }
         return vertices;
       };
@@ -1108,7 +1119,7 @@ void main() {`)
     setAge(shared.uAge.value);
     shared.uPresence.value = presence.x;
     shared.uPx.value = unitsPerPx;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < trails.length; i++) {
       const p = f.trails?.[i];
       if (p && fixedClock === null) trails[i].set(p.x, p.z, trailIntensity(p.time, f.time, f.still));
       else trails[i].set(0, 0, 0);

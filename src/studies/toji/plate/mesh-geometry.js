@@ -7,6 +7,22 @@ export const VERTEX_FLOATS = 8;
 export const TRIANGLE_FLOATS = 3 * VERTEX_FLOATS;
 export const VERTEX_OFFSET = Object.freeze({x: 0, y: 1, z: 2, nx: 3, ny: 4, nz: 5, u: 6, v: 7});
 
+// The packed vertex starts with the unpacked geometry, followed by two vec4 attributes.
+const OWNER_OFFSET = VERTEX_FLOATS, STYLE_OFFSET = OWNER_OFFSET + 4;
+export const PART_VERTEX = Object.freeze({
+  position: VERTEX_OFFSET.x, normal: VERTEX_OFFSET.nx, uv: VERTEX_OFFSET.u,
+  owner: OWNER_OFFSET, style: STYLE_OFFSET, stride: STYLE_OFFSET + 4,
+  mat: STYLE_OFFSET + 1, birdFlag: STYLE_OFFSET + 2, bias: STYLE_OFFSET + 3,
+});
+
+/** Append an unpacked vertex and its owner/style attributes in the GPU layout. */
+export function appendPartVertex(out, vertices, from, owner, style) {
+  const at = out.length;
+  for (let i = 0; i < VERTEX_FLOATS; i++) out[at + i] = vertices[from + i];
+  for (let i = 0; i < PART_VERTEX.style - PART_VERTEX.owner; i++) out[at + PART_VERTEX.owner + i] = owner[i];
+  for (let i = 0; i < PART_VERTEX.stride - PART_VERTEX.style; i++) out[at + PART_VERTEX.style + i] = style[i];
+}
+
 const isFiniteVec = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 const assertMat = (mat, fn) => {
   if (!Number.isInteger(mat) || mat <= 0) throw new Error(`${fn}: invalid material ${mat}`);
@@ -331,18 +347,11 @@ export function packMeshes(parts) {
     for (const chunk of p.mesh) {
       assertMat(chunk.mat, `packMeshes(${p.id})`);
       const v = chunk.vertices;
-      if (!Array.isArray(v) || v.length === 0 || v.length % 24 !== 0) {
+      if (!Array.isArray(v) || v.length === 0 || v.length % TRIANGLE_FLOATS !== 0) {
         throw new Error(`packMeshes(${p.id}): invalid chunk vertices`);
       }
-      for (let i = 0; i < v.length; i += 8) {
-        out.push(
-          v[i], v[i + 1], v[i + 2],
-          v[i + 3], v[i + 4], v[i + 5],
-          v[i + 6], v[i + 7],
-          p.index, p.foot, p.anchor[0], p.anchor[1],
-          p.hinge, chunk.mat, 0, p.bias,
-        );
-      }
+      const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, chunk.mat, 0, p.bias];
+      for (let i = 0; i < v.length; i += VERTEX_FLOATS) appendPartVertex(out, v, i, owner, style);
     }
   }
   return new Float32Array(out);

@@ -1,6 +1,6 @@
 // Explicit 3D builders for torii and kakezukuri (Kiyomizu stage).
 // Pure geometry returning plate parts with `mesh` + projected picking `fills`, zero `thick`.
-import {MAT, KIND} from './vocab.js';
+import {MAT, KIND, basePart} from './vocab.js';
 import {extrudeConvex, sweepHalfTube, ribbonMesh} from './mesh-geometry.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -9,9 +9,7 @@ const quad = (a, c, b, n = 10) => Array.from({length: n + 1}, (_, i) => {
   return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
 });
 /** @returns {import('./vocab.js').Part} */
-const part = (id, kind, layer, mat, anchor, extra = {}) => ({
-  id, kind, group: id, order: 0, layer, mat, reach: .7, thick: 0, bias: 0, anchor, fills: [], lines: [], ...extra,
-});
+const part = (id, kind, layer, mat, anchor, extra = {}) => basePart(id, kind, layer, mat, anchor, {reach: .7, ...extra});
 
 /** Chamfers every corner of a convex 2D polygon by at most `chamfer` units. */
 function chamferConvex(pts, chamfer) {
