@@ -7,7 +7,10 @@ export const ZOOM_MIN=1,ZOOM_MAX=3,ZOOM_STEP=1.4;
 const PIXEL_CAP=2.2e6;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
-export function baseHalf(aspect){const halfW=Math.max(475,340*aspect);return {halfW,halfH:halfW/aspect};}
+/** Half extents of the reference frame, in camera-plane units. */
+export const BASE_HALF = Object.freeze({w: 475, h: 340});
+
+export function baseHalf(aspect){const halfW=Math.max(BASE_HALF.w,BASE_HALF.h*aspect);return {halfW,halfH:halfW/aspect};}
 export function clampZoom(zoom){return clamp(zoom,ZOOM_MIN,ZOOM_MAX);}
 /** Above this the cabinet is "in hand": one finger pans instead of switching cabinets. */
 export function isZoomed(zoom){return zoom>1.02;}

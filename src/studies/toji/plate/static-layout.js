@@ -1,8 +1,8 @@
 // Where the still picture of a plate lies on a canvas (see static-plate.js). Pure maths, kept apart so it can be tested without Vite.
-import {viewBox} from '../view.js';
+import {BASE_HALF, viewBox} from '../view.js';
 
-/** The camera-plane box every picture covers: centred on the origin, REF_W x REF_H units (the home view at zoom 1 on a 950:680 canvas). */
-export const REF_W = 950, REF_H = 680;
+/** The camera-plane box every picture covers: centred on the origin, REF_W x REF_H units (the home view at zoom 1 on a canvas of the same aspect). */
+export const REF_W = BASE_HALF.w * 2, REF_H = BASE_HALF.h * 2;
 
 /**
  * The CSS that lays a picture over an element showing the camera-plane box (zoom, cx, cy) at the given size, in px:

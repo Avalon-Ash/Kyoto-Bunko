@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lookAt,multiply,ortho,groundPoint} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
-import {baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
+import {BASE_HALF,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
 
 const VIEW=lookAt(EYE,TARGET);
 const camera=(aspect,zoom=1,cx=0,cy=0)=>{const v=viewBox(aspect,zoom,cx,cy);return multiply(ortho(v.left,v.right,v.bottom,v.top,NEAR,FAR),VIEW);};
@@ -10,7 +10,7 @@ const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 
 test('zoom 1 with no pan is the original home framing',()=>{
   for(const aspect of [390/550,1,1440/700]){
-    const halfW=Math.max(475,340*aspect),v=viewBox(aspect,1,0,0);
+    const halfW=Math.max(BASE_HALF.w,BASE_HALF.h*aspect),v=viewBox(aspect,1,0,0);
     assert.deepEqual([v.left,v.right,v.bottom,v.top],[-halfW,halfW,-halfW/aspect,halfW/aspect]);
   }
 });

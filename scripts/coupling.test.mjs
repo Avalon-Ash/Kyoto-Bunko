@@ -72,3 +72,15 @@ const agedCopies = agedColors.map(color => rgb(color));
 fence(5, [pack, renderer], src => agedCopies.some(detect => detect(src)),
   agedColors.map(color => 'vec3(' + color.map(v => v.toExponential()).join(', ') + ')'),
   ['${glslCompactVec3(AGE_COLORS.ground)}', 'vec3(' + AGE_COLORS.ground.map(v => v + 1).join(',') + ')']);
+
+const {BASE_HALF} = await import('../src/studies/toji/view.js');
+const halves = Object.values(BASE_HALF);
+const frameCopies = halves.flatMap(half => [half, half * 2, half * 4]).map(v => numeric(literal(v)));
+fence(10, [toji + 'plate/static-layout.js', 'scripts/plate-fallback-shots.mjs',
+  'scripts/bunko-zoom.test.mjs', 'scripts/static-plate.test.mjs', 'scripts/toji-study.test.mjs'],
+src => frameCopies.some(detect => detect(src)),
+halves.flatMap(half => ['Math.max(' + half.toExponential() + ', h * aspect)', 'Math.round(' + half * 2 + '.00 * SCALE)']),
+['Math.max(BASE_HALF.w, BASE_HALF.h * aspect)', 'Math.round(REF_W * SCALE)']);
+fence('10 view', [toji + 'view.js'], numeric('Math\\.max\\(\\s*', literal(BASE_HALF.w), '\\s*,\\s*', literal(BASE_HALF.h), '\\s*\\*'),
+  ['Math.max(' + BASE_HALF.w + ', ' + BASE_HALF.h + '.0 * aspect)'],
+  ['Math.max(BASE_HALF.w, BASE_HALF.h * aspect)']);
