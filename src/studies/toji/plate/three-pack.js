@@ -4,6 +4,7 @@ import {MAT, KIND} from './vocab.js';
 import {MAT_LOOK, lookOf, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
+import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {packMeshes} from './mesh-geometry.js';
 import {limbMesh, stampInstances} from './limbs.js';
@@ -646,7 +647,7 @@ ${COAT_GLSL}
 uniform vec3 uView, uKey, uLamp;
 uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
-uniform vec3 uTrails[20];
+uniform vec3 uTrails[${FEEL.trailMaxPoints}];
 uniform sampler2D uSoft0, uIdent0;
 ${LID_GLSL}
 const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=vec3(.66,.66,.64);
@@ -992,7 +993,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   vec2 grad=gs+vec2((fx1.g-fx0.g)*cH+(fx1.b-fx0.b)*lH,(fz1.g-fz0.g)*cH+(fz1.b-fz0.b)*lH)/(2.*eC)*mix(.55,1.,rise);
   grad*=min(1.,2.4/max(length(grad),1e-4));
   mWake=0.;float ring=0.;
-  for(int i=0;i<20;i++){
+  for(int i=0;i<${FEEL.trailMaxPoints};i++){
     vec2 d=vKyotoWorld.xz-uTrails[i].xy;float dd=dot(d,d),tw=uTrails[i].z;
     mWake=max(mWake,exp(-dd/900.)*tw);
     float l=sqrt(dd);ring+=tw*exp(-l/46.)*sin(l*.55-(1.-tw)*26.);

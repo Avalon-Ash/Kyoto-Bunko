@@ -51,3 +51,17 @@ const {M_LUMA} = await import('../src/studies/toji/plate/three-pack.js');
 fence(14, [pack], rgb(M_LUMA),
   ['vec3(' + M_LUMA.join(',') + ')', 'vec3(' + M_LUMA.map(v => v.toExponential()).join(', ') + ')'],
   ['${lumaGlsl}', 'vec3(' + [M_LUMA[0], M_LUMA[1], M_LUMA[2] + 1].join(',') + ')']);
+
+const {FEEL} = await import('../src/studies/toji/feel.js');
+const trailCount = literal(FEEL.trailMaxPoints);
+const trailCopies = [
+  numeric('uTrails\\s*\\[\\s*', trailCount, '\\s*\\]'),
+  numeric('for\\s*\\([^;]*;\\s*i\\s*<\\s*', trailCount, '\\s*;'),
+  numeric('const\\s+trails\\s*=\\s*Array\\.from\\(\\s*\\{\\s*length:\\s*', trailCount),
+];
+fence(4, [pack, renderer], src => trailCopies.some(detect => detect(src)),
+  ['uniform vec3 uTrails[' + FEEL.trailMaxPoints + '];',
+    'for (let i = 0; i < ' + FEEL.trailMaxPoints.toExponential() + '; i++) {}',
+    'const trails = Array.from({length: 0x' + FEEL.trailMaxPoints.toString(16) + '});'],
+  ['uniform vec3 uTrails[${FEEL.trailMaxPoints}];',
+    'for (let i = 0; i < trails.length; i++) {}', 'const channels = Array.from({length: ' + FEEL.trailMaxPoints + '});']);

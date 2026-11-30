@@ -20,6 +20,7 @@ import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
 import {MESH_COAT} from './mat.js';
+import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
   MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
@@ -181,7 +182,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const stampTex = own(bakeStampTexture(doc, maxAniso));
   yield 'stamp-texture';
-  const trails = Array.from({length: 20}, () => new THREE.Vector3());
+  const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
@@ -1108,7 +1109,7 @@ void main() {`)
     setAge(shared.uAge.value);
     shared.uPresence.value = presence.x;
     shared.uPx.value = unitsPerPx;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < trails.length; i++) {
       const p = f.trails?.[i];
       if (p && fixedClock === null) trails[i].set(p.x, p.z, trailIntensity(p.time, f.time, f.still));
       else trails[i].set(0, 0, 0);
