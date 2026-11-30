@@ -3,10 +3,11 @@
 // silver pieces, and the longest straight run in any outline. Pure node (no canvas): polygons are filled on a 1-unit grid.
 // Usage: node scripts/plate-doha-measure.mjs [W_NAKAGYO W_FUSHIMI ...]    (default: the two pilot wards)
 import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
-import {MAT, DOHA_TONE, FINE, lookOf} from '../src/studies/toji/plate/mat.js';
+import {DOHA_TONE, FINE, lookOf} from '../src/studies/toji/plate/mat.js';
 import {KIND, PLATE} from '../src/studies/toji/plate/vocab.js';
 
 const W = PLATE.halfW * 2, H = PLATE.halfH * 2, LID = W * H;
+const SILVER_MATS = new Set(Object.values(DOHA_TONE).flatMap(tones => 'silver' in tones ? [tones.silver.mat] : []));
 const PIECE_MATS = new Set(Object.values(DOHA_TONE).flatMap(tones => Object.values(tones).map(({mat}) => mat)));
 /**
  * What of a bank can be seen: the crest and the wedge down to where its height is 15% (0.62 of its depth); below that it is ground.
@@ -66,7 +67,7 @@ export function measureDoha(ward) {
   const pieces = [], rocks = [];
   for (const p of parts) {
     const fine = lookOf(p.mat).fine;
-    if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: p.mat === MAT.bankSilver || p.mat === MAT.sandSilver, area: area(visible(f, fine)), d: visible(f, fine), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
+    if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f, fine)), d: visible(f, fine), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
     else if (p.kind === KIND.rock && p.mesh && /^rock-/.test(p.id)) rocks.push({id: p.id, area: p.fills.reduce((s, f) => s + area(f.d), 0), d: p.fills[0].d, centre: p.centre});
   }
   const clusters = [...new Set(pieces.map(p => p.cluster))];
