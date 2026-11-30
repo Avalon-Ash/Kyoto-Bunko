@@ -4,7 +4,7 @@
 // Pan (cx, cy) is in camera-plane units; y points up, like ortho's bottom/top.
 
 export const ZOOM_MIN=1,ZOOM_MAX=3,ZOOM_STEP=1.4;
-const PIXEL_CAP=2.2e6;
+export const PIXEL_CAP=2.2e6;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
 /** Half extents of the reference frame, in camera-plane units. */

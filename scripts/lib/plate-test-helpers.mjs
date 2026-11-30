@@ -1,6 +1,8 @@
 // Shared by scripts/plate.test.mjs (behaviour tests) and scripts/plate-fences.test.mjs (scope and range fences; ADR 0014).
+import {PLATES} from '../../src/studies/toji/plate/parts.js';
+
 // Wards whose ground is already doha.js pieces (suhama tongues, banks) (hill() and gardenGround() no longer exist: every ward has been redone).
-export const dohaWards = new Set(['W_NAKAGYO', 'W_FUSHIMI', 'W_HIGASHIYAMA', 'W_KITA', 'W_MINAMI', 'W_UKYO', 'W_SAKYO', 'W_YAMASHINA', 'W_NISHIKYO', 'W_KAMIGYO', 'W_SHIMOGYO']);
+export const dohaWards = new Set(Object.keys(PLATES));
 // The wards redone in the nine-wards run (docs/plans/2026-11-16-nine-wards.md): a far mountain and a shore (their rocks became crags on 2026-11-23, plan 2026-11-22 §9.12), so
 // the cluster, piece-count, silver-share and rock-total ranges of the scattered pilot are not asked of them.
 export const mountainWards = new Set(['W_HIGASHIYAMA', 'W_KITA', 'W_MINAMI', 'W_UKYO', 'W_SAKYO', 'W_YAMASHINA']);

@@ -30,9 +30,10 @@ test('P3b compositions keep their margins and both bird feet on a solid carrier'
   for (const ward of p3bWards.filter(hasPlate)) {
     const {parts} = preparePlate(PLATES[ward]());
     for (const p of parts) {
-      const limit = p.layer === 0 ? [372, 232] : [360, 230];
+      // Flat ground can extend past the picture by this composition test's bleed allowance.
+      const bleed = p.layer === 0 ? {x: 12, z: 2} : {x: 0, z: 0};
       for (const shape of [...p.fills, ...p.lines]) for (const [x, z] of shape.d) {
-        assert.ok(Math.abs(x) <= limit[0] && Math.abs(z) <= limit[1], `${ward}: ${p.id} stays within the picture`);
+        assert.ok(Math.abs(x) <= PLATE.halfW + bleed.x && Math.abs(z) <= PLATE.halfH + bleed.z, `${ward}: ${p.id} stays within the picture`);
       }
     }
     for (const bird of parts.filter(p => p.kind === KIND.bird)) {
@@ -68,9 +69,12 @@ test('P3b ground fields reserve about a third of the lid and all eight wards are
     assert.ok(doha && !nineWards.has(ward) ? rocks >= 3 && rocks <= 20 : rocks >= 1 && rocks <= 3, `${ward} has ${doha && !nineWards.has(ward) ? 'three to twenty' : 'one to three'} rocks`);
     // Sample the source silhouettes, not shadows or material brightness. Thin line work is not a ground field.
     let bare = 0, total = 0;
-    for (let x = -356; x < 360; x += 8) for (let z = -226; z < 230; z += 8) {
-      total++;
-      if (!fills.some(p => inside([x, z], p))) bare++;
+    const step = 8;
+    for (let x = -PLATE.halfW + step / 2; x < PLATE.halfW; x += step) {
+      for (let z = -PLATE.halfH + step / 2; z < PLATE.halfH; z += step) {
+        total++;
+        if (!fills.some(p => inside([x, z], p))) bare++;
+      }
     }
     if (doha) { assert.ok(bare / total >= .35 && bare / total <= .75, `${ward} keeps its bare ground (${(100 * bare / total).toFixed(1)}%)`); continue; }
     assert.ok(bare / total >= .26 && bare / total <= .46, `${ward} reserves ${(100 * bare / total).toFixed(1)}% of its source picture`);
@@ -280,7 +284,7 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
       for(const s of p.stamps) {
         assert.ok(s.w>=1&&s.w<=160&&s.h>=1&&s.h<=160);
         assert.ok(Object.values(MAT).includes(s.mat));
-        for(const [x,z] of stampOutline(s)) assert.ok(Math.abs(x)<=360&&Math.abs(z)<=230,ward+': '+p.id+' stamp stays on lid');
+        for(const [x,z] of stampOutline(s)) assert.ok(Math.abs(x)<=PLATE.halfW&&Math.abs(z)<=PLATE.halfH,ward+': '+p.id+' stamp stays on lid');
       }
     }
     assert.ok(limbMesh(trees).every(Number.isFinite));assert.ok(stampInstances(trees).every(Number.isFinite));

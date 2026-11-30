@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lookAt,multiply,ortho,groundPoint} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
-import {BASE_HALF,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
+import {BASE_HALF,PIXEL_CAP,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
 
 const VIEW=lookAt(EYE,TARGET);
 const camera=(aspect,zoom=1,cx=0,cy=0)=>{const v=viewBox(aspect,zoom,cx,cy);return multiply(ortho(v.left,v.right,v.bottom,v.top,NEAR,FAR),VIEW);};
@@ -54,7 +54,7 @@ test('only a real close-up switches the drag to panning',()=>{
 test('close-up resolution rises but stays within the canvas budget',()=>{
   assert.equal(renderDpr(3,1,390,550),1.5);
   assert.equal(renderDpr(3,2,390,550),2);
-  const big=renderDpr(3,2,1440,900);assert.ok(1440*900*big*big<=2.2e6+1||big===1.5);
+  const big=renderDpr(3,2,1440,900);assert.ok(1440*900*big*big<=PIXEL_CAP+1||big===1.5);
 });
 test('double tap needs two quick taps in the same place',()=>{
   const a={x:100,y:100,time:0};

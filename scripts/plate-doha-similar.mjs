@@ -5,7 +5,7 @@
 //   floor      the same control points with two different seeds: what the jitter alone makes (the median over the pieces)
 //   threshold  FLOOR_X times the floor of that kind (tongues and rocks: the tongues' floor; banks: the banks'), never under MIN_DIST: a pair under it is called a copy, and the test fails
 // Usage: node scripts/plate-doha-similar.mjs [W_NAKAGYO W_FUSHIMI ...]
-import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
+import {PLATES, platePieces, preparePlate} from '../src/studies/toji/plate/parts.js';
 import {FINE, lookOf} from '../src/studies/toji/plate/mat.js';
 import {KIND} from '../src/studies/toji/plate/vocab.js';
 import {tongueGeom, bankGeom} from '../src/studies/toji/plate/doha.js';
@@ -74,14 +74,13 @@ function floorOf(spec, kind) {
 }
 
 export async function similar(ward) {
-  const mod = await import(`../src/studies/toji/plate/${{W_FUSHIMI: 'fushimi', W_NAKAGYO: 'nakagyo', W_HIGASHIYAMA: 'higashiyama', W_KITA: 'kita', W_MINAMI: 'minami', W_UKYO: 'ukyo', W_SAKYO: 'sakyo', W_YAMASHINA: 'yamashina', W_NISHIKYO: 'nishikyo', W_KAMIGYO: 'kamigyo', W_SHIMOGYO: 'shimogyo'}[ward]}.js`);
   const {parts} = preparePlate(PLATES[ward]());
   const tong = [], bank = [], rocks = [];
   for (const p of parts) {
     if (p.kind === KIND.hill) for (const f of p.fills) { const id = p.id + '#' + (tong.length + bank.length); if (lookOf(p.mat).fine === FINE.powder) tong.push({id, sig: radial(f.d)}); else if (f.wedge) bank.push({id, sig: crest(f.wedge.ridge)}); }
     if (p.kind === KIND.rock && /^rock-/.test(p.id)) rocks.push({id: p.id, sig: radial(p.fills[0].d)});
   }
-  const specs = Object.values(mod.PIECES).flat(), tspec = specs.filter(q => q.p), bspec = specs.filter(q => q.ridge);
+  const specs = Object.values(platePieces(ward)).flat(), tspec = specs.filter(q => q.p), bspec = specs.filter(q => q.ridge);
   const tf = tspec.length ? floorOf(tspec, 'tongue') : 0, bf = bspec.length ? floorOf(bspec, 'bank') : 0;
   const thr = f => +Math.max(MIN_DIST, FLOOR_X * f).toFixed(3), threshold = {tongues: thr(tf), banks: thr(bf), rocks: thr(tf)};
   return {ward, floor: {tongues: +tf.toFixed(4), banks: +bf.toFixed(4)}, threshold,

@@ -43,6 +43,9 @@ const COAT_ON = Number.isFinite(COAT_PARAM) && COAT_PARAM > 0 ? Math.min(1, COAT
 const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
+/** Material kinds emitted by the renderer's dev mask hook. */
+export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', box: 'box', cord: 'cord'});
+
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const STRIDE = 10;
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
@@ -233,7 +236,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   /** Faces are lit by their own normals whichever way they wind. */
   const patchMaterial = (material, spec, glsl, call) => {
     const isPart = call === 'kyotoMotion';
-    tag(material, spec, isPart ? 'part' : 'box');
+    tag(material, spec, isPart ? MATERIAL_KIND.part : MATERIAL_KIND.box);
     // The columns are the material's own (mat.js meshLook): this function reads them and decides nothing per material.
     // Among 3D part meshes only materials with a `rock` column (mura: the stone wall) take the rock-foil branch. Its foil is gold:
     // the silver rock and its body (muraSilver) went with rock() (2026-11-24, chain-2 F4).
@@ -356,7 +359,7 @@ diffuseColor.rgb *= 1. + (kyotoVnoise(vKyotoRest.xz * .23 + vKyotoRest.y * .1) -
   const patchLimbMaterial = (material, spec) => {
     // Wood is silver where the foliage is gold (Hatsune); a tree that flowers in silver keeps gold wood.
     const silver = spec.wood === 'silver', foil = silver ? 'kyotoAgedSilver(K_ROCK_FOIL_SILVER, .35)' : 'kyotoKiriGold()';
-    tag(material, spec, 'limb');
+    tag(material, spec, MATERIAL_KIND.limb);
     material.customProgramCacheKey = () => `kyoto-limb-${spec.glow ? 1 : 0}-${silver ? 's' : 'g'}-kiri-v3${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
@@ -398,7 +401,7 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
     return material;
   };
   const patchStampMaterial = (material, spec) => {
-    tag(material, spec, 'stamp');
+    tag(material, spec, MATERIAL_KIND.stamp);
     material.customProgramCacheKey = () => `kyoto-stamp-${spec.glow ? 1 : 0}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
@@ -590,7 +593,7 @@ void main() {`)
   for (const c of cords) c.cord.settle();
   const cordMaterial = physical(BOX_MATERIALS[27]);
   // The cords take no patch of their own, only the room's tint: they mirror the same environment as everything else.
-  tag(cordMaterial, BOX_MATERIALS[27], 'cord');
+  tag(cordMaterial, BOX_MATERIALS[27], MATERIAL_KIND.cord);
   cordMaterial.customProgramCacheKey = () => 'kyoto-cord';
   cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial));
   let cordMesh = null, cordCount = 0;
