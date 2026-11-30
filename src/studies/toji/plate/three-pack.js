@@ -9,6 +9,10 @@ import {packMeshes} from './mesh-geometry.js';
 import {limbMesh, stampInstances} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
 
+/** Luminance weights shared by the box surfaces and the picture on the lid. */
+export const M_LUMA = [.3, .55, .15];
+const lumaGlsl = glslCompactVec3(M_LUMA);
+
 /** MAT → a raised part's MeshPhysicalMaterial parameters and shader columns: the `mesh` column of MAT_LOOK (mat.js). */
 export const MATERIALS = Object.freeze(Object.fromEntries(Object.entries(MAT_LOOK).filter(([, row]) => row.mesh).map(([id, row]) => [id, row.mesh])));
 
@@ -41,7 +45,7 @@ export const BOX_INNER_FRAG_GLSL = `
   vec3 nn=abs(normalize(vKyotoSideN)),w=vKyotoSideW;
   vec2 sp=nn.y>.6?w.xz:(nn.x>nn.z?w.zy:w.xy);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
-  float lit=dot(outgoingLight,vec3(.3,.55,.15));
+  float lit=dot(outgoingLight,${lumaGlsl});
   vec3 nj=mNashiji(1.05,M_GOLD)*vec3(1.,.86,.62);
   outgoingLight=mix(outgoingLight*.55,nj*(.5+2.3*lit),.8);
 }`;
@@ -59,7 +63,7 @@ export const BOX_PAPER_FRAG_GLSL = `
     vec2 g=floor(sp/7.),f=fract(sp/7.)-.5,o=(mHash2(g)-.5)*.4;float h=mHash(g+7.);
     float sq=step(max(abs(f.x-o.x),abs(f.y-o.y)),.2+.14*h)*step(.8-.55*cloud,h);
     float dust=step(.9-.34*cloud,mHash(floor(sp/1.5)+3.));
-    float lit=dot(outgoingLight,vec3(.3,.55,.15));
+    float lit=dot(outgoingLight,${lumaGlsl});
     outgoingLight*=mix(vec3(1.),vec3(.90,.80,.62),cloud*.8);
     outgoingLight=mix(outgoingLight,vec3(.80,.50,.13)*(.5+.7*lit),max(sq,dust*.8));
   }
@@ -333,6 +337,10 @@ void kyotoMotion(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
 
 /** A number as a GLSL float, written out in full (String, not toFixed), so the shader holds exactly the table's value. */
 function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
+/** Use the compact spelling of legacy inline colors so the generated shaders keep their cache keys. */
+export function glslCompactVec3(color, separator = ',') {
+  return `vec3(${color.map(v => glslFloat(v).replace(/^(-?)0\./, '$1.')).join(separator)})`;
+}
 const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
 /**
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
@@ -854,7 +862,7 @@ vec3 mNashiji(float dens,vec3 tint){
   return col+glint*(1.+2.2*mBand*mix(1.,M_AGE_GLOSS,uAge)+1.2*sheen)+M_AGE_VEIL*uAge*(mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh)+mCoat()*.18;
 }
 vec3 mMetal(vec3 f0,float rise){
-  f0=mix(f0,vec3(dot(f0,vec3(.3,.55,.15)))*vec3(1.05,1.,.90),M_AGE_PALE*uAge);
+  f0=mix(f0,vec3(dot(f0,${lumaGlsl}))*vec3(1.05,1.,.90),M_AGE_PALE*uAge);
   vec3 c=f0*f0*mMetA+f0*mMetB*.85+mix(f0,vec3(1.),.14)*mMetC;
   return mix(c*vec3(.80,.60,.36)*.8,c,smoothstep(.12,.85,rise));
 }
@@ -907,7 +915,7 @@ vec4 mFinish(vec3 c,float a){
     c=c*T+mCoat()*(1.-T)*.3;
   }
 #endif
-  c*=1.25;float l=max(dot(c,vec3(.3,.55,.15)),1e-4),t=l/(1.+l*.42);
+  c*=1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
   c=mix(c*(t/l),vec3(t),smoothstep(.9,2.6,l)*.55);c=min(c,vec3(1.));
   c=mix(c,c*vec3(.92,.96,1.05)+vec3(.003,.005,.009),uNight*.6);
   return vec4(pow(c,vec3(.4545)),a);

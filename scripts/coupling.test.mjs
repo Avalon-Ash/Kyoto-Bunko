@@ -43,3 +43,11 @@ fence(13, [toji + 'study.js', toji + 'study-chrome.js'],
   numeric(String.raw`\.textContent\s*=\s*\x60[^\r\n]*\}\s*/\s*`, literal(undefined), String.raw`\s*\x60`),
   ['.textContent = `${number} / 12`', '.textContent=`${name} - ${index} / 1.2e1`'],
   ['.textContent = `${index} / ${CABINETS.length}`', 'const mean = total / 12;']);
+
+const rgb = (color, constructor = '\\bvec3') => numeric(
+  constructor + '\\(\\s*', literal(color[0]), '\\s*,\\s*', literal(color[1]), '\\s*,\\s*', literal(color[2]), '\\s*\\)',
+);
+const {M_LUMA} = await import('../src/studies/toji/plate/three-pack.js');
+fence(14, [pack], rgb(M_LUMA),
+  ['vec3(' + M_LUMA.join(',') + ')', 'vec3(' + M_LUMA.map(v => v.toExponential()).join(', ') + ')'],
+  ['${lumaGlsl}', 'vec3(' + [M_LUMA[0], M_LUMA[1], M_LUMA[2] + 1].join(',') + ')']);
