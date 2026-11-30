@@ -71,6 +71,7 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
 const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, grain: null, wood: 'gold'};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
+export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
 const LOOK_DEFAULT = {ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
 const look = (over = {}, mesh = null) => Object.freeze({...LOOK_DEFAULT, ...over, mesh: mesh && meshLook(mesh)});

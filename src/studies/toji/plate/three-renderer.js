@@ -20,7 +20,7 @@ import {bakeStamps} from './stamps.js';
 import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {AGE_COLORS, MESH_COAT} from './mat.js';
+import {AGE_COLORS, hasLeafGrain, MESH_COAT} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
@@ -245,7 +245,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isRockP = isPart && spec.rockPowder;
     const isCoat = COAT_ON > 0 && spec.coat !== 'none';
     const coatClass = MESH_COAT[spec.coat];
-    const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && spec.grain === 'leaf', isGrain = isPowder || isLeaf;
+    const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
     material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isRockP ? '-rockp-v1' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);

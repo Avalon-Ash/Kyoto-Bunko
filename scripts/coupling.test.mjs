@@ -116,3 +116,16 @@ src => vertexCopies.some(detect => detect(src)),
   'const i = v * BOX_STRIDE, mat = data[i + ' + BOX_VERTEX.mat + ']'],
 ['new THREE.InterleavedBuffer(data, PART_VERTEX.stride)', 'const n = strands.length / BOX_VERTEX.stride',
   'const radius = width / ' + PART_VERTEX.stride, 'v.subarray(owner, style)']);
+
+const {GRAIN_UV_OFFSET, GRAIN_UV_THRESHOLD} = await import('../src/studies/toji/plate/three-pack.js');
+const grainCopies = [
+  src => /\bchunk\.mat\s*[!=]=+\s*MAT\.gold\b|\bMAT\.gold\s*[!=]=+\s*chunk\.mat\b/.test(src),
+  numeric('out\\[[^\\]]+\\]\\s*=\\s*', literal(GRAIN_UV_OFFSET), '\\s*\\+'),
+  numeric('vKyotoUv\\.x\\s*-\\s*', literal(GRAIN_UV_OFFSET)),
+  numeric('step\\(\\s*', literal(GRAIN_UV_THRESHOLD), '\\s*,\\s*vKyotoUv\\.x\\b'),
+];
+fence(7, [pack], src => grainCopies.some(detect => detect(src)),
+  ['if (chunk.mat !== MAT.gold) return chunk;', 'out[i + u] = ' + GRAIN_UV_OFFSET.toExponential() + ' + across',
+    'vKyotoUv.x - ' + GRAIN_UV_OFFSET + '.', 'step(' + GRAIN_UV_THRESHOLD + '.0, vKyotoUv.x)'],
+  ['hasLeafGrain(lookOf(chunk.mat).mesh)', 'out[i + u] = GRAIN_UV_OFFSET + across',
+    'step(' + GRAIN_UV_THRESHOLD.toExponential() + ', vKyotoUv.y)']);

@@ -1,12 +1,12 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
 import {MAT, KIND} from './vocab.js';
-import {MAT_LOOK, lookOf, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
+import {MAT_LOOK, lookOf, hasLeafGrain, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
-import {packMeshes, PART_VERTEX, VERTEX_FLOATS} from './mesh-geometry.js';
+import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
 import {BOX_VERTEX} from './box.js';
 import {limbMesh, stampInstances} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
@@ -109,19 +109,30 @@ export function placedMesh(p) {
   return shiftChunks(p.mesh, cx - p.feet0[0], cz - p.feet0[1], true);
 }
 
+/** Shift encoded grain UVs away from ordinary texture coordinates. The shader tests halfway to the offset. */
+export const GRAIN_UV_OFFSET = 1000;
+export const GRAIN_UV_THRESHOLD = GRAIN_UV_OFFSET / 2;
+
 /**
- * Gold leaf on a long member shows the wood under it. A MAT.gold chunk at least 1.6 times longer than it is wide, in plan,
- * gets uv = (1000 + across, along) so the shader can run a grain down its length; any other chunk keeps its uv (and gets no grain).
+ * Leaf on a long member shows the wood under it. Encode UV as (offset + across, along) on slender leaf-coated chunks;
+ * other chunks keep their UVs.
  */
 export function grainUv(chunk) {
-  if (chunk.mat !== MAT.gold) return chunk;
+  if (!hasLeafGrain(lookOf(chunk.mat).mesh)) return chunk;
   const v = chunk.vertices;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (let i = 0; i < v.length; i += 8) { x0 = Math.min(x0, v[i]); x1 = Math.max(x1, v[i]); z0 = Math.min(z0, v[i + 2]); z1 = Math.max(z1, v[i + 2]); }
+  const {x, z, u, v: uvV} = VERTEX_OFFSET;
+  for (let i = 0; i < v.length; i += VERTEX_FLOATS) {
+    x0 = Math.min(x0, v[i + x]); x1 = Math.max(x1, v[i + x]);
+    z0 = Math.min(z0, v[i + z]); z1 = Math.max(z1, v[i + z]);
+  }
   const dx = x1 - x0, dz = z1 - z0, long = Math.max(dx, dz), short = Math.min(dx, dz);
   if (long < 6 || long < 1.6 * short) return chunk;
   const out = v.slice(), alongX = dx > dz;
-  for (let i = 0; i < v.length; i += 8) { out[i + 6] = 1000 + (alongX ? v[i + 2] : v[i]); out[i + 7] = alongX ? v[i] : v[i + 2]; }
+  for (let i = 0; i < v.length; i += VERTEX_FLOATS) {
+    out[i + u] = GRAIN_UV_OFFSET + v[i + (alongX ? z : x)];
+    out[i + uvV] = v[i + (alongX ? x : z)];
+  }
   return {...chunk, vertices: out};
 }
 
@@ -408,11 +419,11 @@ float kyotoVnoise(vec2 p){
 }
 float kyotoPowderFine(){ return 1.-smoothstep(.5,1.4,length(fwidth(vKyotoRest))*K_POW_FREQ); }
 float kyotoPowderDensity(){ return kyotoVnoise(vKyotoRest.xz*.11+vKyotoRest.y*.07)*.6+kyotoVnoise(vKyotoRest.xz*.37-vKyotoRest.y*.2)*.4; }
-float kyotoLeafOn(){ return step(500.,vKyotoUv.x); }
+float kyotoLeafOn(){ return step(${glslFloat(GRAIN_UV_THRESHOLD)},vKyotoUv.x); }
 float kyotoLeafFine(){ return kyotoLeafOn()*(1.-smoothstep(.5,1.4,length(fwidth(vKyotoUv))*K_LEAF_FREQ)); }
 // Wood under the foil: lines run along the member (uv.y), wander slowly, and come in two widths.
 float kyotoWood(){
-  float across=vKyotoUv.x-1000., along=vKyotoUv.y;
+  float across=vKyotoUv.x-${glslFloat(GRAIN_UV_OFFSET)}, along=vKyotoUv.y;
   float wander=kyotoVnoise(vec2(along*.045,across*.31))*3.;
   return kyotoVnoise(vec2(across*K_LEAF_FREQ+wander,along*.018))*.6+kyotoVnoise(vec2(across*K_LEAF_FREQ*2.7+wander,along*.04))*.4;
 }`;
