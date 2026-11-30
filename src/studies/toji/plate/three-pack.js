@@ -1,7 +1,7 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
 import {MAT, KIND} from './vocab.js';
-import {MAT_LOOK, lookOf, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
+import {MAT_LOOK, lookOf, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
@@ -416,14 +416,14 @@ float kyotoWood(){
 
 /** Shared diamond-halftone kirikane & gold/oxidized-silver helpers for tree trunks and rock bodies. */
 export const PART_KIRIKANE_GLSL = `
-const vec3 K_M_OXID=vec3(.66,.66,.64); // oxidized silver-grey on shaded faces (matches M_OXID)
+const vec3 K_M_OXID=${glslCompactVec3(AGE_COLORS.silver.oxid)}; // oxidized silver-grey on shaded faces (matches M_OXID)
 const vec3 K_KIRI_GOLD=vec3(.92,.62,.14); // bright cut-gold foil color for halftone kirikane pieces
 const vec3 K_KIRI_GOLD_AGED=vec3(.80,.66,.40); // the same foil gone pale and flat with age
 vec3 kyotoKiriGold(){return mix(K_KIRI_GOLD,K_KIRI_GOLD_AGED,uAge);}
 // Silver sulphides with age: K_TARNISH is what is left of it at age 1 (a warm dark grey). k is how exposed the place
 // is to it: 1 in the hollows and the shade, less on ridges and foil that handling keeps rubbed bright.
-const vec3 K_TARNISH=vec3(.46,.42,.36);
-const vec3 K_ROCK_FOOT=vec3(.43,.29,.14); // the aged ground's tone, which a rock keeps at its foot
+const vec3 K_TARNISH=${glslCompactVec3(AGE_COLORS.silver.tarnish)};
+const vec3 K_ROCK_FOOT=${glslCompactVec3(AGE_COLORS.ground)}; // the aged ground's tone, which a rock keeps at its foot
 const float K_ROCK_FOOT_H=9., K_ROCK_FOOT_AMT=.6; // how high the ground's tone climbs the rock, and how fully it takes it
 vec3 kyotoAgedSilver(vec3 c,float k){return c*mix(vec3(1.),K_TARNISH,clamp(uAge*k,0.,1.));}
 const vec3 K_ROCK_BODY_GOLD=vec3(.45,.29,.09); // dark bronze ground between the gold foil on the lit face of a rock
@@ -650,7 +650,7 @@ ${ROOM_GLSL}
 uniform vec3 uTrails[${FEEL.trailMaxPoints}];
 uniform sampler2D uSoft0, uIdent0;
 ${LID_GLSL}
-const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=vec3(.66,.66,.64);
+const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,.85,.83), M_LACQ=vec3(.020,.015,.013), M_AMBER=vec3(1.,.86,.58), M_OXID=${glslCompactVec3(AGE_COLORS.silver.oxid)};
 const float M_AMB=.17, M_KEY=.44, M_POOL=1.75;
 // The lacquer's window (ThreeRT reference, docs/agent-runs/2026-11-14-threert-reference.md L3), in two layers: the
 // coat mirrors a narrow warm-white band (M_BAND_*), and the powder under it a broad gold sheen that brightens the
@@ -672,7 +672,7 @@ const float M_AGE_BOKASHI=2.4;
 const float M_AGE_HAZE=1.1, M_AGE_MURA=.26, M_AGE_WEAR=.3;
 const vec3 M_UNDER=vec3(.21,.075,.04);
 const vec3 M_CORAL=vec3(.60,.115,.06);
-const vec3 M_TARNISH=vec3(.46,.42,.36);
+const vec3 M_TARNISH=${glslCompactVec3(AGE_COLORS.silver.tarnish)};
 const float M_AGE_GLOSS=.35, M_AGE_SHEEN=.25, M_AGE_POOL=.28, M_AGE_PALE=.42;
 const float M_BAND_SWEEP=6.5, M_BAND_FALL=1., M_BAND_WIDTH=2.2, M_BAND_GAIN=.14, M_SHEEN_WIDTH=.35, M_SHEEN_GAIN=.55;
 const mat2 M_R1=mat2(.940,.342,-.342,.940), M_R2=mat2(.766,-.643,.643,.766), M_R3=mat2(.5,.866,-.866,.5);

@@ -65,3 +65,10 @@ fence(4, [pack, renderer], src => trailCopies.some(detect => detect(src)),
     'const trails = Array.from({length: 0x' + FEEL.trailMaxPoints.toString(16) + '});'],
   ['uniform vec3 uTrails[${FEEL.trailMaxPoints}];',
     'for (let i = 0; i < trails.length; i++) {}', 'const channels = Array.from({length: ' + FEEL.trailMaxPoints + '});']);
+
+const {AGE_COLORS} = await import('../src/studies/toji/plate/mat.js');
+const agedColors = [...Object.values(AGE_COLORS.silver), AGE_COLORS.ground];
+const agedCopies = agedColors.map(color => rgb(color));
+fence(5, [pack, renderer], src => agedCopies.some(detect => detect(src)),
+  agedColors.map(color => 'vec3(' + color.map(v => v.toExponential()).join(', ') + ')'),
+  ['${glslCompactVec3(AGE_COLORS.ground)}', 'vec3(' + AGE_COLORS.ground.map(v => v + 1).join(',') + ')']);

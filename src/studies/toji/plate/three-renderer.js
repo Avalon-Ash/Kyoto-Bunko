@@ -19,14 +19,14 @@ import {bakeStamps} from './stamps.js';
 import {createCord, cordTube} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {MESH_COAT} from './mat.js';
+import {AGE_COLORS, MESH_COAT} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
   MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
   mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL,
+  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_VERT_GLSL, MAKIE_MIST_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
@@ -287,7 +287,7 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
   float rn = fract(sin(dot(rg, vec2(12.9898, 78.233))) * 43758.5453);
   float rl = smoothstep(-.4, .6, dot(inverseTransformDirection(normalize(vNormal), viewMatrix), normalize(uKey)));
   diffuseColor.rgb *= (.9 + .1 * rn) * mix(.78, 1.12, rl);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.43, .29, .14), (1. - smoothstep(0., 6., vLift)) * .35 * uAge);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${glslCompactVec3(AGE_COLORS.ground, ', ')}, (1. - smoothstep(0., 6., vLift)) * .35 * uAge);
 }`);
       }
       if (isPowder) {
