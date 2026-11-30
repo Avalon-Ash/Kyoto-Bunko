@@ -10,7 +10,7 @@
 // A cluster is one group with up to two parts: its gold pieces and its silver pieces (the part limit is 64).
 // Pure geometry. The painting of a bank's wedge and the string of cut gold is in bake.js (paintWedge, paintKiriString).
 import {DOHA_TONE} from './mat.js';
-import {KIND, rand, PLATE} from './vocab.js';
+import {KIND, rand, PLATE, basePart} from './vocab.js';
 
 const TAU = Math.PI * 2;
 /** The most a seed may move any point of a hand-written outline, in plate units. */
@@ -66,7 +66,7 @@ function shake(pts, closed, seed) {
 }
 
 const pathOf = (pts, from, to) => pts.slice(Math.round(from * (pts.length - 1)), Math.round(to * (pts.length - 1)) + 1).map(q => [q[0], q[1]]);
-const part = (id, group, mat, anchor, extra = {}) => ({id, kind: KIND.hill, group, order: 0, layer: 0, mat, reach: .5, thick: 0, bias: 0, anchor, fills: [], lines: [], ...extra});
+const part = (id, group, mat, anchor, extra = {}) => basePart(id, KIND.hill, 0, mat, anchor, {group, reach: .5, ...extra});
 const centreOf = geoms => { const all = geoms.flatMap(g => g.outline); return [all.reduce((s, q) => s + q[0], 0) / all.length, all.reduce((s, q) => s + q[1], 0) / all.length]; };
 
 /**

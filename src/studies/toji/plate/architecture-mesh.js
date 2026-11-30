@@ -2,7 +2,7 @@
 // A roof is a thin parametric shell (front, underside, sealed edges) whose XZ footprint is the original elevation
 // outline; tile lines are thin bands laid on that same surface. Walls are flat boxes, posts stand a little proud,
 // windows sit back between them. Openings in gates and galleries are real holes: neither mesh nor fills cover them.
-import {MAT, KIND} from './vocab.js';
+import {MAT, KIND, basePart} from './vocab.js';
 import {extrudeConvex, sweepHalfTube, ribbonMesh, VERTEX_FLOATS, TRIANGLE_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -12,9 +12,7 @@ const quad = (a, c, b, n = 10) => Array.from({length: n + 1}, (_, i) => {
   return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
 });
 /** @returns {import('./vocab.js').Part} */
-const part = (id, kind, layer, mat, anchor, extra = {}) => ({
-  id, kind, group: id, order: 0, layer, mat, reach: .6, thick: 0, bias: 0, anchor, fills: [], lines: [], ...extra,
-});
+const part = (id, kind, layer, mat, anchor, extra = {}) => basePart(id, kind, layer, mat, anchor, {reach: .6, ...extra});
 /** @returns {[number, number][]} */
 const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
