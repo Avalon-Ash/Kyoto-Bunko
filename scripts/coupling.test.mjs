@@ -138,8 +138,10 @@ const edgeExpression = (width, extra, base, amp, frequency, phase) => [
   '\\s*\\+\\s*', amp, '\\s*\\*\\s*mVnoise\\(\\s*(?:kp|vKyotoUv)\\s*\\*\\s*', frequency, '\\s*\\+\\s*', phase, '\\s*\\)\\s*\\)',
 ];
 const edgeCopy = numeric(...edgeExpression(...edgeValues.map(literal)));
-const edgeSample = ([width, extra, base, amp, frequency, phase], uv) =>
-  '(' + width + '+' + extra + '*uAge)*(' + base + '+' + amp + '*mVnoise(' + uv + '*' + frequency + '+' + phase + '))';
+const edgeSample = (values, uv) => {
+  const [width, extra, base, amp, frequency, phase] = values;
+  return '(' + width + '+' + extra + '*uAge)*(' + base + '+' + amp + '*mVnoise(' + uv + '*' + frequency + '+' + phase + '))';
+};
 const roundedInjection = src => /\.toFixed\s*\(/.test(src);
 fence(6, [pack], src => edgeCopy(src) || roundedInjection(src),
   [edgeSample(edgeValues.map(x => x.toExponential()), 'kp'), edgeSample(edgeValues, 'vKyotoUv'), 'COAT.sunkGain.toFixed(3)'],

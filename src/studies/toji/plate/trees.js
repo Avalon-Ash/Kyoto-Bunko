@@ -18,7 +18,7 @@ function curve(points, radii) {
 export function stampedTree(id, x, z, h, lean, seed, species) {
   // Keep the tree's serialized field order: its anchor comes before the shape fields.
   const {reach, thick, bias, fills, lines, ...root} = basePart(id+'-trunk', KIND.pine, 3, MAT.gold, [x,z], {group: id, reach: 1});
-  const p = {...root, reach, thick, bias, fills, lines, limbs: [], stamps: [], species};
+  const p = {...root, reach, thick, bias, fills, lines, limbs: [], stamps: [], species, perch: []};
   const r = rand(seed), dir = Math.sign(lean) || 1;
   const at = (dx, up) => [x + lean * up + dx * h, z - up * h];
   const limb = (pts, radii) => { const points = curve(pts, radii); p.limbs.push({points, bark: species === 'pine' ? 1 : 0, mat: species === 'cherry' ? MAT.gold : MAT.silver}); };

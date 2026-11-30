@@ -1,6 +1,6 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
-import {MAT, KIND} from './vocab.js';
+import {KIND} from './vocab.js';
 import {MAT_LOOK, lookOf, hasLeafGrain, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
@@ -8,7 +8,7 @@ import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
 import {BOX_VERTEX} from './box.js';
-import {limbMesh, stampInstances} from './limbs.js';
+import {limbMesh, stampInstances, STAMP_INSTANCE} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
@@ -159,7 +159,7 @@ export function meshesByMaterial(parts) {
   return out;
 }
 
-/** Tree limbs grouped by material id: Map(mat → Float32Array of 16 floats per vertex, the limbMesh layout). */
+/** Tree limbs grouped by material id: Map(mat → Float32Array in the PART_VERTEX layout, from limbMesh). */
 export function limbsByMaterial(parts) {
   const mats = new Set();
   for (const p of parts) for (const limb of p.limbs ?? []) mats.add(limb.mat ?? p.mat);
@@ -184,17 +184,13 @@ export function stampsByMaterial(parts) {
     const only = parts.filter(p => p.stamps?.some(s => s.mat === mat))
       .map(p => ({...p, stamps: p.stamps.filter(s => s.mat === mat)}));
     const packed = stampInstances(only);
-    const count = packed.length / 16;
-    const placement = new Float32Array(count * 4), stamp = new Float32Array(count * 4);
-    const owner = new Float32Array(count * 4), style = new Float32Array(count * 4);
+    const {stride, width} = STAMP_INSTANCE, count = packed.length / stride;
+    const fields = ['placement', 'stamp', 'owner', 'style'];
+    const split = Object.fromEntries(fields.map(f => [f, new Float32Array(count * width)]));
     for (let i = 0; i < count; i++) {
-      const b = i * 16, o = i * 4;
-      placement.set(packed.subarray(b, b + 4), o);
-      stamp.set(packed.subarray(b + 4, b + 8), o);
-      owner.set(packed.subarray(b + 8, b + 12), o);
-      style.set(packed.subarray(b + 12, b + 16), o);
+      for (const f of fields) split[f].set(packed.subarray(i * stride + STAMP_INSTANCE[f], i * stride + STAMP_INSTANCE[f] + width), i * width);
     }
-    out.set(mat, {placement, stamp, owner, style, count});
+    out.set(mat, {...split, count});
   }
   return out;
 }

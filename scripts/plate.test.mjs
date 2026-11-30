@@ -849,6 +849,7 @@ test('all three ward lanterns migrate to rigidGroup mesh while keeping part coun
   const {lantern, rand} = await import('../src/studies/toji/plate/vocab.js');
 
   /** @type {[keyof typeof PLATES, number, string[]][]} */
+  /** @type {[string, number, string[]][]} */
   const wardLanterns = [
     ['W_NISHIKYO', 34, ['shore-lantern']], // 34: R5b added the Katsura fence
     ['W_YAMASHINA', 39, ['west-lantern', 'east-lantern']], // 39: R5b added the stair-foot grass, P3b the coral leaves; the nine-wards run replaced the ground and hill by two heads' parts and the banks
@@ -1007,7 +1008,7 @@ test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.
 import {readFileSync} from 'node:fs';
 import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
 import {packMeshes, PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
-import {limbMesh, stampInstances} from '../src/studies/toji/plate/limbs.js';
+import {limbMesh, stampInstances, STAMP_INSTANCE} from '../src/studies/toji/plate/limbs.js';
 import {createThreeRenderer} from '../src/studies/toji/plate/three-renderer.js';
 
 test('three: every MAT has a material entry with sane physical parameters', () => {
@@ -1127,7 +1128,7 @@ test('three: tree limbs and stamps regroup by material without losing a vertex o
     assert.equal(limbVerts, totalLimbVerts, `${ward}: limb vertex count`);
     assert.ok(limbVerts > 0, `${ward}: has limbs`);
 
-    const totalStamps = stampInstances(treeParts).length / 16;
+    const totalStamps = stampInstances(treeParts).length / STAMP_INSTANCE.stride;
     const stampGroups = stampsByMaterial(parts);
     let stampCount = 0;
     for (const [mat, s] of stampGroups) {
