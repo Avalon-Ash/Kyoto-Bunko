@@ -129,3 +129,45 @@ fence(7, [pack], src => grainCopies.some(detect => detect(src)),
     'vKyotoUv.x - ' + GRAIN_UV_OFFSET + '.', 'step(' + GRAIN_UV_THRESHOLD + '.0, vKyotoUv.x)'],
   ['hasLeafGrain(lookOf(chunk.mat).mesh)', 'out[i + u] = GRAIN_UV_OFFSET + across',
     'step(' + GRAIN_UV_THRESHOLD.toExponential() + ', vKyotoUv.y)']);
+
+const {COAT, COAT_GLSL, DENSITY, MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_FRAG_GLSL} =
+  await import('../src/studies/toji/plate/three-pack.js');
+const edgeValues = [...COAT.edgeWidth, ...Object.values(COAT.edgeNoise)];
+const edgeExpression = (width, extra, base, amp, frequency, phase) => [
+  '\\(\\s*', width, '\\s*\\+\\s*', extra, '\\s*\\*\\s*uAge\\s*\\)\\s*\\*\\s*\\(\\s*', base,
+  '\\s*\\+\\s*', amp, '\\s*\\*\\s*mVnoise\\(\\s*(?:kp|vKyotoUv)\\s*\\*\\s*', frequency, '\\s*\\+\\s*', phase, '\\s*\\)\\s*\\)',
+];
+const edgeCopy = numeric(...edgeExpression(...edgeValues.map(literal)));
+const edgeSample = ([width, extra, base, amp, frequency, phase], uv) =>
+  '(' + width + '+' + extra + '*uAge)*(' + base + '+' + amp + '*mVnoise(' + uv + '*' + frequency + '+' + phase + '))';
+const roundedInjection = src => /\.toFixed\s*\(/.test(src);
+fence(6, [pack], src => edgeCopy(src) || roundedInjection(src),
+  [edgeSample(edgeValues.map(x => x.toExponential()), 'kp'), edgeSample(edgeValues, 'vKyotoUv'), 'COAT.sunkGain.toFixed(3)'],
+  ['${coatEdgeWidthGlsl("kp")}', edgeSample(edgeValues, 'otherUv'), 'glslFloat(COAT.sunkGain)']);
+
+test('coupling #6: each coat and density literal round-trips to its source value', () => {
+  const scalar = (src, name, prefix = '') => {
+    const match = src.match(new RegExp('\\b' + name + '=' + prefix + '(' + number + ')'));
+    assert.ok(match, name);
+    return match[1];
+  };
+  for (const [name, v] of Object.entries({
+    K_COAT_RN2: COAT.index * COAT.index, K_COAT_GS: COAT.sunkGain, K_COAT_GT: COAT.topGain,
+  })) assert.equal(Number(scalar(COAT_GLSL, name, name === 'K_COAT_RN2' ? '1\\./\\(' : '')), v, name);
+  for (const [name, v] of Object.entries({M_DENS_MORE: DENSITY.more, M_DENS_LESS: DENSITY.less})) {
+    assert.equal(Number(scalar(MAKIE_GROUND_PARS_GLSL, name)), v, name);
+  }
+  for (const [name, rgb] of Object.entries({AS: COAT.sunk, AE: COAT.edge, AT: COAT.top, AF: COAT.faint})) {
+    const match = COAT_GLSL.match(new RegExp('K_COAT_' + name + '=-log\\(vec3\\(([^)]+)\\)\\)'));
+    assert.ok(match, name);
+    const values = match[1].split(',');
+    assert.equal(values.length, rgb.length, name);
+    for (const [i, v] of rgb.entries()) assert.equal(Number(values[i]), v, name + '[' + i + ']');
+  }
+  const width = new RegExp(edgeExpression(...edgeValues.map(() => '(' + number + ')')).join(''));
+  for (const [name, src] of Object.entries({ground: MAKIE_GROUND_FRAG_GLSL, mist: MAKIE_MIST_FRAG_GLSL})) {
+    const match = src.match(width);
+    assert.ok(match, name + ' inlines the coat edge');
+    for (const [i, v] of edgeValues.entries()) assert.equal(Number(match[i + 1]), v, name + ' edge component ' + i);
+  }
+});

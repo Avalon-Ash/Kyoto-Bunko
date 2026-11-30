@@ -633,14 +633,23 @@ export const DENSITY = {width: 256, falloff: 80, more: .65, less: .22, refShift:
  * Colours are what the film leaves a ray crossing it twice at right angles through thickness 1 (OpenPBR coat_color); the absorption is
  * -ln(C) per unit thickness, along the key and the view, each bent by the index. gain keeps the luminance of the class where it applies.
  */
-export const COAT = {sunk: [.955, .76, .44], edge: [.50, .28, .10], top: [.985, .93, .80], faint: [.995, .975, .93], sunkGain: 1.2, topGain: 1.03, index: 1.5, shine: .32, shineRough: .1, edgeWidth: [.6, .5]};
-const v3 = c => c.map(v => v.toFixed(3)).join(',');
+export const COAT = {sunk: [.955, .76, .44], edge: [.50, .28, .10], top: [.985, .93, .80], faint: [.995, .975, .93], sunkGain: 1.2, topGain: 1.03, index: 1.5, shine: .32, shineRough: .1,
+  edgeWidth: [.6, .5],
+  edgeNoise: {base: .75, amplitude: .5, frequency: .9, phase: 3},
+};
+
+/** Inline the same uneven coat edge on the ground and mist, preserving each shader's expression tree. */
+function coatEdgeWidthGlsl(uv) {
+  const [width, agedWidth] = COAT.edgeWidth.map(glslFloat);
+  const {base, amplitude, frequency, phase} = COAT.edgeNoise;
+  return `(${width}+${agedWidth}*uAge)*(${glslFloat(base)}+${glslFloat(amplitude)}*mVnoise(${uv}*${glslFloat(frequency)}+${glslFloat(phase)}))`;
+}
 export const COAT_GLSL = `
 #ifndef KYOTO_COAT_DEFS
 #define KYOTO_COAT_DEFS
 uniform float uCoatK; uniform vec3 uCoatUp, uCoatV, uCoatL;
-const vec3 K_COAT_AS=-log(vec3(${v3(COAT.sunk)})), K_COAT_AE=-log(vec3(${v3(COAT.edge)})), K_COAT_AT=-log(vec3(${v3(COAT.top)})), K_COAT_AF=-log(vec3(${v3(COAT.faint)}));
-const float K_COAT_RN2=1./(${(COAT.index * COAT.index).toFixed(3)}), K_COAT_GS=${COAT.sunkGain.toFixed(3)}, K_COAT_GT=${COAT.topGain.toFixed(3)};
+const vec3 K_COAT_AS=-log(${glslVec3(COAT.sunk)}), K_COAT_AE=-log(${glslVec3(COAT.edge)}), K_COAT_AT=-log(${glslVec3(COAT.top)}), K_COAT_AF=-log(${glslVec3(COAT.faint)});
+const float K_COAT_RN2=1./(${glslFloat(COAT.index * COAT.index)}), K_COAT_GS=${glslFloat(COAT.sunkGain)}, K_COAT_GT=${glslFloat(COAT.topGain)};
 vec3 kyotoCoatT(vec3 A,float thick,float cv,float cl){
   float tv=sqrt(1.-(1.-cv*cv)*K_COAT_RN2),tl=sqrt(1.-(1.-cl*cl)*K_COAT_RN2);
   return exp(-A*thick*.5*(1./tv+1./tl)*uCoatK);
@@ -972,7 +981,7 @@ uniform float uDensView, uDensMean;
 // less of everything else (M_OCC_ALL). It is light withheld, never a colour laid on, and it fades out with no edge.
 const float M_OCC_AMB=.85, M_OCC_ALL=.16;
 ${MAT_LOOK_GLSL}
-const float M_DENS_MORE=${DENSITY.more.toFixed(3)}, M_DENS_LESS=${DENSITY.less.toFixed(3)};
+const float M_DENS_MORE=${glslFloat(DENSITY.more)}, M_DENS_LESS=${glslFloat(DENSITY.less)};
 varying vec2 vKyotoPlate;
 varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
 ${MAKIE_COMMON_GLSL}`;
@@ -1031,7 +1040,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     // Which kind of coat this pixel has (three-pack COAT): sunk chips; a flush inlay's edge, wrapped by the lacquer, in a soft ring inside the outline;
     // or a thin film. Hills, banks and sandbars are raised toward their crest and fade out at the foot: no ring, the crest keeps its own light.
     mKS=0.;mKT=1.;mKE=0.;float mFlat=0.;
-    float er=(${COAT.edgeWidth[0].toFixed(2)}+${COAT.edgeWidth[1].toFixed(2)}*uAge)*(.75+.5*mVnoise(kp*.9+3.))*(.8+.4*mThick);
+    float er=${coatEdgeWidthGlsl('kp')}*(.8+.4*mThick);
     int ck=T_COAT[mi];
     if(ck==COAT_SUNK){mKS=1.;mKT=0.;}
     else if(ck==COAT_HALF){mKS=.45;mKT=.55;}
@@ -1341,7 +1350,7 @@ void main(){
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,vKyotoUv);
 #ifdef KYOTO_COAT_ON
   if(uCoatK>0.){ // mist is ground flush: bare face, wrapped edge
-    float ke=smoothstep(.0,.4,mEdgeOut(uMistFine,2,vKyotoUv,(${COAT.edgeWidth[0].toFixed(2)}+${COAT.edgeWidth[1].toFixed(2)}*uAge)*(.75+.5*mVnoise(vKyotoUv*.9+3.)),.45,.6));
+    float ke=smoothstep(.0,.4,mEdgeOut(uMistFine,2,vKyotoUv,${coatEdgeWidthGlsl('vKyotoUv')},.45,.6));
     mKS=0.;mKE=ke;mKT=1.-ke;
   }
 #endif
