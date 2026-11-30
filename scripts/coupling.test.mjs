@@ -1,0 +1,45 @@
+// Coupling audit fences: check source locations that previously duplicated the production values.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const code = src => src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
+
+// Use the numeric token's value, so scientific notation, zero padding and JS radix/separator forms count too.
+const digits = String.raw`\d(?:_?\d)*`;
+const number = String.raw`(?<![\w.$])(?:0[xX][\da-fA-F](?:_?[\da-fA-F])*|0[bB][01](?:_?[01])*|0[oO][0-7](?:_?[0-7])*|(?:${digits}(?:\.(?:${digits})?)?|\.${digits})(?:[eE][+-]?${digits})?)(?![\w.$])`;
+const literal = value => ({source: `(${number})`, value});
+
+/** Match numeric tokens in a specific syntactic location and compare their values. */
+function numeric(...pieces) {
+  const expected = pieces.filter(piece => typeof piece !== 'string');
+  const pattern = new RegExp(pieces.map(piece => typeof piece === 'string' ? piece : piece.source).join(''), 'g');
+  return src => [...src.matchAll(pattern)].some(match => expected.every(
+    ({value}, i) => value === undefined || Number(match[i + 1].replaceAll('_', '')) === value,
+  ));
+}
+
+function fence(id, paths, detects, caught, passed) {
+  test(`coupling #${id}: former consumers have no inline copy`, () => {
+    for (const path of paths) assert.ok(!detects(code(read(path))), path);
+  });
+  test(`coupling #${id}: fence catches duplicates and allows other code`, () => {
+    for (const src of caught) assert.ok(detects(code(src)), `missed: ${src}`);
+    for (const src of passed) assert.ok(!detects(code(src)), `false match: ${src}`);
+    for (const src of caught) {
+      assert.ok(!detects(code(`/* ${src} */`)), `block comment: ${src}`);
+      assert.ok(!detects(code(`// ${src}`)), `line comment: ${src}`);
+    }
+  });
+}
+
+const toji = 'src/studies/toji/';
+const pack = toji + 'plate/three-pack.js';
+const renderer = toji + 'plate/three-renderer.js';
+
+// Any literal here would freeze the total, regardless of the current cabinet count.
+fence(13, [toji + 'study.js', toji + 'study-chrome.js'],
+  numeric(String.raw`\.textContent\s*=\s*\x60[^\r\n]*\}\s*/\s*`, literal(undefined), String.raw`\s*\x60`),
+  ['.textContent = `${number} / 12`', '.textContent=`${name} - ${index} / 1.2e1`'],
+  ['.textContent = `${index} / ${CABINETS.length}`', 'const mean = total / 12;']);

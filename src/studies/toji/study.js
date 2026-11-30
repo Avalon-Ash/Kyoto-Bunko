@@ -155,7 +155,7 @@ const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.mat
 const notify=()=>{if(!destroyed)options.onState?.(snapshot());};
 function syncCabinet(){
   const name=cabinet.names[language];
-  $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / 11`;
+  $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
   $('cabinet-place').textContent=cabinet.landmark.oldName[language];
   $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language];
   $('cabinet-verse').textContent=WARD_ART[cabinet.id].verse[language];
