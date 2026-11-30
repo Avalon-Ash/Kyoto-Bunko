@@ -314,3 +314,19 @@ $ rg -n "vec3\(\.3,\.55,\.15\)" src/studies/toji/plate/three-pack.js
 - 回退：#13 #14 #4 #5 #10 #12 #6 各自 `git revert` 一個 commit 就好；#7 #8 #11 的收尾在 `5a2b674`，回退這三條要連同 `5a2b674` 一起 revert。中間的 commit 沒有各自跑過 lint。
 - 部署影響：#6 讓 5 個著色器字串改變，訪客會冷編譯一次（期間先顯示降級圖）；像素相同，降級圖不用重拍。
 - 碰到但沒處理的既有耦合（只回報）：`clip-probe.js` 的 `STANDS` 抄了 `parts.js` `STAND_REST` 的休止角；盒繩的材質 27 在 `cord.js` 與 `three-renderer.js` 各寫一份；`plate-doha-measure.mjs` 另外辨認銀土坡，沒讀 `DOHA_TONE` 的色調鍵；樹枝借用部件頂點 style 的第三格放樹皮旗標（部件那格是鳥的旗標），同一格兩種意思。
+
+## 8. #9 與其餘決定（11/30–12/1，分支 `claude/cards-1130`）
+
+- 使用者以卡片回答：#9 修；P1 併進 Q2 一起決定；P2 另開案、先不做；HANDOFF 的過時一行隨下次 push 一起改。
+- #9 只動約十行，照 AGENTS.md §3「幾次工具呼叫可完成的工作由主代理直接做」，沒有派 Codex（卡片選項原寫「派 Codex」）。`e850865`：
+  - `batch-render.ts` 匯出 `TWO_COLUMN_MIN_PX = 701`（註明鏡射 `bunko-ui.css` 的 `@media (min-width:701px)`），`firstBatchSize` 讀它；`RENDER_ALL_BELOW` 改成就是 `MAX_ANIMATED_CARDS`。
+  - `batch-render.test.ts` 加兩項：斷點兩側的第一批張數，以及讀 `bunko-ui.css` 確認 `.spot-grid` 在同一個寬度轉兩欄。把 CSS 改成 702px 時測試轉紅（fail 1）。
+
+| 寬度（高 1024） | 欄數（CSS） | 第一批，修改前 | 第一批，修改後 |
+| :-- | :-- | :-- | :-- |
+| 700 | 1 | — | 12 |
+| 740 | 2 | **12** | **24** |
+| 768 | 2 | — | 24 |
+
+- 量法：dev server、內建瀏覽器設定視窗大小，名所目録 →「烏丸・河原町」（99 處），用 `MutationObserver` 記 `.spot-grid` 的子元素數，取第一個大於 1 的值；修改前是把 `0abd1ac` 的 `batch-render.ts` 暫放回工作樹再量。之後每格照舊逐批補到 99。
+- 檢查：`npm run lint`、`npm test`（212＋96）、`npm run build` 都退出 0。
