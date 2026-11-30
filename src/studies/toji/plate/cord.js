@@ -64,7 +64,10 @@ export function createCord({anchor, out, nodes = 9, seg = 11, floor = -92.5}) {
  * A tube around the cord, as triangles: position 3, normal 3, uv 2 (angle, length along), then two caller floats.
  * The last links are the tassel: wider, tapering to its end.
  */
-export function cordTube(points, out, extra = [27, 1], sides = 6) {
+/** The cord's entry in BOX_MATERIALS (three-pack.js); the renderer reads the cord's look from here. */
+export const CORD_MAT = 27;
+
+export function cordTube(points, out, extra = [CORD_MAT, 1], sides = 6) {
   const data = [], rings = [], n = points.length;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
