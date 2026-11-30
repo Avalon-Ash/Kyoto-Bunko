@@ -290,3 +290,20 @@ $ rg -n "vec3\(\.3,\.55,\.15\)" src/studies/toji/plate/three-pack.js
 - **著色器字串會不會變**：#1、#4、#5、#7、#14 若照原樣印出數字，字串可以逐字相同，訪客不用冷編譯，降級圖也不必重拍。#3（函式化）和 #6（改 `glslFloat`）會變字串，部署後冷編譯一次，同 room 開案書 Q1 的情形。
 - **P1（手燈）**：建議併進 Q2，等 Q2 另案時一起決定。
 - **P2（`KIND` 表）**：建議另開案，不和本書一起做。
+
+## 7. 小條目的實施紀錄（11/30，分支 `claude/coupling-small-1130`，base `0abd1ac`）
+
+- 授權：使用者 11/30「做小條目」。做 #4 #5 #6 #7 #8 #10 #11 #12 #13 #14；**#9 沒做**（行為修正，要另外同意）。
+- 分工：實作派 Codex（請求 `gpt-6.2-sol`／xhigh；實際設定工具未確認），主席（Opus 5.5）審 diff、補完 #8、commit、驗收。派工單與報告在 `.shots/coupling/`（不提交）。
+- 一條一個 commit（`8bb3d80` #13 → `a42bb28` #6，依派工順序），由 Codex 每條存下的累積 patch 拆出；中間的 commit 是快照，**只有最後的 `5a2b674` 跑過全套檢查**。`5a2b674` 補 #8 的樹枝與印花（Codex 的沙箱寫不進 `limbs.js`，回 `EPERM`），並收 Codex 驗收時的 lint 修正。
+- 單一來源：#13 `CABINETS.length`；#14 `three-pack.js` `M_LUMA`；#4 `FEEL.trailMaxPoints`；#5 `mat.js` `AGE_COLORS`；#10 `view.js` `BASE_HALF`；#12 各腳本 import 正本；#11 `vocab.js` `basePart`；#8 `mesh-geometry.js` `PART_VERTEX`／`appendPartVertex`、`box.js` `BOX_VERTEX`、`limbs.js` `STAMP_INSTANCE`；#7 `mat.js` `hasLeafGrain`、`three-pack.js` `GRAIN_UV_OFFSET`；#6 `COAT.edgeNoise` 與 `coatEdgeWidthGlsl`（文字樣板，不是 GLSL 函式），注入全改 `glslFloat`。圍欄在 `scripts/coupling.test.mjs`（19 項，含正反樣本）。
+
+| 證據 | 指令 | 結果 |
+| :-- | :-- | :-- |
+| 著色器字串 | `.shots/coupling/glsl-dump.mjs` 後 `glsl-compare.mjs`（base 由主席在 `0abd1ac` 產生） | #6 之前每條 23／23 逐字相同；#6 之後 5 個字串不同（`toFixed` 改 `glslFloat` 的數字寫法），數字正規化後 23／23 相同 |
+| 頂點資料 | `.shots/coupling/vertex-dump.mjs`（盒、盒切片、盒繩、十一區部件、樹枝、印花的緩衝區 SHA-256） | base 與最終 `5a2b674` 相同（`49ee5d2d…`） |
+| 像素 | `scripts/plate-matrix.sh … base lightoff mobile`，同一個 dev server、同一個無頭 Chrome，先拍 `0abd1ac` 的 `src`＋`scripts` 再拍 `5a2b674`；`scripts/plate-diff.mjs` | 蓋面 22、光移開 11、手機 3，**36 張逐像素相同**（tol 0） |
+| 全套 | `npm run lint`；`npx --no-install tsx validate_data.js`；`npm test`；`node scripts/plate-parts-hash.mjs --check`；`npm run build`；`node scripts/smoke.mjs` | 全部退出 0；ERROR 0、WARN 0；測試 212＋94；parts-hash 11／11；smoke 無 console 錯誤 |
+
+- 部署影響：#6 讓 5 個著色器字串改變，訪客會冷編譯一次（期間先顯示降級圖）；像素相同，降級圖不用重拍。
+- 碰到但沒處理的既有耦合（只回報）：`clip-probe.js` 的 `STANDS` 抄了 `parts.js` `STAND_REST` 的休止角；盒繩的材質 27 在 `cord.js` 與 `three-renderer.js` 各寫一份；`plate-doha-measure.mjs` 另外辨認銀土坡，沒讀 `DOHA_TONE` 的色調鍵；樹枝借用部件頂點 style 的第三格放樹皮旗標（部件那格是鳥的旗標），同一格兩種意思。
