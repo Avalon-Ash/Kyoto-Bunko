@@ -9,10 +9,12 @@ import {poseKit} from './export-glb.js';
 import {meshesByMaterial, limbsByMaterial, stampsByMaterial} from './three-pack.js';
 import {KIND} from './vocab.js';
 import {PART_VERTEX} from './mesh-geometry.js';
+import {STAND_REST} from './parts.js';
 
 const GRID = 4;
 /** How far a group is up in the postures measured: its rise is full, and it stands this far (.14 is rest; 1 is the dwell). */
-const STANDS = [.14, .4, .7, 1];
+/** Stand values the probe samples: the parts' rest (STAND_REST), two in between, and fully up. */
+const STANDS = [STAND_REST, .4, .7, 1];
 
 /** World triangles and sample points per part index: {index → {tris: number[][9], pts: number[][3]}}. */
 function geometryOf(pose, kit) {

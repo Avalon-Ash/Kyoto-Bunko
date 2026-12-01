@@ -553,7 +553,7 @@ test('life syncs butai rigidGroup motion while keeping materials independent, an
           assert.equal(buf[base + PART_VERTEX.owner + 3], Math.fround(p.anchor[1]));
           assert.equal(buf[base + PART_VERTEX.style], Math.fround(p.hinge));
           assert.equal(buf[base + PART_VERTEX.mat], chunk.mat);
-          assert.equal(buf[base + PART_VERTEX.birdFlag], 0);
+          assert.equal(buf[base + PART_VERTEX.flag], 0);
           assert.equal(buf[base + PART_VERTEX.bias], Math.fround(p.bias));
         }
         cursor += count;
@@ -1267,8 +1267,8 @@ test('R2: a bird rider is built at its drawn perch and slid with its fills to th
     }
     let flagged = 0;
     for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
-      assert.ok(data[i + PART_VERTEX.birdFlag] === 0 || data[i + PART_VERTEX.birdFlag] === 1);
-      if (data[i + PART_VERTEX.birdFlag] === 1) flagged++;
+      assert.ok(data[i + PART_VERTEX.flag] === 0 || data[i + PART_VERTEX.flag] === 1);
+      if (data[i + PART_VERTEX.flag] === 1) flagged++;
     }
     const expected = birds.reduce((n, p) => n + p.mesh.reduce((m, c) => m + c.vertices.length / 8, 0), 0);
     assert.equal(flagged, expected, `${ward}: only the uguisu vertices are flagged`);

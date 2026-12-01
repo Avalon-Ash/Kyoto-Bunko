@@ -12,7 +12,8 @@ const OWNER_OFFSET = VERTEX_FLOATS, STYLE_OFFSET = OWNER_OFFSET + 4;
 export const PART_VERTEX = Object.freeze({
   position: VERTEX_OFFSET.x, normal: VERTEX_OFFSET.nx, uv: VERTEX_OFFSET.u,
   owner: OWNER_OFFSET, style: STYLE_OFFSET, stride: STYLE_OFFSET + 4,
-  mat: STYLE_OFFSET + 1, birdFlag: STYLE_OFFSET + 2, bias: STYLE_OFFSET + 3,
+  // flag means one thing per mesh kind: on parts 1 = a bird (it sinks to its perch), on tree limbs 1 = bark (the limb shader's vBark).
+  mat: STYLE_OFFSET + 1, flag: STYLE_OFFSET + 2, bias: STYLE_OFFSET + 3,
 });
 
 /** Append an unpacked vertex and its owner/style attributes in the GPU layout. */

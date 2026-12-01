@@ -17,7 +17,7 @@ import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {bakeStamps} from './stamps.js';
-import {createCord, cordTube} from './cord.js';
+import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
 import {AGE_COLORS, hasLeafGrain, MESH_COAT} from './mat.js';
@@ -591,9 +591,9 @@ void main() {`)
   // The cords: a few hundred vertices rewritten every frame, already tilted on the CPU (as before).
   const cords = FITTINGS.map(f => ({...f, cord: createCord(f)}));
   for (const c of cords) c.cord.settle();
-  const cordMaterial = physical(BOX_MATERIALS[27]);
+  const cordMaterial = physical(BOX_MATERIALS[CORD_MAT]);
   // The cords take no patch of their own, only the room's tint: they mirror the same environment as everything else.
-  tag(cordMaterial, BOX_MATERIALS[27], MATERIAL_KIND.cord);
+  tag(cordMaterial, BOX_MATERIALS[CORD_MAT], MATERIAL_KIND.cord);
   cordMaterial.customProgramCacheKey = () => 'kyoto-cord';
   cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial));
   let cordMesh = null, cordCount = 0;
