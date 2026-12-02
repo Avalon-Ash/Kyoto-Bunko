@@ -7,7 +7,7 @@ import {stepsTo, wardAfter, wardId, cabinetOrder} from './lib/plate-env.mjs';
 // The page's order is WARD_KEYS (src/data/wards.ts); read it from the source so this test holds no second copy.
 const WARD_KEYS = [...readFileSync(new URL('../src/data/wards.ts', import.meta.url), 'utf8').match(/WARD_KEYS = \[([^\]]*)\]/)[1].matchAll(/'(W_[A-Z]+)'/g)].map(m => m[1]);
 
-// docs/HANDOFF.md §4.5: signed steps from W_MINAMI.
+// docs/TOOLING.md: signed steps from W_MINAMI.
 const FROM_MINAMI = {W_MINAMI: 0, W_UKYO: 1, W_NISHIKYO: 2, W_YAMASHINA: 3, W_FUSHIMI: 4, W_KITA: 5, W_KAMIGYO: 6, W_SHIMOGYO: -1, W_HIGASHIYAMA: -2, W_NAKAGYO: -3, W_SAKYO: -4};
 
 test('stepsTo gives the HANDOFF step table for all eleven wards from W_MINAMI', () => {
