@@ -106,9 +106,12 @@ test('material table: every predicate the ground shader used gives the same answ
     recipeIsGold: m => m === 7 || m === 10 || m === 19 || m === 21 || m === 23,
   };
   const last = Math.max(...Object.values(MAT));
-  assert.equal(last, 28, 'the highest material id (the table and this test cover 0..28)');
+  // The old shader's predicates (was) only knew ids 0..FROZEN_LAST; rows added since (B10 §2 hyomonAokin, 29) are new
+  // materials with no old answer to match, so the fence checks the frozen range and only asks that the table did not shrink.
+  const FROZEN_LAST = 28;
+  assert.ok(last >= FROZEN_LAST, 'the table still covers every id the old shader knew');
   for (const id of Object.values(MAT)) assert.ok(MAT_LOOK[id], `MAT_LOOK has a row for material ${id}`);
-  for (let m = 0; m <= last; m++) {
+  for (let m = 0; m <= FROZEN_LAST; m++) {
     const row = MAT_LOOK[m] ?? MAT_LOOK[0];
     for (const key of ['ch', 'chRidge', 'lh', 'coat', 'density', 'foil', 'hill', 'tier', 'cloud', 'recipe']) assert.equal(row[key], was[key](m), `material ${m}: ${key}`);
     if (['foil', 'sheet', 'bank', 'suhama', 'toyama'].includes(row.recipe)) assert.equal(row.tone === 'gold', was.recipeIsGold(m), `material ${m}: the recipe's metal`);

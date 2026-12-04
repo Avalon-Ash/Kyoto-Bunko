@@ -3,8 +3,8 @@
 由上往下做，做完就刪。還沒決定做法的不放這裡，放 `HANDOFF.md`「要使用者回答的」。
 
 1. **每次開工先跑** `npm run audit:events`：90 天內要辦仍待公告的，照 `DEVELOPMENT.md` §6 查官方公告後更新。
-2. **B10 盤面小缺口**：2026-12-06 21:00 週額度重設後做。開案書 [`plans/2026-12-01-b10.md`](plans/2026-12-01-b10.md)，先 §1 的「環境圖黑旗」，再細草、鳳凰頭。一次只改一個變數；死路清單在本機 `.agent/handoffs/session-007.md`。
-3. 清 `C:\Git\_wt_kyoto_boot`、`C:\Git\_wt_kyoto_flicker`：被行程佔用，重開機後刪。`C:\Git\_ref_glsl_studies` 等 B10 做完再刪。
+2. **B10 §3 鳳凰頭**：§1、§2 已做（開案書 [`plans/2026-12-01-b10.md`](plans/2026-12-01-b10.md) §6）。§3 在平面上排開頭與翅膀沒用（擠出網格的側壁蓋住輪廓），要先改網格做法再開案。§2 南區流水岸的葉尖仍被吞，可一起看。README 與 OG 圖是 B10 之前拍的，盤面光變了，下次重拍。
+3. B10 回 `main` 後刪 `C:\Git\_wt_kyoto_b10`（先拆 `node_modules` junction）；`C:\Git\_ref_glsl_studies` 等 §3 開案後不再參考時刪。`_wt_kyoto_boot`、`_wt_kyoto_flicker` 已刪（12-04）。
 4. **歲時記年度維護**：各寺社公告後把待公告改成已確認；換年新增 `occurrences/<年>.ts`。
 5. SK-038 延暦寺根本中堂內部參拜：2028-01 複查。
 6. 有原文才補的資料：NK-014 寺町通商店街的身分、安祥寺與真如堂的國寶、清水寺等國寶指定頁。出處在 `plans/2026-11-18-data-next.md` §3。

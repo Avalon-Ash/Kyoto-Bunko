@@ -24,7 +24,7 @@ import {AGE_COLORS, hasLeafGrain, MESH_COAT} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
-  MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
+  BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
   mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
   TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3,
@@ -227,9 +227,22 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const GLOW_BASE = {plain: 1, glow: .3}; // how much of its emissive a material shows at rest (a glowing one keeps most for the hand)
   const bindGlow = (shader, spec, material) => {
     Object.assign(shader.uniforms, shared);
+    if (spec.brushBend) {
+      shader.uniforms.uBrushBend = {value: spec.brushBend};
+      shader.vertexShader = 'varying vec3 vKyotoBrushAxis;\n' + shader.vertexShader;
+      shader.fragmentShader = BRUSH_REFLECTION_GLSL + '\n' + shader.fragmentShader;
+    }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
     patchRoomTint(shader, shared.uRoomTint, roomGainOf(material)); // every material lit by three.js mirrors the same room (room-env.js)
+    if (spec.brushBend) {
+      // Only the base specular environment lookup uses the bent normal. Diffuse, direct light and the lacquer keep their normals.
+      const sample = 'getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )';
+      const maps = THREE.ShaderChunk.lights_fragment_maps;
+      if (!maps.includes(sample)) throw new Error('missing three.js base specular environment sample');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>',
+        maps.replace(sample, 'getIBLRadiance( geometryViewDir, kyotoBrushNormal(geometryNormal, geometryViewDir), material.roughness )'));
+    }
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
@@ -491,6 +504,7 @@ normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`
   /** A physical material for `spec` at the lid's current age; it keeps ageing with the lid when the spec has `aged` values. */
   const physical = (spec, extra = {}) => {
     const m = new THREE.MeshPhysicalMaterial({side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, ...extra});
+    if (spec.brushBend) m.defines.KYOTO_BRUSH = 1;
     setLook(m, agedSpec(spec, shared.uAge.value), coatedOf(spec));
     if (spec.aged) ageing.push({material: m, spec});
     if (spec.emissive) { m.emissive.set(spec.emissive); m.emissiveIntensity = 1; }

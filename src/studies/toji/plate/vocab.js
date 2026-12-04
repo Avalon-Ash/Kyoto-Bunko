@@ -523,8 +523,7 @@ const five = (cx, cz, r, turn) => Array.from({length: 5}, (_, i) => blob(cx + Ma
  * How a tuft's blades are drawn, one row per kind (the only place the two kinds differ). Each blade is a leaf along a
  * quadratic curve from its root to its tip, w wide at the root, full through its middle and pointed at the tip (BLADE_BELLY).
  * u runs -1..1 across the tuft (outer blades at ±1); h is the height a ward file gives the tuft; "the tallest blade" is h * rise.
- * - mat: gold sheet = grass, silver sheet = reed. Why sheet: the grass stands on gold banks and powder; in the ground's own gold
- *   (MAT.gold) it melted into them, and polished sheet is the one flat gold brighter than any powder it lies on (chain-3 P4).
+ * - mat: silver-rich gold sheet for grass on the gold banks, silver sheet for the taller reeds.
  * - w: root width (plate units). At the home page's zoom one unit is about 1.5 px at 1440 wide: under about 2 units a blade is
  *   lost unless the lid is zoomed (chain-2 V2).
  * - rise: the tallest blade over h. The lid is seen from above at a slant, so height on the lid reads at about .6 of width.
@@ -539,7 +538,7 @@ const five = (cx, cz, r, turn) => Array.from({length: 5}, (_, i) => blob(cx + Ma
  * @type {Readonly<{grass: Readonly<BladeLook>, reed: Readonly<BladeLook>}>}
  */
 export const BLADE = Object.freeze({
-  grass: Object.freeze({mat: MAT.hyomonGold, w: 3, rise: 1.8, gap: 1.05, fan: .6, bend: .2, bow: 1.1, arch: .4, short: .3}),
+  grass: Object.freeze({mat: MAT.hyomonAokin, w: 3, rise: 1.8, gap: 1.05, fan: .6, bend: .2, bow: 1.1, arch: .4, short: .3}),
   reed: Object.freeze({mat: MAT.hyomonSilver, w: 2.2, rise: 1, gap: .2, fan: .13, bend: .14, bow: .55, arch: 0, short: .38}),
 });
 /** How far a blade's tip and control point move with the tuft's lean, times the tallest blade (outer blades lean further). */

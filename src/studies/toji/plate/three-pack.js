@@ -1,3 +1,4 @@
+// Bent environment reflection and polished edge normals adapted from gokayfem/glsl-studies, metals/lib/07_engine_turned_perlon_guilloche.glsl (MIT, © 2026 Gökay Aydoğan).
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
 import {KIND} from './vocab.js';
@@ -343,6 +344,9 @@ void kyotoMotion(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(q.x,gy+B.z+LID_REST_PART,foot)+down*(q.y-foot)+up*height;
   ${lidPoseGlsl()}
   outPos=p; outNormal=uTilt*normalize(nLocal);
+#ifdef KYOTO_BRUSH
+  vKyotoBrushAxis=mat3(modelViewMatrix)*uTilt*jx;
+#endif
   vGlow=A.w; vLift=height;
 }`;
 
@@ -378,6 +382,18 @@ export const roomLightGlsl = ({r, rough, key, keyC, ambC}) => ({
   window: `${keyC}*win*mix(ROOM_WIN_GAIN_SHARP,ROOM_WIN_GAIN_ROUGH,${rough})`,
 });
 const LID_ROOM = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mKeyC', ambC: 'mAmbC'});
+
+// The projected object axis carries the part's pose, including lean and sway. Keeping both
+// projections unnormalised fades the bend when the axis is end-on or parallel to the normal.
+export const BRUSH_REFLECTION_GLSL = `
+varying vec3 vKyotoBrushAxis;
+uniform float uBrushBend;
+vec3 kyotoBrushNormal(vec3 n, vec3 v) {
+  vec3 axis=normalize(vKyotoBrushAxis);
+  vec3 t=axis-n*dot(n,axis);
+  vec3 across=cross(cross(t,v),t);
+  return normalize(mix(n,across,uBrushBend));
+}`;
 
 export const PART_LIGHT_GLSL = `
 // Live-view stand-ins for what the path-traced reference shows (docs/agent-runs/2026-11-14-threert-reference.md):
@@ -529,6 +545,9 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
   outNormal=uTilt*normalize(tx*localN.x+up*localN.y+tz*localN.z);
   outTanX=uTilt*(tx*along.x+tz*along.y);
   outTanZ=uTilt*(-tx*along.y+tz*along.x);
+#ifdef KYOTO_BRUSH
+  vKyotoBrushAxis=mat3(modelViewMatrix)*outTanX;
+#endif
   vGlow=A.w; vLift=height;
 }`;
 
@@ -896,7 +915,12 @@ void mSetLightAt(vec3 n,vec3 worldPos,vec2 p){
   vec3 g;mFlake(p,.5,.4,.9,0.,.35,g);
   mMetA=.04+.30*mLight();mMetB=mRoom(.7);mMetC=mSpec(34.)*.8+mSpec(9.)*.10+g*.5;
 }
-vec3 mSheet(vec3 f0){return f0*(.05+.18*mLight()+mRoom(.12)*.8)+mix(f0,vec3(1.),.5)*(mSpec(160.)*1.5+mSpec(18.)*.18);}
+// A polished edge narrows the window reflection and the direct specular lobe together.
+vec3 mSheet(vec3 f0,float roughScale){
+  return f0*(.05+.18*mLight()+mRoom(.12*roughScale)*.8)
+    +mix(f0,vec3(1.),.5)*(mSpec(160./(roughScale*roughScale))*1.5+mSpec(18.)*.18);
+}
+vec3 mSheet(vec3 f0){return mSheet(f0,1.);}
 vec3 mKiriColor(vec3 foil){return mSheet(foil)*.6+foil*(.16+.95*mLight());}
 vec3 mGyobuShade(vec2 id,out vec3 glint){
   vec2 r=mHash2(id+3.3);float hv=mHash(id+8.8);
@@ -961,6 +985,9 @@ export const MAT_LOOK_GLSL = [
   lookColumn('float', {name: 'FLAKE_D', of: row => glslFloat(row.flakeD)}),
   lookColumn('float', {name: 'FLAKE_CELL', of: row => glslFloat(row.flakeCell)}),
   lookColumn('bool', {name: 'FOIL', of: row => String(row.foil)}),
+  lookColumn('float', {name: 'SHEET_LIP_SLOPE', of: row => glslFloat(row.sheetLipSlope)}),
+  lookColumn('float', {name: 'EDGE_ROUGH_SCALE', of: row => glslFloat(row.edgeRoughScale)}),
+  lookColumn('float', {name: 'SHEET_SILVER', of: row => glslFloat(row.sheetSilver)}),
   lookColumn('int', {name: 'TONE', of: row => TONE[row.tone]}),
   lookColumn('bool', {name: 'HILL', of: row => String(row.hill)}),
   lookColumn('int', {name: 'TIER', of: row => TIER[row.tier]}),
@@ -980,7 +1007,21 @@ ${MAT_LOOK_GLSL}
 const float M_DENS_MORE=${glslFloat(DENSITY.more)}, M_DENS_LESS=${glslFloat(DENSITY.less)};
 varying vec2 vKyotoPlate;
 varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
-${MAKIE_COMMON_GLSL}`;
+${MAKIE_COMMON_GLSL}
+// Filter the part's outline itself: the fine.g coverage can also be full on the bank below a leaf.
+float mPartCoverage(vec2 p,int owner){
+  ivec2 size=textureSize(uIdent0,0);
+  vec2 texel=mPuv(p)*vec2(size)-.5;
+  ivec2 i=ivec2(floor(texel)),last=size-1;
+  vec2 f=fract(texel);
+  vec4 a=vec4(texelFetch(uIdent0,clamp(i,ivec2(0),last),0).r,
+              texelFetch(uIdent0,clamp(i+ivec2(1,0),ivec2(0),last),0).r,
+              texelFetch(uIdent0,clamp(i+ivec2(0,1),ivec2(0),last),0).r,
+              texelFetch(uIdent0,clamp(i+ivec2(1),ivec2(0),last),0).r);
+  vec4 cover=vec4(equal(ivec4(a*255.+.5),ivec4(owner)));
+  return mix(mix(cover.x,cover.y,f.x),mix(cover.z,cover.w,f.x),f.y);
+}
+`;
 
 /** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid top. */
 export const MAKIE_GROUND_FRAG_GLSL = `
@@ -1053,6 +1094,9 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     }
   }
 #endif
+  // Across the outline is perpendicular to the leaf vein. Opposite edges tip toward opposite sides of the room.
+  const float MIN_LIP_PX=1.2;
+  vec2 lipRadius=max(MIN_LIP_PX*fwidth(kp),2.*LID_PICTURE/vec2(textureSize(uIdent0,0)));
   mSetLightAt(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld,kp);
   float line=fine.b;vec3 L=mLight();
   float w=smoothstep(.02,.34,hs);
@@ -1081,8 +1125,29 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   else if(rc==RECIPE_FOIL&&gold){wM=inlay;wN=1.-inlay;f0=M_GOLD*.9;rise=max(rise,.6);bigD=.4;bigCell=7.;bigSq=1.;c=M_PALE*line*(.22+.6*L)*inlay*(1.-mKE);}
   else if(rc==RECIPE_FOIL){wM=inlay;wN=1.-inlay;f0=mAgedSilver(mix(M_SILVER,M_GOLD,.25)*.9,kp,.35);rise=max(rise,.6);bigD=.4;bigCell=7.;bigSq=1.;c=M_SILVER*line*(.22+.6*L)*inlay*(1.-mKE);}
   else if(rc==RECIPE_AOGAI){wN=1.;}
-  else if(rc==RECIPE_SHEET&&gold){wS=inlay;wN=1.-inlay;f0=M_PALE;c=(M_PALE*glow*.5+mix(M_GOLD,M_PALE,.4)*(.10+.46*L))*inlay;} // gold sheet is polished: the brightest flat gold on the lid, brighter than any powder it lies on
-  else if(rc==RECIPE_SHEET){wS=inlay;wN=1.-inlay;f0=mAgedSilver(M_SILVER,kp,.3);}
+  else if(rc==RECIPE_SHEET){
+    wS=inlay;wN=1.-inlay;
+    if(T_TONE[mi]==TONE_SILVER)f0=mAgedSilver(M_SILVER,kp,.3);
+    else{
+      // Polished gold sheet: silver in the alloy cools both the reflection and the broad lit face.
+      float alloy=T_SHEET_SILVER[mi];
+      f0=mix(M_PALE,M_SILVER,alloy);
+      vec3 body=mix(mix(M_GOLD,M_PALE,.4),M_SILVER,alloy);
+      if(T_SHEET_LIP_SLOPE[mi]>0.){
+        vec2 across=vec2(mPartCoverage(kp+vec2(lipRadius.x,0.),id)-mPartCoverage(kp-vec2(lipRadius.x,0.),id),
+                         mPartCoverage(kp+vec2(0.,lipRadius.y),id)-mPartCoverage(kp-vec2(0.,lipRadius.y),id));
+        across*=min(lipRadius.x,lipRadius.y)/lipRadius;
+        float magnitude=length(across),lip=min(1.,magnitude)*inlay;
+        grad+=across/max(magnitude,.0001)*T_SHEET_LIP_SLOPE[mi]*lip;
+        mSetLightAt(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld,kp);
+        L=mLight();
+        float roughScale=mix(1.,T_EDGE_ROUGH_SCALE[mi],lip);
+        c=wS*mSheet(f0,roughScale);
+        wS=0.; // This edge has already reflected the room with its own polish.
+      }
+      c+=(f0*glow*.5+body*(.10+.46*L))*inlay;
+    }
+  }
   else if(rc==RECIPE_KASUMI){wS=.82;wM=.18;f0=M_GOLD;tint=M_GOLD;}
   else if(rc==RECIPE_CORAL){wN=1.-inlay;c=(M_CORAL*(.12+.70*L)+mCoat()*.55)*inlay;}
   else if(rc==RECIPE_LACQUER)c=M_LACQ*(.8+1.4*L)+mCoat()*2.2+M_GOLD*line*(.16+.80*L)*mix(.5,1.,rise);
