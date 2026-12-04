@@ -1,3 +1,4 @@
+// Negative-fill reference: gokayfem/glsl-studies, metals/lib/03_metallic_flake_clearcoat_car_paint.glsl (MIT, © 2026 Gökay Aydoğan).
 // The environment map the pieces mirror (scene.environment), and the seam that tints it by day and night. The only place an
 // environment is built (docs/adr/0028). It is the room of room.js: the same GLSL function the lid calls per pixel
 // (three-pack.js roomLightGlsl), drawn on a sphere around the box and prefiltered by three's PMREMGenerator.
@@ -10,13 +11,16 @@ import {normalize} from '../geometry.js';
  * gain: scene.environmentIntensity by day and by night (the brightness of the room in the pieces; colour is roomTint's job).
  * sigma: the blur PMREMGenerator.fromScene gives the scene, in radians. The room's smallest feature must stay over 4 × sigma
  *   (the window's soft edge spans acos(window.edge.sharp) ≈ 42°; a lattice in the window would need this re-set).
- * window: the radiance of the middle of the window in the map. 1 = what the pieces' own window (ROOM.partWindow.gain .55)
- *   showed at its peak before the window moved into the map, over gain.day (.55).
- * fill: how much more of the sky the pieces are given than the lid's proportion of sky to window (1 = the lid's). The one
- *   knob that may part from the lid: a mirror-flat lid needs no light from the side, a standing wall has nothing else.
+ * window: peak window radiance before the flag. roomEnvScale also scales the sky to preserve its ratio to the window.
+ * fill: sky relative to the lid's sky-to-window ratio (1 = the lid's); the flag attenuates both sources in its direction.
+ * flag: offset and radius in angular window radii (from ROOM.window.edge.sharp). Offset runs from the window towards
+ *   the zenith and beyond. Depth is the fraction of incident room radiance intercepted at the centre, before PMREM.
  * radius: of the sphere the room is drawn on (inside PMREM's near and far; the value itself shows nowhere).
  */
-export const ROOM_ENV = {gain: {day: 1.1, night: .9}, sigma: .04, window: 1, fill: 2.5, radius: 10};
+export const ROOM_ENV = {
+  gain: {day: 1.1, night: .83}, sigma: .04, window: 1.08, fill: 3.2, radius: 10,
+  flag: {offset: 2.1, radius: 1.35, depth: .5},
+};
 
 /** What multiplies the lid's own figures to give the map's radiance: the window's middle comes out at ROOM_ENV.window. */
 export const roomEnvScale = () => ROOM_ENV.window / ROOM.window.gain.sharp;
@@ -29,20 +33,33 @@ const ENV_ROOM = roomLightGlsl({r: 'r', rough: '0.', key: 'uKey', keyC: 'ROOM_KE
 export const ROOM_ENV_FRAG_GLSL = `
 ${ROOM_GLSL}
 uniform vec3 uKey; uniform float uScale, uFill;
+uniform vec3 uFlagDir; uniform vec2 uFlagEdge; uniform float uFlagDepth;
 varying vec3 vRoomDir;
 void main(){
   vec3 r=normalize(vRoomDir);
   ${ENV_ROOM.terms}
   gl_FragColor=vec4(uScale*(uFill*${ENV_ROOM.sky}+${ENV_ROOM.window}),1.);
+  float flagMask=smoothstep(uFlagEdge.x,uFlagEdge.y,dot(r,uFlagDir));
+  gl_FragColor.rgb-=gl_FragColor.rgb*(uFlagDepth*flagMask);
 }`;
 
 /** Builds the environment map; the caller owns the returned render target (its .texture goes to scene.environment). */
 export function buildRoomEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer), room = new THREE.Scene();
   const geometry = new THREE.SphereGeometry(ROOM_ENV.radius, 48, 24);
+  const key = new THREE.Vector3(...normalize(ROOM.keyDir));
+  const windowRadius = Math.acos(ROOM.window.edge.sharp);
+  const tiltAxis = new THREE.Vector3(-key.z, 0, key.x).normalize(); // key crossed with room up
+  const flagDir = key.clone().applyAxisAngle(tiltAxis, ROOM_ENV.flag.offset * windowRadius);
+  const flagRadius = ROOM_ENV.flag.radius * windowRadius;
+  // A penumbra one bake blur wide inside the rim; the material roughness filters it further.
+  const edge = new THREE.Vector2(Math.cos(flagRadius), Math.cos(flagRadius - ROOM_ENV.sigma));
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, vertexShader: ROOM_ENV_VERT_GLSL, fragmentShader: ROOM_ENV_FRAG_GLSL,
-    uniforms: {uKey: {value: new THREE.Vector3(...normalize(ROOM.keyDir))}, uScale: {value: roomEnvScale()}, uFill: {value: ROOM_ENV.fill}},
+    uniforms: {
+      uKey: {value: key}, uScale: {value: roomEnvScale()}, uFill: {value: ROOM_ENV.fill},
+      uFlagDir: {value: flagDir}, uFlagEdge: {value: edge}, uFlagDepth: {value: ROOM_ENV.flag.depth},
+    },
   });
   room.add(new THREE.Mesh(geometry, material));
   try { return pmrem.fromScene(room, ROOM_ENV.sigma); } finally { pmrem.dispose(); geometry.dispose(); material.dispose(); }

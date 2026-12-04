@@ -12,7 +12,7 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   // Doha rocks (pilot wards only): one raised form of fine pale powder, gold or silver, with grooves along its grain; no cut-gold squares.
   rockGold: 25, rockSilver: 26,
   // The crags (the two pilot wards): a blue-gold body (pale olive gold) and the fine pale-gold lines drawn over their faces.
-  rockOlive: 27, rockLine: 28};
+  rockOlive: 27, rockLine: 28, hyomonAokin: 29};
 
 /**
  * MAT_LOOK: one row per material, one column per property. It is the only place a material's look on the lid is decided; the ground
@@ -29,6 +29,8 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
  *   flakeD, flakeCell   larger flakes scattered in its powder (density and cell size); 0: none.
  *   foil       cut foil that flashes as the light moves.
  *   tone       its metal (TONE).
+ *   sheetLipSlope maximum slope across a polished sheet edge; edgeRoughScale scales its face roughness there.
+ *   sheetSilver fraction of silver in polished gold sheet, from pure gold (0) toward silver (1).
  *   hill       hill ground: carries halftone kirikane and wears at the crown.
  *   tier       which tone layer it belongs to (TIER): the plain ground is the darkest, dense-nashiji faces the middle, the rest the pattern.
  *   cloud      hill ground whose metal lies in cloudy patches (mura nashiji).
@@ -73,9 +75,13 @@ const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, roc
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
-const LOOK_DEFAULT = {ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
+const LOOK_DEFAULT = {sheetSilver: 0, sheetLipSlope: 0, edgeRoughScale: 1, ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
 const look = (over = {}, mesh = null) => Object.freeze({...LOOK_DEFAULT, ...over, mesh: mesh && meshLook(mesh)});
 const HILL = {coat: 'foot', hill: true, tier: 'dense'};
+// Fraction of each raised gold finish's aged roughness, shared by leaf, powder and cut foil.
+const agedGoldRoughness = roughness => roughness * 0.8;
+// Fraction of the gold's environment normal bent across the object's brush direction.
+const GOLD_BRUSH_BEND = 0.24;
 export const MAT_LOOK = Object.freeze({
   0: look(), // a material this table does not list: painted as the lamp's glow
   [MAT.ground]: look({coat: 'sunk', density: true, tier: 'ground', recipe: 'ground', refColour: '#c48f42'},
@@ -87,7 +93,7 @@ export const MAT_LOOK = Object.freeze({
   [MAT.gyobu]: look({...HILL, recipe: 'gyobu', refColour: '#c99a48'},
     {name: 'gyobu', aged: {color: '#bfa468', roughness: .55}, color: '#c29a46', paint: '#8a6a2c', metalness: .85, roughness: .45, clearcoat: .5, clearcoatRoughness: .1, flake: .7}),
   [MAT.gold]: look({coat: 'inlayEdge', recipe: 'gold', refColour: '#e0b050'},
-    {name: 'gold', aged: {color: '#cdb98e', roughness: .55, clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
+    {name: 'gold', brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
   // T3: railings read dull grey under the grey room; a whiter, smoother silver with a thin coat keeps them silver.
   // Age: silver and sheet silver stand for white things (sand, a fox, blossom, an eave's edge), so they dull a little but stay
   // pale and keep their polish (a rougher silver only mirrors the dim room and goes dark);
@@ -95,16 +101,19 @@ export const MAT_LOOK = Object.freeze({
   [MAT.silver]: look({coat: 'half', tone: 'silver', recipe: 'hirame', refColour: '#a8a8a4'},
     {name: 'silver', aged: {color: '#d9d6cc', roughness: .27, metalness: .7, clearcoat: .2, roomGain: 1.4}, roomGain: 1, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
   [MAT.kirikane]: look({coat: 'inlayEdge', foil: true, recipe: 'foil', refColour: '#f0c860'},
-    {name: 'kirikane', aged: {color: '#dcc892', roughness: .52}, color: '#f2c65e', paint: '#e0b650', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
+    {name: 'kirikane', brushBend: GOLD_BRUSH_BEND, aged: {color: '#dcc892', roughness: agedGoldRoughness(.52)}, color: '#f2c65e', paint: '#e0b650', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   [MAT.kirigin]: look({coat: 'inlayEdge', foil: true, tone: 'silver', recipe: 'foil', refColour: '#c8c8c4'},
     {name: 'kirigin', aged: {color: '#d0ccc1', roughness: .45, metalness: .66, roomGain: 1.4}, roomGain: 1, color: '#d8dbd6', paint: '#bfc0b8', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   // T3: mother-of-pearl is pale with colour that shifts, not a teal paint: lighter base, wider film range.
   [MAT.aogai]: look({coat: 'none', recipe: 'aogai', refColour: '#6fa8b0'},
     {name: 'aogai', color: '#8fbcb6', paint: '#9cc6c0', metalness: .2, roughness: .2, clearcoat: 1, clearcoatRoughness: .05, flake: 0, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 800], coat: 'faint'}),
   [MAT.hyomonGold]: look({coat: 'inlayEdge', recipe: 'sheet', refColour: '#e6b94e'},
-    {name: 'hyomonGold', aged: {color: '#d6c294', roughness: .36}, color: '#e6b94e', paint: '#e2b24c', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
+    {name: 'hyomonGold', brushBend: GOLD_BRUSH_BEND, aged: {color: '#d6c294', roughness: agedGoldRoughness(.36)}, color: '#e6b94e', paint: '#e2b24c', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
   [MAT.hyomonSilver]: look({coat: 'inlayEdge', tone: 'silver', recipe: 'sheet', refColour: '#d0d2ce'},
     {name: 'hyomonSilver', aged: {color: '#d6d3c8', roughness: .21, metalness: .66, roomGain: 1.4}, roomGain: 1, color: '#e0e2de', paint: '#d8d9d4', metalness: 1, roughness: .15, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
+  // A silver-rich gold sheet for the small leaves on the gold banks. The alloy uses the polish of gold sheet.
+  [MAT.hyomonAokin]: look({coat: 'inlayEdge', tone: 'blue', recipe: 'sheet', sheetSilver: .8, sheetLipSlope: .24, edgeRoughScale: .65, refColour: '#d4cea1'},
+    {name: 'hyomonAokin', color: '#d4cea1', paint: '#d4cea1', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
   [MAT.water]: look({ch: 0, coat: 'waterEdge', density: true, tier: 'dense', recipe: 'ryusui', refColour: '#d6a64c'},
     {name: 'water', color: '#2c4256', paint: '#2a3d50', metalness: .6, roughness: .12, clearcoat: 1, clearcoatRoughness: .02, flake: 0}),
   [MAT.kasumi]: look({recipe: 'kasumi', refColour: '#e6be66'},
@@ -120,7 +129,7 @@ export const MAT_LOOK = Object.freeze({
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the
   // unevenness come from the shader (PART_POWDER_GLSL), not from a normal map.
   [MAT.roofPowder]: look({},
-    {name: 'roofPowder', aged: {color: '#b99d5f', roughness: .68, clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
+    {name: 'roofPowder', brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
   [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},

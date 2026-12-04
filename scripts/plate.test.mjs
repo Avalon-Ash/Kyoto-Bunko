@@ -1386,7 +1386,9 @@ test('material table: the GLSL arrays hold the table exactly, and kinds are comp
   assert.ok(!/\brc\s*(==|!=)\s*[0-9]/.test(ground), 'a recipe is compared with its named constant');
   const {MAT_LOOK, COAT_KIND} = await import('../src/studies/toji/plate/mat.js');
   const column = name => { const m = MAT_LOOK_GLSL.match(new RegExp(`T_${name}\\[(\\d+)\\]=\\w+\\[\\d+\\]\\(([^)]*)\\);`)); assert.ok(m, `column ${name}`); return m[2].split(','); };
-  const rows = Array.from({length: 29}, (_, id) => MAT_LOOK[id] ?? MAT_LOOK[0]);
+  const {MAT} = await import('../src/studies/toji/plate/mat.js');
+  // One row per id up to the highest MAT id (the GLSL arrays are that long), read from the table, not counted here.
+  const rows = Array.from({length: Math.max(...Object.values(MAT)) + 1}, (_, id) => MAT_LOOK[id] ?? MAT_LOOK[0]);
   assert.deepEqual(column('CH').map(Number), rows.map(r => r.ch));
   assert.deepEqual(column('LH').map(Number), rows.map(r => r.lh));
   assert.deepEqual(column('FLAKE_D').map(Number), rows.map(r => r.flakeD));
