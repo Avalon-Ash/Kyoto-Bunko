@@ -100,3 +100,4 @@
 - [0028 蒔繪盤的房間只定義在 room.js，環境貼圖由公式畫出](0028-plate-room-one-source-environment-drawn-from-it.md)：房間正本在 `room.js`，`roomLightGlsl` 供蓋面與球面環境共用；單張日色貼圖加 `uRoomTint` 與每材質 `roomGain` 接縫；窗只留環境裡，蓋面 0 差異。
 - [0029 蓋的幾何與部件的姿勢數字只定義在 lid.js](0029-plate-lid-geometry-and-pose-one-source.md)：畫面與蓋頂範圍、穹、軟隆起與淡出、離地高度、站起區間、開蓋位移與傾斜樞紐只在 `lid.js`；GLSL 讀 `LID_GLSL` 的具名常數，開蓋與傾斜用文字樣板 `lidPoseGlsl` 展開，CPU 鏡像與盒繩讀同一張表。
 - [0030 部件的環境圖可在窗旁加黑旗](0030-plate-room-env-negative-flag.md)：0028 之外第二個偏離房間的旋鈕 `ROOM_ENV.flag`；部件金的環境反射可沿物件軸彎折（`brushBend`），不用 three 內建 anisotropy。
+- [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作。

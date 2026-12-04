@@ -109,7 +109,7 @@ export const kita = composition([
   () => suyari('mist-east', 232, 352, -84, 10, 7),
   ...cragSteps(ROCKS),
   () => kinkaku(),
-  () => phoenix('ho-o', -85, -168, 1.25, {group: 'kinkaku', order: 6}).map(p => ({...p, motionWith: 'kinkaku-wall-2'})),
+  () => phoenix('ho-o', -85, -168, 1.2, {group: 'kinkaku', order: 6}).map(p => ({...p, motionWith: 'kinkaku-wall-2'})),
   () => pine('island-pine', 171, 97, 124, -15, 6),
   () => pine('west-pine', -291, -28, 114, 12, 2),
   () => bird('uguisu', [[148.36, 45.72, -1, 'island-pine', 10], [-270.03, -74.88, 1, 'west-pine', 10]]),

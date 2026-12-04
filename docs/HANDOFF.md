@@ -4,7 +4,7 @@
 
 ## 現在的狀態
 - `main`＝`origin/main`（12-01 時 `51913e0`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
-- B10 §1、§2 做完（2026-12-04，分支 `claude/b10-astra-1204`，結果在開案書 §6）；§3 鳳凰頭沒做成，要先改網格做法再開案（TODO 第 2 項）。
+- B10 §1–§3 做完（§3 鳳凰改用 forma 立體模型，ADR 0031；開案書 §6–§7）。剩下的小事在 TODO 第 2 項。
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
