@@ -1,10 +1,10 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-02（合約總管整理；狀態取自 12-01 的紀錄，沒有重跑驗收）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、目前的開案書 [`plans/2026-12-01-b10.md`](plans/2026-12-01-b10.md)。
+更新：2026-12-06（視覺收尾；驗收當天重跑）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、目前的開案書 [`plans/2026-12-01-b10.md`](plans/2026-12-01-b10.md)。
 
 ## 現在的狀態
 - `main`＝`origin/main`（12-01 時 `51913e0`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
-- B10 §1–§3 做完（§3 鳳凰改用 forma 立體模型，ADR 0031；開案書 §6–§7）。剩下的小事在 TODO 第 2 項。
+- B10 做完。12-06 視覺收尾（分支 `claude/visual-close-1207`，還沒回 `main`）：金閣鳳凰重畫成日本絵型的側面立鳥（細頸、放射飛羽、五條長尾；形由 `scripts/phoenix-forma.gen.mjs` 寫出 `.forma`，ADR 0031 的流程不變），身翼比例與肩、腳接點經三方會談定案、使用者說對了；南區岸草放大；README 與 OG 圖重拍。岩與細線草在 TODO 第 2 項。
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的

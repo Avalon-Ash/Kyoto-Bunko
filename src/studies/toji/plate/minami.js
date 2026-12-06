@@ -118,8 +118,10 @@ export const minami = composition([
   () => tongues('shore', SHORES),
   () => stream('stream', ...STREAM),
   () => shell('shell', [[14, -44, 4.2, 2], [-22, 34, 5, 5], [6, 96, 4.4, 8], [-12, 168, 5.6, 3]]),
-  // Grass on both banks: gold line work, two tufts carrying a small silver flower.
-  () => grassTufts('stream-grass', [bankTuft(.38, -1, 12, 4), bankTuft(.58, -1, 11, 4, true), bankTuft(.78, -1, 12, 4), bankTuft(.5, 1, 12, 4), bankTuft(.68, 1, 11, 4, true)], {on: 'stream', seed: 4}),
+  // Grass on both banks: blue-gold blades, two tufts carrying a small silver flower. The blades stand 15 to 18 high (about 30 units
+  // of leaf): shorter ones are no longer than a few flakes of the bright ground here and their tips are lost in it. A row of fine
+  // lines, as on takamaki-e rockwork, was tried at the 2-unit floor (BLADE's w) and the whole tuft was lost the same way.
+  () => grassTufts('stream-grass', [bankTuft(.43, -1, 18, 5), bankTuft(.58, -1, 15, 4, true), bankTuft(.78, -1, 17, 5), bankTuft(.5, 1, 17, 4), bankTuft(.68, 1, 15, 5, true)], {on: 'stream', seed: 4}),
   // A silver plum by the hall's west roof corner.
   () => silverPlum('plum', -222, 4, 1.4, {on: 'kondo'}),
   // Slot 1: mist and stones.
