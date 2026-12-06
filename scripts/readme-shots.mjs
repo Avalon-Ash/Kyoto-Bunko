@@ -25,7 +25,9 @@ const MOBILE_BELOW_PX = 700;
 /** The lid picture shows the scrolls under the rising lid with the lid still in frame: #scene data-opening (0..1), read
  * right after the capture, must lie in LID_OPENING_RANGE. The capture is started at LID_TRIGGER_OPENING because the lid
  * keeps rising while the picture is taken; a shot outside the range is taken again, up to MAX_ATTEMPTS times. */
-const LID_TRIGGER_OPENING = .3, LID_OPENING_RANGE = [.7, .85], LID_POLL_MS = 16, LID_POLLS = 300, MAX_ATTEMPTS = 3;
+// The lid rises about .25 while one capture runs on this machine (2026-12-06; it was about .45 when .3 was chosen), so the
+// trigger sits that far under the middle of the range. It depends on capture speed: retune it when every attempt misses one way.
+const LID_TRIGGER_OPENING = .52, LID_OPENING_RANGE = [.7, .85], LID_POLL_MS = 16, LID_POLLS = 300, MAX_ATTEMPTS = 3;
 /** One step past every ward of the cabinet ring is enough to reach any of them. */
 const MAX_WARD_STEPS = 12;
 /** The hand light arrives from a little up and left of where it rests, as a pointer would. */
