@@ -1,0 +1,58 @@
+// What the two rock builders share while both exist (docs/plans/2026-12-06-rocks-v4.md §5.2): crag-mesh.js (the upright crags) and
+// rock-mesh.js (the lobed rocks). The footprint of a height field on a grid, and the cut-gold square laid on a rock's face.
+// Pure geometry, no imports.
+
+/**
+ * A cut-gold square on a rock. `size` is its side: the smallest square that still reads as a square at the home view (the real
+ * squares are 2-3% of a lobe's width, far under that floor; plan §5.1). `pitch` is the spacing of a group's rows and columns, and
+ * depends on `size` (a gap of about a third of a square). `lift` is how far a square lies above the face it is laid on.
+ */
+export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16});
+
+/** Marching squares of {h > .05} over a grid of (nx + 1) by (nz + 1) samples: the closed outlines (arrays of [x, z]) of the footprint. */
+export function outlines(h, x0, z0, nx, nz, step) {
+  const iso = .05, v = (i, j) => h[j * (nx + 1) + i] - iso, segs = [];
+  const lerp = (a, b, pa, pb) => { const t = pa / (pa - pb); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const P = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [x0 + a * step, z0 + b * step]), V = [v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1)];
+    const code = V.reduce((m, q, k) => m | (q > 0 ? 1 << k : 0), 0);
+    if (code === 0 || code === 15) continue;
+    const e = k => lerp(P[k], P[(k + 1) % 4], V[k], V[(k + 1) % 4]);
+    const tbl = {1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 0], [1, 2]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]], 10: [[0, 1], [2, 3]], 11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[3, 0]]};
+    for (const [a, b] of tbl[code]) segs.push([e(a), e(b)]);
+  }
+  // Chain the segments into loops by their end points.
+  const key = p => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`, used = new Set();
+  const ends = new Map();
+  segs.forEach((s, i) => { for (const p of s) { const k = key(p); (ends.get(k) ?? ends.set(k, []).get(k)).push(i); } });
+  const loops = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (used.has(i)) continue;
+    used.add(i);
+    const loop = [segs[i][0], segs[i][1]];
+    for (let guard = 0; guard < 100000; guard++) {
+      const last = loop[loop.length - 1], next = (ends.get(key(last)) ?? []).find(j => !used.has(j));
+      if (next === undefined) break;
+      used.add(next);
+      const s = segs[next];
+      loop.push(key(s[0]) === key(last) ? s[1] : s[0]);
+    }
+    if (loop.length > 6) loops.push(loop);
+  }
+  return loops;
+}
+
+export const polyArea = d => Math.abs(d.reduce((s, [x, z], i) => { const [x2, z2] = d[(i + 1) % d.length]; return s + x * z2 - x2 * z; }, 0)) / 2;
+
+/** Drops points that lie within `tol` of the line between their neighbours, so a footprint is a few dozen points. */
+export function simplify(d, tol) {
+  let out = d.slice(0, -1);
+  for (let again = true; again && out.length > 8;) {
+    again = false;
+    for (let i = 0; i < out.length && out.length > 8; i++) {
+      const a = out[(i + out.length - 1) % out.length], p = out[i], b = out[(i + 1) % out.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      if (l < 6 && Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / l < tol) { out.splice(i, 1); i--; again = true; }
+    }
+  }
+  return out;
+}
