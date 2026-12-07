@@ -18,13 +18,14 @@ import {KIRI_TILE, outlines, polyArea, simplify} from './rock-common.js';
  */
 export const LOBE = Object.freeze({
   /** The roll's width as a share of the lobe's width (M6, M7c: about 5%). */
-  lipShare: .05,
+  lipShare: .065,
   /** The least roll that still catches the light at three times zoom. Wins over lipShare on every lobe narrower than lipMin / lipShare. */
   lipMin: 1.2,
-  /** A lobe's thickness at its thick (foot) edge as a share of its width (M7a: 6-8% on the photograph). */
-  thickShare: .07,
+  /** A lobe's thickness at its thick (foot) edge as a share of its width. M7a measures 6-8% on the photograph; the lid is seen
+   * from higher up and the slope of a 7% sheet did not show at three times zoom, so it is drawn at 10% (plan §5.2, 2026-12-08). */
+  thickShare: .1,
   /** The least thickness at the thick edge: under it a small lobe's roll is lost at the home view. Wins on every lobe narrower than thickMin / thickShare. */
-  thickMin: 1.1,
+  thickMin: 1.5,
   /** The thickness at the far edge where it lies on the lid, as a share of the thick edge's (M7b: a quarter to a third); over a lobe behind it goes to nothing. */
   farShare: .25,
   /** How far the roll stands above the face just inside it at the thick side, as a share of the lobe's thickness there (M7c); it fades to nothing at the far side. */
