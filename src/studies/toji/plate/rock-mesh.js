@@ -42,6 +42,8 @@ export const LOBE = Object.freeze({
   holeSide: .7,
   /** A cut-gold square is laid only where the face is this flat (the y of its normal) and clear of the roll (plan §5.2). Depends on farShare and thickShare: the steepest face of a small lobe leans about .1. */
   flatEnough: .99,
+  /** How far in from the outline cut gold begins, in roll widths: the roll and one roll width of clean edge (plan §5.2). */
+  kiriClear: 2,
 });
 /** The grid: `step` samples the roll (lipMin is a little over two steps); faces that are one plane are meshed in blocks of `block` cells. */
 const STEP = .5, BLOCK = 4;
@@ -235,7 +237,7 @@ export function meshRock(id, cx, cz, spec0) {
       if (g.drop?.includes(r * g.cols + q)) continue;
       const lx = (q - (g.cols - 1) / 2) * KIRI_TILE.pitch, lz = (r - (g.rows - 1) / 2) * KIRI_TILE.pitch, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
       const co = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [x + (c * a - s * b) * half, z + (s * a + c * b) * half]);
-      const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= LOBE.flatEnough && inside(l.d, px, pz) > l.lip * LOBE.curlSpan && !(l.hole && holeOut(l.hole, px, pz) < LOBE.rimWidth); });
+      const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= LOBE.flatEnough && inside(l.d, px, pz) > l.lip * LOBE.kiriClear && !(l.hole && holeOut(l.hole, px, pz) < LOBE.rimWidth); });
       if (!ok) continue;
       const ys = co.map(([px, pz]) => at(px, pz).h - LOBE.sink + KIRI_TILE.lift);
       for (const k of [0, 1, 2, 0, 2, 3]) tileV.push(co[k][0], ys[k], co[k][1], 0, 1, 0, co[k][0], co[k][1]);
