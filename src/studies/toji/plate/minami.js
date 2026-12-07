@@ -61,48 +61,62 @@ const SHORES = [
   {p: [[46, 142], [45, 154], [41, 166], [38, 180], [37, 192], [44, 193], [48, 181], [51, 167], [54, 154], [55, 142]], tone: 'silver', seed: 50},
 ];
 // Rocks (docs/plans/2026-12-06-rocks-v4.md §5.2): lobed rocks, each lobe a silhouette written here point by point (rock-mesh.js),
-// far to near: a later lobe lies over the ones before it. Tall lobes behind, low ones at the foot; cut gold in small uneven groups
-// on the broad lobes; a hole or two with a rim. Everything is relative to (x, z); -z is up the picture. on: what it stands
-// against; why: the reason it is there.
+// far to near: a later lobe lies over the ones before it. Tall lobes behind, low ones at the foot, every outline with its own
+// shoulders and notches; cut gold in one uneven group on each broad lobe; a hole or two with a rim. lean is the way a lobe
+// thickens toward its roll where that is not straight to the foot. Everything is relative to (x, z); -z is up the picture.
+// on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the first east tongue: a tall notched head, a shoulder to its right, a broad low lobe with a gold-floored hole at its left, three low ones at the foot; a small pair stands off to the right
+  // the first east tongue: a tall head with a notch between two tops, a shoulder at its right falling to the right, a broad low lobe
+  // with a gold-floored hole at its left, a front lobe over the head's foot and two at the foot; a small pair stands off to the right
   {id: 'stream-east', x: 56, z: 64, scale: 1.4, body: 'olive',
     lobes: [
-      {d: [[-4, -2], [-6, -8], [-4.5, -13], [-1, -16], [2.5, -15], [5, -17], [8, -13], [9.5, -8], [8, -3], [4, 0], [0, .5]], kiri: [{at: [1.5, -9], cols: 2, rows: 3, turn: .2, drop: [1]}]},
-      {d: [[6, -1], [7, -6], [10, -9], [14, -8.5], [16.5, -5], [16, 0], [12.5, 2.5], [8, 2]], kiri: [{at: [11.5, -3.5], cols: 2, rows: 1, turn: -.3}]},
-      {d: [[-15.5, 3], [-16, -2], [-12.5, -6], [-8, -5], [-5, -6.5], [-2, -3], [-1, 2], [-3, 6], [-8, 7.5], [-13, 6.5]], hole: {at: [-10.5, -1], r: [2.3, 1.9], turn: .3, fill: 'gold'}, kiri: [{at: [-6, 2.5], cols: 2, rows: 2, turn: .5, drop: [3]}]},
-      {d: [[-2, 6], [-1, 2.5], [3, 1], [7, 2.5], [9, 6], [7, 9.5], [3, 10.5], [-.5, 9.5]], kiri: [{at: [3.5, 5.5], cols: 2, rows: 2, turn: .1, drop: [0]}]},
-      {d: [[-12, 9], [-10, 6.5], [-6.5, 6.5], [-4, 9], [-5.5, 11.5], [-9.5, 12]]},
-      {d: [[8, 8.5], [10, 6], [14, 5.5], [17, 7.5], [16, 10.5], [12, 11.5], [9, 11]]},
-      {mat: 'silver', d: [[22, 6.5], [23, 3], [26.5, 1.5], [30, 3.5], [30.5, 7.5], [27, 9.5], [23.5, 9]], kiri: [{at: [26.5, 5.5], cols: 1, rows: 1, turn: .4}]},
-      {d: [[29.5, 8.5], [31, 6.5], [34, 7], [35, 9.5], [32.5, 11], [30, 10.5]]},
+      {d: [[-5, -1], [-6.5, -5], [-6, -9.5], [-4, -13], [-1.5, -15.5], [.5, -14], [2, -16.8], [4.5, -17.5], [6.5, -15.5], [8.5, -12], [9.5, -8.5], [9, -4.5], [6.5, -2.5], [2.5, -1.5], [-1, -.5]],
+        kiri: [{at: [2.6, -8.4], cols: 2, rows: 3, turn: .2, drop: [1, 4]}]},
+      {d: [[6, -4], [7.5, -9.9], [10.5, -13.3], [13, -11.6], [14.5, -14.1], [17, -9.9], [17.5, -4], [16, -.5], [12, 1.5], [8.5, 1]], lean: [.4, 1]},
+      {d: [[-16, 1.5], [-15.5, -3.7], [-13, -7.9], [-10, -8.7], [-8, -6.2], [-6.5, -10.4], [-4, -8.7], [-2, -3.7], [-1.5, 1.5], [-3.5, 5], [-7, 6.5], [-10, 5.5], [-13, 6.5], [-15.5, 5]],
+        hole: {at: [-10.5, -1], r: [2.2, 1.8], turn: .3, fill: 'gold'}, kiri: [{at: [-4.6, 1.6], cols: 2, rows: 2, turn: .5, drop: [3]}]},
+      {d: [[-3, 4.5], [-1.5, -.4], [1.5, -2.9], [5, -2.1], [7, -4.6], [10, -2.1], [11, 3.5], [9.5, 7], [6, 8.5], [3, 7.5], [0, 8.8], [-2.5, 7.5]],
+        kiri: [{at: [4, 3.2], cols: 3, rows: 2, turn: .1, drop: [0, 5]}]},
+      {d: [[-13, 8.5], [-11.5, 3.9], [-8.5, 3], [-6.5, 5.5], [-4.5, 4.7], [-2.5, 8], [-3.5, 10.5], [-6.5, 11.5], [-10, 11.2], [-12.5, 10.6]]},
+      {d: [[7, 8], [9, 4.3], [12.5, 2.6], [15.5, 4.3], [17.5, 7.5], [16.5, 10], [13, 10.8], [10, 10.2]], lean: [.3, 1]},
+      {mat: 'silver', d: [[22.5, 7], [23.5, 3.5], [26, 2], [28.5, 2.8], [30.5, 2], [32, 4.5], [31, 8], [28, 9.5], [24.5, 9.2]], kiri: [{at: [27, 5.5], cols: 1, rows: 1, turn: .4}]},
+      {d: [[30, 9.5], [31.5, 6.4], [34.5, 5.9], [36, 8.9], [35, 11], [32, 11.4]], lean: [.3, 1]},
     ],
     on: 'the first east tongue, on the water side of the stream', why: 'a stone the bank keeps for the water: the stream is held on this side by it'},
-  // the west near arm along the stream: tall and narrow, a silver head with a shoulder at its left, a broad gold lobe before them and two low ones at the foot
+  // the west near arm along the stream: tall and narrow, a head with two tops and a notch, a shoulder at its left falling to the left,
+  // a broad lobe before them and two small ones at its foot
   {id: 'stream-west', x: -44, z: 116, scale: 1.4, body: 'gold',
     lobes: [
-      {d: [[-1, -4], [-3, -10], [-2, -16], [0, -20], [3, -21.5], [5, -19], [7, -20], [9, -15], [8, -9], [6, -4], [3, -2.5]], kiri: [{at: [3, -12], cols: 1, rows: 3, turn: .1, drop: [1]}]},
-      {d: [[-10, -1], [-11, -6], [-9, -10.5], [-5, -11.5], [-2, -9], [-1, -4], [-3, 0], [-7, 1]]},
-      {d: [[-6, 5], [-5.5, 0], [-2, -2.5], [2, -1.5], [5, -3], [9, -1], [10.5, 3.5], [8, 7.5], [3, 9], [-2, 8.5]], kiri: [{at: [2.5, 3], cols: 3, rows: 2, turn: .25, drop: [2, 3]}]},
-      {d: [[-12, 6], [-10.5, 3], [-7, 2.5], [-5, 5.5], [-6.5, 8.5], [-10, 9]]},
-      {d: [[7, 8.5], [8.5, 6.5], [11.5, 6.5], [13, 9], [11, 11], [8, 10.5]]},
+      {d: [[-1.5, -4], [-3.5, -9], [-3, -14], [-1, -18.5], [1.5, -21], [3, -19.5], [4.5, -21.5], [7, -20], [8.5, -16], [8, -12], [9, -8], [7, -4], [3.5, -2.5]],
+        kiri: [{at: [3, -12.5], cols: 1, rows: 3, turn: .1, drop: [1]}]},
+      {d: [[-10.5, -1], [-11.5, -5], [-10, -11], [-7.5, -14.4], [-5.5, -12.7], [-3.5, -15.2], [-1.5, -10.2], [-1, -4], [-3, -.5], [-7, .8]], lean: [-.4, 1]},
+      {d: [[-7, 4.5], [-6, -.6], [-3, -5.6], [.5, -4.8], [3, -7.3], [6.5, -5.6], [9.5, -2.3], [10.5, 3], [9, 6.5], [5, 8.5], [1.5, 7.5], [-2, 9], [-5.5, 8]],
+        kiri: [{at: [2, 2.5], cols: 3, rows: 2, turn: .25, drop: [2, 3]}]},
+      {d: [[-12, 6.5], [-11, 1.8], [-8.5, .1], [-6, 2.6], [-4.5, 6.5], [-5.5, 9.5], [-8.5, 10.5], [-11, 9.5]], lean: [-.3, 1]},
+      {d: [[6.5, 7.5], [8.5, 4.3], [11, 3.8], [13, 5.9], [12.5, 8.8], [10, 10], [7.5, 9.6]]},
     ],
     on: 'the west near arm, at the stream\'s edge', why: 'the stone the water turns against, where the arm of the shore meets it'},
-  // the near left bank of the pagoda's shore: the largest, written after the rockwork of the measured piece (plan §5.1): a notched head with a hole, two broad
-  // lobes under it (one holed), a lower one with a piece of blue shell, a row of low ones at the foot, and a pair set apart at the right
+  // the near left bank of the pagoda's shore: the largest, drawn from the measured piece (rock-front.jpg, plan §5.1 M1-M4): a notched
+  // head with a hole; a broad lobe at its left with a hole and one at its right; a low lobe with a piece of blue shell under the left,
+  // one over the middle, four at the foot; and a pair set apart at the right
   {id: 'pagoda-bank', x: 52, z: 177, scale: 1.5, body: 'olive',
     lobes: [
-      {d: [[-5, -3], [-6, -9], [-3.5, -14], [-1, -17], [2, -18.5], [5, -16.5], [7, -18], [10, -15.5], [12, -11], [14.5, -7], [13, -2], [9, 1], [3, 1.5], [-2, 0]], hole: {at: [2.5, -12.5], r: [2.5, 2.3], turn: .2, fill: 'gold'}, kiri: [{at: [8, -7], cols: 2, rows: 3, turn: .35, drop: [0, 5]}]},
-      {d: [[-20, 1], [-20.5, -4], [-18, -8], [-14, -9.5], [-10, -8.5], [-7, -9.5], [-3, -7], [-1, -3], [-2, 2], [-5, 5], [-11, 5.5], [-16, 4.5]], hole: {at: [-14, -4.5], r: [2.3, 1.8], turn: -.1, fill: 'gold'}, kiri: [{at: [-7, -3], cols: 3, rows: 2, turn: -.2, drop: [0]}]},
-      {d: [[-4, 2], [-3, -3], [0, -5.5], [4, -6], [8, -5], [11, -5.5], [14, -2], [14.5, 3], [12, 7], [8, 10], [3, 9.5], [-1, 8], [-3.5, 6]], kiri: [{at: [6, 0], cols: 3, rows: 3, turn: .15, drop: [2, 4, 6]}]},
-      {d: [[-22.5, 8], [-21, 3], [-17, .5], [-13, 1.5], [-10, .5], [-6, 2.5], [-4.5, 7], [-6, 11], [-10, 13.5], [-15, 12.5], [-20, 12]], hole: {at: [-11.5, 5.5], r: [2.1, 1.9], turn: .4, fill: 'aogai'}, kiri: [{at: [-17.5, 7], cols: 2, rows: 2, turn: .6, drop: [1]}]},
-      {d: [[-5.5, 8], [-4, 4], [-1, 2], [3, 2.5], [6, 4], [7.5, 8], [6, 11.5], [2, 13], [-2, 12.5]], kiri: [{at: [1, 7.5], cols: 2, rows: 2, turn: -.1, drop: [2]}]},
-      {d: [[-19, 15], [-17, 11.5], [-13, 10], [-9, 11], [-7, 14], [-8, 17], [-12, 18], [-16, 17.5]]},
-      {d: [[-7.5, 13], [-6, 9.5], [-3.5, 8.5], [-1.5, 11], [-2, 14.5], [-4.5, 16], [-6.5, 15.5]]},
-      {d: [[1, 14], [2.5, 11], [5.5, 10], [8.5, 11.5], [9.5, 14.5], [7.5, 17], [4, 17.5], [1.5, 16.5]]},
-      {d: [[11, 12], [13, 9.5], [17, 8.5], [21, 10], [23, 13], [21, 15.5], [16, 16], [12.5, 15]], kiri: [{at: [17, 12.5], cols: 2, rows: 1, turn: .2}]},
-      {mat: 'silver', d: [[33.5, 17], [35, 13.5], [39, 11.5], [44, 12.5], [48, 15.5], [48.5, 19], [44, 20.5], [38, 20.5]], kiri: [{at: [41, 16], cols: 2, rows: 1, turn: .3}]},
-      {d: [[47.5, 20], [49.5, 17.5], [54, 17], [58, 19], [58.5, 21.5], [54, 22.5], [49.5, 22]]},
+      {d: [[-4.6, -9.5], [-4.4, -13.4], [-3.2, -16.4], [-2.5, -18.9], [-1.1, -21.8], [1.1, -23.1], [3.2, -23.9], [5.2, -22.7], [6.9, -23.5], [9, -22.3], [10.5, -19.7], [11.8, -17.6], [13, -15.1], [14.3, -13.4], [15.3, -11.3], [13.9, -9.2], [9.5, -8], [4.2, -7.6], [-.4, -7.8]],
+        hole: {at: [2.5, -17.4], r: [2.4, 2.2], turn: .2, fill: 'gold'}, kiri: [{at: [7, -14.2], cols: 2, rows: 3, turn: .35, drop: [0, 5]}]},
+      {d: [[-19.7, -8.5], [-17.9, -14], [-14.7, -16.1], [-10.9, -17.5], [-7.4, -18.3], [-4.2, -17.1], [-2.1, -14], [-1.1, -9.1], [-2.1, -5], [-4.2, -2.5], [-7.1, -.8], [-11.3, -.4], [-15.1, .4], [-18.1, .8], [-20.2, -2.1], [-20.6, -5]],
+        lean: [-.3, 1], hole: {at: [-14.3, -8.4], r: [2.3, 1.7], turn: -.1, fill: 'gold'}, kiri: [{at: [-7.6, -7.4], cols: 3, rows: 2, turn: -.2, drop: [0]}]},
+      {d: [[-1.5, -8.5], [.6, -13.3], [3.2, -15.1], [5.9, -14.1], [8.4, -15.5], [11.6, -13.3], [13.7, -10.3], [14.7, -6.3], [15.8, -2.1], [15.1, .4], [16.4, 2.3], [16.8, 4.6], [14.3, 6.1], [9.5, 4.6], [4.2, 3.4], [-1, 2.2], [-4.4, -1.6], [-3.4, -4.6]],
+        lean: [.3, 1], kiri: [{at: [11.2, -3.6], cols: 3, rows: 2, turn: .15, drop: [3]}]},
+      {d: [[-23.1, 3.4], [-22.1, .1], [-18.9, -1.7], [-15.8, -2.4], [-13.7, -4.9], [-11.8, -6.5], [-10.5, -4.2], [-9.2, -3.9], [-7.4, -4.2], [-5.2, -1], [-4.2, 3.2], [-5, 6.3], [-6.7, 8.4], [-10.5, 9.2], [-14.7, 8.4], [-18.9, 9.2], [-21.8, 7.6]],
+        hole: {at: [-11.4, 2.2], r: [1.9, 1.7], turn: .4, fill: 'aogai'}, kiri: [{at: [-18, 4.2], cols: 2, rows: 2, turn: .6, drop: [1]}]},
+      {d: [[-5, 5.5], [-4.2, 1.6], [-2.1, -1.9], [1.1, -3.2], [4.2, -4.3], [7.4, -2.5], [10.5, -.5], [13, 2.9], [13.7, 5.9], [11.6, 7.6], [7.4, 8], [3.2, 6.7], [-1.1, 7.6], [-3.6, 7.6]],
+        kiri: [{at: [9, 5.8], cols: 2, rows: 1, turn: -.1}]},
+      {d: [[-19.3, 10.5], [-18.3, 6.6], [-15.8, 4.4], [-12.6, 5.9], [-10.1, 8.6], [-7.4, 10.1], [-6.3, 12.2], [-7.4, 13.9], [-10.5, 14.3], [-13.7, 13.2], [-16.8, 13.7], [-18.9, 12.6]], lean: [-.2, 1]},
+      {d: [[-7.1, 8.9], [-5.9, 5.4], [-3.6, 4.4], [-1.1, 6.3], [0, 10.1], [-.8, 12.6], [-3.2, 13.4], [-5.7, 12.6]]},
+      {d: [[1.3, 10.9], [3.2, 7.1], [6.3, 6.1], [9.5, 8.1], [10.9, 11.8], [9.5, 13.9], [5.9, 14.3], [2.7, 13.2]]},
+      {d: [[11.3, 7.2], [13.7, 4.3], [16.8, 2.8], [21, 5], [24.2, 6], [24.8, 9.5], [23.1, 11.6], [18.9, 12.2], [14.7, 11.8], [12.2, 10.1]], lean: [.5, 1], kiri: [{at: [18.6, 8.8], cols: 2, rows: 1, turn: .2}]},
+      {mat: 'silver', d: [[31, 15], [32.5, 12], [36, 10.5], [40, 11], [43.5, 12.8], [45, 15.5], [43, 18], [39, 18.6], [35, 18.4], [32.5, 17.4]], lean: [.3, 1], kiri: [{at: [38.5, 14.6], cols: 2, rows: 1, turn: .3}]},
+      {d: [[44, 18.5], [46, 15.4], [49, 14.9], [51.5, 17.3], [51, 19.6], [48, 20.4], [45, 20]]},
     ],
     on: 'the near left bank of the pagoda\'s shore, a way west of the pagoda', why: 'the pagoda stands on a rise of the bank; this is the stone it came out of'},
 ];
