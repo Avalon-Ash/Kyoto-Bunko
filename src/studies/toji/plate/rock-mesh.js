@@ -1,14 +1,16 @@
-// Lobed rock as shishiai togidashi maki-e (docs/plans/2026-12-06-rocks-v4.md §5.2; the user's brief of 2026-12-10: "不是將一張岩石
-// 圖案變成立體，而是在一幅平面蒔繪中，選擇性地賦予局部紋樣實體高度"). A cluster is written in the ward's file as two masks, set down
-// apart and never derived one from the other:
-//   lobes   the pattern: each lobe's outline drawn on the lacquer, with its powder, its seams, its cut gold and its inlays. It lies
-//           at Z = 0, the togidashi plane, one plane with the lid. The pattern never turns into height.
-//   raises  the nikuage: the few places where the real piece is built up (traced off rock-front.jpg, read on rock-oblique.jpg).
-//           Each rises from Z = 0 at its own outline, easing up over a transition whose width wanders round it, to a low top
-//           with one swell. Raises are not stacked: where two meet the higher one holds.
-// Inlays are their own (a lobe's `hole`): one set into a raise sits in a shallow seat of uneven edge; one on the plane is flush,
-// a change of material only.
-// The mesh carries the whole plane under the pattern (coplanar, a hair over the lid so the two never fight) with the raises on it.
+// Lobed rock as shishiai togidashi maki-e (docs/plans/2026-12-06-rocks-v4.md §5.2; the user's briefs of 2026-12-10). The pattern
+// and the height are written apart: a lobe's outline is the drawing (its powder, seams, cut gold, inlays), and it never turns into
+// height by itself. What a lobe is built up to is written beside it as its `rise`:
+//   ridge   the line along which it is built up most (a polyline inside the lobe, often to one side of it)
+//   h       its height there
+//   fall    the way its face falls (an angle in plan, degrees: 0 = +x, 90 = +z, toward the viewer): the part of its outline that
+//           faces that way, within `spread`, is a togidashi edge, polished down flush with the plane, and the face slopes to it
+//           in one long, low curve; the rest of its outline is a nikuage edge, where the lacquer keeps its thickness to a
+//           rounded shoulder.
+// So one lobe holds its built-up high ground, the slope and the low ground polished to the plane, continuous (high, slope and
+// flat are one surface). A lobe without a rise is pattern only, flush. Under everything is the plane (Z = 0), one plane with the
+// lid: where lobes overlap the higher surface holds, and nothing is cut below the plane. Inlays follow the surface they lie in:
+// where it stands up they sit in a shallow seat, where it is flush they are flush.
 // Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id> like the crags it replaces.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
@@ -18,15 +20,15 @@ import {KIRI_TILE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-co
  * (lid units): the cloud-head notches of the drawing. */
 export const PATTERN = Object.freeze({wave: .045, waveLength: 9});
 /**
- * The raises, in lid units. Heights are written per raise in the ward's file (never scaled with the plan).
- *   ease, easeSpread  how far in from its outline a raise reaches its top, as a share of its half-width, and how far that share
- *                     wanders round the outline (both ways): here it climbs at once, there it slopes long into the plane.
- *   swell, swellRadius  the top is not level: one swell (this share of the height) round the raise's peak, this share of its half-width across.
- *   drift             the wavelength of the wandering (lid units).
- *   lift              how far the plane stands over the lid, so the two surfaces never fight; it is not a height of the drawing.
+ * How a rise is built (lid units unless said). Heights are written per lobe in the ward's file, never scaled with the plan.
+ *   spread      default half-width of the togidashi part of the outline round `fall` (degrees)
+ *   blend       how gradually an outline passes from nikuage to togidashi (a share of the cosine between them)
+ *   shoulder    the width of a nikuage edge's rounded shoulder, as a share of the height there (never under shoulderMin)
+ *   vary, drift the height is not even along the ridge: it moves by this share, over this wavelength
+ *   lift        how far the plane stands over the lid, so the two surfaces never fight; it is not a height of the drawing
  */
-export const RAISE = Object.freeze({ease: .45, easeSpread: .5, swell: .2, swellRadius: .6, drift: 14, lift: .03});
-/** An inlay set into a raise: the seat's depth (never more than seatShare of the raise there), the width its side falls over,
+export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: .9, shoulderMin: .6, vary: .12, drift: 14, lift: .03});
+/** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
 export const SEAT = Object.freeze({depth: .3, seatShare: .5, side: .6, wander: .18});
 /** Cut gold is laid only where the surface is this flat (the y of its normal) and this far in from the lobe's outline (lid units). */
@@ -75,72 +77,109 @@ function rounded(d) {
   }
   return out;
 }
-/** An outline's segments packed for inside(): per segment its start, its run and the inverse of its squared length. */
-function segments(d) {
-  const n = d.length, g = new Float64Array(n * 5);
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const ax = d[j][0], az = d[j][1], dx = d[i][0] - ax, dz = d[i][1] - az, l2 = dx * dx + dz * dz;
-    g.set([ax, az, dx, dz, l2 > 1e-12 ? 1 / l2 : 0], i * 5);
+/** Segments packed for the distance functions: per segment its start, its run and the inverse of its squared length.
+ * closed: the last point joins the first. */
+function segments(d, closed = true) {
+  const n = d.length, m = closed ? n : n - 1, g = new Float64Array(Math.max(m, 0) * 5);
+  for (let i = 0; i < m; i++) {
+    const a = closed ? d[(i + n - 1) % n] : d[i], b = closed ? d[i] : d[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+    g.set([a[0], a[1], dx, dz, l2 > 1e-12 ? 1 / l2 : 0], i * 5);
   }
   return g;
+}
+/** The squared distance from (x, z) to segment k of g. */
+function seg2(g, k, x, z) {
+  const px = x - g[k], pz = z - g[k + 1], t = clamp((px * g[k + 2] + pz * g[k + 3]) * g[k + 4], 0, 1), ex = px - t * g[k + 2], ez = pz - t * g[k + 3];
+  return ex * ex + ez * ez;
 }
 /** How far (x, z) lies inside a closed outline (its segments()): positive inside, negative outside. */
 function inside(g, x, z) {
   let best = Infinity, odd = false;
   for (let k = 0; k < g.length; k += 5) {
-    const ax = g[k], az = g[k + 1], dx = g[k + 2], dz = g[k + 3], px = x - ax, pz = z - az;
-    const t = clamp((px * dx + pz * dz) * g[k + 4], 0, 1), ex = px - t * dx, ez = pz - t * dz, e2 = ex * ex + ez * ez;
+    const e2 = seg2(g, k, x, z), az = g[k + 1], dz = g[k + 3];
     if (e2 < best) best = e2;
-    if ((az > z) !== (az + dz > z) && x < ax + (z - az) / dz * dx) odd = !odd;
+    if ((az > z) !== (az + dz > z) && x < g[k] + (z - az) / dz * g[k + 2]) odd = !odd;
   }
   best = Math.sqrt(best);
   return odd ? best : -best;
 }
+/** The distance from (x, z) to the nearest of a set of segments (Infinity when there are none). */
+function nearest(g, x, z) {
+  let best = Infinity;
+  for (let k = 0; k < g.length; k += 5) best = Math.min(best, seg2(g, k, x, z));
+  return Math.sqrt(best);
+}
 const boxOf = d => [Math.min(...d.map(p => p[0])), Math.min(...d.map(p => p[1])), Math.max(...d.map(p => p[0])), Math.max(...d.map(p => p[1]))];
 
-/** spec.scale (default 1) enlarges a cluster's plan (outlines, inlays, the places of the cut gold and of the peaks), never its heights. */
+/** spec.scale (default 1) enlarges a cluster's plan (outlines, ridges, inlays, the places of the cut gold), never its heights. */
 function scaled(spec) {
   const k = spec.scale ?? 1, xz = ([x, z]) => [x * k, z * k];
   if (k === 1) return spec;
-  return {...spec,
-    lobes: spec.lobes.map(l => ({...l, d: l.d.map(xz), hole: l.hole && {...l.hole, at: xz(l.hole.at), r: xz(l.hole.r)}, kiri: l.kiri?.map(g => ({...g, at: xz(g.at)}))})),
-    raises: spec.raises?.map(r => ({...r, d: r.d.map(xz), peak: r.peak && xz(r.peak)}))};
+  return {...spec, lobes: spec.lobes.map(l => ({...l, d: l.d.map(xz), rise: l.rise && {...l.rise, ridge: l.rise.ridge.map(xz)},
+    hole: l.hole && {...l.hole, at: xz(l.hole.at), r: xz(l.hole.r)}, kiri: l.kiri?.map(g => ({...g, at: xz(g.at)}))}))};
 }
 
-/** The pattern: per lobe its outline (the written one given its notches, then rounded), bounds, material, inlay and cut gold. */
+/**
+ * Per lobe: its outline (the written one given its notches, then rounded), bounds, material, inlay and cut gold; and, when it
+ * has a rise, its ridge, the togidashi part of its outline (`flush`, segments), and per outline segment how far it is togidashi.
+ */
 function lobeFields(spec, cx, cz) {
   return spec.lobes.map((l, k) => {
     const seed = k * 13.7 + cx * .37 + cz * .11, raw = l.d.map(([x, z]) => [x + cx, z + cz]), b0 = boxOf(raw);
-    const d = rounded(notched(raw, PATTERN.wave * (b0[2] - b0[0]), seed));
+    const d = rounded(notched(raw, PATTERN.wave * (b0[2] - b0[0]), seed)), seg = segments(d);
     const hole = l.hole && {x: l.hole.at[0] + cx, z: l.hole.at[1] + cz, rx: l.hole.r[0], rz: l.hole.r[1], c: Math.cos(l.hole.turn ?? 0), s: Math.sin(l.hole.turn ?? 0),
-      mat: FLOOR[l.hole.fill], set: !!l.hole.set};
+      mat: FLOOR[l.hole.fill]};
     if (l.hole && !hole.mat) throw new Error(`rock: unknown hole fill ${l.hole.fill}`);
     if (hole) hole.wander = driftField(hole.x * 3.1 + hole.z, Math.min(hole.rx, hole.rz) * 1.4);
-    return {d, seg: segments(d), box: boxOf(d), hole, mat: BODY[l.mat ?? spec.body], kiri: l.kiri ?? []};
+    const f = {d, seg, box: boxOf(d), hole, mat: BODY[l.mat ?? spec.body], kiri: l.kiri ?? [], rise: null};
+    if (l.rise) {
+      const {ridge, h, fall, spread = NIKU.spread} = l.rise;
+      if (!(h > 0) || !(ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
+      // The outline's orientation (its signed area) says which side of a segment is out.
+      const n = d.length, area = d.reduce((a, p, i) => a + p[0] * d[(i + 1) % n][1] - d[(i + 1) % n][0] * p[1], 0), out = area > 0 ? 1 : -1;
+      const fx = Math.cos(fall * Math.PI / 180), fz = Math.sin(fall * Math.PI / 180), edge = Math.cos(spread * Math.PI / 180);
+      // Segment i of seg runs from d[i-1] to d[i]; its outward normal faced against the fall says how far it is togidashi.
+      const flushShare = d.map((p, i) => {
+        const a = d[(i + n - 1) % n], dx = p[0] - a[0], dz = p[1] - a[1], l2 = Math.hypot(dx, dz) || 1;
+        const nx = out * dz / l2, nz = -out * dx / l2;
+        return smooth((nx * fx + nz * fz - edge) / NIKU.blend + .5);
+      });
+      const flushPts = [];
+      d.forEach((p, i) => { if (flushShare[i] > .5) flushPts.push(i); });
+      if (!flushPts.length) throw new Error(`rock: lobe ${k}'s fall meets none of its outline`);
+      const fl = new Float64Array(flushPts.length * 5);
+      flushPts.forEach((i, j) => fl.set(seg.subarray(i * 5, i * 5 + 5), j * 5));
+      f.rise = {ridge: segments(ridge.map(([x, z]) => [x + cx, z + cz]), false), ridgePts: ridge.map(([x, z]) => [x + cx, z + cz]), h, flush: fl, flushShare,
+        vary: driftField(seed + 5, NIKU.drift), fall};
+    }
+    return f;
   });
 }
-/** The nikuage: per raise its outline (rounded), bounds, half-width, height, peak, and the wandering of its transition. */
-function raiseFields(spec, cx, cz) {
-  return (spec.raises ?? []).map((r, k) => {
-    const d = rounded(r.d.map(([x, z]) => [x + cx, z + cz])), box = boxOf(d), seg = segments(d);
-    if (!(r.h > 0)) throw new Error(`rock: raise ${k} needs a height`);
-    // Its half-width: how deep its outline's inside reaches (the inside distance at the middle of its box, never under a step).
-    const half = Math.max(STEP, inside(seg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2), Math.min(box[2] - box[0], box[3] - box[1]) / 4);
-    const seed = 50 + k * 7.3 + cx * .21 + cz * .13;
-    const peak = r.peak ? [r.peak[0] + cx, r.peak[1] + cz] : [box[0] + (box[2] - box[0]) * (.25 + .5 * hash(seed, 1)), box[1] + (box[3] - box[1]) * (.25 + .5 * hash(seed, 2))];
-    return {d, seg, box, half, h: r.h, peak, easeAt: driftField(seed, RAISE.drift)};
-  });
+/** The index of the outline segment nearest (x, z). */
+function nearestSeg(g, x, z) {
+  let best = Infinity, at = 0;
+  for (let k = 0; k < g.length; k += 5) { const e = seg2(g, k, x, z); if (e < best) { best = e; at = k / 5; } }
+  return at;
 }
+/**
+ * A lobe's height at (x, z), s in from its outline. Toward the togidashi edge the face falls in one long low curve to the plane
+ * (s = dT / (dT + dR): 1 on the ridge, 0 on that edge); at a nikuage edge it keeps its height to a rounded shoulder.
+ */
+function lobeHeight(l, s, x, z) {
+  const r = l.rise;
+  if (!r || s <= 0) return 0;
+  const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
+  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * smooth(t);
+  // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
+  const w = Math.max(NIKU.shoulderMin, NIKU.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
+  const flush = r.flushShare[nearestSeg(l.seg, x, z)];
+  return face * (round + (1 - round) * flush);
+}
+
 /** How far (x, z) is outside an inlay's edge (negative inside), in units, its edge wandering. */
 function holeOut(h, x, z) {
   const u = (x - h.x) * h.c + (z - h.z) * h.s, v = -(x - h.x) * h.s + (z - h.z) * h.c, r = Math.min(h.rx, h.rz);
   return (Math.hypot(u / h.rx, v / h.rz) - 1) * r - SEAT.wander * r * h.wander(x, z);
-}
-/** One raise's height at (x, z), s in from its outline. */
-function raiseHeight(r, s, x, z) {
-  if (s <= 0) return 0;
-  const w = r.half * RAISE.ease * (1 + RAISE.easeSpread * r.easeAt(x, z)), q = Math.hypot(x - r.peak[0], z - r.peak[1]) / (r.half * RAISE.swellRadius);
-  return r.h * (1 - RAISE.swell + RAISE.swell * Math.exp(-q * q)) * smooth(s / w);
 }
 
 /**
@@ -148,35 +187,26 @@ function raiseHeight(r, s, x, z) {
  * (-1 off the pattern), and whether it is an inlay's floor. Read by meshRock and by the checking tools (gray model, height map).
  */
 export function rockField(cx, cz, spec0) {
-  const spec = scaled(spec0), lobes = lobeFields(spec, cx, cz), raises = raiseFields(spec, cx, cz);
-  const boxes = [...lobes, ...raises].map(f => f.box), pad = STEP * 2;
-  const x0 = Math.min(...boxes.map(b => b[0])) - pad, z0 = Math.min(...boxes.map(b => b[1])) - pad;
-  const nx = Math.ceil((Math.max(...boxes.map(b => b[2])) + pad - x0) / (STEP * BLOCK)) * BLOCK, nz = Math.ceil((Math.max(...boxes.map(b => b[3])) + pad - z0) / (STEP * BLOCK)) * BLOCK;
+  const spec = scaled(spec0), lobes = lobeFields(spec, cx, cz), pad = STEP * 2;
+  const x0 = Math.min(...lobes.map(f => f.box[0])) - pad, z0 = Math.min(...lobes.map(f => f.box[1])) - pad;
+  const nx = Math.ceil((Math.max(...lobes.map(f => f.box[2])) + pad - x0) / (STEP * BLOCK)) * BLOCK, nz = Math.ceil((Math.max(...lobes.map(f => f.box[3])) + pad - z0) / (STEP * BLOCK)) * BLOCK;
   const W = nx + 1, N = W * (nz + 1), hs = new Float32Array(N), who = new Int16Array(N).fill(-1), floored = new Uint8Array(N);
-  const X = i => x0 + i * STEP, Z = j => z0 + j * STEP, side = STEP * BLOCK, far = side * Math.SQRT1_2 + 1e-6;
-  // Walk an outline's blocks: a block whose corners all lie deeper than `deep` (or all outside by the half diagonal) needs no
-  // distance per sample, since the inside distance changes by no more than the distance moved.
-  const walk = (f, deep, visit) => {
-    const bi0 = Math.max(0, Math.floor((f.box[0] - x0) / side)), bi1 = Math.min(nx / BLOCK, Math.ceil((f.box[2] - x0) / side));
-    const bj0 = Math.max(0, Math.floor((f.box[1] - z0) / side)), bj1 = Math.min(nz / BLOCK, Math.ceil((f.box[3] - z0) / side));
-    const cw = bi1 - bi0 + 1, corner = new Float32Array(cw * (bj1 - bj0 + 1));
-    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) corner[(bj - bj0) * cw + bi - bi0] = inside(f.seg, X(bi * BLOCK), Z(bj * BLOCK));
-    for (let bj = bj0; bj < bj1; bj++) for (let bi = bi0; bi < bi1; bi++) {
-      const c = (bj - bj0) * cw + bi - bi0, q = [corner[c], corner[c + 1], corner[c + cw], corner[c + cw + 1]];
-      if (Math.max(...q) < -far) continue;
-      const isDeep = Math.min(...q) > deep + far;
-      for (let j = bj * BLOCK; j <= (bj + 1) * BLOCK; j++) for (let i = bi * BLOCK; i <= (bi + 1) * BLOCK; i++) visit(j * W + i, isDeep ? deep : inside(f.seg, X(i), Z(j)), X(i), Z(j));
+  const X = i => x0 + i * STEP, Z = j => z0 + j * STEP;
+  // Per lobe: each sample in its box that lies inside it takes the pattern (a later lobe over an earlier) and, when the lobe
+  // stands higher there, the height.
+  lobes.forEach((l, k) => {
+    const i0 = Math.max(0, Math.floor((l.box[0] - x0) / STEP)), i1 = Math.min(nx, Math.ceil((l.box[2] - x0) / STEP));
+    const j0 = Math.max(0, Math.floor((l.box[1] - z0) / STEP)), j1 = Math.min(nz, Math.ceil((l.box[3] - z0) / STEP));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const s = inside(l.seg, X(i), Z(j));
+      if (s <= 0) continue;
+      const n = j * W + i;
+      who[n] = k;
+      const h = lobeHeight(l, s, X(i), Z(j));
+      if (h > hs[n]) hs[n] = h;
     }
-  };
-  // The pattern: a later lobe holds a sample over an earlier one.
-  // (a block wholly inside is visited with s = STEP: only its sign is read)
-  lobes.forEach((l, k) => walk(l, STEP, (n, s) => { if (s > 0) who[n] = k; }));
-  // The raises: past the widest transition the height no longer depends on s.
-  for (const r of raises) {
-    const deep = r.half * RAISE.ease * (1 + RAISE.easeSpread);
-    walk(r, deep, (n, s, x, z) => { const h = raiseHeight(r, s, x, z); if (h > hs[n]) hs[n] = h; });
-  }
-  // Inlays: on the plane a flush change of material; in a raise a shallow seat.
+  });
+  // Inlays: a seat where the surface stands up, flush where it is the plane.
   lobes.forEach((l, k) => {
     const h = l.hole;
     if (!h) return;
@@ -185,11 +215,11 @@ export function rockField(cx, cz, spec0) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const n = j * W + i, o = holeOut(h, X(i), Z(j));
       if (o >= 0 || who[n] !== k) continue;
-      if (h.set) hs[n] -= Math.min(SEAT.depth, SEAT.seatShare * hs[n]) * smooth(-o / SEAT.side);
+      hs[n] -= Math.min(SEAT.depth, SEAT.seatShare * hs[n]) * smooth(-o / SEAT.side);
       floored[n] = 1;
     }
   });
-  return {lobes, raises, hs, who, floored, x0, z0, nx, nz, step: STEP};
+  return {lobes, hs, who, floored, x0, z0, nx, nz, step: STEP};
 }
 
 /**
@@ -204,10 +234,9 @@ export const rockSteps = list => list.map(rock => () => rocks([rock]));
 /**
  * A cluster. spec:
  *   body    'olive' | 'gold' | 'silver': the powder of its lobes (one leads a cluster)
- *   lobes   the pattern, far to near (a later lobe holds what it covers): [{d: [[dx, dz]...], mat?, hole?: {at, r: [rx, rz], turn?,
- *           fill: 'gold' | 'aogai', set?: true when it is set into a raise}, kiri?: [{at, cols, rows, turn?, drop?: number[]}]}].
+ *   lobes   far to near (a later lobe holds the pattern where it covers): [{d: [[dx, dz]...], mat?, rise?: {ridge: [[dx, dz]...],
+ *           h, fall, spread?}, hole?: {at, r: [rx, rz], turn?, fill: 'gold' | 'aogai'}, kiri?: [{at, cols, rows, turn?, drop?: number[]}]}].
  *           d is written point by point and given its notches and rounded here.
- *   raises  the nikuage: [{d: [[dx, dz]...], h, peak?: [dx, dz]}], written apart from the lobes (never a lobe's outline copied).
  *   scale   enlarges the plan
  */
 export function meshRock(id, cx, cz, spec0) {
@@ -229,7 +258,7 @@ export function meshRock(id, cx, cz, spec0) {
   const quad = (mat, i0, j0, n) => {
     const list = out.get(mat) ?? out.set(mat, []).get(mat);
     const flip = Math.abs(H(i0, j0) - H(i0 + n, j0 + n)) > Math.abs(H(i0 + n, j0) - H(i0, j0 + n));
-    const i1 = i0 + n, j1 = j0 + n, put = (a, b) => { const k = (b * W + a) * 3; list.push(X(a), hs[b * W + a] + RAISE.lift, Z(b), normals[k], normals[k + 1], normals[k + 2], X(a), Z(b)); };
+    const i1 = i0 + n, j1 = j0 + n, put = (a, b) => { const k = (b * W + a) * 3; list.push(X(a), hs[b * W + a] + NIKU.lift, Z(b), normals[k], normals[k + 1], normals[k + 2], X(a), Z(b)); };
     if (flip) { put(i0, j0); put(i0, j1); put(i1, j0); put(i1, j0); put(i0, j1); put(i1, j1); }
     else { put(i0, j0); put(i1, j1); put(i1, j0); put(i0, j0); put(i0, j1); put(i1, j1); }
   };
@@ -269,13 +298,13 @@ export function meshRock(id, cx, cz, spec0) {
       const co = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [x + (c * a - s * b) * half, z + (s * a + c * b) * half]);
       const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= KIRI_FLAT && inside(l.seg, px, pz) > KIRI_EDGE && !(l.hole && holeOut(l.hole, px, pz) < KIRI_EDGE); });
       if (!ok) continue;
-      const ys = co.map(([px, pz]) => at(px, pz).h + RAISE.lift + KIRI_TILE.lift);
+      const ys = co.map(([px, pz]) => at(px, pz).h + NIKU.lift + KIRI_TILE.lift);
       for (const k of [0, 1, 2, 0, 2, 3]) tileV.push(co[k][0], ys[k], co[k][1], 0, 1, 0, co[k][0], co[k][1]);
     }
   } });
   const mesh = [...out.entries()].map(([mat, vertices]) => ({mat, vertices}));
   if (tileV.length) mesh.push({mat: MAT.kirikane, vertices: tileV});
-  // The footprint is the pattern and the raises together (the plane is part of the rock).
+  // The footprint is the pattern (the plane under it is part of the rock).
   const foot = new Float32Array(hs.length);
   for (let n = 0; n < foot.length; n++) foot[n] = on(n) ? 1 : 0;
   const loops = outlines(foot, x0, z0, nx, nz, STEP).map(l => simplify(l, ROCK_FOOTPRINT.tol)).sort((a, b) => polyArea(b) - polyArea(a));
@@ -284,10 +313,10 @@ export function meshRock(id, cx, cz, spec0) {
   return [basePart(id, KIND.rock, spec0.layer ?? 1, BODY[spec0.body], [cx, near - ROCK_FOOTPRINT.back], {fills, mesh})];
 }
 
-/** The numbers of a cluster for the report: per lobe and per raise its width and depth; the raises' heights; the cluster's own width and depth. */
+/** The numbers of a cluster for the report: per lobe its width, depth and height (0 when it is pattern only); the cluster's own width and depth. */
 export function rockStats(cx, cz, spec0) {
-  const spec = scaled(spec0), lobes = lobeFields(spec, cx, cz), raises = raiseFields(spec, cx, cz);
+  const lobes = lobeFields(scaled(spec0), cx, cz);
   const box = lobes.reduce((m, l) => [Math.min(m[0], l.box[0]), Math.min(m[1], l.box[1]), Math.max(m[2], l.box[2]), Math.max(m[3], l.box[3])], [Infinity, Infinity, -Infinity, -Infinity]);
   const wd = b => ({width: +(b[2] - b[0]).toFixed(1), depth: +(b[3] - b[1]).toFixed(1)});
-  return {...wd(box), lobes: lobes.map(l => wd(l.box)), raises: raises.map(r => ({...wd(r.box), h: r.h}))};
+  return {...wd(box), lobes: lobes.map(l => ({...wd(l.box), h: l.rise?.h ?? 0}))};
 }
