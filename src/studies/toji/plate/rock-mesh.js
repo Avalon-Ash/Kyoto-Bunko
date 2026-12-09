@@ -26,9 +26,9 @@ export const LOBE = Object.freeze({
   thickShare: .1,
   /** The least thickness at the thick edge: under it a small lobe's roll is lost at the home view. Wins on every lobe narrower than thickMin / thickShare. */
   thickMin: 1.5,
-  /** The thickness at the far edge where it lies on the lid, as a share of the thick edge's (M7b: a quarter to a third); over a lobe behind it goes to nothing. */
+  /** The thickness at the thin edge (the foot, since 2026-12-09) where it lies on the lid, as a share of the thick edge's (M7b: a quarter to a third); where it lies over a lobe drawn before it, it goes to nothing. */
   farShare: .25,
-  /** How far the roll stands above the face just inside it at the thick side, as a share of the lobe's thickness there (M7c); it fades to nothing at the far side. */
+  /** How far the roll stands above the face just inside it at the thick side, as a share of the lobe's thickness there (M7c); it fades to nothing at the thin side. */
   curl: .25,
   /** How far in from the outline the roll has fallen back to the face, in roll widths (M7c: a shallow hollow inside the roll). */
   curlSpan: 2.4,
@@ -43,9 +43,9 @@ export const LOBE = Object.freeze({
   rimWidth: 1.1, rimHeight: .2,
   /** The slope of a hole's side, as the width over which it falls. */
   holeSide: .7,
-  /** A cut-gold square is laid only where the face is this flat (the y of its normal) and clear of the roll (plan §5.2). Depends on farShare and thickShare: the steepest face of a small lobe leans about .1. */
+  /** A cut-gold square is laid only where the face is this flat (the y of its normal) and clear of the roll (plan §5.2). Set by hand against farShare and thickShare (the steepest face of a small lobe leans about .1): move it when they move. */
   flatEnough: .99,
-  /** How far in from the outline cut gold begins, in roll widths: the roll and one roll width of clean edge (plan §5.2). */
+  /** How far in from the outline cut gold begins, in roll widths: past the bead's outer face (wallSpan) with a little clean edge (plan §5.2). Keep it above wallSpan. */
   kiriClear: 2,
 });
 /** The grid: `step` samples the roll (lipMin is a little over two steps); faces that are one plane are meshed in blocks of `block` cells. */
@@ -130,7 +130,7 @@ function holeOut(h, x, z) {
   const u = (x - h.x) * h.c + (z - h.z) * h.s, v = -(x - h.x) * h.s + (z - h.z) * h.c;
   return (Math.hypot(u / h.rx, v / h.rz) - 1) * Math.min(h.rx, h.rz);
 }
-/** How far along its lean (x, z) lies on a lobe: 0 at its far side, 1 at its thick side. */
+/** How far along its lean (x, z) lies on a lobe: 0 at its thin side, 1 at its thick side. */
 const leanAt = (l, x, z) => clamp((x * l.ux + z * l.uz - l.a0) / l.span, 0, 1);
 /**
  * One lobe's height at (x, z) laid over `under` (the height of what it lies on, never under the lid), given how far inside its
@@ -141,8 +141,9 @@ function lobeHeight(l, s, x, z, under) {
   if (s <= 0) return [0, false];
   // The thickness grows from farShare of `thick` to all of it along the lean; the roll stands up only where the lobe is thick,
   // so the thin edge lies down on what is under it (M7b) and the thick edge ends in the roll (M7a, M7c).
-  // Where the far side lies over a lobe behind, it goes down to nothing as that lobe stands higher: the seam is the roll of
-  // the nearer lobe, not a step at the back of it (M7b, rock-front.jpg).
+  // Where the thin side lies over a lobe drawn before it, it goes down to nothing as that lobe stands higher, so no step stands
+  // on the lobe under it (M7b). Written when the thin side was the far one; with the thin side at the foot (2026-12-09) it acts
+  // only where a lobe's foot lies over another, and is kept so the change of direction moved one thing.
   const a = leanAt(l, x, z), edge = bead(s / (l.lip * LOBE.wallSpan)), far = LOBE.farShare * clamp(1 - (under - LOBE.sink) / l.thick, 0, 1);
   let rise = l.thick * (far + (1 - far) * a) * (edge + LOBE.curl * a * curlAt(s, l.lip)), floor = false;
   if (l.hole) {
@@ -186,7 +187,7 @@ export function meshRock(id, cx, cz, spec0) {
   // by the block's half diagonal needs no distance at all: only the blocks on an outline are measured.
   const side = STEP * BLOCK, far = side * Math.SQRT1_2 + 1e-6;
   lobes.forEach((l, k) => {
-    const was = hs.slice(), clear = l.lip * LOBE.curlSpan;
+    const was = hs.slice(), clear = l.lip * Math.max(LOBE.curlSpan, LOBE.wallSpan); // past both the bead and its hollow the height no longer depends on s
     const bi0 = Math.max(0, Math.floor((l.box[0] - x0) / side)), bi1 = Math.min(nx / BLOCK, Math.ceil((l.box[2] - x0) / side)), bj0 = Math.max(0, Math.floor((l.box[1] - z0) / side)), bj1 = Math.min(nz / BLOCK, Math.ceil((l.box[3] - z0) / side));
     const cw = bi1 - bi0 + 1, corner = new Float32Array(cw * (bj1 - bj0 + 1));
     for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) corner[(bj - bj0) * cw + bi - bi0] = inside(l.seg, X(bi * BLOCK), Z(bj * BLOCK));

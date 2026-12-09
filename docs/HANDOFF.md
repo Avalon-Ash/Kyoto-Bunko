@@ -25,6 +25,7 @@
 - 改了兩處：(1) 前牆改成圓的捲（`LOBE.wallSpan`、`bead`），三倍下的鋸齒條紋消掉；(2) **使用者 12-09 指正「厚的應該是往上」**：瘤改成往畫面上方變厚（預設 `UP`，南區十個 `lean` 的 z 反號）。另把 `inside()` 改成預先打包的線段，最大一簇構圖中位約 21 ms。
 - 驗收（本 commit）：lint 0、`validate_data --strict` ERROR 0／WARN 0、`npm test` 212＋96 全過、build 0、`plate-parts-hash --check` 只有 W_MINAMI 變（已 `--write`）、`plate-clip` findings 0。
 - 圖（本機）：`.shots/v4/r3/compare.png`（左：只改圓捲；中：厚邊往上；右：實物斜照）、`r3/z3-day.png`、`r3/z1-day.png`、`r3/z1-night-lightoff.png`。
+- **Fable 終審**（API 點數，agent 只讀，US$2.60，原文本機 `.shots/v4/r3/fable-review.md`）：可以給使用者看，但只問「厚邊往上是不是這個意思」，先不決定開十區（實物斜照與 M7a 是腳邊厚，和 12-09 的話相反，只有使用者能定）。評分 輪廓 3、剖面 3（帶脊的斜楔、`pagoda-bank` 偏金塊）、切金孔青貝塗 3（青貝塗讀成點、孔底與岩身同色）、調子 3（日間岩和平金一樣亮，翻向後比前一版亮）。已修：翻向後過時的註解、深格捷徑改用 `max(curlSpan, wallSpan)`（雜湊不變）。開十區前要做：岩身調暗到地 < 岩 < 平金並量 `PLATE_TONE`；切金實放片數（12/12、6/6、15/20）；把從 `crag-mesh.js` 抄來的 `simplify(.22)`、`soft/crisp`、`near - 2`、切金排版收進 `rock-common.js`；§5.2 的簇寬 30–50 和 `pagoda-bank` 約 72 對齊其一。
 - 合約同步（使用者 12-09 說照做；文字以合約總管 12-09 的通知為準，對照寫法在 civic-bunko `c03f510`）：V4 回 `main` 那一輪改 `AGENTS.md`：
   1. §3「額度與派工」：「主席必須把可拆的包開成 Sonnet／Opus 線」改成「可拆的包優先派給 Sonnet／Opus 幫手（子代理或子工作階段）；自己做比寫派工單加審 diff 還省的小包不必派，交接或回報寫一句為什麼沒派」。
   2. §3 加「分層」一條（文字照 `git -C C:/Git/relay-diorama show claude/contract-tiering-1207:AGENTS.md`，兩張表，標「全域憲法名冊 2026-12-07 的副本」）。
