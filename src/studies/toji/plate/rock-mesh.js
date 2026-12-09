@@ -25,9 +25,11 @@ export const PATTERN = Object.freeze({wave: .045, waveLength: 9});
  *   blend       how gradually an outline passes from nikuage to togidashi (a share of the cosine between them)
  *   shoulder    the width of a nikuage edge's rounded shoulder, as a share of the height there (never under shoulderMin)
  *   vary, drift the height is not even along the ridge: it moves by this share, over this wavelength
+ *   soften      passes of a 3 x 3 mean over the built-up surface, so the creases where the nearest ridge or edge segment
+ *               changes do not show as straight seams (the plane and the outline stay where they are)
  *   lift        how far the plane stands over the lid, so the two surfaces never fight; it is not a height of the drawing
  */
-export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: .9, shoulderMin: .6, vary: .12, drift: 14, lift: .03});
+export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, shoulderMin: .6, vary: .12, drift: 14, soften: 2, lift: .03});
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
 export const SEAT = Object.freeze({depth: .3, seatShare: .5, side: .6, wander: .18});
@@ -206,6 +208,15 @@ export function rockField(cx, cz, spec0) {
       if (h > hs[n]) hs[n] = h;
     }
   });
+  // Soften the built-up surface: only samples on the pattern change, and a sample off the pattern counts as the plane.
+  for (let p = 0, tmp = new Float32Array(N); p < NIKU.soften; p++) {
+    tmp.set(hs);
+    for (let j = 1; j < nz; j++) for (let i = 1; i < nx; i++) {
+      const n = j * W + i;
+      if (who[n] < 0 || tmp[n] <= 0) continue;
+      hs[n] = (tmp[n - W - 1] + tmp[n - W] + tmp[n - W + 1] + tmp[n - 1] + tmp[n] + tmp[n + 1] + tmp[n + W - 1] + tmp[n + W] + tmp[n + W + 1]) / 9;
+    }
+  }
   // Inlays: a seat where the surface stands up, flush where it is the plane.
   lobes.forEach((l, k) => {
     const h = l.hole;
