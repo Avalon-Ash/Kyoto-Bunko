@@ -62,8 +62,8 @@ const SHORES = [
 ];
 // Rocks (docs/plans/2026-12-06-rocks-v4.md §5.2): lobed rocks, each lobe a silhouette written here point by point (rock-mesh.js),
 // far to near: a later lobe lies over the ones before it. Tall lobes behind, low ones at the foot, every outline with its own
-// shoulders and notches; cut gold in one uneven group on each broad lobe; a hole or two with a rim. lean is the way a lobe
-// thickens toward its roll where that is not straight up the picture. Everything is relative to (x, z); -z is up the picture.
+// shoulders and notches; cut gold in one uneven group on each broad lobe; a hole or two. Each lobe carries its rise (rock-mesh.js):
+// the line it is built up along, its height there, and the way it falls flush to the plane. Everything is relative to (x, z); -z is up the picture.
 // on: what it stands against; why: the reason it is there.
 export const ROCKS = [
   // the first east tongue: a tall head with a notch between two tops, a shoulder at its right falling to the right, a broad low lobe
@@ -71,16 +71,16 @@ export const ROCKS = [
   {id: 'stream-east', x: 56, z: 64, scale: 1.4, body: 'olive',
     lobes: [
       {d: [[-5, -1], [-6.5, -5], [-6, -9.5], [-4, -13], [-1.5, -15.5], [.5, -14], [2, -16.8], [4.5, -17.5], [6.5, -15.5], [8.5, -12], [9.5, -8.5], [9, -4.5], [6.5, -2.5], [2.5, -1.5], [-1, -.5]],
-        kiri: [{at: [2.6, -8.4], cols: 2, rows: 3, turn: .2, drop: [1, 4]}]},
-      {d: [[6, -4], [7.5, -9.9], [10.5, -13.3], [13, -11.6], [14.5, -14.1], [17, -9.9], [17.5, -4], [16, -.5], [12, 1.5], [8.5, 1]]},
+        kiri: [{at: [2.6, -8.4], cols: 2, rows: 3, turn: .2, drop: [1, 4]}], rise: {ridge: [[0, -12], [4.5, -14]], h: 1, fall: 120, spread: 65}},
+      {d: [[6, -4], [7.5, -9.9], [10.5, -13.3], [13, -11.6], [14.5, -14.1], [17, -9.9], [17.5, -4], [16, -.5], [12, 1.5], [8.5, 1]], rise: {ridge: [[11, -9], [15, -7]], h: 1.1, fall: 10, spread: 60}},
       {d: [[-16, 1.5], [-15.5, -3.7], [-13, -7.9], [-10, -8.7], [-8, -6.2], [-6.5, -10.4], [-4, -8.7], [-2, -3.7], [-1.5, 1.5], [-3.5, 5], [-7, 6.5], [-10, 5.5], [-13, 6.5], [-15.5, 5]],
-        hole: {at: [-10.5, -1], r: [2.2, 1.8], turn: .3, fill: 'gold'}, kiri: [{at: [-6.1, 1.6], cols: 2, rows: 2, turn: .5, drop: [3]}]},
+        hole: {at: [-10.5, -1], r: [2.2, 1.8], turn: .3, fill: 'gold'}, kiri: [{at: [-6.1, 1.6], cols: 2, rows: 2, turn: .5, drop: [3]}], rise: {ridge: [[-14, -1], [-8, -4], [-4, -3]], h: 1.4, fall: 160, spread: 55}},
       {d: [[-4.5, 4.5], [-1.5, -.4], [1.5, -2.9], [5, -2.1], [7, -4.6], [10, -2.1], [11, 3.5], [9.5, 7], [6, 8.5], [3, 7.5], [0, 8.8], [-4, 7.5]],
-        kiri: [{at: [4, 3.2], cols: 3, rows: 2, turn: .1, drop: [0, 5]}]},
-      {d: [[-13, 8.5], [-11.5, 3.9], [-8.5, 3], [-6.5, 5.5], [-4.5, 4.7], [-2.5, 8], [-3.5, 10.5], [-6.5, 11.5], [-10, 11.2], [-12.5, 10.6]]},
-      {d: [[7, 8], [9, 4.3], [12.5, 2.6], [15.5, 4.3], [17.5, 7.5], [16.5, 10], [13, 10.8], [10, 10.2]]},
-      {mat: 'silver', d: [[22.5, 7], [23.5, 3.5], [26, 2], [28.5, 2.8], [30.5, 2], [32, 4.5], [31, 8], [28, 9.5], [24.5, 9.2]], kiri: [{at: [27, 5.5], cols: 1, rows: 1, turn: .4}]},
-      {d: [[30, 9.5], [31.5, 6.4], [34.5, 5.9], [36, 8.9], [35, 11], [32, 11.4]]},
+        kiri: [{at: [4, 3.2], cols: 3, rows: 2, turn: .1, drop: [0, 5]}], rise: {ridge: [[0, 1], [6, 0], [9, 2]], h: 1.6, fall: 300, spread: 55}},
+      {d: [[-13, 8.5], [-11.5, 3.9], [-8.5, 3], [-6.5, 5.5], [-4.5, 4.7], [-2.5, 8], [-3.5, 10.5], [-6.5, 11.5], [-10, 11.2], [-12.5, 10.6]], rise: {ridge: [[-10, 8], [-5, 8.5]], h: 2, fall: 260, spread: 55}},
+      {d: [[7, 8], [9, 4.3], [12.5, 2.6], [15.5, 4.3], [17.5, 7.5], [16.5, 10], [13, 10.8], [10, 10.2]], rise: {ridge: [[10, 6.5], [15, 7]], h: 2, fall: 250, spread: 55}},
+      {mat: 'silver', d: [[22.5, 7], [23.5, 3.5], [26, 2], [28.5, 2.8], [30.5, 2], [32, 4.5], [31, 8], [28, 9.5], [24.5, 9.2]], kiri: [{at: [27, 5.5], cols: 1, rows: 1, turn: .4}], rise: {ridge: [[25, 5], [29.5, 5]], h: 1.6, fall: 200, spread: 55}},
+      {d: [[30, 9.5], [31.5, 6.4], [34.5, 5.9], [36, 8.9], [35, 11], [32, 11.4]], rise: {ridge: [[32, 8.5], [34.5, 9]], h: 1.3, fall: 180, spread: 55}},
     ],
     on: 'the first east tongue, on the water side of the stream', why: 'a stone the bank keeps for the water: the stream is held on this side by it'},
   // the west near arm along the stream: tall and narrow, a head with two tops and a notch, a shoulder at its left falling to the left,
@@ -88,12 +88,12 @@ export const ROCKS = [
   {id: 'stream-west', x: -44, z: 116, scale: 1.4, body: 'gold',
     lobes: [
       {d: [[-1.5, -4], [-3.5, -9], [-3, -14], [-1, -18.5], [1.5, -21], [3, -19.5], [4.5, -21.5], [7, -20], [8.5, -16], [8, -12], [9, -8], [7, -4], [3.5, -2.5]],
-        kiri: [{at: [3, -12.5], cols: 1, rows: 3, turn: .1, drop: [1]}]},
-      {d: [[-10.5, -1], [-11.5, -5], [-10, -11], [-7.5, -14.4], [-5.5, -12.7], [-3.5, -15.2], [-1.5, -10.2], [-1, -4], [-3, -.5], [-7, .8]]},
+        kiri: [{at: [3, -12.5], cols: 1, rows: 3, turn: .1, drop: [1]}], rise: {ridge: [[1, -17], [5.5, -17.5]], h: 1, fall: 100, spread: 65}},
+      {d: [[-10.5, -1], [-11.5, -5], [-10, -11], [-7.5, -14.4], [-5.5, -12.7], [-3.5, -15.2], [-1.5, -10.2], [-1, -4], [-3, -.5], [-7, .8]], rise: {ridge: [[-8, -9], [-4, -11]], h: 1.1, fall: 180, spread: 60}},
       {d: [[-7, 4.5], [-8, .5], [-3, -5.6], [.5, -4.8], [3, -7.3], [6.5, -5.6], [9.5, -2.3], [10.5, 3], [9, 6.5], [5, 8.5], [1.5, 7.5], [-2, 9], [-5.5, 8]],
-        kiri: [{at: [2, 2.5], cols: 3, rows: 2, turn: .25, drop: [2, 3]}]},
-      {d: [[-12, 6.5], [-11, 1.8], [-8.5, .1], [-6, 2.6], [-4.5, 6.5], [-5.5, 9.5], [-8.5, 10.5], [-11, 9.5]]},
-      {d: [[6.5, 7.5], [8.5, 4.3], [11, 3.8], [13, 5.9], [12.5, 8.8], [10, 10], [7.5, 9.6]]},
+        kiri: [{at: [2, 2.5], cols: 3, rows: 2, turn: .25, drop: [2, 3]}], rise: {ridge: [[-3, 1], [3, -1], [8, 1]], h: 1.6, fall: 290, spread: 55}},
+      {d: [[-12, 6.5], [-11, 1.8], [-8.5, .1], [-6, 2.6], [-4.5, 6.5], [-5.5, 9.5], [-8.5, 10.5], [-11, 9.5]], rise: {ridge: [[-10, 6], [-6.5, 6.5]], h: 1.9, fall: 265, spread: 55}},
+      {d: [[6.5, 7.5], [8.5, 4.3], [11, 3.8], [13, 5.9], [12.5, 8.8], [10, 10], [7.5, 9.6]], rise: {ridge: [[8.5, 7], [11.5, 7]], h: 1.7, fall: 250, spread: 55}},
     ],
     on: 'the west near arm, at the stream\'s edge', why: 'the stone the water turns against, where the arm of the shore meets it'},
   // the near left bank of the pagoda's shore: the largest. The nine lobes of the main cluster are traced off rock-front.jpg
