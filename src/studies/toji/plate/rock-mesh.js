@@ -27,8 +27,10 @@ export const LOBE = Object.freeze({
   /** The least thickness at the thick edge: under it a small lobe's roll is lost at the home view. Wins on every lobe narrower than thickMin / thickShare. */
   thickMin: 1.5,
   /** The thickness at the thin edge (the foot, since 2026-12-09) where it lies on the lid, as a share of the thick edge's (M7b: a quarter to a third); where it lies over a lobe drawn before it, it goes to nothing. */
-  farShare: .25,
-  /** How far the roll stands above the face just inside it at the thick side, as a share of the lobe's thickness there (M7c); it fades to nothing at the thin side. */
+  // 2026-12-09 (the user, circling a lobe on pagoda-bank: "這造型很明顯不對"): at .25 a lobe read as a wedge with a ridge along its
+  // thick edge. Each lobe on rock-oblique.jpg is a nearly level face inside an even roll, so the face only leans a little.
+  farShare: .8,
+  /** How far the roll stands above the face just inside it as a share of the lobe's thickness there (M7c); even all round the outline (rock-oblique.jpg), not only at the thick side. */
   curl: .25,
   /** How far in from the outline the roll has fallen back to the face, in roll widths (M7c: a shallow hollow inside the roll). */
   curlSpan: 2.4,
@@ -145,7 +147,7 @@ function lobeHeight(l, s, x, z, under) {
   // on the lobe under it (M7b). Written when the thin side was the far one; with the thin side at the foot (2026-12-09) it acts
   // only where a lobe's foot lies over another, and is kept so the change of direction moved one thing.
   const a = leanAt(l, x, z), edge = bead(s / (l.lip * LOBE.wallSpan)), far = LOBE.farShare * clamp(1 - (under - LOBE.sink) / l.thick, 0, 1);
-  let rise = l.thick * (far + (1 - far) * a) * (edge + LOBE.curl * a * curlAt(s, l.lip)), floor = false;
+  let rise = l.thick * (far + (1 - far) * a) * (edge + LOBE.curl * curlAt(s, l.lip)), floor = false;
   if (l.hole) {
     const o = holeOut(l.hole, x, z);
     if (o < 0) { const k = roll(-o / LOBE.holeSide); rise -= Math.max(0, Math.min(LOBE.holeDepth, rise - LOBE.holeFloorMin)) * k; floor = k >= 1; }
