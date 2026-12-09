@@ -7,7 +7,14 @@
  * squares are 2-3% of a lobe's width, far under that floor; plan §5.1). `pitch` is the spacing of a group's rows and columns, and
  * depends on `size` (a gap of about a third of a square). `lift` is how far a square lies above the face it is laid on.
  */
-export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16});
+export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a group's turn when its entry gives none */ turn: .3});
+/**
+ * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
+ * points), each drawn with this much shishiai swell (`soft`) and crisp relief (`crisp`); the part's anchor stands `back` units
+ * behind the nearest point of its outline, so it sorts with what stands at its foot.
+ * @type {{readonly tol: number, readonly soft: number, readonly crisp: number, readonly back: number}}
+ */
+export const ROCK_FOOTPRINT = Object.freeze({tol: .22, soft: .35, crisp: .7, back: 2});
 
 /** Marching squares of {h > .05} over a grid of (nx + 1) by (nz + 1) samples: the closed outlines (arrays of [x, z]) of the footprint. */
 export function outlines(h, x0, z0, nx, nz, step) {

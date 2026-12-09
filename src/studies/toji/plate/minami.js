@@ -108,7 +108,7 @@ export const ROCKS = [
       {d: [[-1.5, -8.5], [.6, -13.3], [3.2, -15.1], [5.9, -14.1], [8.4, -15.5], [11.6, -13.3], [13.7, -10.3], [14.7, -6.3], [15.8, -2.1], [15.1, .4], [16.4, 2.3], [16.8, 4.6], [14.3, 6.1], [9.5, 4.6], [4.2, 3.4], [-1, 2.2], [-4.4, -1.6], [-3.4, -4.6]],
         lean: [.3, -1], kiri: [{at: [9.2, -4.1], cols: 3, rows: 2, turn: .15, drop: [3]}]},
       {d: [[-23.1, 3.4], [-22.1, .1], [-18.9, -1.7], [-15.8, -2.4], [-13.7, -4.9], [-11.8, -6.5], [-10.5, -4.2], [-9.2, -3.9], [-7.4, -4.2], [-4.4, -1.2], [-4.2, 3.2], [-5, 6.3], [-6.7, 8.4], [-10.5, 9.2], [-14.7, 8.4], [-18.9, 9.2], [-21.8, 7.6]],
-        hole: {at: [-11.4, 2.2], r: [1.9, 1.7], turn: .4, fill: 'aogai'}, kiri: [{at: [-18, 3.7], cols: 2, rows: 2, turn: .6, drop: [1]}]},
+        hole: {at: [-11.6, 1.6], r: [2.6, 2.3], turn: .4, fill: 'aogai'}, kiri: [{at: [-18, 3.7], cols: 2, rows: 2, turn: .6, drop: [1]}]},
       {d: [[-5, 5.5], [-5.8, .4], [-2.1, -1.9], [1.1, -3.2], [4.2, -4.3], [7.4, -2.5], [10.5, -.5], [13, 2.9], [13.7, 5.9], [11.6, 7.6], [7.4, 8], [3.2, 6.7], [-1.1, 7.6], [-3.6, 7.6]]},
       {d: [[-19.3, 10.5], [-18.3, 6.6], [-15.8, 4.4], [-12.6, 5.9], [-9.6, 7.8], [-7.4, 10.1], [-6.3, 12.2], [-7.4, 13.9], [-10.5, 14.3], [-13.7, 13.2], [-16.8, 13.7], [-18.9, 12.6]], lean: [-.2, -1]},
       {d: [[-8.6, 9.4], [-5.9, 5.4], [-3.6, 4.4], [-1.1, 6.3], [0, 10.1], [-.8, 12.6], [-3.2, 13.4], [-5.7, 12.6]]},
@@ -119,6 +119,16 @@ export const ROCKS = [
     ],
     on: 'the near left bank of the pagoda\'s shore, a way west of the pagoda', why: 'the pagoda stands on a rise of the bank; this is the stone it came out of'},
 ];
+
+// Grass at the rocks' feet (plan §5.2 草; §8 item 3, the user 2026-12-09: the fine-line grass could not be seen, so the broad
+// blade of the banks, only placed): short tufts on the dark ground just in front of each cluster's foot, their blades reaching up
+// to it (a scene may not lie on a solid: each root is the nearest place where its tips stop at the rock's outline). [x, z, height, blades, lean].
+/** @type {Record<string, Array<[number, number, number, number, number]>>} */
+const ROCK_GRASS = {
+  'stream-east': [[44, 91, 6, 4, -.2], [61, 85, 5, 3, .1], [73, 90, 6, 4, .3]],
+  'stream-west': [[-51, 142, 6, 4, -.3], [-37, 138, 5, 3, .2]],
+  'pagoda-bank': [[39, 209, 6, 4, -.2], [57, 209, 5, 3, 0], [73, 206, 6, 4, .3]],
+};
 
 /** The clusters, for the measuring and checking scripts. */
 const PIECES = {RANGE, SHORES};
@@ -141,6 +151,7 @@ export const minami = composition([
   () => suyari('mist-sky', 196, 372, -186, 15, 9),
   () => suyari('mist-far', -372, -250, -118, 13, 14),
   ...rockSteps(ROCKS),
+  ...Object.entries(ROCK_GRASS).map(([rock, spots], i) => () => grassTufts(`grass-at-${rock}`, spots, {on: `rock-${rock}`, seed: 11 + i})),
   // Slot 2: the hall, the pagoda and the trunks. These stand up from the lid.
   () => hall('kondo', -150, -72, 104, 44),
   () => pagoda('pagoda', 176, 128),

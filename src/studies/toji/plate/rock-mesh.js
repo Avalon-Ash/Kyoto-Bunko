@@ -10,7 +10,7 @@
 // Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id> like the crags it replaces.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
-import {KIRI_TILE, outlines, polyArea, simplify} from './rock-common.js';
+import {KIRI_TILE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-common.js';
 
 /**
  * The drawing constants of a lobe, in lid units. M-numbers are the measurements of plan §5.1; where the real size is under what
@@ -40,7 +40,7 @@ export const LOBE = Object.freeze({
   /** A hole's floor below the face, and the least it stays above what the lobe lies on (so the floor is never under it). */
   holeDepth: .45, holeFloorMin: .15,
   /** The raised rim round a hole (M4): its width, and its height over the face. */
-  rimWidth: 1.1, rimHeight: .2,
+  rimWidth: 1.3, rimHeight: .45,
   /** The slope of a hole's side, as the width over which it falls. */
   holeSide: .7,
   /** A cut-gold square is laid only where the face is this flat (the y of its normal) and clear of the roll (plan §5.2). Set by hand against farShare and thickShare (the steepest face of a small lobe leans about .1): move it when they move. */
@@ -248,7 +248,7 @@ export function meshRock(id, cx, cz, spec0) {
   };
   const tileV = [], T = KIRI_TILE.size, half = T / 2;
   lobes.forEach((l, li) => { for (const g of l.kiri) {
-    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? .3), s = Math.sin(g.turn ?? .3);
+    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? KIRI_TILE.turn), s = Math.sin(g.turn ?? KIRI_TILE.turn);
     for (let r = 0; r < g.rows; r++) for (let q = 0; q < g.cols; q++) {
       if (g.drop?.includes(r * g.cols + q)) continue;
       const lx = (q - (g.cols - 1) / 2) * KIRI_TILE.pitch, lz = (r - (g.rows - 1) / 2) * KIRI_TILE.pitch, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
@@ -261,10 +261,10 @@ export function meshRock(id, cx, cz, spec0) {
   } });
   const mesh = [...out.entries()].map(([mat, vertices]) => ({mat, vertices}));
   if (tileV.length) mesh.push({mat: MAT.kirikane, vertices: tileV});
-  const loops = outlines(hs, x0, z0, nx, nz, STEP).map(l => simplify(l, .22)).sort((a, b) => polyArea(b) - polyArea(a));
-  const fills = loops.map(d => ({d, soft: .35, crisp: .7}));
+  const loops = outlines(hs, x0, z0, nx, nz, STEP).map(l => simplify(l, ROCK_FOOTPRINT.tol)).sort((a, b) => polyArea(b) - polyArea(a));
+  const fills = loops.map(d => ({d, soft: ROCK_FOOTPRINT.soft, crisp: ROCK_FOOTPRINT.crisp}));
   const near = Math.max(...loops[0].map(q => q[1]));
-  return [basePart(id, KIND.rock, spec0.layer ?? 1, BODY[spec0.body], [cx, near - 2], {fills, mesh})];
+  return [basePart(id, KIND.rock, spec0.layer ?? 1, BODY[spec0.body], [cx, near - ROCK_FOOTPRINT.back], {fills, mesh})];
 }
 
 /** The numbers of a cluster for the report: per lobe its width, depth, roll and thickness; and the cluster's own width and depth. */

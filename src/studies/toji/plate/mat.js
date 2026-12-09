@@ -144,12 +144,14 @@ export const MAT_LOOK = Object.freeze({
     {name: 'toyamaGold', color: '#d9b865', paint: '#cfa850', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   [MAT.toyamaBlue]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tone: 'blue', tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#cdbf86'},
     {name: 'toyamaBlue', color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
+  // Rock bodies are keshi-fun, unpolished, a step under flat gold and roof powder (R6; the measured piece's rock is a dull olive bronze,
+  // darker than its gold leaves). 2026-12-09: the lobed rocks lean their faces to the light and read as bright as the eaves at #e2c27c.
   [MAT.rockGold]: look({refColour: '#e2c27c'},
-    {name: 'rockPowderGold', color: '#e2c27c', paint: '#d2b068', metalness: .8, roughness: .5, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
+    {name: 'rockPowderGold', color: '#b89a5c', paint: '#a88c50', metalness: .8, roughness: .6, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
   [MAT.rockSilver]: look({tone: 'silver', refColour: '#d6d9d2'},
     {name: 'rockPowderSilver', color: '#b9b8ae', paint: '#aeada4', metalness: .85, roughness: .52, clearcoat: .1, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
   [MAT.rockOlive]: look({tone: 'blue', refColour: '#c4b46e'},
-    {name: 'rockPowderOlive', color: '#bdae78', paint: '#ae9f6a', metalness: .8, roughness: .5, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
+    {name: 'rockPowderOlive', color: '#9a8d5c', paint: '#8c8052', metalness: .8, roughness: .6, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
   [MAT.rockLine]: look({refColour: '#f0d98c'},
     {name: 'rockPowderLine', color: '#f0d98c', paint: '#e6cf80', metalness: .9, roughness: .4, clearcoat: .2, clearcoatRoughness: .15, flake: .1, rockPowder: true}),
 });

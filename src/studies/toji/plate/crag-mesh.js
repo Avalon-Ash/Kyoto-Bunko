@@ -7,7 +7,7 @@
 // Pure geometry. Returns one plate part (`mesh` + `fills` for the bake and for picking), like the other mesh builders.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
-import {KIRI_TILE, outlines, polyArea, simplify} from './rock-common.js';
+import {KIRI_TILE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-common.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -102,7 +102,7 @@ function meshField(field, matOf, out, push, flat) {
       push(out, matOf(field.blocks[field.b(cxm, czm)].mat), vs);
     }
   }
-  const loops = outlines(hs, bx0, bz0, nx, nz, STEP).map(l => simplify(l, .22));
+  const loops = outlines(hs, bx0, bz0, nx, nz, STEP).map(l => simplify(l, ROCK_FOOTPRINT.tol));
   return {loops, sample: (x, z) => { const i = (x - bx0) / STEP, j = (z - bz0) / STEP; return {i: Math.round(i), j: Math.round(j)}; }};
 }
 
@@ -172,7 +172,7 @@ export function meshCrag(id, cx, cz, spec0) {
   // Cut-gold squares: a few in a small group, each a thin plate lying on the face.
   const tileV = [], T = KIRI_TILE.size, PITCH = KIRI_TILE.pitch;
   for (const g of spec.kiri ?? []) {
-    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? .3), s = Math.sin(g.turn ?? .3);
+    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? KIRI_TILE.turn), s = Math.sin(g.turn ?? KIRI_TILE.turn);
     for (let r = 0; r < g.rows; r++) for (let q = 0; q < g.cols; q++) {
       const lx = (q - (g.cols - 1) / 2) * PITCH, lz = (r - (g.rows - 1) / 2) * PITCH, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
       if (surf(x, z) < 1.5) continue;
@@ -186,10 +186,10 @@ export function meshCrag(id, cx, cz, spec0) {
   const mesh = [...out.entries()].map(([mat, vertices]) => ({mat, vertices}));
   if (lineV.length) mesh.push({mat: MAT.rockLine, vertices: lineV});
   if (tileV.length) mesh.push({mat: MAT.kirikane, vertices: tileV});
-  const fills = loops.map(d => ({d, soft: .35, crisp: .7, }));
+  const fills = loops.map(d => ({d, soft: ROCK_FOOTPRINT.soft, crisp: ROCK_FOOTPRINT.crisp}));
   fills.push({d: loops[0].map(([x, z]) => { const m = loops[0].reduce((s, q) => [s[0] + q[0] / loops[0].length, s[1] + q[1] / loops[0].length], [0, 0]); return [m[0] + (x - m[0]) * .55, m[1] + (z - m[1]) * .55]; }), soft: .5, crisp: 1});
   const near = Math.max(...loops[0].map(q => q[1]));
-  return [basePart(id, KIND.rock, spec.layer ?? 1, MAT.rockGold, [cx, near - 2], {fills, mesh})];
+  return [basePart(id, KIND.rock, spec.layer ?? 1, MAT.rockGold, [cx, near - ROCK_FOOTPRINT.back], {fills, mesh})];
 }
 
 /** The numbers of a cluster for the report and the tests: per crag, its footprint width and depth, its height, its blocks and summits. */
