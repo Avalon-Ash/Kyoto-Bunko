@@ -1,7 +1,7 @@
 // Lobed rock: the rock of takamaki-e rockwork (docs/plans/2026-12-06-rocks-v4.md §2, §5; ADR 0032 when the pilot ward passes).
 // A cluster is a handful of lobes, each a silhouette seen from the front and laid flat on the lid like the pines: its foot toward
 // the viewer (+z), its top away (-z). A lobe is a sheet laid over what is under it (the lid, or the lobes before it), never a level
-// slab and never a dome (plan §5.2, M7a-M7e): thin on its far side, thickening toward its foot (or toward the way written as its
+// slab and never a dome (plan §5.2, M7a-M7e): thin at its foot, thickening up the picture (user 2026-12-09; or toward the way written as its
 // `lean`), and ending in a rolled edge that stands a little above the face just inside it. Where it lies over a lobe behind, it
 // follows that lobe's shape, so the edge of the one behind shows as a soft step on its face. A later lobe is always over the
 // earlier ones, so the seam between two is the shade under the nearer one's roll (light, not paint). Holes are sunk in a lobe
@@ -21,7 +21,7 @@ export const LOBE = Object.freeze({
   lipShare: .065,
   /** The least roll that still catches the light at three times zoom. Wins over lipShare on every lobe narrower than lipMin / lipShare. */
   lipMin: 1.2,
-  /** A lobe's thickness at its thick (foot) edge as a share of its width. M7a measures 6-8% on the photograph; the lid is seen
+  /** A lobe's thickness at its thick (upper) edge as a share of its width. M7a measures 6-8% on the photograph; the lid is seen
    * from higher up and the slope of a 7% sheet did not show at three times zoom, so it is drawn at 10% (plan §5.2, 2026-12-08). */
   thickShare: .1,
   /** The least thickness at the thick edge: under it a small lobe's roll is lost at the home view. Wins on every lobe narrower than thickMin / thickShare. */
@@ -32,6 +32,9 @@ export const LOBE = Object.freeze({
   curl: .25,
   /** How far in from the outline the roll has fallen back to the face, in roll widths (M7c: a shallow hollow inside the roll). */
   curlSpan: 2.4,
+  /** How far in from the outline the outer face of the roll rises, in roll widths. The roll is a rounded bead (rock-oblique.jpg), not a
+   * cut wall: a wall that rises within one roll width stands steeper than the grid can draw and shows as a row of teeth (2026-12-09). */
+  wallSpan: 1.6,
   /** How far the whole form sinks below the lid, so no edge stands free of the ground. */
   sink: .3,
   /** A hole's floor below the face, and the least it stays above what the lobe lies on (so the floor is never under it). */
@@ -49,8 +52,9 @@ export const LOBE = Object.freeze({
 const STEP = .5, BLOCK = 4;
 /** How many points a written outline is rounded into, per written point (a closed Catmull-Rom curve through the points). */
 const ROUND = 3;
-/** The way a lobe thickens unless its entry says otherwise: toward its foot, the viewer. */
-const FOOT = [0, 1];
+/** The way a lobe thickens unless its entry says otherwise: up the picture (-z), away from the viewer. The user, 2026-12-09:
+ * "厚的應該是往上" (the thick side goes up); the night run had it toward the foot. */
+const UP = [0, -1];
 /** How far two samples of one plane may differ from it and still be meshed as one block (lid units). */
 const PLANE_TOL = 1e-4;
 const BODY = {olive: MAT.rockOlive, gold: MAT.rockGold, silver: MAT.rockSilver};
@@ -59,6 +63,8 @@ const FLOOR = {gold: MAT.hyomonGold, aogai: MAT.aogai};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** A quarter round: 0 at the edge, rising steeply, level at 1. */
 const roll = t => t >= 1 ? 1 : t <= 0 ? 0 : Math.sqrt(1 - (1 - t) * (1 - t));
+/** The bead's outer face: rises from the outline with a finite slope and rounds over into the face (a cosine shoulder). */
+const bead = t => t >= 1 ? 1 : t <= 0 ? 0 : .5 - .5 * Math.cos(Math.PI * Math.sqrt(t));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 /** The roll's rise over the face at s in from the outline: up with the roll, then back down over curlSpan roll widths. */
 const curlAt = (s, lip) => s < lip ? roll(s / lip) : 1 - smooth((s - lip) / (lip * (LOBE.curlSpan - 1)));
@@ -75,14 +81,23 @@ function rounded(d) {
   }
   return out;
 }
-/** How far (x, z) lies inside the closed outline d: positive inside, negative outside. */
-function inside(d, x, z) {
+/** An outline's segments packed for inside(): per segment its start, its run and the inverse of its squared length. */
+function segments(d) {
+  const n = d.length, g = new Float64Array(n * 5);
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = d[j][0], az = d[j][1], dx = d[i][0] - ax, dz = d[i][1] - az, l2 = dx * dx + dz * dz;
+    g.set([ax, az, dx, dz, l2 > 1e-12 ? 1 / l2 : 0], i * 5);
+  }
+  return g;
+}
+/** How far (x, z) lies inside a closed outline (its segments()): positive inside, negative outside. */
+function inside(g, x, z) {
   let best = Infinity, odd = false;
-  for (let i = 0, j = d.length - 1; i < d.length; j = i++) {
-    const a = d[j], b = d[i], ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, l2 = dx * dx + dz * dz, px = x - ax, pz = z - az;
-    const t = l2 > 1e-12 ? clamp((px * dx + pz * dz) / l2, 0, 1) : 0, ex = px - t * dx, ez = pz - t * dz, e2 = ex * ex + ez * ez;
+  for (let k = 0; k < g.length; k += 5) {
+    const ax = g[k], az = g[k + 1], dx = g[k + 2], dz = g[k + 3], px = x - ax, pz = z - az;
+    const t = clamp((px * dx + pz * dz) * g[k + 4], 0, 1), ex = px - t * dx, ez = pz - t * dz, e2 = ex * ex + ez * ez;
     if (e2 < best) best = e2;
-    if ((az > z) !== (b[1] > z) && x < ax + (z - az) / dz * dx) odd = !odd;
+    if ((az > z) !== (az + dz > z) && x < ax + (z - az) / dz * dx) odd = !odd;
   }
   best = Math.sqrt(best);
   return odd ? best : -best;
@@ -103,11 +118,11 @@ function lobeFields(spec, cx, cz) {
   return spec.lobes.map(l => {
     const d = rounded(l.d.map(([x, z]) => [x + cx, z + cz]));
     const xs = d.map(p => p[0]), zs = d.map(p => p[1]), box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
-    const w = box[2] - box[0], lean = l.lean ?? FOOT, ll = Math.hypot(lean[0], lean[1]), ux = lean[0] / ll, uz = lean[1] / ll;
+    const w = box[2] - box[0], lean = l.lean ?? UP, ll = Math.hypot(lean[0], lean[1]), ux = lean[0] / ll, uz = lean[1] / ll;
     const along = d.map(p => p[0] * ux + p[1] * uz), a0 = Math.min(...along), a1 = Math.max(...along);
     const hole = l.hole && {x: l.hole.at[0] + cx, z: l.hole.at[1] + cz, rx: l.hole.r[0], rz: l.hole.r[1], c: Math.cos(l.hole.turn ?? 0), s: Math.sin(l.hole.turn ?? 0), mat: FLOOR[l.hole.fill]};
     if (l.hole && !hole.mat) throw new Error(`rock: unknown hole fill ${l.hole.fill}`);
-    return {d, box, lip: Math.max(LOBE.lipMin, LOBE.lipShare * w), thick: Math.max(LOBE.thickMin, LOBE.thickShare * w), ux, uz, a0, span: Math.max(a1 - a0, 1e-6), hole, mat: BODY[l.mat ?? spec.body], kiri: l.kiri ?? []};
+    return {d, seg: segments(d), box, lip: Math.max(LOBE.lipMin, LOBE.lipShare * w), thick: Math.max(LOBE.thickMin, LOBE.thickShare * w), ux, uz, a0, span: Math.max(a1 - a0, 1e-6), hole, mat: BODY[l.mat ?? spec.body], kiri: l.kiri ?? []};
   });
 }
 /** How far (x, z) is outside a hole's edge (negative inside), in units: the ellipse's own measure times its smaller radius. */
@@ -125,10 +140,10 @@ const leanAt = (l, x, z) => clamp((x * l.ux + z * l.uz - l.a0) / l.span, 0, 1);
 function lobeHeight(l, s, x, z, under) {
   if (s <= 0) return [0, false];
   // The thickness grows from farShare of `thick` to all of it along the lean; the roll stands up only where the lobe is thick,
-  // so the far edge lies down on what is behind it (M7b) and the foot ends in the roll (M7a, M7c).
+  // so the thin edge lies down on what is under it (M7b) and the thick edge ends in the roll (M7a, M7c).
   // Where the far side lies over a lobe behind, it goes down to nothing as that lobe stands higher: the seam is the roll of
   // the nearer lobe, not a step at the back of it (M7b, rock-front.jpg).
-  const a = leanAt(l, x, z), edge = roll(s / l.lip), far = LOBE.farShare * clamp(1 - (under - LOBE.sink) / l.thick, 0, 1);
+  const a = leanAt(l, x, z), edge = bead(s / (l.lip * LOBE.wallSpan)), far = LOBE.farShare * clamp(1 - (under - LOBE.sink) / l.thick, 0, 1);
   let rise = l.thick * (far + (1 - far) * a) * (edge + LOBE.curl * a * curlAt(s, l.lip)), floor = false;
   if (l.hole) {
     const o = holeOut(l.hole, x, z);
@@ -153,7 +168,7 @@ export const rockSteps = list => list.map(rock => () => rocks([rock]));
  *   lobes  [{d: [[dx, dz]...], mat?, lean?: [dx, dz], hole?: {at: [dx, dz], r: [rx, rz], turn?, fill: 'gold' | 'aogai'},
  *            kiri?: [{at: [dx, dz], cols, rows, turn?, drop?: number[]}]}]
  *          far to near: a later lobe lies over an earlier one. d is the lobe's own outline, written point by point and rounded
- *          here. lean is the way the lobe thickens (default toward its foot, +z). kiri is a small group of cut-gold squares on
+ *          here. lean is the way the lobe thickens (default up the picture, -z). kiri is a small group of cut-gold squares on
  *          that lobe's face; drop lists the squares of the group left out (row * cols + col), so a group is uneven. A side cluster
  *          (a few lobes set apart) is written in the same list.
  *   scale  enlarges the plan
@@ -174,13 +189,13 @@ export function meshRock(id, cx, cz, spec0) {
     const was = hs.slice(), clear = l.lip * LOBE.curlSpan;
     const bi0 = Math.max(0, Math.floor((l.box[0] - x0) / side)), bi1 = Math.min(nx / BLOCK, Math.ceil((l.box[2] - x0) / side)), bj0 = Math.max(0, Math.floor((l.box[1] - z0) / side)), bj1 = Math.min(nz / BLOCK, Math.ceil((l.box[3] - z0) / side));
     const cw = bi1 - bi0 + 1, corner = new Float32Array(cw * (bj1 - bj0 + 1));
-    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) corner[(bj - bj0) * cw + bi - bi0] = inside(l.d, X(bi * BLOCK), Z(bj * BLOCK));
+    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) corner[(bj - bj0) * cw + bi - bi0] = inside(l.seg, X(bi * BLOCK), Z(bj * BLOCK));
     for (let bj = bj0; bj < bj1; bj++) for (let bi = bi0; bi < bi1; bi++) {
       const c = (bj - bj0) * cw + bi - bi0, q = [corner[c], corner[c + 1], corner[c + cw], corner[c + cw + 1]];
       if (Math.max(...q) < -far) continue;
       const deep = Math.min(...q) > clear + far;
       for (let j = bj * BLOCK; j <= (bj + 1) * BLOCK; j++) for (let i = bi * BLOCK; i <= (bi + 1) * BLOCK; i++) {
-        const n = j * W + i, [h, fl] = lobeHeight(l, deep ? clear : inside(l.d, X(i), Z(j)), X(i), Z(j), Math.max(was[n], LOBE.sink));
+        const n = j * W + i, [h, fl] = lobeHeight(l, deep ? clear : inside(l.seg, X(i), Z(j)), X(i), Z(j), Math.max(was[n], LOBE.sink));
         if (h > hs[n]) { hs[n] = h; who[n] = k; floored[n] = fl ? 1 : 0; }
       }
     }
@@ -237,7 +252,7 @@ export function meshRock(id, cx, cz, spec0) {
       if (g.drop?.includes(r * g.cols + q)) continue;
       const lx = (q - (g.cols - 1) / 2) * KIRI_TILE.pitch, lz = (r - (g.rows - 1) / 2) * KIRI_TILE.pitch, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
       const co = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [x + (c * a - s * b) * half, z + (s * a + c * b) * half]);
-      const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= LOBE.flatEnough && inside(l.d, px, pz) > l.lip * LOBE.kiriClear && !(l.hole && holeOut(l.hole, px, pz) < LOBE.rimWidth); });
+      const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= LOBE.flatEnough && inside(l.seg, px, pz) > l.lip * LOBE.kiriClear && !(l.hole && holeOut(l.hole, px, pz) < LOBE.rimWidth); });
       if (!ok) continue;
       const ys = co.map(([px, pz]) => at(px, pz).h - LOBE.sink + KIRI_TILE.lift);
       for (const k of [0, 1, 2, 0, 2, 3]) tileV.push(co[k][0], ys[k], co[k][1], 0, 1, 0, co[k][0], co[k][1]);
