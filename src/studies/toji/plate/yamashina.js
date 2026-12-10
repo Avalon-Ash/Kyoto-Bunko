@@ -2,7 +2,7 @@
 // The lower outer corners are empty ground; the mist cuts across the ridge rather than across the stair.
 import {hall, sanmon, stoneSteps, lantern, branchMaple as maple, fallenLeaves, bird, suyari, grassTufts} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The ground (doha.js) is drawn piece by piece, every outline written here as control points:
@@ -32,36 +32,24 @@ const BANKS = [
   // under the east maple: a lower, longer tongue that runs back toward the stair's east bank
   {p: [[222, 104], [232, 90], [252, 84], [274, 88], [296, 80], [316, 90], [326, 104], [322, 118], [308, 128], [292, 126], [284, 134], [266, 124], [248, 130], [232, 124]], tone: 'gold', seed: 74},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks traced from the lacquer photographs, with the far planes continuing beneath the near ones.
 export const ROCKS = [
-  // below the west maple's tongue, where its leaves lie: a low wide sprawl of three humps of nearly one height, a gold step at the left and a silver lobe in front
-  {id: 'west-stone', x: -231, z: 185, scale: 1.5,
-    crags: [
-      {seed: 5, blocks: [
-        {mat: 'olive', ridge: [[-15, -5, 14, 7], [-7, -7, 17, 6.5], [1, -5, 13, 6.5], [9, -6, 16, 6.5], [16, -3, 10, 5]], strata: {ang: -.6, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-21, 2, 8, 5], [-15, 3, 10, 4.8]], strata: {ang: .7, period: 3.6, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[0, 5, 7, 5.5], [8, 5, 8, 5]], q: .85},
-      ], grooves: [{p: [[-3, -10], [-3, -4], [-4, 1]], w: 2.2, depth: 2.4}]},
+  // left shore, pale double curl; 04-table-side.webp pixels in trace-yamashina-west-stone.py.
+  {id: 'west-stone', x: -231, z: 185, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [6, -10], size: [6, 4]}], d: [[-7.3, -5.7], [-3.3, -11.6], [-1.1, -18.0], [2.6, -22.9], [8.0, -25.4], [15.0, -24.4], [17.9, -20.4], [19.0, -14.5], [19.0, -7.1], [15.3, 0.7], [10.6, 8.6], [6.2, 13.0], [-2.9, 9.6], [-7.3, 5.2], [-7.3, -3.7]], rise: {h: 2.1, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'gold', stray: .4, fade: {x: [2.9, 28.8], from: .6, to: 1}, d: [[2.9, 4.2], [8.0, -2.2], [15.0, -7.1], [17.9, -12.6], [21.2, -15.5], [25.9, -15.0], [28.8, -11.1], [26.3, -5.2], [22.2, 1.7], [27.0, -1.2], [25.2, 6.2], [20.8, 13.5], [16.4, 19.4], [9.5, 21.9]], rise: {h: 1.9, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .35, fade: {x: [-31, 8], from: 1, to: .45}, d: [[-31.0, 11.6], [-27.7, 7.1], [-22.2, 4.7], [-16.0, 0.2], [-10.6, -0.7], [-5.1, 1.7], [-1.5, 4.7], [3.6, 6.6], [8.0, 10.6], [6.2, 13.5], [-1.5, 12.6], [-8.8, 12.1], [-15.7, 14.0], [-19.7, 17.5], [-25.5, 15.0], [-29.2, 14.5]], rise: {h: 1.45, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', stray: .12, d: [[7.3, 19.0], [10.2, 12.1], [15.7, 6.6], [21.9, 2.2], [27.0, 2.2], [26.3, 6.2], [21.2, 11.6], [15.7, 15.5], [20.1, 15.0], [27.0, 16.5], [31.0, 20.4], [27.4, 23.4], [21.5, 22.9], [16.8, 25.4], [10.6, 24.9]], rise: {h: 1.35, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[-7, -7], [-8, -2], [-10, 3]], [[9, -6], [10, -1], [11, 4]], [[1, -5], [2, 0]], [[-19, 2], [-20, 5]], [[2, 5], [6, 7], [10, 6]]],
-    pebbles: [[-24, 10, 3, 1.8, .8, .2, 'silver'], [-2, 12, 3.4, 2, .9, -.2, 'olive'], [20, 9, 2.2, 1.5, .6, .3, 'silver'], [-18, 12, 2, 1.4, .6, 0, 'olive']],
     on: 'the ground below the west maple, at the lower end of its fallen leaves', why: 'the stone the leaves are swept to; the maple\'s leaves lie against it'},
-  // below the east maple: pale silver, one thin needle at the left, an olive step and a gold step falling to a low silver foot at the right
-  {id: 'east-stone', x: 272, z: 178, scale: 1.1,
-    crags: [
-      {seed: 7, blocks: [
-        {mat: 'silver', ridge: [[-9, -6, 16, 4], [-7, -9, 27, 3.4], [-5, -6, 18, 3.8]], q: .92},
-        {mat: 'olive', ridge: [[0, -3, 13, 5.5], [5, -1, 10, 5]], strata: {ang: .5, period: 4, amp: .55, w: 1}},
-        {mat: 'gold', ridge: [[-6, 4, 7, 5], [2, 5, 8, 4.5]], strata: {ang: -.9, period: 3.4, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[10, 5, 5, 4], [16, 4, 4, 3.4]], q: .8},
-      ], grooves: [{p: [[-6, -10], [-6, -4], [-5, 1]], w: 1.6, depth: 2.4}]},
+  // water to the right of the central rock; 02-table-top.webp pixels in trace-yamashina-east-stone.py.
+  {id: 'east-stone', x: 272, z: 178, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .45, kiri: [{at: [-10, -3], size: [4, 2]}], fade: {x: [-28.5, 28.5], from: 1, to: .6}, d: [[-28.5, 2.7], [-24.2, -1.3], [-19.5, -2.7], [-15.5, -6.4], [-10.3, -8.6], [-4.9, -9.7], [1.4, -11.5], [5.7, -12.6], [10.3, -11.5], [14.9, -9.0], [18.7, -6.0], [23.9, -3.8], [27.1, -1.3], [27.1, -1.3], [28.5, 2.4], [25.5, 3.8], [18.2, 3.8], [9.5, 3.5], [4.1, 6.0], [-0.8, 7.1], [-8.7, 6.8], [-16.3, 6.0], [-23.6, 6.0], [-28.5, 5.3]], rise: {h: 1.8, fall: 90, spread: 60, lip: 0.4}},
+      {edge: 'crisp', mat: 'gold', stray: .45, kiri: [{at: [-12, 5], size: [8, 3]}], d: [[-28.5, 4.9], [-25.8, 2.4], [-20.6, 0.9], [-16.8, -0.5], [-11.9, -1.3], [-7.9, -1.3], [-4.6, 1.3], [0.8, 1.6], [4.3, 2.4], [8.4, 2.0], [10.6, 3.8], [9.8, 5.7], [3.5, 5.7], [9.5, 6.0], [2.4, 7.5], [1.8, 7.8], [1.5, 9.7], [0.5, 9.6], [-0.8, 9.3], [-8.1, 9.7], [-14.7, 10.1], [-19.3, 11.2], [-24.2, 10.8], [-26.3, 9.3]], rise: {h: 1.55, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', stray: .35, d: [[-19.5, 10.1], [-16.3, 6.8], [-11.4, 4.6], [-7.1, 4.2], [-3.3, 4.6], [-0.3, 7.1], [2.2, 9.7], [-0.3, 10.4], [-3.8, 9.0], [-7.3, 9.0], [-10.0, 11.2], [-15.2, 12.6], [-18.7, 12.3]], rise: {h: 1.4, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[-7, -9], [-8, -4], [-9, 1], [-9, 5]], [[0, -3], [1, 1], [2, 5]], [[5, -1], [7, 3]], [[-5, -6], [-4, -1]], [[-4, 5], [0, 7], [5, 6]]],
-    kiri: [{at: [3, -1], cols: 2, rows: 2, turn: .2}],
-    pebbles: [[-18, 8, 3.2, 1.9, .8, .1, 'silver'], [2, 12, 2.4, 1.6, .7, -.3, 'olive'], [18, 9, 3, 1.8, .8, .2, 'silver'], [22, 1, 2, 1.4, .6, 0, 'olive']],
     on: 'the ground below the east maple, at the lower end of its fallen leaves', why: 'the pair to the west stone: the two stones stand at the foot of the two maples'},
 ];
 
@@ -87,6 +75,6 @@ export const yamashina = composition([
   () => lantern('east-lantern', 154, 151, .9),
   () => maple('west-maple', -252, 113, 135, 10, 2),
   () => maple('east-maple', 274, 89, 111, -8, 9),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => bird('uguisu', [[-220.07, 46.60, 1, 'west-maple', 12], [302.47, 33.39, -1, 'east-maple', 12]]),
 ]);
