@@ -39,11 +39,15 @@ export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, should
  *             else in one long low curve
  *   shoulder, shoulderMin  the nikuage edge's shoulder, as in NIKU (crisp: a narrow, steep one)
  *   soften    the face is softened with the rest of the built-up surface (NIKU.soften)
+ *   stack     the lobe is laid on what lies behind it, not on the plane: the whole lobe stands on one base, the middle height
+ *             of the surface just beyond its togidashi edge where the lobes written before it stand up there (0 where nothing
+ *             does), so a nearer plane rises from the farther one's height and never dips to the plane between them (the user,
+ *             2026-12-10: the nearer, the higher; a trench between two planes is wrong); its rise is its own height over that
  * soft is the Minami template (2026-12-10); crisp is the Hatsune rocks traced plane by plane (the user, 2026-12-10: 「照描」).
  */
 export const EDGE = Object.freeze({
-  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true}),
-  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false}),
+  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, stack: false}),
+  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false, stack: true}),
 });
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
@@ -189,6 +193,22 @@ function lobeFields(spec, cx, cz) {
     return f;
   });
 }
+/** A stacked lobe's base (EDGE.stack): along its togidashi segments, every STEP, the height one STEP beyond the outline (the side
+ * that is not the lobe) as the lobes before it left it; the median of those that stand up, 0 when none does. */
+function stackBase(l, hs, x0, z0, nx, nz) {
+  const g = l.rise.flush, W = nx + 1, got = [];
+  for (let k = 0; k < g.length; k += 5) {
+    const len = Math.sqrt(g[k + 2] ** 2 + g[k + 3] ** 2), n = Math.max(1, Math.round(len / STEP)), ux = -g[k + 3] / (len || 1), uz = g[k + 2] / (len || 1);
+    for (let m = 0; m <= n; m++) {
+      const px = g[k] + g[k + 2] * m / n, pz = g[k + 1] + g[k + 3] * m / n, side = inside(l.seg, px + ux * STEP, pz + uz * STEP) > 0 ? -1 : 1;
+      const i = Math.round((px + side * ux * STEP - x0) / STEP), j = Math.round((pz + side * uz * STEP - z0) / STEP);
+      if (i >= 0 && j >= 0 && i <= nx && j <= nz && hs[j * W + i] > 0) got.push(hs[j * W + i]);
+    }
+  }
+  if (!got.length) return 0;
+  got.sort((a, b) => a - b);
+  return got[got.length >> 1];
+}
 /** The index of the outline segment nearest (x, z). */
 function nearestSeg(g, x, z) {
   let best = Infinity, at = 0;
@@ -229,6 +249,8 @@ export function rockField(cx, cz, spec0) {
   // Per lobe: each sample in its box that lies inside it takes the pattern (a later lobe over an earlier) and, when the lobe
   // stands higher there, the height.
   lobes.forEach((l, k) => {
+    // A stacked lobe stands on one base: the middle height just beyond its togidashi edge, where something stands there.
+    const base = l.style.stack && l.rise ? stackBase(l, hs, x0, z0, nx, nz) : 0;
     const i0 = Math.max(0, Math.floor((l.box[0] - x0) / STEP)), i1 = Math.min(nx, Math.ceil((l.box[2] - x0) / STEP));
     const j0 = Math.max(0, Math.floor((l.box[1] - z0) / STEP)), j1 = Math.min(nz, Math.ceil((l.box[3] - z0) / STEP));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -236,7 +258,7 @@ export function rockField(cx, cz, spec0) {
       if (s <= 0) continue;
       const n = j * W + i;
       who[n] = k;
-      const h = lobeHeight(l, s, X(i), Z(j));
+      const h = lobeHeight(l, s, X(i), Z(j)) + base;
       if (h > hs[n]) hs[n] = h;
     }
   });
