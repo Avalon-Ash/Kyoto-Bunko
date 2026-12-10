@@ -537,20 +537,22 @@ const float K_LOBE_BAND=${glslFloat(LOBE_FACE.band)}, K_LOBE_BAND_FLOOR=${glslFl
 const float K_LOBE_CLEAR_FADE=${glslFloat(LOBE_FACE.clearFade)};
 const float K_LOBE_LIP_LIFT=.5; // how much paler the lacquer is at the outline than in the lobe (the piece's lip)
 const vec2 K_LOBE_BAND_STRETCH=vec2(.4,1.); // the bands run long and narrow along the lid's width (x): the noise is slower in x
-// A fleck's half-width in cells (the smallest and the spread: they are not all one size), the share of cells that ever carry one
-// (never all of them, or a group reads as a net), and how far a fleck strays from its cell's centre (cells).
-const float K_LOBE_SZ=.15, K_LOBE_SZ_SPREAD=.16, K_LOBE_FILL=.6, K_LOBE_JITTER=.24;
-// Under this many pixels a cell is shown as its mean cover, not drawn: flecks a pixel or two apart only alias into stripes.
-const float K_LOBE_DRAW_LO=2.5, K_LOBE_DRAW_HI=5.;
+// A diamond is a square of the lattice turned 45 degrees: its half-side in cells is its width across the corners / (2 sqrt 2 cell).
+const float K_LOBE_SZ=${glslFloat(LOBE_FACE.fleck[0] / (2 * Math.SQRT2 * LOBE_FACE.cell))}, K_LOBE_SZ_SPREAD=${glslFloat((LOBE_FACE.fleck[1] - LOBE_FACE.fleck[0]) / (2 * Math.SQRT2 * LOBE_FACE.cell))};
+const float K_LOBE_DRAW_LO=${glslFloat(LOBE_FACE.drawPx[0])}, K_LOBE_DRAW_HI=${glslFloat(LOBE_FACE.drawPx[1])};
+// The grains of an inlay's floor: their half-side in cells (smallest, spread), and from how many pixels a cell they are drawn.
+const float K_GRAIN_SZ=.15, K_GRAIN_SZ_SPREAD=.16, K_GRAIN_DRAW_LO=2.5, K_GRAIN_DRAW_HI=5.;
+// The share of cells that ever carry a fleck (never all of them, or a group reads as a net) and how far one strays from its cell's centre (cells).
+const float K_LOBE_FILL=.6, K_LOBE_JITTER=.24;
 const float K_LOBE_GRAIN_AMT=.8, K_LOBE_GRAIN_COVER=.55; // how thick the grains of an inlay's floor lie, and how much they cover its ground
 // Diamonds of cut gold (or grains of an inlay's floor) on a lattice of \`cell\`: \`amt\` of the cells that can carry one do. Drawn only
-// where a cell is K_LOBE_DRAW_HI pixels or more; under that, its mean cover, and a flat tilt (so the glint does not speckle).
-float kyotoLobeFlecks(vec2 p,float cell,float amt,float px,out vec2 tilt){
+// where a cell is drawHi pixels or more; under drawLo, its mean cover, and a flat tilt (so the glint does not speckle). sz, spread: half-side in cells.
+float kyotoLobeFlecks(vec2 p,float cell,float sz,float spread,float drawLo,float drawHi,float amt,float px,out vec2 tilt){
   vec2 q=mat2(.7071,-.7071,.7071,.7071)*p/cell,id=floor(q),j=kyotoHash2(id)-.5,f=fract(q)-.5-j*K_LOBE_JITTER;
-  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_LOBE_DRAW_LO,K_LOBE_DRAW_HI,cell/pxSafe);
-  float hw=(K_LOBE_SZ+K_LOBE_SZ_SPREAD*kyotoHash(id+5.1))*step(kyotoHash(id+9.7),a*K_LOBE_FILL);
+  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(drawLo,drawHi,cell/pxSafe);
+  float hw=(sz+spread*kyotoHash(id+5.1))*step(kyotoHash(id+9.7),a*K_LOBE_FILL);
   float aa=pxSafe/cell*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,max(abs(f.x),abs(f.y))))*step(.02,hw);
-  float hm=K_LOBE_SZ+.5*K_LOBE_SZ_SPREAD,mean=4.*(hm*hm+K_LOBE_SZ_SPREAD*K_LOBE_SZ_SPREAD/12.)*a*K_LOBE_FILL;
+  float hm=sz+.5*spread,mean=4.*(hm*hm+spread*spread/12.)*a*K_LOBE_FILL;
   tilt=j*vis;
   return mix(mean,cov,vis);
 }

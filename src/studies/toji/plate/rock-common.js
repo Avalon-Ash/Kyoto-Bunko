@@ -11,19 +11,24 @@
 export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a group's turn when its entry gives none */ turn: .3});
 /**
  * The face of a lobed rock (rock-mesh.js writes it into each vertex's uv, three-pack.js turns it into the shader's constants; lid
- * units unless said). Measured on the close photo of the piece (rock-front.jpg): a lobe is ~50 flecks wide, a fleck about .4 across.
+ * units unless said). The piece (rock-front.jpg) has ~50 flecks across a lobe, a fleck about .4 wide: at the most the plate is
+ * enlarged (3x, ~.7 units a pixel) that is under a pixel, so the flecks are sized for that view, not to the piece (the advisers,
+ * 2026-12-10): about 3.5 pixels a cell and 1.6-2.4 pixels a fleck there; at the home view (1x) they show as their bands only.
  *   cap        the distance to a lobe's visible outline is counted up to here (uv.x); a flat block is merged only where all of it is
  *              this far in, so the bands below are never smeared across a large quad. Must exceed lip and clear.
  *   lip        the paler lacquer lip just inside every outline fades out over this width
  *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
  *   clearFade  and the band's inner edge is not a ruled line: the flecks come in over this width
- *   cell       the spacing of the fine cut-gold diamonds (a fleck's width follows from it in the shader)
+ *   cell       the spacing of the cut-gold diamonds
+ *   fleck      a diamond's width across its corners, smallest and largest (not all one size)
+ *   drawPx     from how many pixels a cell holds to how many its diamonds come in one by one; under the first, a cell shows as
+ *              its mean cover (flecks a pixel or two apart only alias into stripes)
  *   reach      a group of cut gold written in the ward's file (its KIRI_TILE grid read as an area) thins out over this distance
  *   stray      the share of flecks, away from any group, that still lie scattered over the face (uv.y)
  *   band, bandFloor  the flecks gather in drifting bands this far apart; between bands this share of them remains
  *   grain      the spacing of the grains of gold in an inlay's floor
  */
-export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: .9, reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
 if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade)) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
