@@ -6,7 +6,7 @@
 // trees (T2: half-tube limbs with procedural bark + instanced foliage stamps with 2D array texture & alphaTest),
 // their motion (createLife → DataTexture → onBeforeCompile hinge), and a DirectionalLight shadow map.
 // The creatures and small solids (rocks, fox, phoenix, uguisu, sand cone and bowl, the moat wall) are low-relief meshes
-// (creature-mesh.js, crag-mesh.js) like everything else: no part is painted on the lid any more except layer 0 and the mist.
+// (creature-mesh.js, rock-mesh.js) like everything else: no part is painted on the lid any more except layer 0 and the mist.
 import * as THREE from 'three';
 import {PLATE, MAT, KIND, rand} from './vocab.js';
 import {PLATES, LAYERS, hasPlate, preparePlate, createLife, partAt} from './parts.js';
@@ -20,7 +20,7 @@ import {bakeStamps} from './stamps.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {AGE_COLORS, hasLeafGrain, MESH_COAT} from './mat.js';
+import {hasLeafGrain, MESH_COAT} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
@@ -255,21 +255,20 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     // the silver rock and its body (muraSilver) went with rock() (2026-11-24, chain-2 F4).
     const isRock = isPart && Boolean(spec.rock);
     const isLacq = isPart && spec.shinnuri;
-    const isRockP = isPart && spec.rockPowder;
     // A lobed rock (rock-mesh.js): its uv is the face's (PART_LOBE_GLSL), its pattern runs on the rest position.
     const isLobe = isPart && Boolean(spec.lobe), isFloor = spec.lobe === 'floor', isCrisp = spec.lobe === 'crisp';
     const isCoat = COAT_ON > 0 && spec.coat !== 'none';
     const coatClass = MESH_COAT[spec.coat];
     const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
-    material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isRockP ? '-rockp-v1' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isLobe ? `-lobe-${spec.lobe}${isCrisp ? spec.bare : ''}-v1` : ''}${isCoat ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isLobe ? `-lobe-${spec.lobe}${isCrisp ? spec.bare : ''}-v1` : ''}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${isRock || isRockP ? 'varying vec2 vRockUv;\n' : ''}${isGrain ? 'varying vec2 vKyotoUv; varying vec3 vKyotoRest;\n' : ''}${isLobe ? 'varying vec2 vLobeUv, vLobeXZ;\n' : ''}${glsl}`)
+        .replace('#include <common>', `#include <common>\n${isRock ? 'varying vec2 vRockUv;\n' : ''}${isGrain ? 'varying vec2 vKyotoUv; varying vec3 vKyotoRest;\n' : ''}${isLobe ? 'varying vec2 vLobeUv, vLobeXZ;\n' : ''}${glsl}`)
         .replace('#include <beginnormal_vertex>', `vec3 kyotoP; vec3 objectNormal; ${call}(position, normal, kyotoP, objectNormal);`)
-        .replace('#include <begin_vertex>', `vec3 transformed = kyotoP;${isRock || isRockP ? ' vRockUv = uv;' : ''}${isGrain ? ' vKyotoUv = uv; vKyotoRest = position;' : ''}${isLobe ? ' vLobeUv = uv; vLobeXZ = position.xz;' : ''}`);
+        .replace('#include <begin_vertex>', `vec3 transformed = kyotoP;${isRock ? ' vRockUv = uv;' : ''}${isGrain ? ' vKyotoUv = uv; vKyotoRest = position;' : ''}${isLobe ? ' vLobeUv = uv; vLobeXZ = position.xz;' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}${isPart ? `\n${PART_LIGHT_GLSL}` : ''}${isGrain ? `\n${PART_POWDER_GLSL}` : ''}${isRockP ? '\nvarying vec2 vRockUv;' : ''}${isRock ? `\nuniform float uPx;\nvarying vec2 vRockUv;\n\n${PART_KIRIKANE_GLSL}` : ''}${isLobe ? `\n${PART_KIRIKANE_GLSL}\n${PART_LOBE_GLSL}` : ''}${isCrisp ? `\n${PART_CRISP_GLSL}\nconst vec3 K_CRISP_BARE=${glslCompactVec3(linearOf(spec.bare), ',')};` : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}${isPart ? `\n${PART_LIGHT_GLSL}` : ''}${isGrain ? `\n${PART_POWDER_GLSL}` : ''}${isRock ? `\nuniform float uPx;\nvarying vec2 vRockUv;\n\n${PART_KIRIKANE_GLSL}` : ''}${isLobe ? `\n${PART_KIRIKANE_GLSL}\n${PART_LOBE_GLSL}` : ''}${isCrisp ? `\n${PART_CRISP_GLSL}\nconst vec3 K_CRISP_BARE=${glslCompactVec3(linearOf(spec.bare), ',')};` : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
       if (isRock) {
@@ -294,19 +293,6 @@ diffuseColor.rgb = mix(diffuseColor.rgb, K_ROCK_FOOT, (1. - smoothstep(0., K_ROC
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(K_OXID_ROUGH, roughnessFactor, kyotoRockLit);
 roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoRockKiri);`);
-      }
-      if (isRockP) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  // Fine powder: an even grain, a little paler on the faces that turn to the light and a little deeper in the hollows; at its foot the
-  // form takes the ground's own tone, so no edge is drawn between them.
-  vec2 rg = floor(vRockUv * 1.9);
-  float rn = fract(sin(dot(rg, vec2(12.9898, 78.233))) * 43758.5453);
-  float rl = smoothstep(-.4, .6, dot(inverseTransformDirection(normalize(vNormal), viewMatrix), normalize(uKey)));
-  diffuseColor.rgb *= (.9 + .1 * rn) * mix(.78, 1.12, rl);
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${glslCompactVec3(AGE_COLORS.ground, ', ')}, (1. - smoothstep(0., 6., vLift)) * .35 * uAge);
-}`);
       }
       if (isLobe) {
         shader.fragmentShader = shader.fragmentShader

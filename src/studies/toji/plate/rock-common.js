@@ -1,14 +1,10 @@
-// What the two rock builders share while both exist (docs/plans/2026-12-06-rocks-v4.md §5.2): crag-mesh.js (the upright crags) and
-// rock-mesh.js (the lobed rocks). The footprint of a height field on a grid, the cut-gold square laid on a crag's face, and the
-// numbers of a lobed rock's face that its mesh and its shader both read.
-// Pure geometry, no imports.
+// Footprint geometry for rock-mesh.js, the grid for cut-gold groups, and face parameters shared by the mesh and its shaders
+// (docs/plans/2026-12-06-rocks-v4.md §5.2). No imports.
 
 /**
- * A cut-gold square on a rock. `size` is its side: the smallest square that still reads as a square at the home view (the real
- * squares are 2-3% of a lobe's width, far under that floor; plan §5.1). `pitch` is the spacing of a group's rows and columns, and
- * depends on `size` (a gap of about a third of a square). `lift` is how far a square lies above the face it is laid on.
+ * Grid used to read a ward's cut-gold group as an area: pitch is the spacing of its rows and columns, and turn is its default rotation.
  */
-export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a group's turn when its entry gives none */ turn: .3});
+export const KIRI_TILE = Object.freeze({pitch: 2.75, turn: .3});
 /**
  * The face of a lobed rock (rock-mesh.js writes it into each vertex's uv, three-pack.js turns it into the shader's constants; lid
  * units unless said). The piece (rock-front.jpg) has ~50 flecks across a lobe, a fleck about .4 wide: at the most the plate is

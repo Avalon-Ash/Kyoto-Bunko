@@ -1,5 +1,6 @@
 // Material ids of the plate. No imports: vocab.js and the mesh builders all need them, and vocab.js imports the builders.
 // kasumi is mist, which is baked, not meshed. Id 16 was muraSilver (the body of a silver rock), retired 2026-11-24; ids are not reused.
+// Ids 25–28 were rockGold, rockSilver, rockOlive and rockLine, retired 2026-12-11 after all wards moved from crags to rock-mesh.js.
 // roofPowder is gold powder sprinkled on a roof face (takamakie); gold is leaf, kept for small parts.
 // coral is red coral inlay: the one colour that is not metal or shell, kept to a few small pieces (Hatsune: plum blossoms).
 export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silver: 6, kirikane: 7, kirigin: 8, aogai: 9,
@@ -9,12 +10,9 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   bankGold: 19, bankSilver: 20, sandGold: 21, sandSilver: 22,
   // Toyama (far mountain) maki-e: a flat fine powder, brightest at the ridge and thinning to nothing down the slope; gold or a paler, cooler blue-gold.
   toyamaGold: 23, toyamaBlue: 24,
-  // Doha rocks (pilot wards only): one raised form of fine pale powder, gold or silver, with grooves along its grain; no cut-gold squares.
-  rockGold: 25, rockSilver: 26,
-  // The crags (the two pilot wards): a blue-gold body (pale olive gold) and the fine pale-gold lines drawn over their faces.
-  rockOlive: 27, rockLine: 28, hyomonAokin: 29,
+  hyomonAokin: 29,
   // The lobed rocks (rock-mesh.js): togidashi lacquer bodies with fine cut gold in them (olive, gold, silver), and the granular gold in
-  // the floor of an inlay. The crags keep 25-28 until every ward has moved to lobed rocks.
+  // the floor of an inlay.
   rockLobeOlive: 30, rockLobeGold: 31, rockLobeSilver: 32, rockLobeFloor: 33,
   // The traced (crisp) lobed rocks, after the Hatsune furnishings (rock-mesh.js EDGE.crisp; Maki's definition of 2026-12-10): their
   // own bodies (olive, gold, silver: the powder; where a body has none, its bare lacquer shows), the dark ring of an inlay and its
@@ -73,7 +71,6 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   shinnuri   black lacquer polished to a dark mirror (walls, plinths).
  *   rock       'gold': the body of a cut-foil mound (the stone wall), with gold foil; null otherwise. The silver kind went
  *              with rock() (2026-11-24); three-renderer.js has no silver branch, and a fence test keeps the column gold or null.
- *   rockPowder a ward's crag (crag-mesh.js): fine pale powder in one raised form, no foil.
  *   lobe       a lobed rock (rock-mesh.js; its uv carries the distance to the outline and the share of cut gold, rock-common.js
  *              LOBE_FACE): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
  *              granular gold of an inlay's floor, 'crisp' a traced rock's body (three-pack.js PART_CRISP_GLSL: rock-common.js
@@ -83,7 +80,7 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   wood       a tree's limbs in this material are 'silver' wood (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, lobe: null, bare: null, grain: null, wood: 'gold'};
+const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, lobe: null, bare: null, grain: null, wood: 'gold'};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
@@ -156,16 +153,6 @@ export const MAT_LOOK = Object.freeze({
     {name: 'toyamaGold', color: '#d9b865', paint: '#cfa850', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   [MAT.toyamaBlue]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tone: 'blue', tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#cdbf86'},
     {name: 'toyamaBlue', color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
-  // Rock bodies are keshi-fun, unpolished, a step under flat gold and roof powder (R6; the measured piece's rock is a dull olive bronze,
-  // darker than its gold leaves). 2026-12-09: the lobed rocks lean their faces to the light and read as bright as the eaves at #e2c27c.
-  [MAT.rockGold]: look({refColour: '#e2c27c'},
-    {name: 'rockPowderGold', color: '#b89a5c', paint: '#a88c50', metalness: .8, roughness: .6, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
-  [MAT.rockSilver]: look({tone: 'silver', refColour: '#d6d9d2'},
-    {name: 'rockPowderSilver', color: '#b9b8ae', paint: '#aeada4', metalness: .85, roughness: .52, clearcoat: .1, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
-  [MAT.rockOlive]: look({tone: 'blue', refColour: '#c4b46e'},
-    {name: 'rockPowderOlive', color: '#9a8d5c', paint: '#8c8052', metalness: .8, roughness: .6, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
-  [MAT.rockLine]: look({refColour: '#f0d98c'},
-    {name: 'rockPowderLine', color: '#f0d98c', paint: '#e6cf80', metalness: .9, roughness: .4, clearcoat: .2, clearcoatRoughness: .15, flake: .1, rockPowder: true}),
   // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
   // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
