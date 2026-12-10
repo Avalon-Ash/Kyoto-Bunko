@@ -9,7 +9,7 @@
 // The mist across the lattice's middle is what makes it hang: the ground is behind it, far below.
 import {stream, suyari, hall, bird, shell, kakezukuri, stampedMaple as maple, fallenLeaves, farPagoda} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // Toyama maki-e: each head is one smooth arc, [x, z] from its left foot to its right: a main peak and a shoulder or two, never the
@@ -48,36 +48,24 @@ const BANKS = [
   {p: [[226, 110], [240, 104], [258, 100], [276, 102], [296, 96], [318, 98], [338, 94], [358, 100],
     [358, 146], [342, 152], [324, 148], [306, 156], [288, 162], [270, 172], [254, 176], [240, 166], [228, 158], [222, 144], [220, 126]], tone: 'gold', seed: 64},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks traced from the lacquer photographs, with the far planes continuing beneath the near ones.
 export const ROCKS = [
-  // the foot of the stage's lattice, at its left posts: two thin spires of unequal height standing close, a gold step at their feet and a silver shoulder low in front
-  {id: 'butai-foot', x: -10, z: 150, scale: 1.1,
-    crags: [
-      {seed: 9, blocks: [
-        {mat: 'olive', ridge: [[-7, -7, 12, 3.8], [-5, -10, 22, 3.3]], strata: {ang: 1.4, period: 4, amp: .5, w: 1}},
-        {mat: 'olive', ridge: [[1, -5, 14, 4.2], [4, -8, 26, 3.6], [6, -5, 16, 4]], strata: {ang: 1.2, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-13, 0, 8, 5], [-7, 1, 10, 4.5]], strata: {ang: -.5, period: 3.6, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[2, 5, 6, 4.5], [9, 5, 7, 4]], q: .85},
-      ], grooves: [{p: [[-1, -9], [-1, -3], [0, 2]], w: 1.8, depth: 2.4}]},
+  // left door, crest above the hinge; 03-cabinet-doors.webp pixels in trace-higashiyama-butai-foot.py.
+  {id: 'butai-foot', x: -10, z: 150, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .45, kiri: [{at: [14, -8], size: [6, 3]}], d: [[-8.3, -7.0], [-5.4, -11.3], [-2.1, -13.0], [0.8, -14.3], [3.5, -17.1], [7.6, -18.6], [10.7, -19.1], [13.9, -17.6], [22.1, -7.0], [24.0, -2.7], [23.5, 0.9], [19.9, 6.7], [17.5, 12.0], [12.4, 8.7], [6.2, 4.2], [-2.5, -1.1], [-2.5, -5.4]], rise: {h: 1.6, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'silver', stray: .35, fade: {x: [-24, 14.4], from: .6, to: 1}, d: [[-24.0, 0.6], [-20.6, -2.7], [-15.3, -5.7], [-10.5, -7.5], [-3.7, -8.7], [2.1, -9.2], [7.6, -10.8], [11.5, -12.5], [11.0, -8.5], [8.8, -5.7], [10.0, -2.2], [13.1, 0.9], [14.4, 4.9], [12.7, 7.5], [6.9, 8.0], [13.4, 7.5], [6.9, 9.5], [-3.3, 8.5], [-11.9, 8.2], [-20.1, 13.0], [-24.0, 15.1]], rise: {h: 2.4, fall: 90, spread: 60, lip: 0.3}},
+      {edge: 'crisp', stray: .15, d: [[-24.0, 14.6], [-18.5, 9.2], [-12.4, 6.7], [-8.3, 4.7], [-3.3, 4.4], [3.7, 5.4], [10.3, 7.2], [15.8, 8.5], [19.4, 12.0], [22.3, 15.6], [24.0, 18.6], [22.3, 19.1], [14.8, 15.8], [8.6, 15.3], [1.6, 17.1], [-4.0, 18.1], [-10.0, 15.6], [-16.5, 14.3], [-24.0, 15.8]], rise: {h: 1.65, fall: 90, spread: 60, lip: 0.35}},
     ],
-    lines: [[[4, -8], [3, -3], [2, 2]], [[-5, -10], [-6, -5]], [[6, -5], [7, 0]], [[-10, 0], [-12, 4]], [[3, 5], [8, 6]]],
-    pebbles: [[-19, 8, 3, 1.8, .8, .2, 'silver'], [-2, 11, 2.4, 1.6, .7, -.3, 'olive'], [15, 9, 3.2, 1.9, .8, .1, 'silver'], [-24, -1, 2, 1.4, .6, 0, 'olive']],
     on: 'the foot of the stage\'s lattice, at its left posts, on the front of the stage bank', why: 'the posts of the stage are set in stone: the rock at their foot is what the lattice stands on'},
-  // the east bank under the maple: a long low sprawl of three unequal humps that falls to the water at the right, a gold lobe at the left and a silver lobe in front
-  {id: 'east-bank', x: 262, z: 176, scale: 1.4,
-    crags: [
-      {seed: 7, blocks: [
-        {mat: 'olive', ridge: [[-22, -3, 12, 7], [-14, -6, 20, 7], [-4, -4, 13, 7], [6, -3, 18, 6.5], [16, 0, 10, 6], [22, 3, 6, 5]], strata: {ang: .15, period: 4.4, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-26, 3, 8, 5.5], [-19, 4, 9, 5]], strata: {ang: 1, period: 3.6, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[-6, 5, 7, 5.5], [3, 6, 8, 5]], q: .88},
-      ], grooves: [{p: [[-9, -9], [-8, -3], [-10, 2]], w: 2.4, depth: 2.6}]},
+  // dark pierced shelf below the cliff; 04-table-side.webp pixels in trace-higashiyama-east-bank.py.
+  {id: 'east-bank', x: 262, z: 176, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', stray: .4, kiri: [{at: [2, -12], size: [6, 3]}], d: [[-16.1, 2.1], [-12.0, -3.4], [-5.4, -8.1], [-1.9, -15.4], [2.2, -21.8], [6.0, -23.5], [10.4, -21.8], [13.3, -17.1], [16.7, -6.0], [13.3, -0.9], [9.2, 0.0], [4.1, 2.6], [-3.5, 3.8], [-11.7, 6.4]], rise: {h: 1.35, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [-18, 0], size: [6, 3]}], fade: {x: [-33.5, 27.5], from: 1, to: .4}, d: [[-30.3, 6.4], [-22.8, -0.4], [-15.8, -6.8], [-8.5, -11.9], [-3.5, -13.7], [0.6, -16.2], [4.7, -16.2], [9.2, -12.4], [13.6, -7.3], [19.3, -3.8], [23.1, -3.0], [25.9, 3.0], [23.1, 10.2], [27.5, 8.5], [23.7, 11.5], [2.8, 20.1], [-3.8, 19.2], [-10.1, 15.8], [-14.9, 19.2], [-19.3, 23.5], [-25.9, 21.8], [-33.5, 19.2]], rise: {h: 1.45, fall: 90, spread: 60, lip: 0.4}, hole: {at: [-26.2, 9.8], r: [1.6, 1.7], fill: 'ring', core: {r: [0.88, 0.935]}}},
+      {edge: 'crisp', mat: 'silver', stray: .35, fade: {x: [-14.2, 29.1], from: 1, to: .5}, d: [[-14.2, 13.7], [-10.4, 10.2], [-6.6, 4.3], [-1.3, -3.8], [3.5, -8.5], [7.3, -10.7], [11.1, -9.0], [14.9, -5.5], [21.5, -2.1], [28.1, 2.1], [29.1, 10.2], [23.1, 14.1], [16.4, 16.2], [11.1, 19.2], [6.3, 19.2], [0.0, 18.8], [0.0, 18.8], [-4.7, 17.1], [-9.8, 14.1]], rise: {h: 2.1, fall: 90, spread: 60, lip: 0.4}},
+      {edge: 'crisp', mat: 'gold', stray: .4, d: [[7.6, 19.2], [10.7, 14.5], [15.5, 12.8], [20.2, 11.5], [25.6, 8.1], [29.1, 7.7], [32.2, 9.4], [33.5, 12.4], [28.4, 14.5], [23.4, 15.4], [19.6, 18.8], [14.2, 21.3]], rise: {h: 1.45, fall: 90, spread: 60, lip: 0.3}},
     ],
-    lines: [[[-14, -6], [-16, -1], [-17, 4]], [[6, -4], [8, 1], [9, 5]], [[-4, -4], [-3, 1]], [[16, 0], [18, 3]], [[-4, 6], [0, 8], [5, 8]]],
-    kiri: [{at: [-14, -2], cols: 3, rows: 2, turn: .2}],
-    pebbles: [[-30, 9, 3, 1.8, .8, .2, 'silver'], [10, 11, 3.4, 2, .9, -.2, 'olive'], [24, 9, 2.2, 1.5, .6, .4, 'silver'], [-12, 12, 2.2, 1.5, .6, 0, 'olive']],
     on: 'the east bank, at the water side of the maple', why: 'the maple roots in the stone of its bank, and the bank ends in the stone'},
 ];
 
@@ -100,7 +88,7 @@ export const higashiyama = composition([
   () => suyari('mist-under', -150, 290, 50, 17, 5),
   () => suyari('mist-west', -352, -176, -88, 11, 11),
   () => suyari('mist-hall', 210, 352, -70, 12, 8),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   // Slot 2: the stage. Lattice, deck, hall and roof are one solid standing on the lattice's foot.
   () => kakezukuri('butai', -40, 252, -8, 104, {posts: 8}),
   () => hall('hondo', 106, -44, 132, 60, {wallH: 33, bays: 9, group: 'butai', order: 2}),
