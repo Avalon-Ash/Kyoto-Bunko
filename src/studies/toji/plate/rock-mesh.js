@@ -44,14 +44,17 @@ export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, should
  *             line written inside it: the ridge stands at the upper outline, brightest, and shades down toward the viewer
  *   cover     where a later (nearer) lobe lies, its own height holds, even under the earlier one's: every lobe is reckoned from
  *             the plane, and the nearer stands over the farther only at their seam, where the farther's slope is nearly down
+ *   shade     the normals are tilted as if the relief stood this many times as high (the height itself is not changed): the
+ *             light reads the form, the ridge's far shoulder a dark line and the long slope brightening toward the viewer (the
+ *             user, 2026-12-10: the raised part is the darkest, a shadow line of the composition; the nearer, the brighter)
  * soft is the Minami template (2026-12-10). crisp is shishiai togidashi stacked piece over piece (the user, 2026-12-10: 「照描」,
  * 「越前面的越高」, and the 三生 adviser's reading of it the same day, .shots/v4-rocks-line/ask-sansei-stack-answer.md, local): each
  * piece's ridge on its far edge, a long slope down to the lacquer toward the viewer, the next nearer piece's ridge rising on
  * the foot of that slope. Not a terrace: heights are never added up front to back.
  */
 export const EDGE = Object.freeze({
-  soft: Object.freeze({traced: false, tail: null, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, ridgeOnEdge: false, cover: false}),
-  crisp: Object.freeze({traced: true, tail: 1.8, shoulder: .6, shoulderMin: .8, soften: false, ridgeOnEdge: true, cover: true}),
+  soft: Object.freeze({traced: false, tail: null, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, ridgeOnEdge: false, cover: false, shade: 1}),
+  crisp: Object.freeze({traced: true, tail: 1.8, shoulder: .6, shoulderMin: .8, soften: false, ridgeOnEdge: true, cover: true, shade: 4}),
 });
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
@@ -349,7 +352,8 @@ export function meshRock(id, cx, cz, spec0) {
   // Each sample's normal once, from its neighbours' heights; every vertex on that sample reads it.
   const normals = new Float32Array(W * (nz + 1) * 3);
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const gx = -(H(i + 1, j) - H(i - 1, j)) / (2 * STEP), gz = -(H(i, j + 1) - H(i, j - 1)) / (2 * STEP), r = 1 / Math.sqrt(gx * gx + 1 + gz * gz), n = (j * W + i) * 3;
+    const k = who[j * W + i], g = k >= 0 ? lobes[k].style.shade : 1;
+    const gx = -g * (H(i + 1, j) - H(i - 1, j)) / (2 * STEP), gz = -g * (H(i, j + 1) - H(i, j - 1)) / (2 * STEP), r = 1 / Math.sqrt(gx * gx + 1 + gz * gz), n = (j * W + i) * 3;
     normals[n] = gx * r; normals[n + 1] = r; normals[n + 2] = gz * r;
   }
   const matOf = n => floored[n] ? lobes[who[n]].hole.mat : lobes[Math.max(0, who[n])].mat;
