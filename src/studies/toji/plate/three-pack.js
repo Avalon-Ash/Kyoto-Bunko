@@ -538,22 +538,41 @@ const float K_LOBE_CLEAR_FADE=${glslFloat(LOBE_FACE.clearFade)};
 const float K_LOBE_LIP_LIFT=.5; // how much paler the lacquer is at the outline than in the lobe (the piece's lip)
 const vec2 K_LOBE_BAND_STRETCH=vec2(.4,1.); // the bands run long and narrow along the lid's width (x): the noise is slower in x
 const vec2 K_LOBE_BAND_EDGE=vec2(.46,.66); // where in the noise a band begins and reaches its core: narrow, so the flecks crowd its middle
-// A diamond is a square of the lattice turned 45 degrees: its half-side in cells is its width across the corners / (2 sqrt 2 cell).
-const float K_LOBE_SZ=${glslFloat(LOBE_FACE.fleck[0] / (2 * Math.SQRT2 * LOBE_FACE.cell))}, K_LOBE_SZ_SPREAD=${glslFloat((LOBE_FACE.fleck[1] - LOBE_FACE.fleck[0]) / (2 * Math.SQRT2 * LOBE_FACE.cell))};
-const float K_LOBE_DRAW_LO=${glslFloat(LOBE_FACE.drawPx[0])}, K_LOBE_DRAW_HI=${glslFloat(LOBE_FACE.drawPx[1])};
-// The grains of an inlay's floor: their half-side in cells (smallest, spread), the share of cells holding one, and from how many pixels a cell they are drawn.
-const float K_GRAIN_SZ=.15, K_GRAIN_SZ_SPREAD=.16, K_GRAIN_FILL=.6, K_GRAIN_DRAW_LO=2.5, K_GRAIN_DRAW_HI=5.;
-// The share of cells that carry a fleck in a band's core (crowded, as on the piece, but never every cell, or it reads as a net) and how far one strays from its cell's centre (cells).
-const float K_LOBE_FILL=.9, K_LOBE_JITTER=.24;
+// Ordered cut gold (rock-common.js LOBE_FACE cell, slot, fleck, drawPx). A slot's diamond is laid where the amount passes its own
+// threshold, drawn between ROW_ON.x and ROW_ON.y: in a band's core every slot holds one, toward its edge they drop out and shrink,
+// so a row ends raggedly, not on a ruled line. ROW_JITTER: how far a diamond strays from its slot (share of the slot).
+const float K_ROW_GAP=${glslFloat(LOBE_FACE.cell)}, K_ROW_SLOT=${glslFloat(LOBE_FACE.slot)};
+const vec2 K_ROW_FLECK=vec2(${glslFloat(LOBE_FACE.fleck[0])},${glslFloat(LOBE_FACE.fleck[1])}), K_ROW_DRAW=vec2(${glslFloat(LOBE_FACE.drawPx[0])},${glslFloat(LOBE_FACE.drawPx[1])});
+const vec2 K_ROW_ON=vec2(.2,.6);
+const float K_ROW_JITTER=.12, K_ROW_SHRINK=.7; // K_ROW_SHRINK: a diamond's size at a band's edge, as a share of its size in the core
+// The fine dust between the rows: its speck size (LOBE_FACE.dust), how much of the face it covers where the gold is thickest, and the
+// share of it that still lies where there is little (it fills the gaps; it is not only in the bands).
+const float K_DUST=${glslFloat(LOBE_FACE.dust)}, K_DUST_COVER=.3, K_DUST_FLOOR=.35;
+// The grains of an inlay's floor: their half-side in cells (smallest, spread), the share of cells holding one, how far one strays
+// from its cell's centre (cells), and from how many pixels a cell they are drawn.
+const float K_GRAIN_SZ=.15, K_GRAIN_SZ_SPREAD=.16, K_GRAIN_FILL=.6, K_GRAIN_JITTER=.24, K_GRAIN_DRAW_LO=2.5, K_GRAIN_DRAW_HI=5.;
 const float K_LOBE_GRAIN_AMT=.8, K_LOBE_GRAIN_COVER=.55; // how thick the grains of an inlay's floor lie, and how much they cover its ground
-// Diamonds of cut gold (or grains of an inlay's floor) on a lattice of \`cell\`: \`amt\` of the cells that can carry one do. Drawn only
-// where a cell is drawHi pixels or more; under drawLo, its mean cover, and a flat tilt (so the glint does not speckle). sz, spread: half-side in cells.
+// Grains on a lattice of \`cell\` turned 45 degrees: \`amt\` of the cells that can carry one do. Drawn only where a cell is drawHi
+// pixels or more; under drawLo, its mean cover, and a flat tilt (so the glint does not speckle). sz, spread: half-side in cells.
 float kyotoLobeFlecks(vec2 p,float cell,float sz,float spread,float fill,float drawLo,float drawHi,float amt,float px,out vec2 tilt){
-  vec2 q=mat2(.7071,-.7071,.7071,.7071)*p/cell,id=floor(q),j=kyotoHash2(id)-.5,f=fract(q)-.5-j*K_LOBE_JITTER;
+  vec2 q=mat2(.7071,-.7071,.7071,.7071)*p/cell,id=floor(q),j=kyotoHash2(id)-.5,f=fract(q)-.5-j*K_GRAIN_JITTER;
   float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(drawLo,drawHi,cell/pxSafe);
   float hw=(sz+spread*kyotoHash(id+5.1))*step(kyotoHash(id+9.7),a*fill);
   float aa=pxSafe/cell*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,max(abs(f.x),abs(f.y))))*step(.02,hw);
   float hm=sz+.5*spread,mean=4.*(hm*hm+spread*spread/12.)*a*fill;
+  tilt=j*vis;
+  return mix(mean,cov,vis);
+}
+// Cut gold in staggered rows along the lid's width (lid units throughout). Under K_ROW_DRAW pixels a slot shows as its mean cover.
+float kyotoLobeRows(vec2 p,float amt,float px,out vec2 tilt){
+  float row=floor(p.y/K_ROW_GAP);
+  vec2 q=vec2(p.x/K_ROW_SLOT+.5*mod(row,2.),p.y/K_ROW_GAP),id=floor(q),j=kyotoHash2(id)-.5;
+  vec2 f=(fract(q)-.5-j*K_ROW_JITTER)*vec2(K_ROW_SLOT,K_ROW_GAP);
+  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_ROW_DRAW.x,K_ROW_DRAW.y,min(K_ROW_SLOT,K_ROW_GAP)/pxSafe);
+  float laid=step(mix(K_ROW_ON.x,K_ROW_ON.y,kyotoHash(id+9.7)),a),grow=mix(K_ROW_SHRINK,1.,smoothstep(K_ROW_ON.x,K_ROW_ON.y,a));
+  float hw=.5*mix(K_ROW_FLECK.x,K_ROW_FLECK.y,kyotoHash(id+5.1))*grow*laid; // half the width across the corners
+  float aa=pxSafe*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,abs(f.x)+abs(f.y)))*step(.01,hw);
+  float hm=.25*(K_ROW_FLECK.x+K_ROW_FLECK.y)*grow,mean=2.*hm*hm/(K_ROW_SLOT*K_ROW_GAP)*clamp((a-K_ROW_ON.x)/(K_ROW_ON.y-K_ROW_ON.x),0.,1.);
   tilt=j*vis;
   return mix(mean,cov,vis);
 }
@@ -566,7 +585,13 @@ float kyotoLobeAmount(){
   float band=kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*K_LOBE_BAND_STRETCH)*.65+kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*2.3+7.1)*.35;
   return vLobeUv.y*mix(K_LOBE_BAND_FLOOR,1.,smoothstep(K_LOBE_BAND_EDGE.x,K_LOBE_BAND_EDGE.y,band))*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
 }
-float kyotoLobeLip(){ return 1.-smoothstep(0.,K_LOBE_LIP,vLobeUv.x); }`;
+float kyotoLobeLip(){ return 1.-smoothstep(0.,K_LOBE_LIP,vLobeUv.x); }
+// The fine gold dust between the rows: mottled where a speck is a pixel or more, its mean tone where it is less.
+float kyotoLobeDust(float amt,float px){
+  float n=kyotoLobeNoise(vLobeXZ/K_DUST)*.6+kyotoLobeNoise(vLobeXZ/K_DUST*2.3+3.7)*.4;
+  float fine=1.-smoothstep(.6,1.6,max(px,.05)/K_DUST);
+  return K_DUST_COVER*mix(K_DUST_FLOOR,1.,clamp(amt,0.,1.))*mix(.5,smoothstep(.35,.75,n),fine)*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
+}`;
 
 const TREE_MOTION_CORE_GLSL = `
 uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;

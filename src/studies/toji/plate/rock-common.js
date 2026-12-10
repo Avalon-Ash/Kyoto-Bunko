@@ -19,16 +19,18 @@ export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a
  *   lip        the paler lacquer lip just inside every outline fades out over this width
  *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
  *   clearFade  and the band's inner edge is not a ruled line: the flecks come in over this width
- *   cell       the spacing of the cut-gold diamonds
+ *   cell, slot the cut gold is laid in order (the user, 2026-12-10: its point is the ordered rows; a dust fills between): rows
+ *              `cell` apart, a diamond every `slot` along a row, each row shifted half a slot, so they also read as diagonals
  *   fleck      a diamond's width across its corners, smallest and largest (not all one size)
  *   drawPx     from how many pixels a cell holds to how many its diamonds come in one by one; under the first, a cell shows as
  *              its mean cover (flecks a pixel or two apart only alias into stripes)
  *   reach      a group of cut gold written in the ward's file (its KIRI_TILE grid read as an area) thins out over this distance
  *   stray      the share of flecks, away from any group, that still lie scattered over the face (uv.y)
  *   band, bandFloor  the flecks gather in drifting bands this far apart; between bands this share of them remains
+ *   dust       the size of the specks of the fine gold dust between the rows (under a pixel it shows as its mean tone)
  *   grain      the spacing of the grains of gold in an inlay's floor
  */
-export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .7, band: 7, bandFloor: .15, grain: .32});
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, slot: 2.2, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .7, band: 7, bandFloor: .15, dust: .9, grain: .32});
 if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade)) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
