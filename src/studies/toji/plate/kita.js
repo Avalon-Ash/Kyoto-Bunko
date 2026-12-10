@@ -58,6 +58,8 @@ export const ROCKS = [
   // ask-maki-sw-answer.md, local): one dark mass with light round it, the broad hump the largest and darkest (bare lacquer, a
   // small group of cut gold under its ridge), the hole its one eye; the warm piece behind, the lower hump a step paler, the slab
   // olive at its left end ground back to the bare lacquer toward the hump, the small pale foot closing the corner.
+  // One change from her table: the hump's cut-gold group is 4 x 2, not 12 x 5. A piece's share of cut gold also decides where it
+  // shows its powder (CRISP_FACE.full) and spreads LOBE_FACE.reach past the group, so her group lit the hump's whole top olive.
   {id: 'shore-west', x: -246, z: 18, scale: 1.2, body: 'olive',
     lobes: [
       {edge: 'crisp', d: [[-16.2, -6.8], [-12.9, -8.8], [-9.5, -7.7], [-7.6, -4.1], [-8.1, 4.7], [-13.1, 5.2], [-18, 6.6], [-17.1, -2.7]],

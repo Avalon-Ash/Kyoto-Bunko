@@ -40,16 +40,17 @@ if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFa
  *   line       the kakiwari, only along the cluster's outer outline (between two pieces the nearer one's ridge shades the seam)
  *   pale       the cream line along a piece's near edge only (pieces that keep a thick near edge: rise.lip), this wide
  *   paleColour its colour, paleRough its roughness
- *   paleBase   how a vertex says it lies nearer a pale edge than a dark one: its distance is written past this (far over cap, so a
- *              triangle between the two kinds reads as the clean inside, not as a line)
+ *   paleBase   how a vertex says it lies nearer a pale edge than a dark one: it is written as paleBase + cap minus its distance
+ *              (reversed and far over cap, so a triangle between the two kinds reads as the clean inside, not as a line)
  *   clear, clearFade  no cut gold this close to an outline, and its edge fades over this width
  *   cell, slot, fleck  the ordered rows (the user's, 2026-12-10), finer than the Minami ones: the photo's flecks are ~1 apart
  *   full       a piece shows its powder's colour where its share of cut gold reaches this; below, toward 0, its bare lacquer
  *   dust       how much of the face the fine dust covers where the share is 1 (it follows the share: none where there is no powder)
  *   kiriColour the cut gold's colour (one for the whole rock: the photo shows no difference between pieces)
+ *   holeClear  no cut gold or dust this close outside an inlay's edge: the hole is the rock's one eye, kept clean (Maki, 2026-12-10)
  */
 export const CRISP_FACE = Object.freeze({cap: 1.8, line: .6, pale: .8, paleColour: '#efe6c8', paleRough: .3, paleBase: 10, clear: .8, clearFade: .6,
-  cell: 1.2, slot: 1.1, fleck: [.55, .82], full: .3, dust: .3, kiriColour: '#ead9a0'});
+  cell: 1.2, slot: 1.1, fleck: [.55, .82], full: .3, dust: .3, kiriColour: '#ead9a0', holeClear: 1.5});
 if (CRISP_FACE.cap <= Math.max(CRISP_FACE.pale, CRISP_FACE.clear + CRISP_FACE.clearFade) || CRISP_FACE.paleBase <= 2 * CRISP_FACE.cap) throw new Error('CRISP_FACE: cap must exceed the pale line and the clean band, paleBase lie far past cap');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen

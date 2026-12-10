@@ -65,7 +65,7 @@ const CRISP_BODY = {olive: MAT.rockCrispOlive, gold: MAT.rockCrispGold, silver: 
 const FLOOR = {gold: MAT.rockLobeFloor, aogai: MAT.aogai, ring: MAT.rockCrispRing};
 export const EDGE = Object.freeze({
   soft: Object.freeze({traced: false, tail: null, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, ridgeOnEdge: false, cover: false, shade: 1, body: BODY, face: 'lobe'}),
-  crisp: Object.freeze({traced: true, tail: 1.8, shoulder: .6, shoulderMin: .8, soften: false, ridgeOnEdge: true, cover: true, shade: 4, body: CRISP_BODY, face: 'crisp'}),
+  crisp: Object.freeze({traced: true, tail: 1.8, shoulder: .6, shoulderMin: .8, soften: false, ridgeOnEdge: true, cover: true, shade: 6, body: CRISP_BODY, face: 'crisp'}),
 });
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
@@ -352,9 +352,11 @@ function faceField(lobes, who, floored, nx, nz, X, Z) {
 /**
  * The face of a crisp cluster (EDGE.crisp, rock-common.js CRISP_FACE), as faceField writes a soft one: `edge` the distance in from
  * the cluster's outer outline (counted up to cap; between two pieces there is none, the nearer one's ridge shades the seam), or,
- * nearer a cream edge than a dark one, CRISP_FACE.paleBase plus the distance in from that cream edge: the outer outline of a piece
+ * nearer a cream edge than a dark one, CRISP_FACE.paleBase + cap minus the distance in from that cream edge (reversed, so a
+ * triangle between the two kinds interpolates through the clean inside, never through a cream band): the outer outline of a piece
  * that keeps a thick near edge (rise.lip), where it faces the viewer (the sample beyond it in +z is off the pattern). `share` the
- * piece's cut gold (its stray, groups and fade); 0 on an inlay. Two chamfer passes through every sample on the pattern.
+ * piece's cut gold (its stray, groups and fade), none within CRISP_FACE.holeClear of an inlay; 0 on an inlay. Two chamfer passes through every sample on the pattern. A sample
+ * off the pattern reads as the outline itself (0, or paleBase + cap beside a cream edge), so a triangle across the outline draws its line.
  */
 function crispFaceField(lobes, who, floored, nx, nz, X, Z) {
   const W = nx + 1, N = W * (nz + 1), cap = CRISP_FACE.cap, D = STEP * Math.SQRT2, off = m => who[m] < 0;
@@ -368,7 +370,8 @@ function crispFaceField(lobes, who, floored, nx, nz, X, Z) {
     if (!floored[n]) {
       const l = lobes[k], f = l.fade;
       const fade = f ? f.from + (f.to - f.from) * smooth((X(i) - f.x0) / (f.x1 - f.x0)) : 1;
-      share[n] = kiriShare(l.kiri, X(i), Z(j), l.stray) * fade;
+      const clean = l.hole ? smooth(holeOut(l.hole, X(i), Z(j)) / CRISP_FACE.holeClear) : 1;
+      share[n] = kiriShare(l.kiri, X(i), Z(j), l.stray) * fade * clean;
     }
   }
   for (const g of [line, pale]) {
@@ -384,7 +387,14 @@ function crispFaceField(lobes, who, floored, nx, nz, X, Z) {
       pass(n, n + 1, STEP); pass(n, n + W, STEP); pass(n, n + W + 1, D); pass(n, n + W - 1, D);
     }
   }
-  for (let n = 0; n < N; n++) edge[n] = pale[n] < cap && pale[n] <= line[n] ? CRISP_FACE.paleBase + pale[n] : line[n];
+  const paleAt = CRISP_FACE.paleBase + cap;
+  for (let n = 0; n < N; n++) if (who[n] >= 0) edge[n] = pale[n] < cap && pale[n] <= line[n] ? paleAt - pale[n] : line[n];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const n = j * W + i;
+    if (who[n] >= 0) continue;
+    const beside = [i > 0 && n - 1, i < nx && n + 1, j > 0 && n - W, j < nz && n + W].some(m => m !== false && who[m] >= 0 && edge[m] >= CRISP_FACE.paleBase);
+    edge[n] = beside ? paleAt : 0;
+  }
   return {edge, share};
 }
 

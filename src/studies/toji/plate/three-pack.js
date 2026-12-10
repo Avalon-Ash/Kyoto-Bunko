@@ -607,18 +607,18 @@ float kyotoLobeDust(float amt,float px){
 
 /**
  * A crisp (traced) rock's face (mat.js lobe 'crisp'; read after PART_LOBE_GLSL, whose rows, noise and kakiwari ink it reuses). uv.x is
- * the distance in from the cluster's outer outline, or CRISP_FACE.paleBase plus the distance in from a cream edge; uv.y the share
+ * the distance in from the cluster's outer outline, or CRISP_FACE.paleBase + cap minus the distance in from a cream edge; uv.y the share
  * of cut gold (rock-mesh.js crispFaceField). The numbers are rock-common.js CRISP_FACE; K_CRISP_BARE is the material's (mat.js bare).
  */
 export const PART_CRISP_GLSL = `
-const float K_CRISP_LINE=${glslFloat(CRISP_FACE.line)}, K_CRISP_PALE=${glslFloat(CRISP_FACE.pale)}, K_CRISP_PALE_BASE=${glslFloat(CRISP_FACE.paleBase)};
+const float K_CRISP_LINE=${glslFloat(CRISP_FACE.line)}, K_CRISP_PALE=${glslFloat(CRISP_FACE.pale)}, K_CRISP_PALE_BASE=${glslFloat(CRISP_FACE.paleBase)}, K_CRISP_CAP=${glslFloat(CRISP_FACE.cap)};
 const float K_CRISP_CLEAR=${glslFloat(CRISP_FACE.clear)}, K_CRISP_CLEAR_FADE=${glslFloat(CRISP_FACE.clearFade)}, K_CRISP_FULL=${glslFloat(CRISP_FACE.full)};
 const float K_CRISP_GAP=${glslFloat(CRISP_FACE.cell)}, K_CRISP_SLOT=${glslFloat(CRISP_FACE.slot)}, K_CRISP_DUST=${glslFloat(CRISP_FACE.dust)}, K_CRISP_PALE_ROUGH=${glslFloat(CRISP_FACE.paleRough)};
 const vec2 K_CRISP_FLECK=vec2(${glslFloat(CRISP_FACE.fleck[0])},${glslFloat(CRISP_FACE.fleck[1])});
 const vec3 K_CRISP_CREAM=${glslVec3(linearOf(CRISP_FACE.paleColour))}, K_CRISP_KIRI=${glslVec3(linearOf(CRISP_FACE.kiriColour))};
 // Which kind of edge a sample is nearer (1: a cream edge) and how far in from it.
-float kyotoCrispPale(){ return step(.5*K_CRISP_PALE_BASE,vLobeUv.x); }
-float kyotoCrispD(){ return vLobeUv.x-kyotoCrispPale()*K_CRISP_PALE_BASE; }
+float kyotoCrispPale(){ return step(K_CRISP_PALE_BASE,vLobeUv.x); }
+float kyotoCrispD(){ return mix(vLobeUv.x,K_CRISP_PALE_BASE+K_CRISP_CAP-vLobeUv.x,kyotoCrispPale()); }
 // The kakiwari along the outer outline, as kyotoLobeLine draws it (a pixel wide and as faint as its share under a pixel).
 float kyotoCrispLine(float d,float px){
   float w=max(K_CRISP_LINE,px),aa=.5*max(px,.05);
