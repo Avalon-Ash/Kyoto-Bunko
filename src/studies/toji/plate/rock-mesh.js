@@ -43,11 +43,13 @@ export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, should
  *             of the surface just beyond its togidashi edge where the lobes written before it stand up there (0 where nothing
  *             does), so a nearer plane rises from the farther one's height and never dips to the plane between them (the user,
  *             2026-12-10: the nearer, the higher; a trench between two planes is wrong); its rise is its own height over that
+ *   rest      a stacked lobe's face keeps this share of its own height at its togidashi edge, so where it stands on another it
+ *             is a step above it there, never level with it (the user, 2026-12-10: the lower piece stands over the upper one)
  * soft is the Minami template (2026-12-10); crisp is the Hatsune rocks traced plane by plane (the user, 2026-12-10: 「照描」).
  */
 export const EDGE = Object.freeze({
-  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, stack: false}),
-  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false, stack: true}),
+  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, stack: false, rest: 0}),
+  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false, stack: true, rest: .5}),
 });
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
@@ -219,11 +221,11 @@ function nearestSeg(g, x, z) {
  * A lobe's height at (x, z), s in from its outline. Toward the togidashi edge the face falls in one long low curve to the plane
  * (s = dT / (dT + dR): 1 on the ridge, 0 on that edge); at a nikuage edge it keeps its height to a rounded shoulder.
  */
-function lobeHeight(l, s, x, z) {
+function lobeHeight(l, s, x, z, rest = 0) {
   const r = l.rise;
   if (!r || s <= 0) return 0;
   const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
-  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (l.style.straight ? t : smooth(t));
+  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (rest + (1 - rest) * (l.style.straight ? t : smooth(t)));
   // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
   const w = Math.max(l.style.shoulderMin, l.style.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
   const flush = r.flushShare[nearestSeg(l.seg, x, z)];
@@ -258,7 +260,7 @@ export function rockField(cx, cz, spec0) {
       if (s <= 0) continue;
       const n = j * W + i;
       who[n] = k;
-      const h = lobeHeight(l, s, X(i), Z(j)) + base;
+      const h = lobeHeight(l, s, X(i), Z(j), base > 0 ? l.style.rest : 0) + base;
       if (h > hs[n]) hs[n] = h;
     }
   });
