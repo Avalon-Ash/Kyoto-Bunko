@@ -5,7 +5,7 @@
 // the forecourt of the gate, the east pine, the west pine. A few rocks, each against something: see ROCKS.
 import {hall, karamon, moatWall, branchPine as pine, bird, suyari} from './vocab.js';
 import {tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The ground is one shore (岸) along the moat and the stone wall, laid as a gold bank over a thin silver ribbon over a front gold
@@ -28,48 +28,40 @@ const SHORE = [
 // crag beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is
 // relative to (x, z). on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the east pine's roots: one tall crown leaning toward the trunk, a silver shoulder in front on the left, a gold step on the right
-  {id: 'east-pine', x: 257, z: -66, scale: 1.2,
-    crags: [
-      {seed: 5, blocks: [
-        {mat: 'olive', ridge: [[-10, -4, 13, 7], [-2, -8, 18, 8], [8, -6, 16, 7]], strata: {ang: -.7, period: 4.2, amp: 0.6, w: 1.1}},
-        {mat: 'silver', ridge: [[-14, 1, 9, 5.5], [-8, 4, 10, 5]], q: .85},
-        {mat: 'gold', ridge: [[6, 3, 8, 6], [13, 1, 11, 5]], strata: {ang: .8, period: 3.6, amp: 0.5, w: 1}},
-        {mat: 'olive', ridge: [[-4, 3, 8, 5], [1, 5, 6, 4]]},
-      ], grooves: [{p: [[3, -9], [4, -3], [3, 3]], w: 2.4, depth: 2.4}]},
-      {at: [-28, 5], blocks: [{mat: 'silver', ridge: [[0, 0, 6, 4], [4, -1, 5, 3.4]]}]},
+  // 01-lids-pair.webp, trace-nakagyo-east-pine.py: upper crown, standing shoulder, low shelf (far to near).
+  {id: 'east-pine', x: 257, z: -66, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', stray: .1, d: [[-10.5, 6.3], [-7.0, -2.0], [-2.2, -7.5], [4.0, -7.5], [4.6, -14.2], [5.7, -18.6], [9.8, -21.3], [14.3, -24.1], [16.7, -23.3], [20.1, -19.8], [25.9, -18.2], [27.3, -13.4], [28.0, -8.3], [26.6, -4.7], [23.2, -2.8], [22.5, 0.0], [16.7, 5.9], [16.0, 9.1], [18.4, 13.0], [21.5, 17.0], [19.1, 21.7], [11.2, 24.1], [4.6, 21.3], [-2.9, 16.2], [-9.1, 13.0]],
+        rise: {h: 1.05, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'silver', stray: .2, kiri: [{at: [-15, 8], size: [6, 3]}], d: [[-22.8, 4.7], [-18.4, -1.6], [-13.6, -3.6], [-9.8, -5.9], [-7.7, -10.3], [-5.7, -12.2], [-2.6, -11.9], [0.5, -9.5], [3.3, -6.3], [5.3, -0.4], [4.0, 5.9], [2.2, 12.2], [1.2, 17.8], [-3.3, 19.8], [-9.4, 16.6], [-13.9, 12.6], [-18.0, 10.7], [-23.5, 11.9]],
+        rise: {h: 2.45, fall: 90, spread: 60}, hole: {at: [-3.3, -1.6], r: [2.7, 4.0], fill: 'ring', core: {r: [1.49, 2.2]}}},
+      {edge: 'crisp', mat: 'gold', stray: .4, d: [[-28.0, 18.2], [-26.3, 11.5], [-23.5, 8.3], [-18.4, 6.7], [-14.3, 6.3], [-9.8, 7.9], [-5.3, 11.5], [-3.3, 15.0], [-2.2, 18.6], [-3.6, 21.7], [-8.4, 19.4], [-12.5, 17.0], [-17.0, 16.2], [-19.1, 19.0], [-22.8, 20.1], [-25.2, 19.4]],
+        rise: {h: 1.75, fall: 90, spread: 60, lip: .4}},
     ],
-    lines: [[[-2, -9], [-4, -4], [-6, 1], [-8, 5]], [[1, -8], [2, -3], [2, 3]], [[9, -7], [11, -2], [13, 2]], [[-13, 2], [-15, 5]], [[7, 4], [10, 6], [14, 5]]],
-    pebbles: [[-18, 9, 3.2, 1.9, .8, .2, 'silver'], [4, 11, 2.4, 1.6, .7, -.2, 'olive'], [19, 9, 3, 1.8, .7, .3, 'silver']],
     on: 'the roots of the east pine, on the east arm of the shore', why: 'the pine grips a stone; the stone is what holds its foot'},
-  // the west pine: a tall thin leaning stone with a flat shoulder at its side
-  {id: 'west-pine', x: -279, z: 74, scale: 1.2,
-    crags: [
-      {seed: 9, blocks: [
-        {mat: 'gold', ridge: [[-4, -4, 14, 6], [2, -10, 21, 6], [4, -4, 16, 6]], strata: {ang: 1.3, period: 4, amp: 0.6, w: 1}},
-        {mat: 'silver', ridge: [[-10, 2, 9, 5], [-6, 6, 8, 5]], q: .85},
-        {mat: 'olive', ridge: [[8, 4, 10, 5], [12, 0, 8, 4]]},
-        {mat: 'olive', ridge: [[-3, 3, 10, 5], [3, 4, 11, 4.5]], strata: {ang: -.4, period: 3.5, amp: 0.45, w: 1}},
-      ], grooves: [{p: [[0, -12], [-1, -5], [-2, 1]], w: 2.2, depth: 2.6}]},
-      {at: [2, 15], blocks: [{mat: 'olive', ridge: [[0, 0, 4, 5], [5, 0, 5, 3.5]]}]},
+  // 02-table-top.webp, trace-nakagyo-west-pine.py: summit, middle slope, left shoulder, lower fold (far to near).
+  {id: 'west-pine', x: -279, z: 74, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .3, fade: {x: [-13.4, 14.3], from: .6, to: 1}, d: [[-12.5, -22.4], [-11.0, -25.1], [-7.7, -26.3], [-4.2, -29.8], [-1.2, -30.2], [1.2, -28.6], [3.6, -28.6], [5.1, -26.3], [5.4, -23.2], [8.0, -20.5], [12.2, -17.0], [13.1, -14.7], [14.3, -10.1], [12.8, -7.4], [11.6, -3.9], [11.6, -1.5], [9.8, -0.8], [7.7, -2.3], [3.9, -9.7], [0.3, -13.5], [-3.0, -14.3], [-6.0, -10.1], [-8.9, -5.4], [-9.2, 1.2], [-10.1, 0.8], [-10.1, -9.7], [-11.6, -11.6], [-13.4, -12.0], [-10.7, -19.3]],
+        rise: {h: 2.1, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'gold', stray: .4, kiri: [{at: [2, 0], size: [8, 3]}], d: [[-9.8, 1.2], [-9.8, -5.8], [-6.8, -10.4], [-3.3, -13.9], [-1.5, -15.9], [1.5, -15.5], [4.2, -12.8], [6.0, -10.1], [6.8, -6.2], [9.5, -1.9], [13.4, 0.4], [17.3, 3.5], [19.9, 5.4], [21.7, 5.0], [22.0, 9.7], [19.3, 11.6], [18.8, 17.4], [14.9, 15.1], [11.6, 10.4], [7.4, 8.9], [2.4, 6.6], [-1.5, 5.0], [-6.0, 7.7], [-9.8, 8.1]],
+        rise: {h: 2, fall: 90, spread: 60, lip: .35}, hole: {at: [19.3, 8.5], r: [1.2, 1.5], fill: 'ring', core: {r: [0.66, 0.83]}}},
+      {edge: 'crisp', stray: .12, d: [[-21.7, 9.7], [-20.8, 7.4], [-18.5, 6.6], [-16.1, 5.0], [-14.0, 3.5], [-11.6, 2.7], [-10.1, 1.9], [-8.6, 1.9], [-8.0, 3.5], [-8.3, 6.6], [-9.8, 9.3], [-7.4, 11.2], [-5.1, 13.5], [-3.9, 14.3], [-5.1, 22.1], [-9.2, 24.4], [-11.9, 24.8], [-14.0, 23.2], [-15.8, 18.6], [-17.3, 14.3], [-18.2, 13.9], [-20.5, 13.9], [-21.7, 12.8]],
+        rise: {h: 1.4, fall: 90, spread: 60, lip: .35}},
+      {edge: 'crisp', mat: 'silver', stray: .45, kiri: [{at: [4, 16], size: [10, 3]}], d: [[-11.6, 10.4], [-8.9, 5.8], [-5.7, 3.9], [-3.9, 0.0], [-2.1, -1.2], [0.3, -0.4], [4.2, 3.9], [8.6, 8.1], [13.7, 12.0], [17.3, 14.3], [19.0, 15.9], [16.1, 17.8], [13.7, 20.9], [12.5, 24.8], [9.5, 28.6], [6.5, 30.6], [6.5, 24.8], [4.8, 19.7], [2.7, 15.9], [0.0, 14.3], [-3.0, 14.7], [-7.4, 15.9], [-10.1, 14.7]],
+        rise: {h: 2.35, fall: 90, spread: 60, lip: .4}},
     ],
-    lines: [[[2, -11], [1, -6], [0, -1], [-2, 4]], [[4, -9], [6, -4], [8, 1]], [[-4, -6], [-7, -2], [-9, 2]], [[-10, 3], [-8, 7]], [[10, 2], [12, 6]]],
-    pebbles: [[-17, 8, 2.6, 1.6, .7, .3, 'silver'], [3, 12, 3.2, 1.8, .8, -.1, 'olive'], [-14, -2, 2, 1.4, .6, 0, 'silver'], [14, 11, 2.2, 1.5, .6, .2, 'silver']],
     on: 'the roots of the west pine, on the left lobe of the shore', why: 'a tall thin stone leaning at the pine, as a lantern stone stands by an old tree'},
-  // the foot of the cusped gate, its east side: two crowns, one of silver, bridged by a gold step
-  {id: 'karamon-foot', x: -86, z: 173, scale: 1.2,
-    crags: [
-      {seed: 13, blocks: [
-        {mat: 'olive', ridge: [[-14, -2, 13, 6], [-9, -6, 16, 7]], strata: {ang: .9, period: 4, amp: 0.6, w: 1}},
-        {mat: 'silver', ridge: [[8, -6, 17, 7], [13, -2, 12, 5]], q: .9},
-        {mat: 'gold', ridge: [[-4, 2, 8, 7], [4, 3, 9, 6]], strata: {ang: -.3, period: 3.6, amp: 0.45, w: 1}},
-        {mat: 'olive', ridge: [[-12, 4, 6, 4], [-6, 6, 7, 4]]},
-      ], grooves: [{p: [[-1, -9], [-1, -2], [0, 3]], w: 2.6, depth: 3}]},
-      {at: [-24, 6], blocks: [{mat: 'gold', ridge: [[0, 0, 5, 4], [3, 1, 6, 3.4]]}]},
+  // 02-table-top.webp, trace-nakagyo-karamon-foot.py: back slab, middle shelf, front lip (far to near).
+  {id: 'karamon-foot', x: -86, z: 173, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .3, fade: {x: [-29, 26.4], from: 1, to: .5}, d: [[-29.0, 0.2], [-27.7, -3.1], [-24.9, -5.2], [-20.0, -7.4], [-14.8, -8.8], [-9.9, -9.2], [-5.8, -8.5], [-3.7, -9.9], [-0.1, -8.5], [2.4, -6.3], [6.1, -6.3], [8.1, -8.1], [9.9, -9.9], [12.2, -9.9], [14.6, -7.0], [16.4, -5.6], [21.3, -4.5], [25.1, -2.7], [26.4, 0.5], [23.8, 3.1], [17.4, 4.2], [9.2, 3.8], [1.2, 3.4], [-6.3, 7.0], [-9.9, 8.1], [-14.6, 6.7], [-15.6, 4.2], [-19.7, 3.4], [-24.6, 3.4], [-27.5, 2.7]],
+        rise: {h: 1.95, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'silver', stray: .4, kiri: [{at: [8, 4], size: [14, 3]}], d: [[-15.1, 4.9], [-12.5, 2.0], [-9.2, 0.2], [-5.3, -1.6], [-2.2, -2.3], [3.0, -1.6], [8.6, -2.3], [13.3, -1.3], [19.5, -0.9], [24.4, -0.2], [28.5, 1.6], [29.0, 4.2], [24.9, 5.2], [23.3, 7.0], [19.7, 6.3], [15.6, 6.0], [11.5, 6.7], [7.1, 8.1], [2.4, 9.6], [0.9, 7.4], [-4.0, 8.1], [-7.9, 8.5], [-9.2, 7.4], [-8.4, 5.2], [-11.5, 6.0], [-14.1, 6.3]],
+        rise: {h: 1.85, fall: 90, spread: 60, lip: .35}},
+      {edge: 'crisp', mat: 'silver', stray: .55, kiri: [{at: [13, 7], size: [10, 2]}], d: [[2.4, 8.1], [4.8, 6.3], [8.1, 4.5], [12.0, 3.8], [15.6, 3.8], [19.7, 4.5], [23.6, 6.0], [24.6, 7.0], [22.8, 8.1], [19.7, 7.4], [15.3, 7.0], [12.2, 7.8], [8.4, 9.6], [6.1, 9.9], [6.1, 8.8], [3.5, 9.6]],
+        rise: {h: 1.45, fall: 90, spread: 60, lip: .45}},
     ],
-    lines: [[[-9, -7], [-11, -2], [-13, 3]], [[-7, -4], [-4, 0], [-3, 4]], [[8, -7], [9, -2], [10, 3]], [[13, -3], [15, 1]], [[0, 3], [4, 5], [8, 4]]],
-    kiri: [{at: [-10, -3], cols: 3, rows: 2, turn: .25}],
-    pebbles: [[-14, 9, 3, 1.8, .8, .2, 'silver'], [8, 10, 3.4, 2, .8, -.2, 'olive'], [20, 5, 2.2, 1.5, .6, .3, 'silver']],
     on: 'the footing of the cusped gate, at its east side, on the bank', why: 'the gate foot is steadied by a stone, the way a garden gate has one'},
 ];
 
@@ -87,7 +79,7 @@ export const nakagyo = composition([
   () => suyari('mist-far', -358, 40, -118, 13, 3),
   () => suyari('mist-near', -90, 358, 62, 13, 5),
   () => moatWall('ishigaki', -333, 333, 201, 218, 232),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => ROOMS.flatMap(([x, z, w], i) => hall(`ninomaru-${i}`, x, z, w, 22, {wallH: 22, bays: 5})),
   () => karamon('karamon', -172, 184, 69),
   () => pine('west-pine', -305, 62, 99, 12, 2),

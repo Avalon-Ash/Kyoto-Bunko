@@ -1181,14 +1181,14 @@ test('D3 density field falls from 1 on a part to 0 beyond the falloff, smoothly 
   assert.ok(densityFromMask(new Float32Array(w * h), w, h, 60).every(v => v === 0), 'no parts, no density');
 });
 
-test('every ward draws its rocks as crags with valid closed meshes', () => {
+test('every ward draws lobed rocks with valid closed meshes', () => {
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], `${ward} preparePlate errors`);
-    // Crags are named rock-<id> by each ward's ROCKS; Kyoto's stone walls (ishigaki) are rocks of another kind.
-    const crags = parts.filter(p => p.id.startsWith('rock-'));
-    assert.ok(crags.length >= 1, `${ward} has rocks`);
-    for (const r of crags) {
+    // Each ward's ROCKS builds rock-<id> parts. The stone wall keeps its ishigaki id.
+    const rocks = parts.filter(p => p.id.startsWith('rock-'));
+    assert.ok(rocks.length >= 1, `${ward} has rocks`);
+    for (const r of rocks) {
       assert.equal(r.kind, KIND.rock, `${ward}/${r.id} is a rock`);
       assertValidMeshChunks(r.mesh);
     }

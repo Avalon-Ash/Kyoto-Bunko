@@ -8,7 +8,7 @@
 //                maple; a thin silver waterline laid over the north crescent.
 import {pond, hall, branchPine as pine, branchMaple as maple, fallenLeaves, bird, suyari} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // Arashiyama, far to near. Why: the mountain is what the garden borrows; the farthest head is the paler, the tallest stands behind the pond.
@@ -54,32 +54,27 @@ const SHORES = [
 // beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
 // (x, z). on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the dragon stone on the north crescent, at its west lobe: the tallest of the garden's stones, a very tall standing peak and a lower gold peak beside it, a pale silver slab at its water side
-  {id: 'dragon-stone', x: 60, z: -55, scale: 1.5,
-    crags: [
-      {seed: 3, blocks: [
-        {mat: 'olive', ridge: [[-6, -5, 22, 6], [0, -9, 31, 5.2], [3, -6, 22, 5.5]], strata: {ang: -1.0, period: 4.4, amp: .65, w: 1.1}},
-        {mat: 'gold', ridge: [[10, -4, 19, 4.5], [13, -2, 13, 4]], strata: {ang: .5, period: 3.6, amp: .5, w: 1}},
-        {mat: 'silver', ridge: [[-14, 0, 12, 5], [-10, -3, 17, 4.5]], q: .85},
-        {mat: 'olive', ridge: [[-5, 3, 10, 5.5], [2, 4, 11, 5]], strata: {ang: .3, period: 3.4, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[-8, 8, 4, 4], [2, 9, 5, 4.5]], q: .8},
-      ], grooves: [{p: [[3, -11], [3, -4], [2, 2]], w: 2.6, depth: 3.4}]},
+  // 04-table-side.webp, trace-ukyo-dragon-stone.py: left shoulder, summit, lower ledge (far to near).
+  {id: 'dragon-stone', x: 60, z: -55, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'gold', stray: .35, fade: {x: [-28, -1], from: .6, to: 1}, d: [[-28.0, -3.5], [-25.7, -6.8], [-21.3, -8.3], [-17.2, -10.9], [-12.8, -16.2], [-9.2, -17.7], [-4.6, -17.4], [-1.0, -14.2], [-2.8, -3.8], [-8.2, 5.9], [-13.4, 8.6], [-18.0, 3.8], [-22.9, 2.7], [-25.4, 0.3]],
+        rise: {h: 1.2, fall: 90, spread: 60}, hole: {at: [-20.5, -5.3], r: [2.1, 1.5], fill: 'ring', core: {r: [1.16, 0.83]}}},
+      {edge: 'crisp', stray: .12, kiri: [{at: [2, -15], size: [4, 2]}, {at: [17, -1], size: [4, 2]}], d: [[-18.0, 3.8], [-15.4, 1.2], [-12.6, -5.3], [-9.2, -11.2], [-6.2, -18.3], [-3.9, -21.9], [-1.3, -24.2], [0.8, -24.5], [3.1, -23.0], [5.4, -21.0], [7.7, -19.5], [8.7, -15.7], [11.6, -12.1], [14.9, -9.5], [16.2, -6.8], [14.6, -4.7], [16.2, 0.0], [20.5, 8.0], [24.7, 16.0], [28.0, 21.6], [25.2, 21.9], [17.2, 17.4], [9.8, 16.2], [1.5, 21.0], [-5.9, 22.2], [-13.6, 15.1], [-18.2, 9.2]],
+        rise: {h: 2.35, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .1, d: [[-7.4, 16.5], [-5.4, 10.6], [-2.8, 5.6], [-0.5, 2.7], [1.3, 2.1], [4.1, 4.1], [9.0, 5.9], [12.1, 5.6], [15.2, 8.0], [20.5, 14.2], [23.6, 18.0], [19.5, 16.8], [14.4, 16.0], [10.3, 18.3], [6.7, 20.4], [8.5, 24.5], [3.9, 22.5], [-1.3, 20.7], [-2.1, 17.4], [0.0, 12.4], [-3.1, 18.0]],
+        rise: {h: 2.25, fall: 90, spread: 60, lip: .4}},
     ],
-    lines: [[[0, -9], [-1, -4], [-3, 1], [-4, 5]], [[3, -6], [5, -1], [6, 3]], [[-6, -5], [-8, -1], [-10, 3]], [[-12, -3], [-14, 1]], [[10, -4], [12, 1], [13, 4]], [[-2, 4], [2, 6], [6, 6]]],
-    kiri: [{at: [10, -1], cols: 2, rows: 3, turn: .2}],
-    pebbles: [[-18, 11, 3.4, 2, .9, .2, 'silver'], [6, 12, 2.4, 1.6, .7, -.3, 'olive'], [16, 9, 3, 1.9, .8, .1, 'silver'], [-24, 2, 2.2, 1.5, .6, 0, 'olive']],
     on: 'the west lobe of the north crescent, at the pond\'s back', why: 'the standing stone of the garden, the dragon gate the pond is laid out to face'},
-  // the stone at the water's edge, beside the silver waterline: a long low pale stone laid along the shore, one small crown at the right and a gold lobe in front
-  {id: 'shore-stone', x: 148, z: -48, scale: 1.15,
-    crags: [
-      {seed: 7, blocks: [
-        {mat: 'silver', ridge: [[-22, 0, 6, 6], [-12, -2, 10, 6.5], [-2, -2, 8, 6], [8, 0, 11, 5.5], [18, 2, 6, 5]], q: .9},
-        {mat: 'olive', ridge: [[2, -6, 15, 5], [6, -5, 14, 5]], strata: {ang: .85, period: 4, amp: .6, w: 1}},
-        {mat: 'gold', ridge: [[-8, 5, 6, 5], [0, 6, 7, 4.5]], strata: {ang: -.7, period: 3.4, amp: .45, w: 1}},
-      ], grooves: [{p: [[-3, -4], [-3, 0], [-3, 3]], w: 1.6, depth: 1.8}]},
+  // 02-table-top.webp, trace-ukyo-shore-stone.py: rear shelf, east toe, front shelf (far to near).
+  {id: 'shore-stone', x: 148, z: -48, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', stray: .12, d: [[-29.0, 1.8], [-27.4, -1.4], [-22.8, -5.6], [-19.4, -7.2], [-14.6, -8.2], [-11.2, -8.8], [-8.7, -9.8], [-4.3, -9.1], [-0.9, -6.6], [2.5, -5.6], [7.1, -4.3], [10.3, -1.8], [10.7, 0.5], [6.4, 2.7], [-0.2, 3.7], [-7.8, 5.0], [-12.8, 5.6], [-18.0, 7.8], [-19.0, 4.6], [-23.1, 4.0], [-26.9, 4.3]],
+        rise: {h: 1.7, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'silver', stray: .4, d: [[5.7, -4.0], [9.1, -6.6], [12.3, -8.2], [17.1, -8.8], [21.2, -8.2], [25.1, -5.9], [27.4, -4.3], [29.0, -1.4], [26.9, -0.5], [24.2, -1.8], [21.9, -1.4], [18.7, 1.4], [15.8, 1.1], [13.2, -0.8], [10.0, 1.4], [7.3, 0.2]],
+        rise: {h: 1.35, fall: 90, spread: 60, lip: .3}},
+      {edge: 'crisp', mat: 'silver', stray: .35, kiri: [{at: [-8, 5], size: [10, 3]}], d: [[-18.5, 6.2], [-16.0, 3.0], [-12.1, 1.8], [-10.0, 0.2], [-7.3, -0.5], [-3.7, 0.5], [-1.1, 1.8], [2.1, 3.7], [0.9, 5.3], [-2.5, 5.3], [-4.8, 6.2], [-7.1, 7.8], [-10.0, 9.8], [-11.9, 8.8], [-11.2, 6.9], [-13.9, 7.5], [-16.7, 8.2]],
+        rise: {h: 1.9, fall: 90, spread: 60, lip: .4}},
     ],
-    lines: [[[2, -7], [1, -2], [0, 3]], [[-12, -3], [-13, 1]], [[8, 0], [9, 4]], [[-20, 0], [-21, 3]], [[-5, 6], [0, 8], [5, 7]]],
-    pebbles: [[-24, 8, 3, 1.8, .8, .2, 'silver'], [4, 11, 3.2, 1.9, .8, -.2, 'olive'], [20, 8, 2.2, 1.5, .6, .3, 'silver']],
     on: 'the north crescent, at its lower edge beside the silver waterline', why: 'the stone at the water\'s edge: the shore keeps its line by it'},
 ];
 
@@ -96,7 +91,7 @@ export const ukyo = composition([
   () => suyari('mist-ridge', -350, -190, -122, 12, 4),
   () => suyari('mist-pond', 130, 330, -112, 12, 8),
   () => suyari('mist-near', -310, -115, 157, 14, 3),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => hall('hojo', -164, 48, 128, 54, {wallH: 34, bays: 9}),
   () => pine('west-pine', -289, -61, 104, 12, 2),
   () => pine('ridge-pine', 263, -67, 98, -12, 6),
