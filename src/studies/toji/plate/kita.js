@@ -65,20 +65,26 @@ export const ROCKS = [
       {d: [[-23.8, 10.1], [-22, 7], [-17, 6.5], [-14.3, 9], [-14.3, 12.3], [-19, 13.7], [-23.3, 12.9]], rise: {ridge: [[-21, 10.5], [-17, 11]], h: 2, fall: 250, spread: 55}},
     ],
     on: 'the west end of the north bank, at the corner where it turns into the west crescent', why: 'a stone at a corner of the shore: where the bank turns, the water is held by a stone'},
-  // the island (traced off the low isle group under the cliff on the table's side, 04-table-side): a tall head with a hole and a lip
-  // curling over, a pale lobe at its right falling to the right, a speckled lobe at its left, a gold lobe tucked under the lip and a long
-  // low slab across the front
+  // the island (traced plane by plane off the low isle group under the cliff on the table's side, 04-table-side; edges crisp): a
+  // tall head with a pale-rimmed hole, its lip curling over a lower jaw, a gold lobe in the mouth whose foot is notched where the
+  // dark base shows through, a pale lobe behind its neck at the left, a long low slab across the front and its rimmed front lobe.
+  // The head falls away (its crest is flush, its lip stands over the jaw); the rest fall toward the viewer, each a step over the
+  // one behind it.
   {id: 'island', x: 214, z: 143, scale: 1.5, body: 'olive',
     lobes: [
-      {mat: 'silver', d: [[-14.4, -9.7], [-12.8, -14.9], [-10.6, -18.6], [-7.4, -20.1], [-3.7, -20.9], [0, -19.7], [2.7, -17.9], [4.3, -14.9], [5.3, -11.2], [3.2, -6], [0, -5], [-4, -4], [-8, -4], [-11.7, -5]],
-        hole: {at: [-5, -16.2], r: [1.9, 1.6], fill: 'gold'}, kiri: [{at: [-1, -14], cols: 2, rows: 2, turn: .2}], rise: {ridge: [[-10, -16], [-4, -19], [2, -16]], h: 1, fall: 120, spread: 60}},
-      {d: [[2.1, -17.9], [5.3, -18.6], [8.5, -14.9], [9, -10.4], [7.4, -6.7], [5, 0], [2, -1], [3.2, -12.7]], rise: {ridge: [[5, -15], [7, -10]], h: 1.1, fall: 20, spread: 60}},
-      {mat: 'gold', d: [[-23.4, -5.6], [-21.3, -9.3], [-17.3, -10.4], [-13.3, -8.9], [-9, -6], [-7, -1], [-10, 3], [-17.3, 3.4], [-21.3, 2.2], [-23.4, -1.1]],
-        kiri: [{at: [-17, -2], cols: 2, rows: 1, turn: 0}], rise: {ridge: [[-21, -4], [-14, -6]], h: 1.3, fall: 200, spread: 55}},
-      {d: [[-10.6, -4.8], [-8.5, -8.2], [-4.8, -9.3], [0, -8.2], [4, -6], [5.3, -1.9], [4, 3], [0, 4], [-5, 4], [-9, 4], [-11.2, 2]],
-        kiri: [{at: [-3, -3.5], cols: 3, rows: 2, turn: .1}], rise: {ridge: [[-8, -5], [-1, -6], [3, -4]], h: 1.6, fall: 270, spread: 55}},
-      {d: [[-2.1, 3], [0, -.7], [5.3, -3], [13.3, -3.7], [18.6, -1.5], [22.6, 1.9], [21.3, 5.6], [16, 6.3], [8, 6.7], [1.3, 6.3]],
-        kiri: [{at: [12, 2], cols: 3, rows: 1, turn: .1}], rise: {ridge: [[3, 1.5], [12, 0], [19, 2]], h: 2, fall: 260, spread: 55}},
+      {edge: 'crisp', d: [[-18.6, -9.7], [-16.5, -11.2], [-14.1, -13], [-12.5, -15.3], [-10.6, -17.9], [-8.5, -19.4], [-6.6, -20.5], [.5, -20.5], [1.6, -19.7], [3.2, -19], [5.3, -16.8], [6.9, -15.3], [8.5, -14.9], [9.6, -13.4], [8.5, -11.2], [8.2, -8.6], [7.7, -6], [6.6, -4.5], [5.3, -5.2], [4.5, -7.8], [4, -9.3], [2.7, -11.2], [0, -12.7], [-2.7, -13.4], [-5.3, -12.7], [-8, -10.8], [-10.1, -8.6], [-11.2, -4.5], [-11.2, 1.9], [-13.8, 3], [-14.9, -1.9], [-16, -7.4]],
+        hole: {at: [-4.8, -16.8], r: [1.6, 1.4], fill: 'gold'}, kiri: [{at: [6, -10], cols: 2, rows: 2, turn: .3}],
+        rise: {ridge: [[-10, -11], [-3, -14.5], [3, -12.5], [7, -10]], h: 1.8, fall: 270, spread: 60}},
+      {edge: 'crisp', mat: 'silver', d: [[-23.7, -4.8], [-23.1, -7.4], [-21.3, -8.6], [-18.6, -9.3], [-15.7, -9.7], [-14.1, -8.6], [-13.8, -3.7], [-14.4, 1.9], [-16, 3.4], [-17.8, 2.6], [-19.7, .4], [-21.8, -1.9]],
+        kiri: [{at: [-19, -4], cols: 2, rows: 2, turn: .1}], rise: {ridge: [[-17, -7], [-15.5, -2]], h: 1.1, fall: 180, spread: 70}},
+      {edge: 'crisp', d: [[-10.6, -7.4], [-8, -10.8], [-5.3, -12.3], [-2.7, -13], [0, -12.3], [2.7, -10.8], [4, -9.3], [4.8, -7.1], [1.3, -7.4], [-2.7, -7.4], [-6.6, -7.1], [-9.3, -6]],
+        rise: {ridge: [[-7, -9.5], [0, -11], [3.5, -8.8]], h: 1, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'gold', d: [[-11.7, -1.1], [-10.9, -3.7], [-9.3, -6], [-6.6, -7.4], [-3.5, -7.8], [0, -8.6], [3.2, -7.8], [4.5, -6.7], [5.1, -4.8], [4, -1.9], [1.3, 0], [-1.3, 0], [-2.7, -1.5], [-4, -2.2], [-5.3, -1.9], [-5.6, 0], [-6.6, 2.2], [-9.3, 1.9], [-12, 1.5]],
+        kiri: [{at: [-3, -4], cols: 3, rows: 1, turn: .1}], rise: {ridge: [[-9, -4.5], [-2.7, -6.5], [3, -6]], h: 1.3, fall: 90, spread: 60}},
+      {edge: 'crisp', d: [[-2.1, 3.7], [0, 0], [3.2, -2.2], [6.6, -3.7], [9.8, -4.1], [14.9, -3.7], [18.6, -2.2], [21.8, .7], [20.7, 3], [16, 2.2], [10.6, 1.9], [5.3, 2.2], [1.3, 3.7], [-1.3, 4.8]],
+        rise: {ridge: [[1.5, .5], [9.8, -2.4], [19, -.8]], h: 1.2, fall: 90, spread: 60}},
+      {edge: 'crisp', d: [[4, 4.5], [6.6, 2.2], [10.6, 1.9], [16, 2.2], [20.7, 3.4], [21.8, 5.6], [17.3, 7.4], [10.6, 7.8], [5.3, 7.4]],
+        kiri: [{at: [12, 5], cols: 3, rows: 1, turn: .05}], rise: {ridge: [[7, 3.4], [16, 3.2], [20.5, 4.3]], h: 1.6, fall: 90, spread: 60}},
     ],
     on: 'the front edge of the thin gold tongue that carries the island pine, below the pine, at the lid (the tongue ends just behind it)', why: 'the island pine roots in a stone; this is the stone at the near end of its tongue'},
 ];

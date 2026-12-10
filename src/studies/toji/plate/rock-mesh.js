@@ -31,6 +31,20 @@ export const PATTERN = Object.freeze({wave: .045, waveLength: 9});
  *   lift        how far the plane stands over the lid, so the two surfaces never fight; it is not a height of the drawing
  */
 export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, shoulderMin: .6, vary: .12, drift: 14, soften: 2, lift: .03});
+/**
+ * How a lobe's edges and faces are made (each lobe picks one by name in the ward's file: `edge: 'crisp'`; none is soft).
+ *   traced    the written outline is kept as written, point by point, corners and notches included; else it is given the
+ *             pattern's cloud-head notches and rounded (PATTERN, ROUND)
+ *   straight  the face falls to its togidashi edge as a plane (height in proportion to the way from the edge to the ridge);
+ *             else in one long low curve
+ *   shoulder, shoulderMin  the nikuage edge's shoulder, as in NIKU (crisp: a narrow, steep one)
+ *   soften    the face is softened with the rest of the built-up surface (NIKU.soften)
+ * soft is the Minami template (2026-12-10); crisp is the Hatsune rocks traced plane by plane (the user, 2026-12-10: 「照描」).
+ */
+export const EDGE = Object.freeze({
+  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true}),
+  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false}),
+});
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
 export const SEAT = Object.freeze({depth: .3, seatShare: .5, side: .6, wander: .18});
@@ -144,13 +158,14 @@ function kiriShare(groups, x, z) {
 
 function lobeFields(spec, cx, cz) {
   return spec.lobes.map((l, k) => {
-    const seed = k * 13.7 + cx * .37 + cz * .11, raw = l.d.map(([x, z]) => [x + cx, z + cz]), b0 = boxOf(raw);
-    const d = rounded(notched(raw, PATTERN.wave * (b0[2] - b0[0]), seed)), seg = segments(d);
+    const seed = k * 13.7 + cx * .37 + cz * .11, raw = l.d.map(([x, z]) => [x + cx, z + cz]), b0 = boxOf(raw), style = EDGE[l.edge ?? 'soft'];
+    if (!style) throw new Error(`rock: unknown edge ${l.edge}`);
+    const d = style.traced ? raw : rounded(notched(raw, PATTERN.wave * (b0[2] - b0[0]), seed)), seg = segments(d);
     const hole = l.hole && {x: l.hole.at[0] + cx, z: l.hole.at[1] + cz, rx: l.hole.r[0], rz: l.hole.r[1], c: Math.cos(l.hole.turn ?? 0), s: Math.sin(l.hole.turn ?? 0),
       mat: FLOOR[l.hole.fill]};
     if (l.hole && !hole.mat) throw new Error(`rock: unknown hole fill ${l.hole.fill}`);
     if (hole) hole.wander = driftField(hole.x * 3.1 + hole.z, Math.min(hole.rx, hole.rz) * 1.4);
-    const f = {d, seg, box: boxOf(d), hole, mat: BODY[l.mat ?? spec.body], kiri: (l.kiri ?? []).map(g => kiriArea(g, cx, cz)), rise: null};
+    const f = {d, seg, box: boxOf(d), style, hole, mat: BODY[l.mat ?? spec.body], kiri: (l.kiri ?? []).map(g => kiriArea(g, cx, cz)), rise: null};
     if (l.rise) {
       const {ridge, h, fall, spread = NIKU.spread} = l.rise;
       if (!(h > 0) || !(ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
@@ -188,9 +203,9 @@ function lobeHeight(l, s, x, z) {
   const r = l.rise;
   if (!r || s <= 0) return 0;
   const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
-  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * smooth(t);
+  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (l.style.straight ? t : smooth(t));
   // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
-  const w = Math.max(NIKU.shoulderMin, NIKU.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
+  const w = Math.max(l.style.shoulderMin, l.style.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
   const flush = r.flushShare[nearestSeg(l.seg, x, z)];
   return face * (round + (1 - round) * flush);
 }
@@ -230,7 +245,7 @@ export function rockField(cx, cz, spec0) {
     tmp.set(hs);
     for (let j = 1; j < nz; j++) for (let i = 1; i < nx; i++) {
       const n = j * W + i;
-      if (who[n] < 0 || tmp[n] <= 0) continue;
+      if (who[n] < 0 || tmp[n] <= 0 || !lobes[who[n]].style.soften) continue;
       hs[n] = (tmp[n - W - 1] + tmp[n - W] + tmp[n - W + 1] + tmp[n - 1] + tmp[n] + tmp[n + 1] + tmp[n + W - 1] + tmp[n + W] + tmp[n + W + 1]) / 9;
     }
   }
@@ -297,9 +312,9 @@ export const rockSteps = list => list.map(rock => () => rocks([rock]));
  * A cluster. spec:
  *   body    'olive' | 'gold' | 'silver': the powder of its lobes (one leads a cluster)
  *   lobes   far to near (a later lobe holds the pattern where it covers): [{d: [[dx, dz]...], mat?, rise?: {ridge: [[dx, dz]...],
- *           h, fall, spread?}, hole?: {at, r: [rx, rz], turn?, fill: 'gold' | 'aogai'}, kiri?: [{at, cols, rows, turn?}]}]: kiri is where the
+ *           h, fall, spread?}, edge?: 'soft' | 'crisp' (EDGE), hole?: {at, r: [rx, rz], turn?, fill: 'gold' | 'aogai'}, kiri?: [{at, cols, rows, turn?}]}]: kiri is where the
  *           lobe's fine cut gold gathers (an area of cols x rows KIRI_TILE pitches; the flecks themselves are the shader's).
- *           d is written point by point and given its notches and rounded here.
+ *           d is written point by point; a soft lobe's is given its notches and rounded here, a crisp one's kept as written.
  *   scale   enlarges the plan
  */
 export function meshRock(id, cx, cz, spec0) {
