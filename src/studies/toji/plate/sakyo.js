@@ -2,7 +2,7 @@
 // The pavilion stays at the far left, the cone at the near right; an open lower-left wedge separates them.
 import {MAT, blob, pond, sandGarden, sandCone, moonBowl, storey, roof, hall, branchPine as pine, bird, suyari, grassTufts, daimonji} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The outline pond() draws for 'kinkyo' (same arguments): the grass is set on it.
@@ -49,25 +49,17 @@ const SHORES = [
   {p: [[-212, 100], [-190, 104], [-168, 105], [-146, 102], [-128, 98], [-112, 91], [-96, 82], [-84, 70],
     [-72, 86], [-72, 102], [-80, 118], [-96, 130], [-118, 136], [-126, 128], [-134, 134], [-144, 140], [-156, 134], [-162, 128], [-174, 132], [-192, 130], [-206, 118]], tone: 'gold', seed: 64},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks traced from the lacquer photographs, with the far planes continuing beneath the near ones.
 export const ROCKS = [
-  // the south bank on the stone's side, on its big lobe at the pond: bedded layers, each lower and wider than the one behind it, olive, gold, silver, and a low olive foot
-  {id: 'pond-stone', x: -112, z: 127, scale: 1.55,
-    crags: [
-      {seed: 4, blocks: [
-        {mat: 'olive', ridge: [[-8, -9, 26, 6], [0, -10, 28, 5.5]], top: .55, strata: {ang: 1.55, period: 4.2, amp: .9, w: 1.4}},
-        {mat: 'gold', ridge: [[-13, -3, 19, 6.5], [-3, -4, 20, 6.5]], top: .55, strata: {ang: 1.5, period: 3.6, amp: .8, w: 1.3}},
-        {mat: 'silver', ridge: [[-9, 3, 12, 6.5], [3, 3, 12, 6]], q: .8, top: .55},
-        {mat: 'olive', ridge: [[-5, 9, 6, 5], [8, 9, 6, 4.5]]},
-      ], grooves: [{p: [[-5, -13], [-4, -6], [-5, 0]], w: 2.4, depth: 3}]},
-      {at: [-26, 5], blocks: [{mat: 'olive', ridge: [[0, 0, 7, 4.5], [3, 1, 5, 3.6]]}]},
+  // right door, pointed cliff beside the water; 03-cabinet-doors.webp pixels in trace-sakyo-pond-stone.py.
+  {id: 'pond-stone', x: -112, z: 127, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .35, fade: {x: [-33, 9.7], from: 1, to: .6}, d: [[-33.0, 4.7], [-28.0, -3.6], [-21.1, -8.3], [-18.1, -13.5], [-10.7, -17.2], [-5.7, -23.4], [-1.2, -30.2], [3.7, -31.8], [9.7, -30.7], [6.2, -13.0], [-0.2, 1.0], [-6.2, 23.0], [-13.6, 25.0], [-24.1, 30.2], [-28.5, 30.6], [-29.0, 29.2], [-31.0, 15.1], [-25.1, 8.9]], rise: {h: 0.8, fall: 90, spread: 60, lip: 0.4}},
+      {edge: 'crisp', mat: 'silver', stray: .45, kiri: [{at: [14, -12], size: [6, 4]}], d: [[-8.2, -3.1], [-8.6, -4.1], [-8.6, -6.2], [-6.2, -12.0], [-0.2, -17.2], [3.2, -24.0], [9.2, -29.2], [14.1, -35.4], [19.6, -37.0], [25.6, -33.3], [31.0, -26.6], [32.5, -18.8], [30.0, -8.3], [29.5, 3.1], [33.0, 14.1], [32.5, 18.4], [32.0, 27.0], [31.5, 27.1], [19.6, 24.5], [6.7, 17.7], [-5.7, 17.2]], rise: {h: 1.55, fall: 90, spread: 60, lip: .3}},
+      {edge: 'crisp', mat: 'silver', stray: .4, fade: {x: [-11.7, 32.5], from: .6, to: 1}, d: [[-11.7, 14.1], [-11.7, 9.9], [-9.7, 7.8], [-9.7, -2.1], [-5.2, -3.6], [0.7, -2.6], [5.7, -7.8], [9.7, -14.8], [10.0, -13.8], [10.0, -11.4], [8.2, -3.6], [12.2, 2.6], [20.1, 7.3], [27.0, 10.4], [32.5, 17.2], [27.5, 22.4], [32.5, 27.1], [32.0, 30.8], [31.1, 29.5], [30.0, 28.2], [26.1, 29.7], [13.2, 27.6], [3.7, 21.4], [-0.7, 26.9], [-0.8, 29.7], [-1.6, 29.4], [-2.4, 28.8], [-4.7, 26.0]], rise: {h: 2.2, fall: 90, spread: 60, lip: 0.3}},
+      {edge: 'crisp', stray: .15, d: [[-7.7, 20.8], [-1.2, 16.7], [3.7, 15.6], [10.2, 17.7], [15.6, 17.7], [21.6, 20.3], [25.6, 24.5], [29.5, 25.5], [31.6, 26.4], [31.9, 28.7], [32.5, 31.3], [26.5, 34.9], [20.6, 36.5], [12.7, 36.0], [6.7, 31.3], [-1.7, 27.6], [-7.7, 26.1], [6.2, 32.3], [-4.7, 33.3], [-12.2, 25.5]], rise: {h: 2.4, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'silver', stray: .35, kiri: [{at: [-14, 28], size: [4, 2]}], d: [[-29.0, 30.2], [-24.1, 25.0], [-17.6, 22.4], [-12.7, 22.9], [-8.7, 20.8], [-4.7, 22.9], [-0.5, 24.8], [-0.5, 26.9], [-0.7, 27.1], [-3.7, 31.3], [-9.7, 36.5], [-16.6, 37.0], [-20.1, 32.8], [-26.1, 33.9]], rise: {h: 2.4, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[-8, -9], [-9, -4], [-10, 1]], [[0, -10], [0, -5]], [[-13, -3], [-14, 1]], [[3, 3], [6, 6]], [[-3, 4], [-6, 6]]],
-    kiri: [{at: [-3, -4], cols: 2, rows: 2, turn: .1}],
-    pebbles: [[-18, 12, 3, 1.8, .8, .2, 'silver'], [12, 12, 3.4, 2, .9, -.2, 'olive'], [20, 4, 2.2, 1.5, .6, .3, 'silver'], [-36, 0, 2, 1.4, .6, 0, 'olive']],
     on: 'the south bank on the stone\'s side, on its big lobe at the pond\'s edge', why: 'the pond\'s stone: the water of the pond is the water the stone is set against'},
 ];
 
@@ -89,7 +81,7 @@ export const sakyo = composition([
   () => moonBowl('moon', 190, 98, 'kogetsudai'),
   () => suyari('mist-west', -336, -213, -37, 12, 6),
   () => suyari('mist-east', 59, 331, -198, 13, 11),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => storey('ginkaku-lower', -163, -88, -57, 64, {group: 'ginkaku', bays: 5}),
   () => roof('ginkaku-eave', -163, -90, 85, 27, {group: 'ginkaku', order: 1, mat: MAT.lacquer, ridgeHalf: 40, motionWith: 'ginkaku-lower'}),
   () => storey('ginkaku-upper', -163, -138, -113, 46, {group: 'ginkaku', order: 2, windowMat: MAT.lacquer}),
