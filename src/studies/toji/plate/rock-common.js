@@ -28,7 +28,7 @@ export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a
  *   band, bandFloor  the flecks gather in drifting bands this far apart; between bands this share of them remains
  *   grain      the spacing of the grains of gold in an inlay's floor
  */
-export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .7, band: 7, bandFloor: .15, grain: .32});
 if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade)) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
