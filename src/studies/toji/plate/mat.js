@@ -15,7 +15,11 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   rockOlive: 27, rockLine: 28, hyomonAokin: 29,
   // The lobed rocks (rock-mesh.js): togidashi lacquer bodies with fine cut gold in them (olive, gold, silver), and the granular gold in
   // the floor of an inlay. The crags keep 25-28 until every ward has moved to lobed rocks.
-  rockLobeOlive: 30, rockLobeGold: 31, rockLobeSilver: 32, rockLobeFloor: 33};
+  rockLobeOlive: 30, rockLobeGold: 31, rockLobeSilver: 32, rockLobeFloor: 33,
+  // The traced (crisp) lobed rocks, after the Hatsune furnishings (rock-mesh.js EDGE.crisp; Maki's definition of 2026-12-10): their
+  // own bodies (olive, gold, silver: the powder; where a body has none, its bare lacquer shows), the dark ring of an inlay and its
+  // pale core. The Minami rocks keep 30-33.
+  rockCrispOlive: 34, rockCrispGold: 35, rockCrispSilver: 36, rockCrispRing: 37, rockCrispCore: 38};
 
 /**
  * MAT_LOOK: one row per material, one column per property. It is the only place a material's look on the lid is decided; the ground
@@ -72,12 +76,14 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   rockPowder a ward's crag (crag-mesh.js): fine pale powder in one raised form, no foil.
  *   lobe       a lobed rock (rock-mesh.js; its uv carries the distance to the outline and the share of cut gold, rock-common.js
  *              LOBE_FACE): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
- *              granular gold of an inlay's floor; null otherwise.
+ *              granular gold of an inlay's floor, 'crisp' a traced rock's body (three-pack.js PART_CRISP_GLSL: rock-common.js
+ *              CRISP_FACE); null otherwise.
+ *   bare       a crisp body's colour where it carries no powder (its share of cut gold is 0): the bare lacquer; null otherwise.
  *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood (three-pack.js PART_POWDER_GLSL); null none.
  *   wood       a tree's limbs in this material are 'silver' wood (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, lobe: null, grain: null, wood: 'gold'};
+const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, lobe: null, bare: null, grain: null, wood: 'gold'};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
@@ -170,6 +176,20 @@ export const MAT_LOOK = Object.freeze({
     {name: 'rockLobeSilver', color: '#7a776c', paint: '#7a776c', metalness: .38, roughness: .45, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
   [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},
     {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0, lobe: 'floor'}),
+  // Crisp rocks (Maki, 2026-12-10, .shots/v4-rocks-line/ask-maki-define-answer.md, local; read off the Hatsune table's side): a pale
+  // olive powder over a warm grey-brown bare lacquer (#6a5848, where a piece or half of one carries no powder: the jaw, the head's
+  // left half), a yellow gold (#c79a3e, so the gold piece reads against them), a pale silver (the palest piece). An inlay: a dark
+  // ring of bare ground lacquer and a pale silver core, the brightest point of the rock. Hex values are albedo targets.
+  [MAT.rockCrispOlive]: look({tone: 'blue', refColour: '#857a4e'},
+    {name: 'rockCrispOlive', color: '#857a4e', paint: '#857a4e', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#6a5848'}),
+  [MAT.rockCrispGold]: look({refColour: '#c79a3e'},
+    {name: 'rockCrispGold', color: '#c79a3e', paint: '#c79a3e', metalness: .55, roughness: .38, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#c79a3e'}),
+  [MAT.rockCrispSilver]: look({tone: 'silver', refColour: '#a8a288'},
+    {name: 'rockCrispSilver', color: '#a8a288', paint: '#a8a288', metalness: .38, roughness: .42, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#a8a288'}),
+  [MAT.rockCrispRing]: look({refColour: '#3a2a1c'},
+    {name: 'rockCrispRing', color: '#3a2a1c', paint: '#3a2a1c', metalness: .1, roughness: .6, clearcoat: .4, clearcoatRoughness: .2, flake: 0}),
+  [MAT.rockCrispCore]: look({tone: 'silver', refColour: '#e9dfc4'},
+    {name: 'rockCrispCore', color: '#e9dfc4', paint: '#e9dfc4', metalness: .38, roughness: .35, clearcoat: .35, clearcoatRoughness: .2, flake: 0}),
 });
 /** A material's row in MAT_LOOK; an id the table does not list reads row 0 (the plain ground's). Read rows through this. */
 export const lookOf = mat => MAT_LOOK[mat] ?? MAT_LOOK[0];

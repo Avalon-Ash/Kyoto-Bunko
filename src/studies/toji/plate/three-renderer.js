@@ -26,8 +26,8 @@ import {LID} from './lid.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
-  mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, PART_LOBE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3,
+  mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, PART_LOBE_GLSL, PART_CRISP_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
+  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3, linearOf,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_VERT_GLSL, MAKIE_MIST_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
@@ -257,11 +257,11 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isLacq = isPart && spec.shinnuri;
     const isRockP = isPart && spec.rockPowder;
     // A lobed rock (rock-mesh.js): its uv is the face's (PART_LOBE_GLSL), its pattern runs on the rest position.
-    const isLobe = isPart && Boolean(spec.lobe), isFloor = spec.lobe === 'floor';
+    const isLobe = isPart && Boolean(spec.lobe), isFloor = spec.lobe === 'floor', isCrisp = spec.lobe === 'crisp';
     const isCoat = COAT_ON > 0 && spec.coat !== 'none';
     const coatClass = MESH_COAT[spec.coat];
     const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
-    material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isRockP ? '-rockp-v1' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isLobe ? `-lobe-${spec.lobe}-v1` : ''}${isCoat ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isRockP ? '-rockp-v1' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isLobe ? `-lobe-${spec.lobe}${isCrisp ? spec.bare : ''}-v1` : ''}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
       shader.vertexShader = shader.vertexShader
@@ -269,7 +269,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
         .replace('#include <beginnormal_vertex>', `vec3 kyotoP; vec3 objectNormal; ${call}(position, normal, kyotoP, objectNormal);`)
         .replace('#include <begin_vertex>', `vec3 transformed = kyotoP;${isRock || isRockP ? ' vRockUv = uv;' : ''}${isGrain ? ' vKyotoUv = uv; vKyotoRest = position;' : ''}${isLobe ? ' vLobeUv = uv; vLobeXZ = position.xz;' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}${isPart ? `\n${PART_LIGHT_GLSL}` : ''}${isGrain ? `\n${PART_POWDER_GLSL}` : ''}${isRockP ? '\nvarying vec2 vRockUv;' : ''}${isRock ? `\nuniform float uPx;\nvarying vec2 vRockUv;\n\n${PART_KIRIKANE_GLSL}` : ''}${isLobe ? `\n${PART_KIRIKANE_GLSL}\n${PART_LOBE_GLSL}` : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}${isPart ? `\n${PART_LIGHT_GLSL}` : ''}${isGrain ? `\n${PART_POWDER_GLSL}` : ''}${isRockP ? '\nvarying vec2 vRockUv;' : ''}${isRock ? `\nuniform float uPx;\nvarying vec2 vRockUv;\n\n${PART_KIRIKANE_GLSL}` : ''}${isLobe ? `\n${PART_KIRIKANE_GLSL}\n${PART_LOBE_GLSL}` : ''}${isCrisp ? `\n${PART_CRISP_GLSL}\nconst vec3 K_CRISP_BARE=${glslCompactVec3(linearOf(spec.bare), ',')};` : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
       if (isRock) {
@@ -314,7 +314,17 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
 vec2 kyotoLobeTilt;
 ${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground.
 float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_GRAIN, K_GRAIN_SZ, K_GRAIN_SZ_SPREAD, K_GRAIN_FILL, K_GRAIN_DRAW_LO, K_GRAIN_DRAW_HI, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Togidashi lacquer: a thin bare line at the outline, paler in the lip inside it; cut-gold diamonds in ordered rows where the ward lays them, in bands,
+diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : isCrisp ? `// A traced rock (rock-common.js CRISP_FACE): its bare lacquer where it carries no powder, the kakiwari along the cluster's outer
+// outline, a cream line along a thick near edge, cut gold in fine ordered rows by its share and a dust that follows it.
+float kyotoCrispP = kyotoCrispPale(), kyotoCrispDist = kyotoCrispD();
+float kyotoLobeAmt = vLobeUv.y * smoothstep(K_CRISP_CLEAR, K_CRISP_CLEAR + K_CRISP_CLEAR_FADE, kyotoCrispDist);
+float kyotoLobeKiri = kyotoRowsAt(vLobeXZ, kyotoLobeAmt, uPx, K_CRISP_GAP, K_CRISP_SLOT, K_CRISP_FLECK, kyotoLobeTilt);
+float kyotoCrispC = kyotoCrispP * kyotoCrispCream(kyotoCrispDist, uPx);
+diffuseColor.rgb = mix(K_CRISP_BARE, diffuseColor.rgb, smoothstep(0., K_CRISP_FULL, vLobeUv.y));
+diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, (1. - kyotoCrispP) * kyotoCrispLine(kyotoCrispDist, uPx));
+diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_CREAM, kyotoCrispC);
+diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_KIRI, kyotoCrispDust(kyotoLobeAmt, uPx));
+diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_KIRI, kyotoLobeKiri * K_ROCK_KIRI_COVER);` : `// Togidashi lacquer: a thin bare line at the outline, paler in the lip inside it; cut-gold diamonds in ordered rows where the ward lays them, in bands,
 // and a fine gold dust filling between them.
 float kyotoLobeAmt = kyotoLobeAmount();
 float kyotoLobeKiri = kyotoLobeRows(vLobeXZ, kyotoLobeAmt, uPx, kyotoLobeTilt);
@@ -323,7 +333,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, kyotoLobeLine(uPx));
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeDust(kyotoLobeAmt, uPx));
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_ROCK_KIRI_COVER);`}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoLobeKiri);`)
+roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoLobeKiri);${isCrisp ? `
+roughnessFactor = mix(roughnessFactor, K_CRISP_PALE_ROUGH, kyotoCrispC);` : ''}`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 metalnessFactor = mix(metalnessFactor, 1., kyotoLobeKiri);`);
       }

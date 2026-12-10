@@ -11,7 +11,7 @@ import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geom
 import {BOX_VERTEX} from './box.js';
 import {limbMesh, stampInstances, STAMP_INSTANCE} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
-import {LOBE_FACE} from './rock-common.js';
+import {CRISP_FACE, LOBE_FACE} from './rock-common.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -359,7 +359,7 @@ export function glslCompactVec3(color, separator = ',') {
 }
 const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
 /** A '#rrggbb' material colour in linear RGB, as the shaders mix colours. */
-const linearOf = hex => [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+export const linearOf = hex => [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 /**
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
  * these and never spell a value of the room themselves (scripts/room.test.mjs).
@@ -565,19 +565,21 @@ float kyotoLobeFlecks(vec2 p,float cell,float sz,float spread,float fill,float d
   tilt=j*vis;
   return mix(mean,cov,vis);
 }
-// Cut gold in staggered rows along the lid's width (lid units throughout). Under K_ROW_DRAW pixels a slot shows as its mean cover.
-float kyotoLobeRows(vec2 p,float amt,float px,out vec2 tilt){
-  float row=floor(p.y/K_ROW_GAP);
-  vec2 q=vec2(p.x/K_ROW_SLOT+.5*mod(row,2.),p.y/K_ROW_GAP),id=floor(q),j=kyotoHash2(id)-.5;
-  vec2 f=(fract(q)-.5-j*K_ROW_JITTER)*vec2(K_ROW_SLOT,K_ROW_GAP);
-  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_ROW_DRAW.x,K_ROW_DRAW.y,min(K_ROW_SLOT,K_ROW_GAP)/pxSafe);
+// Cut gold in staggered rows along the lid's width (lid units throughout): rows \`gap\` apart, a slot every \`slot\`, diamonds
+// \`fleck\` wide (smallest, largest). Under K_ROW_DRAW pixels a slot shows as its mean cover.
+float kyotoRowsAt(vec2 p,float amt,float px,float gap,float slot,vec2 fleck,out vec2 tilt){
+  float row=floor(p.y/gap);
+  vec2 q=vec2(p.x/slot+.5*mod(row,2.),p.y/gap),id=floor(q),j=kyotoHash2(id)-.5;
+  vec2 f=(fract(q)-.5-j*K_ROW_JITTER)*vec2(slot,gap);
+  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_ROW_DRAW.x,K_ROW_DRAW.y,min(slot,gap)/pxSafe);
   float laid=step(mix(K_ROW_ON.x,K_ROW_ON.y,kyotoHash(id+9.7)),a),grow=mix(K_ROW_SHRINK,1.,smoothstep(K_ROW_ON.x,K_ROW_ON.y,a));
-  float hw=.5*mix(K_ROW_FLECK.x,K_ROW_FLECK.y,kyotoHash(id+5.1))*grow*laid; // half the width across the corners
+  float hw=.5*mix(fleck.x,fleck.y,kyotoHash(id+5.1))*grow*laid; // half the width across the corners
   float aa=pxSafe*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,abs(f.x)+abs(f.y)))*step(.01,hw);
-  float hm=.25*(K_ROW_FLECK.x+K_ROW_FLECK.y)*grow,mean=2.*hm*hm/(K_ROW_SLOT*K_ROW_GAP)*clamp((a-K_ROW_ON.x)/(K_ROW_ON.y-K_ROW_ON.x),0.,1.);
+  float hm=.25*(fleck.x+fleck.y)*grow,mean=2.*hm*hm/(slot*gap)*clamp((a-K_ROW_ON.x)/(K_ROW_ON.y-K_ROW_ON.x),0.,1.);
   tilt=j*vis;
   return mix(mean,cov,vis);
 }
+float kyotoLobeRows(vec2 p,float amt,float px,out vec2 tilt){ return kyotoRowsAt(p,amt,px,K_ROW_GAP,K_ROW_SLOT,K_ROW_FLECK,tilt); }
 float kyotoLobeNoise(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+vec2(1.,1.)),f.x),f.y);
@@ -603,6 +605,32 @@ float kyotoLobeDust(float amt,float px){
   return K_DUST_COVER*mix(K_DUST_FLOOR,1.,clamp(amt,0.,1.))*mix(.5,smoothstep(.35,.75,n),fine)*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
 }`;
 
+/**
+ * A crisp (traced) rock's face (mat.js lobe 'crisp'; read after PART_LOBE_GLSL, whose rows, noise and kakiwari ink it reuses). uv.x is
+ * the distance in from the cluster's outer outline, or CRISP_FACE.paleBase plus the distance in from a cream edge; uv.y the share
+ * of cut gold (rock-mesh.js crispFaceField). The numbers are rock-common.js CRISP_FACE; K_CRISP_BARE is the material's (mat.js bare).
+ */
+export const PART_CRISP_GLSL = `
+const float K_CRISP_LINE=${glslFloat(CRISP_FACE.line)}, K_CRISP_PALE=${glslFloat(CRISP_FACE.pale)}, K_CRISP_PALE_BASE=${glslFloat(CRISP_FACE.paleBase)};
+const float K_CRISP_CLEAR=${glslFloat(CRISP_FACE.clear)}, K_CRISP_CLEAR_FADE=${glslFloat(CRISP_FACE.clearFade)}, K_CRISP_FULL=${glslFloat(CRISP_FACE.full)};
+const float K_CRISP_GAP=${glslFloat(CRISP_FACE.cell)}, K_CRISP_SLOT=${glslFloat(CRISP_FACE.slot)}, K_CRISP_DUST=${glslFloat(CRISP_FACE.dust)}, K_CRISP_PALE_ROUGH=${glslFloat(CRISP_FACE.paleRough)};
+const vec2 K_CRISP_FLECK=vec2(${glslFloat(CRISP_FACE.fleck[0])},${glslFloat(CRISP_FACE.fleck[1])});
+const vec3 K_CRISP_CREAM=${glslVec3(linearOf(CRISP_FACE.paleColour))}, K_CRISP_KIRI=${glslVec3(linearOf(CRISP_FACE.kiriColour))};
+// Which kind of edge a sample is nearer (1: a cream edge) and how far in from it.
+float kyotoCrispPale(){ return step(.5*K_CRISP_PALE_BASE,vLobeUv.x); }
+float kyotoCrispD(){ return vLobeUv.x-kyotoCrispPale()*K_CRISP_PALE_BASE; }
+// The kakiwari along the outer outline, as kyotoLobeLine draws it (a pixel wide and as faint as its share under a pixel).
+float kyotoCrispLine(float d,float px){
+  float w=max(K_CRISP_LINE,px),aa=.5*max(px,.05);
+  return K_LOBE_LINE_INK*K_CRISP_LINE/w*(1.-smoothstep(w-aa,w+aa,d));
+}
+float kyotoCrispCream(float d,float px){ float aa=.5*max(px,.05); return 1.-smoothstep(K_CRISP_PALE-aa,K_CRISP_PALE+aa,d); }
+// The fine dust follows the share: none where the piece carries no powder.
+float kyotoCrispDust(float amt,float px){
+  float n=kyotoLobeNoise(vLobeXZ/K_DUST)*.6+kyotoLobeNoise(vLobeXZ/K_DUST*2.3+3.7)*.4;
+  float fine=1.-smoothstep(.6,1.6,max(px,.05)/K_DUST);
+  return K_CRISP_DUST*clamp(amt,0.,1.)*mix(.5,smoothstep(.35,.75,n),fine);
+}`;
 const TREE_MOTION_CORE_GLSL = `
 uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
 varying float vGlow; varying float vLift;

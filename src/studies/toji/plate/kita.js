@@ -72,23 +72,27 @@ export const ROCKS = [
   // and brightest there, and it falls in a long slope toward the viewer to the lacquer; the next nearer piece's ridge rises on the
   // foot of that slope, so at every seam the nearer is the higher. Every piece is reckoned from the lid (EDGE crisp). A farther
   // piece runs on under the nearer (head under jaw, jaw under gold, gold and cheek under the slab, slab under the front lobe),
+  // Its face is Maki's definition (2026-12-10, .shots/v4-rocks-line/ask-maki-define-answer.md, local): the head bare on its left half
+  // and powdered on its right (fade), the jaw bare, the gold yellow, the pale piece the palest and most powdered, cut gold where
+  // each piece's groups say (size: an area in units), the inlay a dark ring round a pale core.
   // so no seam falls to the lid. The head leads (the tallest). The pale piece, the gold and the front piece keep half their
   // height to their near edge (lip): a thick edge that catches the light as a pale line, as in the photo.
   {id: 'island', x: 214, z: 143, scale: 1.5, body: 'olive',
     lobes: [
       {edge: 'crisp', mat: 'silver', d: [[-23.7, -4.8], [-23.1, -7.4], [-21.3, -8.6], [-18.6, -9.3], [-15.7, -9.7], [-14.1, -8.6], [-13.8, -3.7], [-14.4, 1.9], [-16, 3.4], [-17.8, 2.6], [-19.7, .4], [-21.8, -1.9]],
-        kiri: [{at: [-19, -4], cols: 2, rows: 2, turn: .1}], rise: {h: .9, fall: 90, spread: 60, lip: .5}},
+        kiri: [{at: [-19, -4], size: [7, 8], turn: .1}], stray: .5, rise: {h: .9, fall: 90, spread: 60, lip: .5}},
       {edge: 'crisp', d: [[-18.6, -9.7], [-16.5, -11.2], [-14.1, -13], [-12.5, -15.3], [-10.6, -17.9], [-8.5, -19.4], [-6.6, -20.5], [.5, -20.5], [1.6, -19.7], [3.2, -19], [5.3, -16.8], [6.9, -15.3], [8.5, -14.9], [9.6, -13.4], [8.5, -11.2], [8.2, -8.6], [8.5, -4], [6.6, -2.5], [4.2, -2.6], [4, -5], [4, -7.3], [2.7, -9.2], [0, -10.7], [-2.7, -11.4], [-5.3, -10.7], [-8, -8.8], [-9.5, -6.6], [-9.5, -2.5], [-11.2, 1.9], [-13.8, 3], [-14.9, -1.9], [-16, -7.4]],
-        hole: {at: [-4.8, -16.8], r: [1.6, 1.4], fill: 'gold'}, kiri: [{at: [6, -10], cols: 2, rows: 2, turn: .3}],
+        hole: {at: [-4.8, -16.8], r: [1.6, 1.4], fill: 'ring', core: {r: [.9, .8]}}, kiri: [{at: [5, -11], size: [7, 13], turn: 0}], stray: .2,
+        fade: {x: [-2, 1], from: 0, to: 1},
         rise: {h: 1.6, fall: 90, spread: 60}},
       {edge: 'crisp', d: [[-10.6, -7.4], [-8, -10.8], [-5.3, -12.3], [-2.7, -13], [0, -12.3], [2.7, -10.8], [4, -9.3], [5.2, -5], [1.3, -5.4], [-2.7, -5.4], [-6.6, -5.1], [-9.3, -4]],
-        rise: {h: 1, fall: 90, spread: 60}},
+        stray: 0, rise: {h: 1, fall: 90, spread: 60}},
       {edge: 'crisp', mat: 'gold', d: [[-11.7, -1.1], [-10.9, -3.7], [-9.3, -6], [-6.6, -7.4], [-3.5, -7.8], [0, -8.6], [3.2, -7.8], [4.5, -6.7], [5.1, -4.8], [4, -1.9], [1.3, 2], [-.6, 3.4], [-2.4, 3.6], [-2.7, -1.5], [-4, -2.2], [-5.3, -1.9], [-5.6, 0], [-6.6, 2.2], [-9.3, 1.9], [-12, 1.5]],
-        kiri: [{at: [-3, -4], cols: 3, rows: 1, turn: .1}], rise: {h: 1, fall: 90, spread: 60, lip: .5}},
+        kiri: [{at: [-1, -5], size: [10, 5.5], turn: 0}], stray: .1, rise: {h: 1, fall: 90, spread: 60, lip: .5}},
       {edge: 'crisp', d: [[-2.1, 3.7], [0, 0], [3.2, -2.2], [6.6, -3.7], [9.8, -4.1], [14.9, -3.7], [18.6, -2.2], [21.8, .7], [20.7, 3], [16, 3.5], [10.6, 4], [5.3, 4.6], [1.3, 3.7], [-1.3, 4.8]],
-        rise: {h: 1.4, fall: 90, spread: 60}},
+        kiri: [{at: [4.5, 1], size: [11, 4], turn: 0}], stray: .2, fade: {x: [9, 12], from: 1, to: .3}, rise: {h: 1.4, fall: 90, spread: 60, lip: .3}},
       {edge: 'crisp', d: [[4, 4.5], [6.6, 2.2], [10.6, 1.9], [16, 2.2], [20.7, 3.4], [21.8, 5.6], [17.3, 7.4], [10.6, 7.8], [5.3, 7.4]],
-        kiri: [{at: [12, 5], cols: 3, rows: 1, turn: .05}], rise: {h: 1.1, fall: 90, spread: 60, lip: .5}},
+        kiri: [{at: [12, 5.5], size: [7, 2], turn: 0}], stray: .1, rise: {h: 1.1, fall: 90, spread: 60, lip: .5}},
     ],
     on: 'the front edge of the thin gold tongue that carries the island pine, below the pine, at the lid (the tongue ends just behind it)', why: 'the island pine roots in a stone; this is the stone at the near end of its tongue'},
 ];
