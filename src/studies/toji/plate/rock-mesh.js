@@ -7,6 +7,9 @@
 //           faces that way, within `spread`, is a togidashi edge, polished down flush with the plane, and the face slopes to it
 //           in one long, low curve; the rest of its outline is a nikuage edge, where the lacquer keeps its thickness to a
 //           rounded shoulder.
+//   lip     optional, a share of h: the face keeps that share of its height down to its togidashi edge, which then ends in a
+//           short steep fall like a nikuage edge instead of meeting the plane: a thick near edge that catches the light as a
+//           pale line (the 三生 adviser's reading of the Hatsune photo, 2026-12-10)
 // So one lobe holds its built-up high ground, the slope and the low ground polished to the plane, continuous (high, slope and
 // flat are one surface). A lobe without a rise is pattern only, flush. Under everything is the plane (Z = 0), one plane with the
 // lid: where lobes overlap the higher surface holds, and nothing is cut below the plane. Inlays follow the surface they lie in:
@@ -178,7 +181,8 @@ function lobeFields(spec, cx, cz) {
     if (hole) hole.wander = driftField(hole.x * 3.1 + hole.z, Math.min(hole.rx, hole.rz) * 1.4);
     const f = {d, seg, box: boxOf(d), style, hole, mat: BODY[l.mat ?? spec.body], kiri: (l.kiri ?? []).map(g => kiriArea(g, cx, cz)), rise: null};
     if (l.rise) {
-      const {ridge, h, fall, spread = NIKU.spread} = l.rise;
+      const {ridge, h, fall, spread = NIKU.spread, lip = 0} = l.rise;
+      if (!(lip >= 0 && lip < 1)) throw new Error(`rock: lobe ${k}'s lip must be a share in [0, 1)`);
       if (!(h > 0) || !(style.ridgeOnEdge || ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
       // The outline's orientation (its signed area) says which side of a segment is out.
       const n = d.length, area = d.reduce((a, p, i) => a + p[0] * d[(i + 1) % n][1] - d[(i + 1) % n][0] * p[1], 0), out = area > 0 ? 1 : -1;
@@ -208,7 +212,7 @@ function lobeFields(spec, cx, cz) {
         ridgePts = ridge.map(([x, z]) => [x + cx, z + cz]);
         rg = segments(ridgePts, false);
       }
-      f.rise = {ridge: rg, ridgePts, h, flush: fl, flushShare,
+      f.rise = {ridge: rg, ridgePts, h, lip, flush: fl, flushShare,
         vary: driftField(seed + 5, NIKU.drift), fall};
     }
     return f;
@@ -228,10 +232,10 @@ function lobeHeight(l, s, x, z) {
   const r = l.rise;
   if (!r || s <= 0) return 0;
   const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
-  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (l.style.tail ? t ** l.style.tail : smooth(t));
+  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), fallen = l.style.tail ? t ** l.style.tail : smooth(t), face = top * (r.lip + (1 - r.lip) * fallen);
   // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
   const w = Math.max(l.style.shoulderMin, l.style.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
-  const flush = r.flushShare[nearestSeg(l.seg, x, z)];
+  const flush = r.lip ? 0 : r.flushShare[nearestSeg(l.seg, x, z)];
   return face * (round + (1 - round) * flush);
 }
 
