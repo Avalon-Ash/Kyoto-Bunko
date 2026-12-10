@@ -35,21 +35,23 @@ export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, should
  * How a lobe's edges and faces are made (each lobe picks one by name in the ward's file: `edge: 'crisp'`; none is soft).
  *   traced    the written outline is kept as written, point by point, corners and notches included; else it is given the
  *             pattern's cloud-head notches and rounded (PATTERN, ROUND)
- *   straight  the face falls to its togidashi edge as a plane (height in proportion to the way from the edge to the ridge);
- *             else in one long low curve
- *   shoulder, shoulderMin  the nikuage edge's shoulder, as in NIKU (crisp: a narrow, steep one)
+ *   tail      how the face falls from the ridge to the togidashi edge: none, one long low curve (smoothstep); a number k, a
+ *             long tail, height share t^k (t: 1 on the ridge, 0 on that edge), so it falls fast below the ridge and meets the
+ *             lacquer at a tangent, with no edge at its foot
+ *   shoulder, shoulderMin  the nikuage edge's shoulder, as in NIKU
  *   soften    the face is softened with the rest of the built-up surface (NIKU.soften)
- *   stack     the lobe is laid on what lies behind it, not on the plane: the whole lobe stands on one base, the middle height
- *             of the surface just beyond its togidashi edge where the lobes written before it stand up there (0 where nothing
- *             does), so a nearer plane rises from the farther one's height and never dips to the plane between them (the user,
- *             2026-12-10: the nearer, the higher; a trench between two planes is wrong); its rise is its own height over that
- *   rest      a stacked lobe's face keeps this share of its own height at its togidashi edge, so where it stands on another it
- *             is a step above it there, never level with it (the user, 2026-12-10: the lower piece stands over the upper one)
- * soft is the Minami template (2026-12-10); crisp is the Hatsune rocks traced plane by plane (the user, 2026-12-10: 「照描」).
+ *   ridgeOnEdge  the ridge is the lobe's own far edge (the part of its outline facing against the fall, within spread), not a
+ *             line written inside it: the ridge stands at the upper outline, brightest, and shades down toward the viewer
+ *   cover     where a later (nearer) lobe lies, its own height holds, even under the earlier one's: every lobe is reckoned from
+ *             the plane, and the nearer stands over the farther only at their seam, where the farther's slope is nearly down
+ * soft is the Minami template (2026-12-10). crisp is shishiai togidashi stacked piece over piece (the user, 2026-12-10: 「照描」,
+ * 「越前面的越高」, and the 三生 adviser's reading of it the same day, .shots/v4-rocks-line/ask-sansei-stack-answer.md, local): each
+ * piece's ridge on its far edge, a long slope down to the lacquer toward the viewer, the next nearer piece's ridge rising on
+ * the foot of that slope. Not a terrace: heights are never added up front to back.
  */
 export const EDGE = Object.freeze({
-  soft: Object.freeze({traced: false, straight: false, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, stack: false, rest: 0}),
-  crisp: Object.freeze({traced: true, straight: true, shoulder: .35, shoulderMin: .25, soften: false, stack: true, rest: .5}),
+  soft: Object.freeze({traced: false, tail: null, shoulder: NIKU.shoulder, shoulderMin: NIKU.shoulderMin, soften: true, ridgeOnEdge: false, cover: false}),
+  crisp: Object.freeze({traced: true, tail: 1.8, shoulder: .6, shoulderMin: .8, soften: false, ridgeOnEdge: true, cover: true}),
 });
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
@@ -136,7 +138,7 @@ const boxOf = d => [Math.min(...d.map(p => p[0])), Math.min(...d.map(p => p[1]))
 function scaled(spec) {
   const k = spec.scale ?? 1, xz = ([x, z]) => [x * k, z * k];
   if (k === 1) return spec;
-  return {...spec, lobes: spec.lobes.map(l => ({...l, d: l.d.map(xz), rise: l.rise && {...l.rise, ridge: l.rise.ridge.map(xz)},
+  return {...spec, lobes: spec.lobes.map(l => ({...l, d: l.d.map(xz), rise: l.rise && {...l.rise, ridge: l.rise.ridge?.map(xz)},
     hole: l.hole && {...l.hole, at: xz(l.hole.at), r: xz(l.hole.r)}, kiri: l.kiri?.map(g => ({...g, at: xz(g.at)}))}))};
 }
 
@@ -174,42 +176,40 @@ function lobeFields(spec, cx, cz) {
     const f = {d, seg, box: boxOf(d), style, hole, mat: BODY[l.mat ?? spec.body], kiri: (l.kiri ?? []).map(g => kiriArea(g, cx, cz)), rise: null};
     if (l.rise) {
       const {ridge, h, fall, spread = NIKU.spread} = l.rise;
-      if (!(h > 0) || !(ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
+      if (!(h > 0) || !(style.ridgeOnEdge || ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
       // The outline's orientation (its signed area) says which side of a segment is out.
       const n = d.length, area = d.reduce((a, p, i) => a + p[0] * d[(i + 1) % n][1] - d[(i + 1) % n][0] * p[1], 0), out = area > 0 ? 1 : -1;
       const fx = Math.cos(fall * Math.PI / 180), fz = Math.sin(fall * Math.PI / 180), edge = Math.cos(spread * Math.PI / 180);
       // Segment i of seg runs from d[i-1] to d[i]; its outward normal faced against the fall says how far it is togidashi.
-      const flushShare = d.map((p, i) => {
+      const facing = sign => d.map((p, i) => {
         const a = d[(i + n - 1) % n], dx = p[0] - a[0], dz = p[1] - a[1], l2 = Math.hypot(dx, dz) || 1;
         const nx = out * dz / l2, nz = -out * dx / l2;
-        return smooth((nx * fx + nz * fz - edge) / NIKU.blend + .5);
+        return smooth((sign * (nx * fx + nz * fz) - edge) / NIKU.blend + .5);
       });
+      const flushShare = facing(1);
       const flushPts = [];
       d.forEach((p, i) => { if (flushShare[i] > .5) flushPts.push(i); });
       if (!flushPts.length) throw new Error(`rock: lobe ${k}'s fall meets none of its outline`);
       const fl = new Float64Array(flushPts.length * 5);
       flushPts.forEach((i, j) => fl.set(seg.subarray(i * 5, i * 5 + 5), j * 5));
-      f.rise = {ridge: segments(ridge.map(([x, z]) => [x + cx, z + cz]), false), ridgePts: ridge.map(([x, z]) => [x + cx, z + cz]), h, flush: fl, flushShare,
+      // The ridge: written, or (EDGE.ridgeOnEdge) the outline's own segments that face against the fall.
+      let rg, ridgePts;
+      if (style.ridgeOnEdge) {
+        const far = [];
+        facing(-1).forEach((v, i) => { if (v > .5) far.push(i); });
+        if (!far.length) throw new Error(`rock: lobe ${k} has no far edge against its fall`);
+        rg = new Float64Array(far.length * 5);
+        far.forEach((i, j) => rg.set(seg.subarray(i * 5, i * 5 + 5), j * 5));
+        ridgePts = far.map(i => d[i]);
+      } else {
+        ridgePts = ridge.map(([x, z]) => [x + cx, z + cz]);
+        rg = segments(ridgePts, false);
+      }
+      f.rise = {ridge: rg, ridgePts, h, flush: fl, flushShare,
         vary: driftField(seed + 5, NIKU.drift), fall};
     }
     return f;
   });
-}
-/** A stacked lobe's base (EDGE.stack): along its togidashi segments, every STEP, the height one STEP beyond the outline (the side
- * that is not the lobe) as the lobes before it left it; the median of those that stand up, 0 when none does. */
-function stackBase(l, hs, x0, z0, nx, nz) {
-  const g = l.rise.flush, W = nx + 1, got = [];
-  for (let k = 0; k < g.length; k += 5) {
-    const len = Math.sqrt(g[k + 2] ** 2 + g[k + 3] ** 2), n = Math.max(1, Math.round(len / STEP)), ux = -g[k + 3] / (len || 1), uz = g[k + 2] / (len || 1);
-    for (let m = 0; m <= n; m++) {
-      const px = g[k] + g[k + 2] * m / n, pz = g[k + 1] + g[k + 3] * m / n, side = inside(l.seg, px + ux * STEP, pz + uz * STEP) > 0 ? -1 : 1;
-      const i = Math.round((px + side * ux * STEP - x0) / STEP), j = Math.round((pz + side * uz * STEP - z0) / STEP);
-      if (i >= 0 && j >= 0 && i <= nx && j <= nz && hs[j * W + i] > 0) got.push(hs[j * W + i]);
-    }
-  }
-  if (!got.length) return 0;
-  got.sort((a, b) => a - b);
-  return got[got.length >> 1];
 }
 /** The index of the outline segment nearest (x, z). */
 function nearestSeg(g, x, z) {
@@ -221,11 +221,11 @@ function nearestSeg(g, x, z) {
  * A lobe's height at (x, z), s in from its outline. Toward the togidashi edge the face falls in one long low curve to the plane
  * (s = dT / (dT + dR): 1 on the ridge, 0 on that edge); at a nikuage edge it keeps its height to a rounded shoulder.
  */
-function lobeHeight(l, s, x, z, rest = 0) {
+function lobeHeight(l, s, x, z) {
   const r = l.rise;
   if (!r || s <= 0) return 0;
   const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
-  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (rest + (1 - rest) * (l.style.straight ? t : smooth(t)));
+  const top = r.h * (1 + NIKU.vary * r.vary(x, z)), face = top * (l.style.tail ? t ** l.style.tail : smooth(t));
   // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
   const w = Math.max(l.style.shoulderMin, l.style.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
   const flush = r.flushShare[nearestSeg(l.seg, x, z)];
@@ -249,10 +249,8 @@ export function rockField(cx, cz, spec0) {
   const W = nx + 1, N = W * (nz + 1), hs = new Float32Array(N), who = new Int16Array(N).fill(-1), floored = new Uint8Array(N);
   const X = i => x0 + i * STEP, Z = j => z0 + j * STEP;
   // Per lobe: each sample in its box that lies inside it takes the pattern (a later lobe over an earlier) and, when the lobe
-  // stands higher there, the height.
+  // stands higher there or covers (EDGE.cover), the height.
   lobes.forEach((l, k) => {
-    // A stacked lobe stands on one base: the middle height just beyond its togidashi edge, where something stands there.
-    const base = l.style.stack && l.rise ? stackBase(l, hs, x0, z0, nx, nz) : 0;
     const i0 = Math.max(0, Math.floor((l.box[0] - x0) / STEP)), i1 = Math.min(nx, Math.ceil((l.box[2] - x0) / STEP));
     const j0 = Math.max(0, Math.floor((l.box[1] - z0) / STEP)), j1 = Math.min(nz, Math.ceil((l.box[3] - z0) / STEP));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -260,8 +258,8 @@ export function rockField(cx, cz, spec0) {
       if (s <= 0) continue;
       const n = j * W + i;
       who[n] = k;
-      const h = lobeHeight(l, s, X(i), Z(j), base > 0 ? l.style.rest : 0) + base;
-      if (h > hs[n]) hs[n] = h;
+      const h = lobeHeight(l, s, X(i), Z(j));
+      if (h > hs[n] || l.style.cover) hs[n] = h;
     }
   });
   // Soften the built-up surface: only samples on the pattern change, and a sample off the pattern counts as the plane.
