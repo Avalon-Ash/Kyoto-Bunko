@@ -124,7 +124,7 @@ function scaled(spec) {
  * Per lobe: its outline (the written one given its notches, then rounded), bounds, material, inlay and cut gold; and, when it
  * has a rise, its ridge, the togidashi part of its outline (`flush`, segments), and per outline segment how far it is togidashi.
  */
-/** A group of cut gold written in a ward's file (a KIRI_TILE grid, its `drop` ignored) read as the area its flecks gather in. */
+/** A group of cut gold written in a ward's file (a KIRI_TILE grid) read as the area its flecks gather in. */
 const kiriArea = (g, cx, cz) => {
   const t = g.turn ?? KIRI_TILE.turn;
   const hx = g.cols * KIRI_TILE.pitch / 2, hz = g.rows * KIRI_TILE.pitch / 2;

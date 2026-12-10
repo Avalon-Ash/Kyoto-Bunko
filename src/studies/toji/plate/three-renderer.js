@@ -257,7 +257,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isLacq = isPart && spec.shinnuri;
     const isRockP = isPart && spec.rockPowder;
     // A lobed rock (rock-mesh.js): its uv is the face's (PART_LOBE_GLSL), its pattern runs on the rest position.
-    const isLobe = isPart && spec.lobe !== null, isFloor = spec.lobe === 'floor';
+    const isLobe = isPart && Boolean(spec.lobe), isFloor = spec.lobe === 'floor';
     const isCoat = COAT_ON > 0 && spec.coat !== 'none';
     const coatClass = MESH_COAT[spec.coat];
     const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
@@ -312,11 +312,10 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 kyotoLobeTilt;
-${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground, a little deeper still along its rim.
-float kyotoLobeKiri = kyotoKiriPattern(vLobeXZ, K_LOBE_GRAIN, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
-diffuseColor.rgb *= mix(K_LOBE_FLOOR_RIM_SHADE, 1., smoothstep(0., K_LOBE_FLOOR_RIM, vLobeUv.x));
+${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground.
+float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_GRAIN, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Togidashi lacquer: paler in the lip inside the outline, and fine cut-gold diamonds where the ward lays them, in bands.
-float kyotoLobeKiri = kyotoKiriPattern(vLobeXZ, K_LOBE_CELL, kyotoLobeAmount(), uPx, kyotoLobeTilt);
+float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_CELL, kyotoLobeAmount(), uPx, kyotoLobeTilt);
 diffuseColor.rgb *= 1. + K_LOBE_LIP_LIFT * kyotoLobeLip();
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_ROCK_KIRI_COVER);`}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

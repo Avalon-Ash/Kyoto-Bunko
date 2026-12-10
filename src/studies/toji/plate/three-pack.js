@@ -534,11 +534,26 @@ uniform float uPx;
 varying vec2 vLobeUv, vLobeXZ;
 const float K_LOBE_LIP=${glslFloat(LOBE_FACE.lip)}, K_LOBE_CLEAR=${glslFloat(LOBE_FACE.clear)}, K_LOBE_CELL=${glslFloat(LOBE_FACE.cell)};
 const float K_LOBE_BAND=${glslFloat(LOBE_FACE.band)}, K_LOBE_BAND_FLOOR=${glslFloat(LOBE_FACE.bandFloor)}, K_LOBE_GRAIN=${glslFloat(LOBE_FACE.grain)};
-const float K_LOBE_CLEAR_FADE=.6; // the clean band's inner edge is not a ruled line: the flecks come in over this width
+const float K_LOBE_CLEAR_FADE=${glslFloat(LOBE_FACE.clearFade)};
 const float K_LOBE_LIP_LIFT=.5; // how much paler the lacquer is at the outline than in the lobe (the piece's lip)
-const vec2 K_LOBE_BAND_STRETCH=vec2(1.,.4); // the bands run long and narrow, along the lid's width
+const vec2 K_LOBE_BAND_STRETCH=vec2(.4,1.); // the bands run long and narrow along the lid's width (x): the noise is slower in x
+// A fleck's half-width in cells (the smallest and the spread: they are not all one size), the share of cells that ever carry one
+// (never all of them, or a group reads as a net), and how far a fleck strays from its cell's centre (cells).
+const float K_LOBE_SZ=.15, K_LOBE_SZ_SPREAD=.16, K_LOBE_FILL=.6, K_LOBE_JITTER=.24;
+// Under this many pixels a cell is shown as its mean cover, not drawn: flecks a pixel or two apart only alias into stripes.
+const float K_LOBE_DRAW_LO=2.5, K_LOBE_DRAW_HI=5.;
 const float K_LOBE_GRAIN_AMT=.8, K_LOBE_GRAIN_COVER=.55; // how thick the grains of an inlay's floor lie, and how much they cover its ground
-const float K_LOBE_FLOOR_RIM=.6, K_LOBE_FLOOR_RIM_SHADE=.72; // an inlay's floor is a little deeper in tone along its rim, over this width
+// Diamonds of cut gold (or grains of an inlay's floor) on a lattice of \`cell\`: \`amt\` of the cells that can carry one do. Drawn only
+// where a cell is K_LOBE_DRAW_HI pixels or more; under that, its mean cover, and a flat tilt (so the glint does not speckle).
+float kyotoLobeFlecks(vec2 p,float cell,float amt,float px,out vec2 tilt){
+  vec2 q=mat2(.7071,-.7071,.7071,.7071)*p/cell,id=floor(q),j=kyotoHash2(id)-.5,f=fract(q)-.5-j*K_LOBE_JITTER;
+  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_LOBE_DRAW_LO,K_LOBE_DRAW_HI,cell/pxSafe);
+  float hw=(K_LOBE_SZ+K_LOBE_SZ_SPREAD*kyotoHash(id+5.1))*step(kyotoHash(id+9.7),a*K_LOBE_FILL);
+  float aa=pxSafe/cell*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,max(abs(f.x),abs(f.y))))*step(.02,hw);
+  float hm=K_LOBE_SZ+.5*K_LOBE_SZ_SPREAD,mean=4.*(hm*hm+K_LOBE_SZ_SPREAD*K_LOBE_SZ_SPREAD/12.)*a*K_LOBE_FILL;
+  tilt=j*vis;
+  return mix(mean,cov,vis);
+}
 float kyotoLobeNoise(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+vec2(1.,1.)),f.x),f.y);

@@ -16,13 +16,15 @@ export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a
  *              this far in, so the bands below are never smeared across a large quad. Must exceed lip and clear.
  *   lip        the paler lacquer lip just inside every outline fades out over this width
  *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
+ *   clearFade  and the band's inner edge is not a ruled line: the flecks come in over this width
  *   cell       the spacing of the fine cut-gold diamonds (a fleck's width follows from it in the shader)
  *   reach      a group of cut gold written in the ward's file (its KIRI_TILE grid read as an area) thins out over this distance
  *   stray      the share of flecks, away from any group, that still lie scattered over the face (uv.y)
  *   band, bandFloor  the flecks gather in drifting bands this far apart; between bands this share of them remains
  *   grain      the spacing of the grains of gold in an inlay's floor
  */
-export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, cell: .9, reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: .9, reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
+if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade)) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
  * points), each drawn with this much shishiai swell (`soft`) and crisp relief (`crisp`); the part's anchor stands `back` units
