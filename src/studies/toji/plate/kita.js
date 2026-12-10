@@ -7,7 +7,7 @@
 //                  north waterline, a thin gold tongue from the south-east that carries the island pine.
 import {MAT, blob, pond, phoenix, storey, roof, branchPine as pine, bird, suyari, grassTufts, BLADE} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The outline pond() draws for 'kyoko' (same arguments): the reeds are set on its north-west bank.
@@ -45,39 +45,41 @@ const SHORE = [
   // south-east: a thin tongue from the shore out under the island pine, ending at the stone
   {p: [[150, 92], [164, 86], [182, 90], [200, 100], [218, 112], [234, 124], [244, 140], [236, 150], [220, 146], [204, 136], [188, 126], [172, 116], [158, 106]], tone: 'gold', seed: 74},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks (docs/plans/2026-12-06-rocks-v4.md §5.2): lobed rocks (rock-mesh.js), each lobe a silhouette written here point by point,
+// far to near: a later lobe lies over the ones before it. Both clusters are traced off the user's photos of the Hatsune furnishings
+// (2026-12-10, .shots/ref/rock3, .shots/p4/trace-kita.py; not the Minami photo, so no cluster repeats another): rounded slabs laid one
+// over another (a far lobe runs on under the nearer ones, as the Minami tracing does), a pale-rimmed hole, cut gold on the broad faces. Each lobe carries its rise (rock-mesh.js). Everything is relative to
+// (x, z); -z is up the picture. on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the north bank's west end: four blocks stepping down from the back, each lower than the one behind it, olive then gold then silver then a low olive foot
-  {id: 'shore-west', x: -246, z: 18, scale: 1.2,
-    crags: [
-      {seed: 5, blocks: [
-        {mat: 'olive', ridge: [[-6, -9, 22, 6.5], [2, -10, 25, 6]], strata: {ang: .9, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-8, -3, 16, 6], [2, -4, 17, 5.5]], strata: {ang: -.4, period: 3.8, amp: .5, w: 1}},
-        {mat: 'silver', ridge: [[-8, 3, 10, 5.5], [1, 4, 11, 5]], q: .85},
-        {mat: 'olive', ridge: [[-4, 9, 5, 4.5], [4, 9, 5, 4]]},
-      ], grooves: [{p: [[-2, -12], [-2, -5], [-3, 1]], w: 2.2, depth: 3}]},
-      {at: [-30, 8], blocks: [{mat: 'silver', ridge: [[0, 0, 6, 4], [4, 1, 4.5, 3.2]]}]},
+  // the north bank's west end (traced off the low dark rock at the water's left on the right-hand lid, 01-lids-pair): a broad hump with
+  // a lower hump at its right holding a hole, a small far lobe behind at the left, a long low slab before them and a foot under its left end
+  {id: 'shore-west', x: -246, z: 18, scale: 1.2, body: 'olive',
+    lobes: [
+      {d: [[-24.8, -12.3], [-19, -12.3], [-13.1, -9], [-9, -5], [-8, 0], [-12, 3], [-18, 2], [-23, -1], [-24.3, -6.3]], rise: {ridge: [[-22, -9], [-15, -8]], h: 1, fall: 150, spread: 60}},
+      {mat: 'silver', d: [[-10, -1.4], [-9.5, -6.3], [-4.8, -11.2], [0, -13.4], [4.8, -12.9], [8.3, -10.7], [10, -7.4], [11.4, -4.1], [7.1, 6], [2.4, 8], [-3, 8], [-9, 6], [-11, 1]],
+        kiri: [{at: [1, -5], cols: 3, rows: 2, turn: .2}], rise: {ridge: [[-6, -8], [0, -11], [6, -9]], h: 1.3, fall: 100, spread: 60}},
+      {d: [[6, -6], [9, -6.8], [14.3, -5.2], [17.9, -3.3], [20.5, 0], [21, 2.5], [17.9, 4.1], [13.1, 4.7], [8, 6], [5, 3]],
+        hole: {at: [14, .5], r: [1.9, 1.7], fill: 'gold'}, rise: {ridge: [[12, -3], [18, 0]], h: 1.4, fall: 20, spread: 60}},
+      {d: [[-19.5, 6], [-15.5, 3.6], [-9.5, 3.3], [-3.6, 4.7], [2.4, 6.8], [4.8, 9], [0, 9.6], [-7.1, 8.5], [-14.3, 9], [-18.6, 9]],
+        kiri: [{at: [-8, 6.5], cols: 3, rows: 1, turn: .1}], rise: {ridge: [[-16, 5.5], [-6, 5], [1, 7]], h: 1.8, fall: 260, spread: 55}},
+      {d: [[-23.8, 10.1], [-22, 7], [-17, 6.5], [-14.3, 9], [-14.3, 12.3], [-19, 13.7], [-23.3, 12.9]], rise: {ridge: [[-21, 10.5], [-17, 11]], h: 2, fall: 250, spread: 55}},
     ],
-    lines: [[[-6, -9], [-6, -4], [-7, 1]], [[2, -9], [2, -3]], [[-8, -3], [-9, 2], [-9, 6]], [[0, 4], [3, 7]]],
-    kiri: [{at: [-2, -2], cols: 2, rows: 2, turn: .25}],
-    pebbles: [[-16, 11, 3, 1.8, .8, .2, 'silver'], [10, 13, 3.4, 2, .9, -.2, 'olive'], [-24, -2, 2.2, 1.5, .6, .3, 'silver'], [-34, 0, 2, 1.4, .6, 0, 'olive']],
     on: 'the west end of the north bank, at the corner where it turns into the west crescent', why: 'a stone at a corner of the shore: where the bank turns, the water is held by a stone'},
-  // the island: a long slab that leans to the left, low at the right foot and steep at its high back-left end, a silver fin behind it and a gold lobe in front
-  {id: 'island', x: 214, z: 138, scale: 1.5,
-    crags: [
-      {seed: 8, blocks: [
-        {mat: 'silver', ridge: [[-2, -9, 14, 4.5], [-8, -12, 19, 4.2]], q: .9},
-        {mat: 'olive', ridge: [[14, 6, 6, 5], [6, 2, 12, 5.5], [-2, -3, 20, 5.2], [-10, -8, 27, 4.5], [-14, -11, 30, 4]], strata: {ang: -.6, period: 4, amp: .55, w: 1}},
-        {mat: 'silver', ridge: [[-14, 0, 9, 5.5], [-6, -2, 12, 5.5]], q: .88},
-        {mat: 'gold', ridge: [[4, 8, 7, 5.5], [12, 9, 5, 4.5]], strata: {ang: .1, period: 3.4, amp: .45, w: 1}},
-      ], grooves: [{p: [[-8, -10], [-5, -5], [-3, 0]], w: 2, depth: 2.8}]},
+  // the island (traced off the low isle group under the cliff on the table's side, 04-table-side): a tall head with a hole and a lip
+  // curling over, a pale lobe at its right falling to the right, a speckled lobe at its left, a gold lobe tucked under the lip and a long
+  // low slab across the front
+  {id: 'island', x: 214, z: 143, scale: 1.5, body: 'olive',
+    lobes: [
+      {mat: 'silver', d: [[-14.4, -9.7], [-12.8, -14.9], [-10.6, -18.6], [-7.4, -20.1], [-3.7, -20.9], [0, -19.7], [2.7, -17.9], [4.3, -14.9], [5.3, -11.2], [3.2, -6], [0, -5], [-4, -4], [-8, -4], [-11.7, -5]],
+        hole: {at: [-5, -16.2], r: [1.9, 1.6], fill: 'gold'}, kiri: [{at: [-1, -14], cols: 2, rows: 2, turn: .2}], rise: {ridge: [[-10, -16], [-4, -19], [2, -16]], h: 1, fall: 120, spread: 60}},
+      {d: [[2.1, -17.9], [5.3, -18.6], [8.5, -14.9], [9, -10.4], [7.4, -6.7], [5, 0], [2, -1], [3.2, -12.7]], rise: {ridge: [[5, -15], [7, -10]], h: 1.1, fall: 20, spread: 60}},
+      {mat: 'gold', d: [[-23.4, -5.6], [-21.3, -9.3], [-17.3, -10.4], [-13.3, -8.9], [-9, -6], [-7, -1], [-10, 3], [-17.3, 3.4], [-21.3, 2.2], [-23.4, -1.1]],
+        kiri: [{at: [-17, -2], cols: 2, rows: 1, turn: 0}], rise: {ridge: [[-21, -4], [-14, -6]], h: 1.3, fall: 200, spread: 55}},
+      {d: [[-10.6, -4.8], [-8.5, -8.2], [-4.8, -9.3], [0, -8.2], [4, -6], [5.3, -1.9], [4, 3], [0, 4], [-5, 4], [-9, 4], [-11.2, 2]],
+        kiri: [{at: [-3, -3.5], cols: 3, rows: 2, turn: .1}], rise: {ridge: [[-8, -5], [-1, -6], [3, -4]], h: 1.6, fall: 270, spread: 55}},
+      {d: [[-2.1, 3], [0, -.7], [5.3, -3], [13.3, -3.7], [18.6, -1.5], [22.6, 1.9], [21.3, 5.6], [16, 6.3], [8, 6.7], [1.3, 6.3]],
+        kiri: [{at: [12, 2], cols: 3, rows: 1, turn: .1}], rise: {ridge: [[3, 1.5], [12, 0], [19, 2]], h: 2, fall: 260, spread: 55}},
     ],
-    lines: [[[-14, -11], [-8, -6], [-2, -1], [4, 4]], [[-10, -8], [-14, -3]], [[8, 4], [12, 7]], [[-8, -12], [-4, -8]]],
-    kiri: [{at: [-4, -3], cols: 2, rows: 2, turn: -.5}],
-    pebbles: [[-19, 9, 3, 1.8, .8, .1, 'silver'], [-4, 13, 2.6, 1.7, .7, -.3, 'olive'], [20, 10, 3, 1.8, .8, .2, 'silver']],
     on: 'the front edge of the thin gold tongue that carries the island pine, below the pine, at the lid (the tongue ends just behind it)', why: 'the island pine roots in a stone; this is the stone at the near end of its tongue'},
 ];
 
@@ -107,7 +109,7 @@ export const kita = composition([
   () => grassTufts('kyoko-reeds', [reed(45, 30, 6), reed(47, 40, 7), reed(49, 46, 7), reed(51, 32, 6)], {on: 'kyoko', seed: 5, blade: BLADE.reed}),
   () => suyari('mist-west', -350, -196, -98, 10, 2),
   () => suyari('mist-east', 232, 352, -84, 10, 7),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => kinkaku(),
   () => phoenix('ho-o', -85, -168, 1.2, {group: 'kinkaku', order: 6}).map(p => ({...p, motionWith: 'kinkaku-wall-2'})),
   () => pine('island-pine', 171, 97, 124, -15, 6),
