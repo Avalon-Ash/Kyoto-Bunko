@@ -165,7 +165,7 @@ export const MAT_LOOK = Object.freeze({
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
     {name: 'rockLobeOlive', color: '#6f6548', paint: '#6f6548', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
   [MAT.rockLobeGold]: look({refColour: '#9a7a44'},
-    {name: 'rockLobeGold', color: '#806a40', paint: '#806a40', metalness: .38, roughness: .48, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+    {name: 'rockLobeGold', color: '#776a4a', paint: '#776a4a', metalness: .38, roughness: .48, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
   [MAT.rockLobeSilver]: look({tone: 'silver', refColour: '#8e8a7e'},
     {name: 'rockLobeSilver', color: '#7a776c', paint: '#7a776c', metalness: .38, roughness: .45, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
   [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},

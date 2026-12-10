@@ -17,6 +17,7 @@ export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a
  *   cap        the distance to a lobe's visible outline is counted up to here (uv.x); a flat block is merged only where all of it is
  *              this far in, so the bands below are never smeared across a large quad. Must exceed lip and clear.
  *   lip        the paler lacquer lip just inside every outline fades out over this width
+ *   line       the kakiwari: a thin line of bare ground lacquer this wide along every outline, inside the lip (narrower than it)
  *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
  *   clearFade  and the band's inner edge is not a ruled line: the flecks come in over this width
  *   cell, slot the cut gold is laid in order (the user, 2026-12-10: its point is the ordered rows; a dust fills between): rows
@@ -30,8 +31,8 @@ export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a
  *   dust       the size of the specks of the fine gold dust between the rows (under a pixel it shows as its mean tone)
  *   grain      the spacing of the grains of gold in an inlay's floor
  */
-export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, clearFade: .6, cell: 2.45, slot: 2.2, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .7, band: 7, bandFloor: .15, dust: .9, grain: .32});
-if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade)) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, line: .6, clear: .8, clearFade: .6, cell: 2.45, slot: 2.2, fleck: [1.12, 1.68], drawPx: [2.5, 3.5], reach: 4, stray: .7, band: 7, bandFloor: .15, dust: .5, grain: .32});
+if (LOBE_FACE.cap <= Math.max(LOBE_FACE.lip, LOBE_FACE.clear + LOBE_FACE.clearFade) || LOBE_FACE.line >= LOBE_FACE.lip) throw new Error('LOBE_FACE: cap must exceed the lip and the clean band');
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
  * points), each drawn with this much shishiai swell (`soft`) and crisp relief (`crisp`); the part's anchor stands `back` units

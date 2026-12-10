@@ -314,11 +314,12 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
 vec2 kyotoLobeTilt;
 ${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground.
 float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_GRAIN, K_GRAIN_SZ, K_GRAIN_SZ_SPREAD, K_GRAIN_FILL, K_GRAIN_DRAW_LO, K_GRAIN_DRAW_HI, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Togidashi lacquer: paler in the lip inside the outline; cut-gold diamonds in ordered rows where the ward lays them, in bands,
+diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Togidashi lacquer: a thin bare line at the outline, paler in the lip inside it; cut-gold diamonds in ordered rows where the ward lays them, in bands,
 // and a fine gold dust filling between them.
 float kyotoLobeAmt = kyotoLobeAmount();
 float kyotoLobeKiri = kyotoLobeRows(vLobeXZ, kyotoLobeAmt, uPx, kyotoLobeTilt);
 diffuseColor.rgb *= 1. + K_LOBE_LIP_LIFT * kyotoLobeLip();
+diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, kyotoLobeLine(uPx));
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeDust(kyotoLobeAmt, uPx));
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_ROCK_KIRI_COVER);`}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

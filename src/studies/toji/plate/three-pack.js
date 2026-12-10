@@ -2,7 +2,7 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
 import {KIND} from './vocab.js';
-import {MAT_LOOK, lookOf, hasLeafGrain, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
+import {MAT, MAT_LOOK, lookOf, hasLeafGrain, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
 import {ROOM} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
@@ -358,6 +358,8 @@ export function glslCompactVec3(color, separator = ',') {
   return `vec3(${color.map(v => glslFloat(v).replace(/^(-?)0\./, '$1.')).join(separator)})`;
 }
 const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
+/** A '#rrggbb' material colour in linear RGB, as the shaders mix colours. */
+const linearOf = hex => [1, 3, 5].map(i => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 /**
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
  * these and never spell a value of the room themselves (scripts/room.test.mjs).
@@ -547,7 +549,7 @@ const vec2 K_ROW_ON=vec2(.2,.6);
 const float K_ROW_JITTER=.12, K_ROW_SHRINK=.7; // K_ROW_SHRINK: a diamond's size at a band's edge, as a share of its size in the core
 // The fine dust between the rows: its speck size (LOBE_FACE.dust), how much of the face it covers where the gold is thickest, and the
 // share of it that still lies where there is little (it fills the gaps; it is not only in the bands).
-const float K_DUST=${glslFloat(LOBE_FACE.dust)}, K_DUST_COVER=.3, K_DUST_FLOOR=.35;
+const float K_DUST=${glslFloat(LOBE_FACE.dust)}, K_DUST_COVER=.24, K_DUST_FLOOR=.35;
 // The grains of an inlay's floor: their half-side in cells (smallest, spread), the share of cells holding one, how far one strays
 // from its cell's centre (cells), and from how many pixels a cell they are drawn.
 const float K_GRAIN_SZ=.15, K_GRAIN_SZ_SPREAD=.16, K_GRAIN_FILL=.6, K_GRAIN_JITTER=.24, K_GRAIN_DRAW_LO=2.5, K_GRAIN_DRAW_HI=5.;
@@ -586,6 +588,14 @@ float kyotoLobeAmount(){
   return vLobeUv.y*mix(K_LOBE_BAND_FLOOR,1.,smoothstep(K_LOBE_BAND_EDGE.x,K_LOBE_BAND_EDGE.y,band))*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
 }
 float kyotoLobeLip(){ return 1.-smoothstep(0.,K_LOBE_LIP,vLobeUv.x); }
+// The kakiwari (LOBE_FACE.line): the ground lacquer (mat.js lacquer) left bare along the outline. LINE_INK: how much of it shows
+// (a little dust lies in it). Under a pixel the line is drawn a pixel wide and as faint as its share of it: it neither vanishes nor thickens.
+const float K_LOBE_LINE=${glslFloat(LOBE_FACE.line)}, K_LOBE_LINE_INK=.55;
+const vec3 K_LOBE_INK=${glslVec3(linearOf(MAT_LOOK[MAT.lacquer].mesh.color))};
+float kyotoLobeLine(float px){
+  float w=max(K_LOBE_LINE,px),aa=.5*max(px,.05);
+  return K_LOBE_LINE_INK*K_LOBE_LINE/w*(1.-smoothstep(w-aa,w+aa,vLobeUv.x));
+}
 // The fine gold dust between the rows: mottled where a speck is a pixel or more, its mean tone where it is less.
 float kyotoLobeDust(float amt,float px){
   float n=kyotoLobeNoise(vLobeXZ/K_DUST)*.6+kyotoLobeNoise(vLobeXZ/K_DUST*2.3+3.7)*.4;
