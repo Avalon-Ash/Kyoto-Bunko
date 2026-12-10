@@ -41,11 +41,12 @@ test('doha: Inari-yama is one far mountain: no rocks on it, a low ridge, no cut 
 test('scope fence: part counts per ward, and which parts of Fushimi and Higashiyama are explicit meshes', () => {
   // Scope fence: part counts per ward. R5a/R5b added the attached scenes to every ward; patina P3b split the coral
   // leaves, the fire of the 大, the silver petals and the dew of shell into parts of their own (one part per material).
-  const expectedCounts = {W_MINAMI: 55, W_UKYO: 29, W_NISHIKYO: 34, W_YAMASHINA: 39, W_FUSHIMI: 46, W_KITA: 32, W_KAMIGYO: 42, W_SAKYO: 37, W_NAKAGYO: 45, W_HIGASHIYAMA: 31, W_SHIMOGYO: 36};
+  const expectedCounts = {W_MINAMI: 58, W_UKYO: 29, W_NISHIKYO: 34, W_YAMASHINA: 39, W_FUSHIMI: 46, W_KITA: 32, W_KAMIGYO: 42, W_SAKYO: 37, W_NAKAGYO: 45, W_HIGASHIYAMA: 31, W_SHIMOGYO: 36};
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], ward);
-    assert.equal(parts.length, expectedCounts[ward], `${ward} part count`);
+    // W_MINAMI 55 -> 58 (2026-12-09, plan 2026-12-06-rocks-v4 §5.2): three tufts of grass at the rocks' feet.
+  assert.equal(parts.length, expectedCounts[ward], `${ward} part count`);
   }
 
   const fushimi = preparePlate(PLATES.W_FUSHIMI()).parts;

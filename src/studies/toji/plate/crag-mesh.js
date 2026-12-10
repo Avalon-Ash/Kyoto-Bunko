@@ -7,6 +7,7 @@
 // Pure geometry. Returns one plate part (`mesh` + `fills` for the bake and for picking), like the other mesh builders.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
+import {KIRI_TILE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-common.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -81,53 +82,6 @@ function pebbleField(p, ox, oz) {
   };
 }
 
-/** Marching squares of {h > .05} over a grid: the closed outlines (arrays of [x, z]) of the rock's footprint. */
-function outlines(h, x0, z0, nx, nz, step) {
-  const iso = .05, v = (i, j) => h[j * (nx + 1) + i] - iso, segs = [];
-  const lerp = (a, b, pa, pb) => { const t = pa / (pa - pb); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const P = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [x0 + a * step, z0 + b * step]), V = [v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1)];
-    const code = V.reduce((m, q, k) => m | (q > 0 ? 1 << k : 0), 0);
-    if (code === 0 || code === 15) continue;
-    const e = k => lerp(P[k], P[(k + 1) % 4], V[k], V[(k + 1) % 4]);
-    const tbl = {1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 0], [1, 2]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]], 10: [[0, 1], [2, 3]], 11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[3, 0]]};
-    for (const [a, b] of tbl[code]) segs.push([e(a), e(b)]);
-  }
-  // Chain the segments into loops by their end points.
-  const key = p => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`, byStart = new Map(), used = new Set();
-  const ends = new Map();
-  segs.forEach((s, i) => { for (const p of s) { const k = key(p); (ends.get(k) ?? ends.set(k, []).get(k)).push(i); } });
-  const loops = [];
-  for (let i = 0; i < segs.length; i++) {
-    if (used.has(i)) continue;
-    used.add(i);
-    const loop = [segs[i][0], segs[i][1]];
-    for (let guard = 0; guard < 100000; guard++) {
-      const last = loop[loop.length - 1], next = (ends.get(key(last)) ?? []).find(j => !used.has(j));
-      if (next === undefined) break;
-      used.add(next);
-      const s = segs[next];
-      loop.push(key(s[0]) === key(last) ? s[1] : s[0]);
-    }
-    if (loop.length > 6) loops.push(loop);
-  }
-  void byStart;
-  return loops;
-}
-const polyArea = d => Math.abs(d.reduce((s, [x, z], i) => { const [x2, z2] = d[(i + 1) % d.length]; return s + x * z2 - x2 * z; }, 0)) / 2;
-/** Drops points that lie within `tol` of the line between their neighbours, so a footprint is a few dozen points. */
-function simplify(d, tol) {
-  let out = d.slice(0, -1);
-  for (let again = true; again && out.length > 8;) {
-    again = false;
-    for (let i = 0; i < out.length && out.length > 8; i++) {
-      const a = out[(i + out.length - 1) % out.length], p = out[i], b = out[(i + 1) % out.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      if (l < 6 && Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / l < tol) { out.splice(i, 1); i--; again = true; }
-    }
-  }
-  return out;
-}
-
 /** The mesh of one field on a grid: triangles into `out[mat]`. Returns the footprint loops. */
 function meshField(field, matOf, out, push, flat) {
   const [bx0, bz0, bx1, bz1] = field.bounds, nx = Math.ceil((bx1 - bx0) / STEP), nz = Math.ceil((bz1 - bz0) / STEP);
@@ -148,7 +102,7 @@ function meshField(field, matOf, out, push, flat) {
       push(out, matOf(field.blocks[field.b(cxm, czm)].mat), vs);
     }
   }
-  const loops = outlines(hs, bx0, bz0, nx, nz, STEP).map(l => simplify(l, .22));
+  const loops = outlines(hs, bx0, bz0, nx, nz, STEP).map(l => simplify(l, ROCK_FOOTPRINT.tol));
   return {loops, sample: (x, z) => { const i = (x - bx0) / STEP, j = (z - bz0) / STEP; return {i: Math.round(i), j: Math.round(j)}; }};
 }
 
@@ -216,14 +170,14 @@ export function meshCrag(id, cx, cz, spec0) {
     }
   }
   // Cut-gold squares: a few in a small group, each a thin plate lying on the face.
-  const tileV = [], T = 2.1, PITCH = 2.75;
+  const tileV = [], T = KIRI_TILE.size, PITCH = KIRI_TILE.pitch;
   for (const g of spec.kiri ?? []) {
-    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? .3), s = Math.sin(g.turn ?? .3);
+    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? KIRI_TILE.turn), s = Math.sin(g.turn ?? KIRI_TILE.turn);
     for (let r = 0; r < g.rows; r++) for (let q = 0; q < g.cols; q++) {
       const lx = (q - (g.cols - 1) / 2) * PITCH, lz = (r - (g.rows - 1) / 2) * PITCH, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
       if (surf(x, z) < 1.5) continue;
       const n = grad(x, z), t1 = unit([c - n[0] * (c * n[0] + s * n[2]), -n[1] * (c * n[0] + s * n[2]), s - n[2] * (c * n[0] + s * n[2])]), t2 = unit([n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0]]);
-      const y = surf(x, z) - SINK, ctr = [x + n[0] * .16, y + n[1] * .16, z + n[2] * .16];
+      const y = surf(x, z) - SINK, ctr = [x + n[0] * KIRI_TILE.lift, y + n[1] * KIRI_TILE.lift, z + n[2] * KIRI_TILE.lift];
       const co = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({p: [ctr[0] + t1[0] * a * T / 2 + t2[0] * b * T / 2, ctr[1] + t1[1] * a * T / 2 + t2[1] * b * T / 2, ctr[2] + t1[2] * a * T / 2 + t2[2] * b * T / 2], n}));
       push(new Map([[MAT.kirikane, tileV]]), MAT.kirikane, [co[0], co[1], co[2]]);
       push(new Map([[MAT.kirikane, tileV]]), MAT.kirikane, [co[0], co[2], co[3]]);
@@ -232,10 +186,10 @@ export function meshCrag(id, cx, cz, spec0) {
   const mesh = [...out.entries()].map(([mat, vertices]) => ({mat, vertices}));
   if (lineV.length) mesh.push({mat: MAT.rockLine, vertices: lineV});
   if (tileV.length) mesh.push({mat: MAT.kirikane, vertices: tileV});
-  const fills = loops.map(d => ({d, soft: .35, crisp: .7, }));
+  const fills = loops.map(d => ({d, soft: ROCK_FOOTPRINT.soft, crisp: ROCK_FOOTPRINT.crisp}));
   fills.push({d: loops[0].map(([x, z]) => { const m = loops[0].reduce((s, q) => [s[0] + q[0] / loops[0].length, s[1] + q[1] / loops[0].length], [0, 0]); return [m[0] + (x - m[0]) * .55, m[1] + (z - m[1]) * .55]; }), soft: .5, crisp: 1});
   const near = Math.max(...loops[0].map(q => q[1]));
-  return [basePart(id, KIND.rock, spec.layer ?? 1, MAT.rockGold, [cx, near - 2], {fills, mesh})];
+  return [basePart(id, KIND.rock, spec.layer ?? 1, MAT.rockGold, [cx, near - ROCK_FOOTPRINT.back], {fills, mesh})];
 }
 
 /** The numbers of a cluster for the report and the tests: per crag, its footprint width and depth, its height, its blocks and summits. */

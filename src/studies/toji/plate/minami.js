@@ -6,7 +6,7 @@
 //                on the east, each reaching to the water; a thin silver ribbon lies along the waterline on each side.
 import {stream, streamEdge, suyari, pagoda, hall, stampedPine as pine, bird, shell, grassTufts, silverPlum} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The stream's own points and widths, kept here so its banks can be found again for the grass.
@@ -60,53 +60,79 @@ const SHORES = [
   // the silver waterline on the east bank, laid over the gold along the water's side
   {p: [[46, 142], [45, 154], [41, 166], [38, 180], [37, 192], [44, 193], [48, 181], [51, 167], [54, 154], [55, 142]], tone: 'silver', seed: 50},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks (docs/plans/2026-12-06-rocks-v4.md §5.2): lobed rocks, each lobe a silhouette written here point by point (rock-mesh.js),
+// far to near: a later lobe lies over the ones before it. Tall lobes behind, low ones at the foot, every outline with its own
+// shoulders and notches; cut gold in one uneven group on each broad lobe; a hole or two. Each lobe carries its rise (rock-mesh.js):
+// the line it is built up along, its height there, and the way it falls flush to the plane. Everything is relative to (x, z); -z is up the picture.
+// on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the first east tongue: a pair that face each other across a gap: a big olive boulder with a silver shoulder, and a small gold one that stands off to its right
-  {id: 'stream-east', x: 62, z: 62, scale: 1.25,
-    crags: [
-      {seed: 3, blocks: [
-        {mat: 'olive', ridge: [[-6, -4, 19, 6.5], [0, -6, 24, 6], [5, -3, 18, 5.5]], top: .5, strata: {ang: .5, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'silver', ridge: [[-12, 3, 9, 5], [-5, 5, 11, 4.5]], q: .85},
-        {mat: 'olive', ridge: [[-2, 8, 5, 4], [5, 8, 6, 3.6]]},
-      ], grooves: [{p: [[-2, -10], [-1, -3], [-2, 3]], w: 2.4, depth: 2.6}]},
-      {at: [21, 3], blocks: [{mat: 'gold', ridge: [[0, 0, 11, 4.5], [3, 1, 8, 3.8]]}, {mat: 'silver', ridge: [[-2, 4, 4.5, 3.2]]}]},
+  // the first east tongue: a tall head with a notch between two tops, a shoulder at its right falling to the right, a broad low lobe
+  // with a gold-floored hole at its left, a front lobe over the head's foot and two at the foot; a small pair stands off to the right
+  {id: 'stream-east', x: 56, z: 64, scale: 1.4, body: 'olive',
+    lobes: [
+      {d: [[-5, -1], [-6.5, -5], [-6, -9.5], [-4, -13], [-1.5, -15.5], [.5, -14], [2, -16.8], [4.5, -17.5], [6.5, -15.5], [8.5, -12], [9.5, -8.5], [9, -4.5], [6.5, -2.5], [2.5, -1.5], [-1, -.5]],
+        kiri: [{at: [2.6, -8.4], cols: 2, rows: 3, turn: .2}], rise: {ridge: [[0, -12], [4.5, -14]], h: 1, fall: 120, spread: 65}},
+      {d: [[6, -4], [7.5, -9.9], [10.5, -13.3], [13, -11.6], [14.5, -14.1], [17, -9.9], [17.5, -4], [16, -.5], [12, 1.5], [8.5, 1]], rise: {ridge: [[11, -9], [15, -7]], h: 1.1, fall: 10, spread: 60}},
+      {d: [[-16, 1.5], [-15.5, -3.7], [-13, -7.9], [-10, -8.7], [-8, -6.2], [-6.5, -10.4], [-4, -8.7], [-2, -3.7], [-1.5, 1.5], [-3.5, 5], [-7, 6.5], [-10, 5.5], [-13, 6.5], [-15.5, 5]],
+        hole: {at: [-10.5, -1], r: [2.2, 1.8], turn: .3, fill: 'gold'}, kiri: [{at: [-6.1, 1.6], cols: 2, rows: 2, turn: .5}], rise: {ridge: [[-14, -1], [-8, -4], [-4, -3]], h: 1.4, fall: 160, spread: 55}},
+      {d: [[-4.5, 4.5], [-1.5, -.4], [1.5, -2.9], [5, -2.1], [7, -4.6], [10, -2.1], [11, 3.5], [9.5, 7], [6, 8.5], [3, 7.5], [0, 8.8], [-4, 7.5]],
+        kiri: [{at: [4, 3.2], cols: 3, rows: 2, turn: .1}], rise: {ridge: [[0, 1], [6, 0], [9, 2]], h: 1.6, fall: 300, spread: 55}},
+      {d: [[-13, 8.5], [-11.5, 3.9], [-8.5, 3], [-6.5, 5.5], [-4.5, 4.7], [-2.5, 8], [-3.5, 10.5], [-6.5, 11.5], [-10, 11.2], [-12.5, 10.6]], rise: {ridge: [[-10, 8], [-5, 8.5]], h: 2, fall: 260, spread: 55}},
+      {d: [[7, 8], [9, 4.3], [12.5, 2.6], [15.5, 4.3], [17.5, 7.5], [16.5, 10], [13, 10.8], [10, 10.2]], rise: {ridge: [[10, 6.5], [15, 7]], h: 2, fall: 250, spread: 55}},
+      {mat: 'silver', d: [[22.5, 7], [23.5, 3.5], [26, 2], [28.5, 2.8], [30.5, 2], [32, 4.5], [31, 8], [28, 9.5], [24.5, 9.2]], kiri: [{at: [27, 5.5], cols: 1, rows: 1, turn: .4}], rise: {ridge: [[25, 5], [29.5, 5]], h: 1.6, fall: 200, spread: 55}},
+      {d: [[30, 9.5], [31.5, 6.4], [34.5, 5.9], [36, 8.9], [35, 11], [32, 11.4]], rise: {ridge: [[32, 8.5], [34.5, 9]], h: 1.3, fall: 180, spread: 55}},
     ],
-    lines: [[[0, -6], [-1, -1], [-2, 4]], [[5, -3], [6, 1]], [[-9, 3], [-11, 6]], [[21, 0], [22, 4]]],
-    kiri: [{at: [-2, -1], cols: 2, rows: 2, turn: .15}],
-    pebbles: [[-17, 10, 3, 1.8, .8, .2, 'silver'], [8, 12, 3.4, 2, .9, -.2, 'olive'], [30, 8, 2.2, 1.5, .6, .3, 'silver'], [-22, -2, 2, 1.4, .6, 0, 'olive']],
     on: 'the first east tongue, on the water side of the stream', why: 'a stone the bank keeps for the water: the stream is held on this side by it'},
-  // the west near arm along the stream: a thin tall silver needle with a twin back slab, a gold step at its left foot
-  {id: 'stream-west', x: -44, z: 112, scale: 1.1,
-    crags: [
-      {seed: 8, blocks: [
-        {mat: 'olive', ridge: [[-9, -8, 12, 5], [-6, -10, 17, 4.5]], strata: {ang: 1.1, period: 4, amp: .55, w: 1}},
-        {mat: 'silver', ridge: [[0, -5, 15, 4.8], [2, -8, 28, 3.6], [3, -5, 18, 4]], q: .92},
-        {mat: 'gold', ridge: [[-10, 2, 8, 4.5], [-5, 3, 10, 4]], strata: {ang: .3, period: 3.4, amp: .45, w: 1}},
-        {mat: 'olive', ridge: [[5, 4, 4.5, 3.6], [9, 5, 4, 3.2]]},
-      ], grooves: [{p: [[3, -9], [2, -3], [3, 2]], w: 1.6, depth: 2.4}]},
+  // the west near arm along the stream: tall and narrow, a head with two tops and a notch, a shoulder at its left falling to the left,
+  // a broad lobe before them and two small ones at its foot
+  {id: 'stream-west', x: -44, z: 116, scale: 1.4, body: 'gold',
+    lobes: [
+      {d: [[-1.5, -4], [-3.5, -9], [-3, -14], [-1, -18.5], [1.5, -21], [3, -19.5], [4.5, -21.5], [7, -20], [8.5, -16], [8, -12], [9, -8], [7, -4], [3.5, -2.5]],
+        kiri: [{at: [3, -12.5], cols: 1, rows: 3, turn: .1}], rise: {ridge: [[1, -17], [5.5, -17.5]], h: 1, fall: 100, spread: 65}},
+      {d: [[-10.5, -1], [-11.5, -5], [-10, -11], [-7.5, -14.4], [-5.5, -12.7], [-3.5, -15.2], [-1.5, -10.2], [-1, -4], [-3, -.5], [-7, .8]], rise: {ridge: [[-8, -9], [-4, -11]], h: 1.1, fall: 180, spread: 60}},
+      {d: [[-7, 4.5], [-8, .5], [-3, -5.6], [.5, -4.8], [3, -7.3], [6.5, -5.6], [9.5, -2.3], [10.5, 3], [9, 6.5], [5, 8.5], [1.5, 7.5], [-2, 9], [-5.5, 8]],
+        kiri: [{at: [2, 2.5], cols: 3, rows: 2, turn: .25}], rise: {ridge: [[-3, 1], [3, -1], [8, 1]], h: 1.6, fall: 290, spread: 55}},
+      {d: [[-12, 6.5], [-11, 1.8], [-8.5, .1], [-6, 2.6], [-4.5, 6.5], [-5.5, 9.5], [-8.5, 10.5], [-11, 9.5]], rise: {ridge: [[-10, 6], [-6.5, 6.5]], h: 1.9, fall: 265, spread: 55}},
+      {d: [[6.5, 7.5], [8.5, 4.3], [11, 3.8], [13, 5.9], [12.5, 8.8], [10, 10], [7.5, 9.6]], rise: {ridge: [[8.5, 7], [11.5, 7]], h: 1.7, fall: 250, spread: 55}},
     ],
-    lines: [[[2, -8], [1, -3], [0, 3]], [[-6, -10], [-7, -5]], [[-9, 3], [-11, 6]], [[3, -5], [4, -1]]],
-    pebbles: [[-18, 9, 3.2, 1.9, .8, -.2, 'silver'], [4, 12, 2.6, 1.7, .7, .3, 'olive'], [14, 10, 3, 1.8, .8, .1, 'silver']],
     on: 'the west near arm, at the stream\'s edge', why: 'the stone the water turns against, where the arm of the shore meets it'},
-  // the near left bank of the pagoda's shore: a low wide sprawl of two shallow humps with a saddle between, a gold lobe and a silver lobe in front
-  {id: 'pagoda-bank', x: 48, z: 178, scale: 1.5,
-    crags: [
-      {seed: 6, blocks: [
-        {mat: 'olive', ridge: [[-18, -2, 13, 7], [-10, -5, 19, 7], [-2, -3, 11, 6.5], [7, -5, 21, 7], [16, -2, 13, 6]], strata: {ang: -.2, period: 4.4, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-12, 5, 9, 6], [-4, 7, 10, 5.5]], strata: {ang: 1.2, period: 3.4, amp: .45, w: 1}},
-        {mat: 'silver', ridge: [[8, 6, 8, 6], [16, 5, 6, 5]], q: .85},
-        {mat: 'olive', ridge: [[-22, 3, 6, 4.5], [-18, 5, 5, 4]]},
-      ], grooves: [{p: [[-2, -9], [-2, -3], [-3, 2]], w: 2.6, depth: 3}]},
+  // the near left bank of the pagoda's shore: the largest. The nine lobes of the main cluster are traced off rock-front.jpg
+  // (.shots/vc/v4/trace.py, 9.5 photo px to a unit; 2026-12-09, after the user: the rough blobs drawn before were "線條和構圖亂七八糟"): a notched
+  // head with a hole; a broad lobe at its left with a hole and one at its right; a low lobe with a piece of blue shell under the left,
+  // one over the middle, four at the foot; and a pair set apart at the right
+  {id: 'pagoda-bank', x: 52, z: 177, scale: 1.5, body: 'olive',
+    lobes: [
+      {d: [[-4.9, -5.5], [-5.7, -11.8], [-5.4, -14.9], [-4.5, -17.6], [-3.3, -19.7], [-1.8, -21.5], [-0.1, -22.8], [1.7, -23.7], [3.5, -23.9], [5.2, -23.3], [6.4, -22.2], [7.7, -22.4], [9.2, -21.8], [10.6, -20.4], [11.9, -18.9], [12.5, -17.3], [12.3, -15.8], [13.2, -14.3], [14, -12.6], [14.8, -11.2], [15.1, -9.3], [12.7, -7.1], [8.5, -5.5], [2.2, -4.6]],
+        hole: {at: [3.3, -18.1], r: [2.6, 2.5], fill: 'gold'}, kiri: [{at: [9.1, -14.4], cols: 3, rows: 2, turn: 0.2}], rise: {ridge: [[-1.5, -16.5], [1.2, -21.3], [6.4, -21.3], [10.1, -17.6]], h: 1, fall: 110, spread: 65}}, // L1
+      {d: [[-19.9, 0.3], [-20.7, -2.3], [-20.5, -5.5], [-20.3, -8.4], [-19.7, -10.9], [-18.3, -12.4], [-16.5, -13.4], [-14.4, -14], [-12.3, -14.2], [-10.2, -14.1], [-8.3, -13.7], [-6.4, -12.8], [-4.7, -11.8], [-3.1, -10.2], [-1.8, -8.1], [-1.4, -5.5], [-2.2, -2.8], [-4.1, -0.7], [-10.4, 1.4], [-16.7, 1.7]],
+        hole: {at: [-13.9, -8.6], r: [2.4, 1.9], fill: 'gold'}, kiri: [{at: [-7.8, -7.6], cols: 3, rows: 2, turn: -0.1}], rise: {ridge: [[-17.8, -10.7], [-12.5, -12.3], [-6.2, -11.3]], h: 1.1, fall: 150, spread: 60}}, // L2
+      {d: [[-2.8, 2.9], [-2.5, -0.7], [-1.8, -3.6], [-0.5, -5.9], [1.2, -7.8], [3.1, -9.3], [5.2, -10.4], [7.5, -10.9], [9.6, -10.5], [11.3, -9.5], [12.5, -7.8], [13.4, -5.9], [14, -3.8], [14.8, -1.7], [14.6, 0.4], [13.8, 2.3], [13.4, 4.2], [11.7, 5.9], [6.4, 6.3], [0.1, 5.9]],
+        kiri: [{at: [8.5, -2.8], cols: 3, rows: 2, turn: 0.15}], rise: {ridge: [[0.1, -5.5], [5.4, -9.2], [11.7, -7.1]], h: 1.3, fall: 50, spread: 60}}, // L3
+      {d: [[-21.5, 9.3], [-22.8, 6.6], [-22.8, 3.8], [-21.8, 1.7], [-19.9, -0.2], [-17.8, -1.7], [-15.5, -2.7], [-13.1, -3.3], [-10.8, -3.1], [-9.2, -2.1], [-7.9, -0.6], [-7.1, 1.3], [-6.6, 3.6], [-6.2, 5.9], [-6.4, 9.3], [-8.3, 12.4], [-12.5, 13.7], [-16.7, 13.7]],
+        hole: {at: [-11.2, 0.7], r: [2.2, 2], fill: 'aogai'}, kiri: [{at: [-16.9, 5.3], cols: 2, rows: 2, turn: 0.3}], rise: {ridge: [[-18.8, 5.1], [-14.1, 3.5], [-8.3, 4]], h: 1.8, fall: 200, spread: 45}}, // L4
+      {d: [[-4.9, 8.2], [-5.6, 5.1], [-5.2, 1.9], [-4.1, -0.4], [-2, -1.9], [0.9, -2.3], [4.1, -1.9], [6.4, -1.1], [8, 0.4], [8.7, 2.7], [9.8, 4], [12.7, 5.1], [15.1, 6.7], [15.7, 9.3], [13.4, 12.2], [8.5, 13.3], [2.2, 13.3], [-3.5, 12.6]],
+        kiri: [{at: [2.7, 2.9], cols: 3, rows: 1, turn: 0.1}], rise: {ridge: [[-2.5, 1.4], [3.3, -0.2], [8, 1.9]], h: 1.5, fall: 20, spread: 55}}, // L5
+      {d: [[-6.6, 8.2], [-6.4, 5.9], [-4.3, 4.6], [-2.2, 5.1], [-1.2, 7.2], [-0.9, 9.8], [-1.8, 11.8], [-4.1, 12.4], [-6.2, 11.6]], rise: {ridge: [[-4.1, 5.9], [-2.8, 9.8]], h: 1.4, fall: 190, spread: 55}}, // L9
+      {d: [[-19.3, 11.6], [-18.8, 9.3], [-16.9, 7.8], [-14.4, 6.9], [-12.1, 7.2], [-10.4, 8.2], [-8.7, 8.2], [-7.3, 9.3], [-6.6, 11.4], [-7.3, 13.5], [-9.8, 14.3], [-13.4, 14], [-16.5, 14.3], [-18.6, 13.5]],
+        kiri: [{at: [-13.1, 11.2], cols: 2, rows: 1, turn: 0}], rise: {ridge: [[-16.7, 10.8], [-12.5, 9.3], [-8.3, 10.5]], h: 2.2, fall: 265, spread: 55}}, // L6
+      {d: [[1.8, 10.8], [2.2, 8.4], [4.1, 6.8], [6.8, 6.3], [9.1, 7.2], [10.4, 9.3], [10.6, 11.8], [8.5, 13.7], [5.4, 14.1], [2.8, 13.3]], rise: {ridge: [[3.8, 10.5], [8.5, 10.5]], h: 2.2, fall: 255, spread: 55}}, // L7
+      {d: [[12.7, 10.1], [12.7, 7.4], [14.8, 5.7], [18, 4.8], [21.2, 5.1], [23.7, 6.1], [24.8, 8.2], [24.5, 10.7], [23.3, 12.2], [19.1, 12.5], [14.8, 12]],
+        kiri: [{at: [19.3, 9.1], cols: 2, rows: 1, turn: 0.2}], rise: {ridge: [[15.4, 9.3], [22.2, 8]], h: 2.4, fall: 235, spread: 55}}, // L8
+      {mat: 'silver', d: [[31.4, 18.1], [31.1, 15.8], [32.3, 13.3], [34.1, 11.4], [36.4, 10], [38.9, 9.5], [41.2, 10], [42.9, 11.2], [44.2, 12.4], [45.4, 13.7], [46.3, 15.5], [46.5, 17.1], [45.2, 18.3], [41.9, 18.8], [38.3, 18.4], [34.6, 18.9]], kiri: [{at: [38.3, 14.4], cols: 2, rows: 1, turn: .3}], rise: {ridge: [[36.2, 13.4], [41.9, 12.7]], h: 2, fall: 190, spread: 55}}, // S1
+      {d: [[47.3, 19.8], [47.5, 17.9], [49, 16.2], [51.1, 15.4], [53.4, 15.5], [55.3, 16.2], [56.8, 17.5], [57.7, 19.2], [56.4, 20.3], [53.5, 20.1], [50.7, 20.6]], rise: {ridge: [[50.9, 18.1], [54.6, 18.1]], h: 1.4, fall: 175, spread: 55}}, // S2
     ],
-    lines: [[[-10, -6], [-11, -1], [-13, 4]], [[7, -6], [8, -1], [9, 4]], [[-2, -4], [-1, 1]], [[16, -2], [17, 3]], [[-4, 7], [0, 9], [4, 8]]],
-    kiri: [{at: [-9, -3], cols: 2, rows: 3, turn: .3}],
-    pebbles: [[-27, 10, 2.8, 1.7, .7, .2, 'silver'], [4, 14, 3.4, 2, .8, -.2, 'olive'], [22, 11, 2.4, 1.6, .7, .3, 'silver'], [-9, 14, 2, 1.4, .6, 0, 'olive']],
     on: 'the near left bank of the pagoda\'s shore, a way west of the pagoda', why: 'the pagoda stands on a rise of the bank; this is the stone it came out of'},
 ];
+
+// Grass at the rocks' feet (plan §5.2 草; §8 item 3, the user 2026-12-09: the fine-line grass could not be seen, so the broad
+// blade of the banks, only placed): short tufts on the dark ground just in front of each cluster's foot, their blades reaching up
+// to it (a scene may not lie on a solid: each root is the nearest place where its tips stop at the rock's outline). [x, z, height, blades, lean].
+/** @type {Record<string, Array<[number, number, number, number, number]>>} */
+const ROCK_GRASS = {
+  'stream-east': [[44, 91, 6, 4, -.2], [61, 85, 5, 3, .1], [73, 90, 6, 4, .3]],
+  'stream-west': [[-51, 142, 6, 4, -.3], [-37, 138, 5, 3, .2]],
+  'pagoda-bank': [[39, 209, 6, 4, -.2], [57, 209, 5, 3, 0], [73, 208, 6, 4, .3]],
+};
 
 /** The clusters, for the measuring and checking scripts. */
 const PIECES = {RANGE, SHORES};
@@ -128,7 +154,8 @@ export const minami = composition([
   () => suyari('mist-hall', -360, -18, -34, 17, 5),
   () => suyari('mist-sky', 196, 372, -186, 15, 9),
   () => suyari('mist-far', -372, -250, -118, 13, 14),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
+  ...Object.entries(ROCK_GRASS).map(([rock, spots], i) => () => grassTufts(`grass-at-${rock}`, spots, {on: `rock-${rock}`, seed: 11 + i})),
   // Slot 2: the hall, the pagoda and the trunks. These stand up from the lid.
   () => hall('kondo', -150, -72, 104, 44),
   () => pagoda('pagoda', 176, 128),
