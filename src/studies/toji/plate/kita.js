@@ -51,18 +51,28 @@ const SHORE = [
 // over another (a far lobe runs on under the nearer ones, as the Minami tracing does), a pale-rimmed hole, cut gold on the broad faces. Each lobe carries its rise (rock-mesh.js). Everything is relative to
 // (x, z); -z is up the picture. on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // the north bank's west end (traced off the low dark rock at the water's left on the right-hand lid, 01-lids-pair): a broad hump with
-  // a lower hump at its right holding a hole, a small far lobe behind at the left, a long low slab before them and a foot under its left end
+  // the north bank's west end (traced plane by plane off the low dark rock at the water's left on the right-hand lid, 01-lids-pair,
+  // .shots/p4/trace-sw2.py; edges crisp, stacked far to near as the island): a small pale piece behind at the left, the broad hump,
+  // the lower hump at its right holding a rimmed hole, the long low slab across the front and a foot under its left end. A farther
+  // piece runs on under the nearer ones, so no seam falls to the lid. Its face is Maki's (2026-12-10, .shots/v4-rocks-line/
+  // ask-maki-sw-answer.md, local): one dark mass with light round it, the broad hump the largest and darkest (bare lacquer, a
+  // small group of cut gold under its ridge), the hole its one eye; the warm piece behind, the lower hump a step paler, the slab
+  // olive at its left end ground back to the bare lacquer toward the hump, the small pale foot closing the corner.
   {id: 'shore-west', x: -246, z: 18, scale: 1.2, body: 'olive',
     lobes: [
-      {d: [[-24.8, -12.3], [-19, -12.3], [-13.1, -9], [-9, -5], [-8, 0], [-12, 3], [-18, 2], [-23, -1], [-24.3, -6.3]], rise: {ridge: [[-22, -9], [-15, -8]], h: 1, fall: 150, spread: 60}},
-      {mat: 'silver', d: [[-10, -1.4], [-9.5, -6.3], [-4.8, -11.2], [0, -13.4], [4.8, -12.9], [8.3, -10.7], [10, -7.4], [11.4, -4.1], [7.1, 6], [2.4, 8], [-3, 8], [-9, 6], [-11, 1]],
-        kiri: [{at: [1, -5], cols: 3, rows: 2, turn: .2}], rise: {ridge: [[-6, -8], [0, -11], [6, -9]], h: 1.3, fall: 100, spread: 60}},
-      {d: [[6, -6], [9, -6.8], [14.3, -5.2], [17.9, -3.3], [20.5, 0], [21, 2.5], [17.9, 4.1], [13.1, 4.7], [8, 6], [5, 3]],
-        hole: {at: [14, .5], r: [1.9, 1.7], fill: 'gold'}, rise: {ridge: [[12, -3], [18, 0]], h: 1.4, fall: 20, spread: 60}},
-      {d: [[-19.5, 6], [-15.5, 3.6], [-9.5, 3.3], [-3.6, 4.7], [2.4, 6.8], [4.8, 9], [0, 9.6], [-7.1, 8.5], [-14.3, 9], [-18.6, 9]],
-        kiri: [{at: [-8, 6.5], cols: 3, rows: 1, turn: .1}], rise: {ridge: [[-16, 5.5], [-6, 5], [1, 7]], h: 1.8, fall: 260, spread: 55}},
-      {d: [[-23.8, 10.1], [-22, 7], [-17, 6.5], [-14.3, 9], [-14.3, 12.3], [-19, 13.7], [-23.3, 12.9]], rise: {ridge: [[-21, 10.5], [-17, 11]], h: 2, fall: 250, spread: 55}},
+      {edge: 'crisp', d: [[-16.2, -6.8], [-12.9, -8.8], [-9.5, -7.7], [-7.6, -4.1], [-8.1, 4.7], [-13.1, 5.2], [-18, 6.6], [-17.1, -2.7]],
+        mat: 'gold', stray: .2, rise: {h: 1.2, fall: 90, spread: 60}},
+      {edge: 'crisp', d: [[-10, -2.7], [-8.6, -6.8], [-4.8, -12.3], [0, -14.2], [4.8, -13.7], [8.3, -11.2], [10, -7.4], [11, -2.7], [10, 2.7],
+        [7.1, 7.1], [5, 8.8], [2.4, 7.7], [-3.6, 6.3], [-8.6, 4.1]],
+        kiri: [{at: [3, -9], size: [4, 2]}], stray: .1, rise: {h: 2.4, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'silver', d: [[6.2, -4.1], [9, -6], [13.1, -5.7], [16.7, -4.1], [19.5, -1.4], [20.7, 1.9], [19, 4.4], [14.3, 6.3], [9, 7.4], [5.2, 6.8], [4.8, 0]],
+        hole: {at: [8.8, 1.6], r: [1.7, 1.6], fill: 'ring', core: {r: [.9, .8]}}, kiri: [{at: [15.5, 1], size: [7, 6]}], stray: .35,
+        rise: {h: 1.8, fall: 90, spread: 60, lip: .35}},
+      {edge: 'crisp', d: [[-24.3, 9.6], [-21.4, 7.1], [-15.5, 4.7], [-9.5, 3.6], [-3.6, 4.4], [1.9, 6.3], [5.7, 8.5], [3.6, 10.1], [-2.4, 9.6], [-9.5, 9], [-13.5, 11.8],
+        [-16.2, 11.8], [-22.6, 11.5]],
+        stray: 1, fade: {x: [-24.3, 5.7], from: .6, to: .15}, rise: {h: 1, fall: 90, spread: 60, lip: .3}},
+      {edge: 'crisp', d: [[-24.8, 11.2], [-22.4, 8.5], [-17.1, 9.6], [-14.3, 12.3], [-18.6, 14], [-23.8, 13.4]], mat: 'silver', stray: .2,
+        rise: {h: 1.1, fall: 90, spread: 60, lip: .5}},
     ],
     on: 'the west end of the north bank, at the corner where it turns into the west crescent', why: 'a stone at a corner of the shore: where the bank turns, the water is held by a stone'},
   // the island (traced plane by plane off the low isle group under the cliff on the table's side, 04-table-side; edges crisp): a
