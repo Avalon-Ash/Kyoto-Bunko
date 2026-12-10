@@ -14,7 +14,7 @@
 // flat are one surface). A lobe without a rise is pattern only, flush. Under everything is the plane (Z = 0), one plane with the
 // lid: where lobes overlap the higher surface holds, and nothing is cut below the plane. Inlays follow the surface they lie in:
 // where it stands up they sit in a shallow seat, where it is flush they are flush.
-// Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id> like the crags it replaces. Its uv is not the
+// Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id>. Its uv is not the
 // lid's x, z: it carries the face (rock-common.js LOBE_FACE), the distance in from the outline and the share of cut gold.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
@@ -400,7 +400,7 @@ function crispFaceField(lobes, who, floored, nx, nz, X, Z) {
 
 /**
  * A ward's lobed rocks: its ROCKS table ({id, x, z, ...spec} per cluster). The part id is `rock-<id>`: the tests, the clip probe
- * and the doha measure find a ward's rocks by that prefix (crag-mesh.js writes the same one until every ward is moved).
+ * and the doha measure find a ward's rocks by that prefix.
  * @param {Array<{id: string, x: number, z: number} & Record<string, any>>} rocks
  */
 export const rocks = rocks => rocks.flatMap(({id, x, z, ...spec}) => meshRock(`rock-${id}`, x, z, spec));

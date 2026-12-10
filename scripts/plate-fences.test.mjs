@@ -9,7 +9,11 @@ import {dohaWards, nineWards, flatWards} from './lib/plate-test-helpers.mjs';
 import {measureDoha} from './plate-doha-measure.mjs';
 
 // Doha (docs/plans/2026-11-16-doha.md §4.3, §10): the pieces of the two pilot wards stay inside the plan's numbers. Range fences; they move when the plan does.
-const rockTotals = {W_FUSHIMI: [3, 5], W_NAKAGYO: [3, 5], W_HIGASHIYAMA: [2, 2], W_KITA: [2, 2], W_MINAMI: [3, 3], W_UKYO: [2, 2], W_SAKYO: [1, 1], W_YAMASHINA: [2, 2], W_NISHIKYO: [1, 1], W_KAMIGYO: [2, 2], W_SHIMOGYO: [2, 2]}; // since 2026-11-23 every ward's rocks are crags named rock-* (plan 2026-11-22 §9.11), so the measure counts them all
+// V4 §5.2: each cluster is one rock-* part, including any smaller lobes in that cluster.
+const rockTotals = {
+  W_FUSHIMI: 3, W_NAKAGYO: 3, W_HIGASHIYAMA: 2, W_KITA: 2, W_MINAMI: 3, W_UKYO: 2,
+  W_SAKYO: 1, W_YAMASHINA: 2, W_NISHIKYO: 1, W_KAMIGYO: 2, W_SHIMOGYO: 2,
+};
 for (const ward of dohaWards) test(`doha: ${ward} pieces keep the composition numbers`, () => {
   const m = measureDoha(ward);
   // Nakagyo is one shore of four long banks (plan §11.2): the cluster, piece-count, size and straight-run ranges are for the scattered wards.
@@ -20,8 +24,7 @@ for (const ward of dohaWards) test(`doha: ${ward} pieces keep the composition nu
   else if (flatWards[ward]) assert.ok(m.pieces >= flatWards[ward][0] && m.pieces <= flatWards[ward][1] && m.farHeads === 0, `shore pieces ${m.pieces}, mountain heads ${m.farHeads}`);
   else assert.ok(m.pieces >= 6 && m.pieces <= 14 && m.farHeads >= 3, `mountain heads ${m.farHeads} and shore pieces ${m.pieces - m.farHeads}`);
   for (const [c, n] of Object.entries(m.rocksPerCluster)) assert.ok(n <= 5, `${c}: ${n} rocks`);
-  const [lo, hi] = rockTotals[ward];
-  assert.ok(m.rocks >= lo && m.rocks <= hi, `${m.rocks} rocks, not ${lo}-${hi}`);
+  assert.equal(m.rocks, rockTotals[ward], `${ward} rock count`);
   if (!shore) assert.ok(m.largestPiece <= 4, `largest piece ${m.largestPiece}%`);
   assert.ok(m.piecesAndRocksShare >= (ward === 'W_KAMIGYO' ? 0 : flatWards[ward] ? 12 : nineWards.has(ward) ? 15 : 20) && m.piecesAndRocksShare <= (flatWards[ward] ? 30 : 35), `taken ${m.piecesAndRocksShare}%`);
   assert.ok(m.bareShare >= 35 && m.bareConnectedShare >= 70, `bare ${m.bareShare}%, connected ${m.bareConnectedShare}%`);
@@ -107,8 +110,8 @@ test('material table: every predicate the ground shader used gives the same answ
     recipeIsGold: m => m === 7 || m === 10 || m === 19 || m === 21 || m === 23,
   };
   const last = Math.max(...Object.values(MAT));
-  // The old shader's predicates (was) only knew ids 0..FROZEN_LAST; rows added since (B10 §2 hyomonAokin, 29) are new
-  // materials with no old answer to match, so the fence checks the frozen range and only asks that the table did not shrink.
+  // The old shader's predicates (was) only knew ids 0..FROZEN_LAST. Later rows have no old answer to match.
+  // Retired ids in that range (16 and 25–28) use the table's fallback row.
   const FROZEN_LAST = 28;
   assert.ok(last >= FROZEN_LAST, 'the table still covers every id the old shader knew');
   for (const id of Object.values(MAT)) assert.ok(MAT_LOOK[id], `MAT_LOOK has a row for material ${id}`);
@@ -147,7 +150,7 @@ test('material table: the renderer shader choices read the mesh columns and give
   const {MATERIALS, BOX_MATERIALS, GROUND_LID} = await import('../src/studies/toji/plate/three-pack.js');
   const {MESH_COAT} = await import('../src/studies/toji/plate/mat.js');
   const was = {
-    lacq: n => n === 'lacquer', rockP: n => /^rockPowder/.test(n), coat: n => n !== 'paper', shine: n => n !== 'paper' && n !== 'cord',
+    lacq: n => n === 'lacquer', coat: n => n !== 'paper', shine: n => n !== 'paper' && n !== 'cord',
     cls: n => n === 'inner' || n === 'tray' ? 0 : n === 'aogai' || n === 'coral' ? 2 : 1,
     powder: n => n === 'roofPowder', leaf: n => n === 'gold', woodSilver: n => n === 'silver',
   };
@@ -159,7 +162,6 @@ test('material table: the renderer shader choices read the mesh columns and give
     assert.equal(s.shine, was.shine(n), `${n}: takes the coat's shine`);
     if (!isPart) continue; // the rest only apply to a part's mesh (isPart in patchMaterial) or a tree's limbs
     assert.equal(s.shinnuri, was.lacq(n), `${n}: shin-nuri`);
-    assert.equal(s.rockPowder, was.rockP(n), `${n}: powder rock`);
     assert.equal(s.grain === 'powder', was.powder(n), `${n}: roof powder`);
     assert.equal(s.grain === 'leaf', was.leaf(n), `${n}: gold leaf`);
     assert.equal(s.wood === 'silver', was.woodSilver(n), `${n}: silver wood`);
