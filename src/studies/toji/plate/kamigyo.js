@@ -3,7 +3,7 @@
 // There is no ground laid outside the galleries (no shore, no bank, no mountain): the court is already a floor of silver, and the Gosho is
 // meant to be flat and still. Outside the galleries is bare lacquer and nashiji, and three bands of mist (behind the hall, left and right).
 import {MAT, hall, sandGarden, corridor, branchCourtTree as courtTree, petals, fruits, branchPine as pine, bird, suyari, grassTufts} from './vocab.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
@@ -11,31 +11,27 @@ import {composition} from './compose.js';
 // beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
 // (x, z). on: what it stands against; why: the reason it is there.
 export const ROCKS = [
-  // outside the west end of the south range: a pair, one big blunt olive block and a small gold stone standing off to its right and facing it, a gold step at the big one's left
-  {id: 'south-west-end', x: -320, z: 159, scale: 1.25,
-    crags: [
-      {seed: 6, blocks: [
-        {mat: 'olive', ridge: [[-6, -4, 17, 7.5], [0, -6, 22, 7.5], [6, -3, 17, 6.5]], top: .6, strata: {ang: .7, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-17, 2, 8, 5], [-12, 1, 10, 4.5]], strata: {ang: -.6, period: 3.6, amp: .45, w: 1}},
-        {mat: 'olive', ridge: [[-4, 6, 6, 4.5], [3, 7, 6, 4]]},
-      ], grooves: [{p: [[0, -10], [1, -3], [1, 3]], w: 2.2, depth: 2.8}]},
-      {at: [25, 5], blocks: [{mat: 'gold', ridge: [[0, 0, 9, 4.5], [3, 1, 6.5, 3.6]]}]},
+  // 02-table-top.webp, trace-kamigyo-south-west-end.py: rimmed arch, front stair, foot (far to near).
+  {id: 'south-west-end', x: -320, z: 159, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'gold', stray: .4, kiri: [{at: [14, -8], size: [10, 3]}], d: [[-17.3, 2.4], [-16.4, -12.0], [-15.1, -19.8], [-12.9, -25.8], [-8.4, -28.2], [-2.2, -27.6], [4.0, -29.4], [8.4, -30.6], [13.8, -30.0], [18.7, -28.8], [23.6, -28.2], [27.6, -23.4], [28.0, -13.2], [28.0, -4.2], [24.4, -5.4], [21.3, -7.8], [16.4, -14.4], [12.4, -18.0], [12.0, -7.2], [3.6, -3.0], [-4.0, 1.2], [-9.3, 6.0], [-12.9, 10.8], [-17.3, 12.0]],
+        rise: {h: 1.85, fall: 90, spread: 60, lip: .3}, hole: {at: [-5.8, -13.2], r: [3.1, 4.8], fill: 'ring', core: {r: [1.71, 2.64]}}},
+      {edge: 'crisp', stray: .4, kiri: [{at: [8, 4], size: [12, 3]}], d: [[-16.0, 6.6], [-13.3, -3.6], [-7.6, -9.6], [-3.1, -12.0], [4.4, -13.2], [7.6, -18.0], [12.4, -20.4], [17.8, -19.2], [19.6, -12.6], [24.0, -9.0], [28.0, -7.8], [26.7, -0.6], [22.2, 2.4], [21.3, 14.4], [17.8, 16.8], [16.4, 3.0], [13.3, 4.2], [13.8, 22.2], [9.3, 22.8], [7.1, 10.2], [0.0, 8.4], [-4.9, 15.0], [-10.2, 15.6], [-14.7, 15.0], [-16.4, 10.8]],
+        rise: {h: 2.05, fall: 90, spread: 60, lip: .45}},
+      {edge: 'crisp', stray: .5, fade: {x: [-28, 8.4], from: .3, to: 1}, d: [[-28.0, 19.8], [-25.3, 12.6], [-19.6, 11.4], [-16.0, 7.2], [-11.1, 7.2], [-7.6, 8.4], [-2.2, 6.0], [3.6, 7.2], [8.4, 10.2], [8.0, 22.2], [4.9, 25.8], [2.7, 19.8], [1.8, 29.4], [-2.2, 30.6], [-4.0, 22.2], [-9.8, 21.6], [-12.9, 27.0], [-17.8, 26.4], [-18.2, 21.0], [-23.1, 21.6], [-24.0, 27.0], [-27.6, 26.4]],
+        rise: {h: 2.15, fall: 90, spread: 60, lip: .35}},
     ],
-    lines: [[[0, -6], [-1, -1], [-3, 4]], [[6, -3], [8, 2]], [[-6, -4], [-8, 1], [-9, 5]], [[-15, 1], [-16, 4]], [[25, 2], [26, 5]]],
-    kiri: [{at: [-3, -2], cols: 2, rows: 2, turn: .2}],
-    pebbles: [[-22, 9, 3, 1.8, .8, .2, 'silver'], [6, 12, 3.2, 1.9, .8, -.2, 'olive'], [14, 8, 2.2, 1.5, .6, .3, 'silver'], [34, 4, 2, 1.4, .6, 0, 'olive']],
     on: 'the outside of the west end of the south range, in the bare rim', why: 'the stone a long wall ends on: the gallery is closed at its end by a stone, and the stone is all the ground this ward lays outside it'},
-  // outside the east end of the south range: a thin pale silver spire that leans to the left, its tail running low to the right foot, an olive fin behind and a gold step in front
-  {id: 'south-east-end', x: 308, z: 162, scale: 1.2,
-    crags: [
-      {seed: 2, blocks: [
-        {mat: 'olive', ridge: [[8, -6, 10, 5], [2, -9, 15, 4.5]], strata: {ang: 1.0, period: 4, amp: .55, w: 1}},
-        {mat: 'silver', ridge: [[14, 4, 5, 4.5], [8, 0, 11, 5], [2, -4, 18, 4.8], [-4, -8, 25, 4]], q: .9},
-        {mat: 'gold', ridge: [[-12, 3, 7, 5], [-4, 5, 9, 5]], strata: {ang: .1, period: 3.4, amp: .45, w: 1}},
-      ], grooves: [{p: [[3, -9], [3, -4], [4, 1]], w: 1.8, depth: 2.4}]},
+  // 04-table-side.webp, trace-kamigyo-south-east-end.py: rimmed crown, west shelf, blunt toe (far to near).
+  {id: 'south-east-end', x: 308, z: 162, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', stray: .4, kiri: [{at: [-4, -4], size: [8, 3]}], d: [[-13.4, -2.5], [-9.2, -6.6], [-5.8, -11.5], [-3.1, -14.0], [2.4, -15.6], [8.6, -16.4], [13.4, -15.6], [15.4, -13.2], [18.8, -10.7], [20.2, -6.6], [22.3, -4.1], [26.4, -1.6], [25.7, 0.8], [21.6, 1.6], [18.2, 1.6], [16.8, 4.1], [14.7, 3.3], [11.3, 4.1], [3.1, 5.8], [-4.5, 4.9], [-10.6, 3.3]],
+        rise: {h: 2.1, fall: 90, spread: 60, lip: .35}, hole: {at: [12.0, -9.0], r: [2.7, 2.5], fill: 'ring', core: {r: [1.49, 1.38]}}},
+      {edge: 'crisp', stray: .5, fade: {x: [-26.4, 17.5], from: .3, to: 1}, d: [[-26.4, -4.1], [-24.3, -5.8], [-18.8, -5.8], [-15.4, -7.4], [-10.6, -6.6], [-6.5, -7.4], [-3.1, -9.0], [0.3, -8.2], [3.1, -3.3], [6.5, -0.8], [12.0, -0.8], [16.8, 1.6], [17.5, 4.1], [11.3, 5.8], [5.8, 5.8], [-0.3, 6.6], [-8.6, 8.2], [-14.7, 4.9], [-16.8, 1.6], [-22.9, 2.5], [-25.0, 0.8]],
+        rise: {h: 2.05, fall: 90, spread: 60, lip: .3}},
+      {edge: 'crisp', stray: .45, kiri: [{at: [-10, 10], size: [10, 3]}], d: [[-23.6, 12.3], [-21.6, 9.9], [-16.8, 7.4], [-12.7, 6.6], [-10.6, 4.1], [-7.2, 3.3], [-3.1, 4.1], [0.3, 5.8], [2.4, 7.4], [5.1, 9.0], [5.8, 10.7], [1.7, 12.3], [-1.0, 14.8], [-4.5, 14.8], [-7.2, 13.2], [-9.9, 14.0], [-12.7, 16.4], [-16.1, 16.4], [-19.5, 15.6], [-22.3, 15.6]],
+        rise: {h: 1.7, fall: 90, spread: 60, lip: .4}},
     ],
-    lines: [[[-4, -8], [0, -4], [4, 0], [8, 3]], [[2, -9], [1, -4]], [[-10, 3], [-12, 6]], [[-4, 5], [1, 7], [6, 7]]],
-    pebbles: [[-20, 8, 3.2, 1.9, .8, .2, 'silver'], [0, 12, 2.4, 1.6, .7, -.3, 'olive'], [18, 8, 3, 1.8, .8, .1, 'silver'], [24, 1, 2, 1.4, .6, 0, 'silver']],
     on: 'the outside of the east end of the south range, in the bare rim', why: 'the pair to the west stone: the two stones mark the two ends of the wall'},
 ];
 
@@ -48,7 +44,7 @@ export const kamigyo = composition([
   () => suyari('mist-west', -338, -185, -199, 12, 3),
   () => suyari('mist-back', -118, 122, -183, 12, 5),
   () => suyari('mist-east', 157, 337, -177, 13, 8),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => hall('shishinden', 0, -106, 153, 59, {wallH: 38, bays: 9}),
   () => corridor('west-gallery', -293, -181, 44, {height: 27}),
   () => corridor('east-gallery', 181, 293, 44, {height: 27}),
