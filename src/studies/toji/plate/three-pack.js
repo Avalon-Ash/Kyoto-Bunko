@@ -11,6 +11,7 @@ import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geom
 import {BOX_VERTEX} from './box.js';
 import {limbMesh, stampInstances, STAMP_INSTANCE} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
+import {LOBE_FACE} from './rock-common.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -523,6 +524,31 @@ float kyotoKiriGlint(vec3 nw,vec2 tilt,float cov,vec3 keyDir,vec3 viewDir,float 
   float spec=pow(max(dot(nf,hk),1e-4),K_KIRI_SPEC_EXP);
   return cov*spec*K_KIRI_GLINT*mix(1.,K_KIRI_NIGHT_GLINT,night);
 }`;
+
+/**
+ * A lobed rock's face (mat.js lobe; three-renderer.js reads it after PART_KIRIKANE_GLSL, whose diamonds and glint it reuses). uv is
+ * (distance in from the outline, share of cut gold), written by rock-mesh.js; the numbers are rock-common.js LOBE_FACE.
+ */
+export const PART_LOBE_GLSL = `
+uniform float uPx;
+varying vec2 vLobeUv, vLobeXZ;
+const float K_LOBE_LIP=${glslFloat(LOBE_FACE.lip)}, K_LOBE_CLEAR=${glslFloat(LOBE_FACE.clear)}, K_LOBE_CELL=${glslFloat(LOBE_FACE.cell)};
+const float K_LOBE_BAND=${glslFloat(LOBE_FACE.band)}, K_LOBE_BAND_FLOOR=${glslFloat(LOBE_FACE.bandFloor)}, K_LOBE_GRAIN=${glslFloat(LOBE_FACE.grain)};
+const float K_LOBE_CLEAR_FADE=.6; // the clean band's inner edge is not a ruled line: the flecks come in over this width
+const float K_LOBE_LIP_LIFT=.5; // how much paler the lacquer is at the outline than in the lobe (the piece's lip)
+const vec2 K_LOBE_BAND_STRETCH=vec2(1.,.4); // the bands run long and narrow, along the lid's width
+const float K_LOBE_GRAIN_AMT=.8, K_LOBE_GRAIN_COVER=.55; // how thick the grains of an inlay's floor lie, and how much they cover its ground
+const float K_LOBE_FLOOR_RIM=.6, K_LOBE_FLOOR_RIM_SHADE=.72; // an inlay's floor is a little deeper in tone along its rim, over this width
+float kyotoLobeNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+vec2(1.,1.)),f.x),f.y);
+}
+// How much cut gold lies here: the ward's groups (uv.y), gathered into drifting bands, none in the clean band inside the outline.
+float kyotoLobeAmount(){
+  float band=kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*K_LOBE_BAND_STRETCH)*.65+kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*2.3+7.1)*.35;
+  return vLobeUv.y*mix(K_LOBE_BAND_FLOOR,1.,smoothstep(.38,.68,band))*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
+}
+float kyotoLobeLip(){ return 1.-smoothstep(0.,K_LOBE_LIP,vLobeUv.x); }`;
 
 const TREE_MOTION_CORE_GLSL = `
 uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;

@@ -1,5 +1,6 @@
 // What the two rock builders share while both exist (docs/plans/2026-12-06-rocks-v4.md §5.2): crag-mesh.js (the upright crags) and
-// rock-mesh.js (the lobed rocks). The footprint of a height field on a grid, and the cut-gold square laid on a rock's face.
+// rock-mesh.js (the lobed rocks). The footprint of a height field on a grid, the cut-gold square laid on a crag's face, and the
+// numbers of a lobed rock's face that its mesh and its shader both read.
 // Pure geometry, no imports.
 
 /**
@@ -8,6 +9,20 @@
  * depends on `size` (a gap of about a third of a square). `lift` is how far a square lies above the face it is laid on.
  */
 export const KIRI_TILE = Object.freeze({size: 2.1, pitch: 2.75, lift: .16, /** a group's turn when its entry gives none */ turn: .3});
+/**
+ * The face of a lobed rock (rock-mesh.js writes it into each vertex's uv, three-pack.js turns it into the shader's constants; lid
+ * units unless said). Measured on the close photo of the piece (rock-front.jpg): a lobe is ~50 flecks wide, a fleck about .4 across.
+ *   cap        the distance to a lobe's visible outline is counted up to here (uv.x); a flat block is merged only where all of it is
+ *              this far in, so the bands below are never smeared across a large quad. Must exceed lip and clear.
+ *   lip        the paler lacquer lip just inside every outline fades out over this width
+ *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
+ *   cell       the spacing of the fine cut-gold diamonds (a fleck's width follows from it in the shader)
+ *   reach      a group of cut gold written in the ward's file (its KIRI_TILE grid read as an area) thins out over this distance
+ *   stray      the share of flecks, away from any group, that still lie scattered over the face (uv.y)
+ *   band, bandFloor  the flecks gather in drifting bands this far apart; between bands this share of them remains
+ *   grain      the spacing of the grains of gold in an inlay's floor
+ */
+export const LOBE_FACE = Object.freeze({cap: 1.8, lip: 1.5, clear: .8, cell: .9, reach: 4, stray: .35, band: 7, bandFloor: .25, grain: .32});
 /**
  * A rock part's footprint for the bake and for picking: its outline loops are simplified to within `tol` units (a few dozen
  * points), each drawn with this much shishiai swell (`soft`) and crisp relief (`crisp`); the part's anchor stands `back` units

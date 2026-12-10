@@ -11,10 +11,11 @@
 // flat are one surface). A lobe without a rise is pattern only, flush. Under everything is the plane (Z = 0), one plane with the
 // lid: where lobes overlap the higher surface holds, and nothing is cut below the plane. Inlays follow the surface they lie in:
 // where it stands up they sit in a shallow seat, where it is flush they are flush.
-// Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id> like the crags it replaces.
+// Pure geometry. Returns one plate part per cluster (`mesh` + `fills`), named rock-<id> like the crags it replaces. Its uv is not the
+// lid's x, z: it carries the face (rock-common.js LOBE_FACE), the distance in from the outline and the share of cut gold.
 import {MAT} from './mat.js';
 import {KIND, basePart} from './vocab.js';
-import {KIRI_TILE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-common.js';
+import {KIRI_TILE, LOBE_FACE, ROCK_FOOTPRINT, outlines, polyArea, simplify} from './rock-common.js';
 
 /** The pattern's outlines: how far a written outline moves in and out (share of the lobe's width) and the wavelength of that
  * (lid units): the cloud-head notches of the drawing. */
@@ -33,16 +34,14 @@ export const NIKU = Object.freeze({spread: 60, blend: .25, shoulder: 1.6, should
 /** An inlay in a built-up face: the seat's depth (never more than seatShare of the surface there), the width its side falls over,
  * and how far its edge wanders (share of its radius), so it is a pocket in the lacquer, not a jeweller's setting. */
 export const SEAT = Object.freeze({depth: .3, seatShare: .5, side: .6, wander: .18});
-/** Cut gold is laid only where the surface is this flat (the y of its normal) and this far in from the lobe's outline (lid units). */
-const KIRI_FLAT = .985, KIRI_EDGE = 1.5;
 /** The grid: samples `step` apart; a block of `block` cells that is one plane is meshed as two triangles. */
 const STEP = .5, BLOCK = 4;
 /** How many points a written outline is rounded into, per written point (a closed Catmull-Rom curve through the points). */
 const ROUND = 3;
 /** How far two samples of one plane may differ from it and still be meshed as one block (lid units). */
 const PLANE_TOL = .02;
-const BODY = {olive: MAT.rockOlive, gold: MAT.rockGold, silver: MAT.rockSilver};
-const FLOOR = {gold: MAT.hyomonGold, aogai: MAT.aogai};
+const BODY = {olive: MAT.rockLobeOlive, gold: MAT.rockLobeGold, silver: MAT.rockLobeSilver};
+const FLOOR = {gold: MAT.rockLobeFloor, aogai: MAT.aogai};
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -125,6 +124,24 @@ function scaled(spec) {
  * Per lobe: its outline (the written one given its notches, then rounded), bounds, material, inlay and cut gold; and, when it
  * has a rise, its ridge, the togidashi part of its outline (`flush`, segments), and per outline segment how far it is togidashi.
  */
+/** A group of cut gold written in a ward's file (a KIRI_TILE grid, its `drop` ignored) read as the area its flecks gather in. */
+const kiriArea = (g, cx, cz) => {
+  const t = g.turn ?? KIRI_TILE.turn;
+  const hx = g.cols * KIRI_TILE.pitch / 2, hz = g.rows * KIRI_TILE.pitch / 2;
+  return {x: cx + g.at[0], z: cz + g.at[1], c: Math.cos(t), s: Math.sin(t), hx, hz, far: Math.hypot(hx, hz) + LOBE_FACE.reach};
+};
+/** How much of a lobe's cut gold lies at (x, z): LOBE_FACE.stray away from its groups, all of it inside one, thinning between. */
+function kiriShare(groups, x, z) {
+  let m = 0;
+  for (const g of groups) {
+    const dx = x - g.x, dz = z - g.z;
+    if (Math.abs(dx) > g.far || Math.abs(dz) > g.far) continue;
+    const u = Math.max(0, Math.abs(g.c * dx + g.s * dz) - g.hx), v = Math.max(0, Math.abs(-g.s * dx + g.c * dz) - g.hz);
+    m = Math.max(m, 1 - smooth(Math.hypot(u, v) / LOBE_FACE.reach));
+  }
+  return LOBE_FACE.stray + (1 - LOBE_FACE.stray) * m;
+}
+
 function lobeFields(spec, cx, cz) {
   return spec.lobes.map((l, k) => {
     const seed = k * 13.7 + cx * .37 + cz * .11, raw = l.d.map(([x, z]) => [x + cx, z + cz]), b0 = boxOf(raw);
@@ -133,7 +150,7 @@ function lobeFields(spec, cx, cz) {
       mat: FLOOR[l.hole.fill]};
     if (l.hole && !hole.mat) throw new Error(`rock: unknown hole fill ${l.hole.fill}`);
     if (hole) hole.wander = driftField(hole.x * 3.1 + hole.z, Math.min(hole.rx, hole.rz) * 1.4);
-    const f = {d, seg, box: boxOf(d), hole, mat: BODY[l.mat ?? spec.body], kiri: l.kiri ?? [], rise: null};
+    const f = {d, seg, box: boxOf(d), hole, mat: BODY[l.mat ?? spec.body], kiri: (l.kiri ?? []).map(g => kiriArea(g, cx, cz)), rise: null};
     if (l.rise) {
       const {ridge, h, fall, spread = NIKU.spread} = l.rise;
       if (!(h > 0) || !(ridge?.length >= 2) || !Number.isFinite(fall)) throw new Error(`rock: lobe ${k}'s rise needs a ridge, a height and a fall`);
@@ -230,7 +247,41 @@ export function rockField(cx, cz, spec0) {
       floored[n] = 1;
     }
   });
-  return {lobes, hs, who, floored, x0, z0, nx, nz, step: STEP};
+  const {edge, share} = faceField(lobes, who, floored, nx, nz, X, Z);
+  return {lobes, hs, who, floored, edge, share, x0, z0, nx, nz, step: STEP};
+}
+
+/**
+ * What the face shows at each sample (rock-common.js LOBE_FACE; meshRock writes it into the uv): `edge` the distance in from the
+ * outline the sample shows, counted up to cap, and `share` how much of its lobe's cut gold lies there. A sample is on an outline
+ * where a neighbour is off the pattern, on the other side of an inlay's edge, or of a lobe it lies over; the count then runs only
+ * through samples of its own lobe and kind, so an outline is not echoed on the lobe under it. Two chamfer passes over the grid.
+ */
+function faceField(lobes, who, floored, nx, nz, X, Z) {
+  const W = nx + 1, N = W * (nz + 1), edge = new Float32Array(N), share = new Float32Array(N), cap = LOBE_FACE.cap, D = STEP * Math.SQRT2;
+  // A sample's lobe and kind as one number (-1 off the pattern); a later lobe has the larger key, and lies over the earlier.
+  const key = new Int16Array(N);
+  for (let n = 0; n < N; n++) key[n] = who[n] < 0 ? -1 : who[n] * 2 + floored[n];
+  const shows = (k, m) => key[m] < 0 || (key[m] & 1) !== (k & 1) || key[m] >> 1 < k >> 1;
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const n = j * W + i, k = key[n];
+    if (k < 0) continue;
+    const seed = i === 0 || j === 0 || i === nx || j === nz || shows(k, n - 1) || shows(k, n + 1) || shows(k, n - W) || shows(k, n + W);
+    edge[n] = seed ? STEP / 2 : cap;
+    if (!floored[n]) share[n] = kiriShare(lobes[who[n]].kiri, X(i), Z(j));
+  }
+  const pass = (n, k, m, w) => { if (key[m] === k && edge[m] + w < edge[n]) edge[n] = edge[m] + w; };
+  for (let j = 1; j < nz; j++) for (let i = 1; i < nx; i++) {
+    const n = j * W + i, k = key[n];
+    if (k < 0 || edge[n] < STEP) continue;
+    pass(n, k, n - 1, STEP); pass(n, k, n - W, STEP); pass(n, k, n - W - 1, D); pass(n, k, n - W + 1, D);
+  }
+  for (let j = nz - 1; j > 0; j--) for (let i = nx - 1; i > 0; i--) {
+    const n = j * W + i, k = key[n];
+    if (k < 0 || edge[n] < STEP) continue;
+    pass(n, k, n + 1, STEP); pass(n, k, n + W, STEP); pass(n, k, n + W + 1, D); pass(n, k, n + W - 1, D);
+  }
+  return {edge, share};
 }
 
 /**
@@ -246,14 +297,15 @@ export const rockSteps = list => list.map(rock => () => rocks([rock]));
  * A cluster. spec:
  *   body    'olive' | 'gold' | 'silver': the powder of its lobes (one leads a cluster)
  *   lobes   far to near (a later lobe holds the pattern where it covers): [{d: [[dx, dz]...], mat?, rise?: {ridge: [[dx, dz]...],
- *           h, fall, spread?}, hole?: {at, r: [rx, rz], turn?, fill: 'gold' | 'aogai'}, kiri?: [{at, cols, rows, turn?, drop?: number[]}]}].
+ *           h, fall, spread?}, hole?: {at, r: [rx, rz], turn?, fill: 'gold' | 'aogai'}, kiri?: [{at, cols, rows, turn?}]}]: kiri is where the
+ *           lobe's fine cut gold gathers (an area of cols x rows KIRI_TILE pitches; the flecks themselves are the shader's).
  *           d is written point by point and given its notches and rounded here.
  *   scale   enlarges the plan
  */
 export function meshRock(id, cx, cz, spec0) {
   if (typeof id !== 'string' || !id) throw new Error(`meshRock: invalid id ${id}`);
   if (![cx, cz].every(Number.isFinite) || !spec0.lobes?.length || !BODY[spec0.body]) throw new Error(`meshRock(${id}): invalid parameters`);
-  const {lobes, hs, who, floored, x0, z0, nx, nz} = rockField(cx, cz, spec0), W = nx + 1;
+  const {lobes, hs, who, floored, edge, share, x0, z0, nx, nz} = rockField(cx, cz, spec0), W = nx + 1;
   const X = i => x0 + i * STEP, Z = j => z0 + j * STEP;
   const H = (i, j) => hs[clamp(j, 0, nz) * W + clamp(i, 0, nx)];
   const on = n => who[n] >= 0 || hs[n] > 0;
@@ -263,24 +315,24 @@ export function meshRock(id, cx, cz, spec0) {
     const gx = -(H(i + 1, j) - H(i - 1, j)) / (2 * STEP), gz = -(H(i, j + 1) - H(i, j - 1)) / (2 * STEP), r = 1 / Math.sqrt(gx * gx + 1 + gz * gz), n = (j * W + i) * 3;
     normals[n] = gx * r; normals[n + 1] = r; normals[n + 2] = gz * r;
   }
-  const nrm = (i, j) => { const n = (clamp(j, 0, nz) * W + clamp(i, 0, nx)) * 3; return [normals[n], normals[n + 1], normals[n + 2]]; };
   const matOf = n => floored[n] ? lobes[who[n]].hole.mat : lobes[Math.max(0, who[n])].mat;
   const out = new Map();
   const quad = (mat, i0, j0, n) => {
     const list = out.get(mat) ?? out.set(mat, []).get(mat);
     const flip = Math.abs(H(i0, j0) - H(i0 + n, j0 + n)) > Math.abs(H(i0 + n, j0) - H(i0, j0 + n));
-    const i1 = i0 + n, j1 = j0 + n, put = (a, b) => { const k = (b * W + a) * 3; list.push(X(a), hs[b * W + a] + NIKU.lift, Z(b), normals[k], normals[k + 1], normals[k + 2], X(a), Z(b)); };
+    const i1 = i0 + n, j1 = j0 + n, put = (a, b) => { const k = (b * W + a) * 3; list.push(X(a), hs[b * W + a] + NIKU.lift, Z(b), normals[k], normals[k + 1], normals[k + 2], edge[b * W + a], share[b * W + a]); };
     if (flip) { put(i0, j0); put(i0, j1); put(i1, j0); put(i1, j0); put(i0, j1); put(i1, j1); }
     else { put(i0, j0); put(i1, j1); put(i1, j0); put(i0, j0); put(i0, j1); put(i1, j1); }
   };
   for (let j = 0; j < nz; j += BLOCK) for (let i = 0; i < nx; i += BLOCK) {
     // A block that is one plane of one material, one ring of samples round it included (so its normals are that plane's and its
-    // edges meet the cells beside it), all on the pattern, is two triangles; anything else is meshed cell by cell.
+    // edges meet the cells beside it), all on the pattern and all clear of the outline's bands (LOBE_FACE.cap), is two triangles;
+    // anything else is meshed cell by cell.
     const k0 = j * W + i, h0 = hs[k0], gx = H(i + 1, j) - h0, gz = H(i, j + 1) - h0, m0 = on(k0) ? matOf(k0) : -1;
     let level = m0 >= 0;
     for (let b = -1; b <= BLOCK + 1 && level; b++) for (let a = -1; a <= BLOCK + 1 && level; a++) {
       const ii = clamp(i + a, 0, nx), jj = clamp(j + b, 0, nz), k = jj * W + ii;
-      level = on(k) && Math.abs(hs[k] - (h0 + gx * (ii - i) + gz * (jj - j))) < PLANE_TOL && matOf(k) === m0;
+      level = on(k) && edge[k] >= LOBE_FACE.cap && Math.abs(hs[k] - (h0 + gx * (ii - i) + gz * (jj - j))) < PLANE_TOL && matOf(k) === m0;
     }
     if (level) { quad(m0, i, j, BLOCK); continue; }
     for (let b = 0; b < BLOCK; b++) for (let a = 0; a < BLOCK; a++) {
@@ -293,28 +345,7 @@ export function meshRock(id, cx, cz, spec0) {
       quad(c.every(q => floored[q]) ? matOf(c[0]) : lobes[Math.max(0, who[kk])].mat, ci, cj, 1);
     }
   }
-  // Cut gold: each square a thin plate on a lobe's face, following its slope; a square that would reach the lobe's outline, an
-  // inlay or another lobe is left out. (Phase 2 of the brief replaces it.)
-  const at = (x, z) => {
-    const fi = clamp((x - x0) / STEP, 0, nx), fj = clamp((z - z0) / STEP, 0, nz), i = Math.min(Math.floor(fi), nx - 1), j = Math.min(Math.floor(fj), nz - 1), u = fi - i, v = fj - j;
-    const r = Math.round(fi), q = Math.round(fj), n = q * W + r;
-    return {h: H(i, j) * (1 - u) * (1 - v) + H(i + 1, j) * u * (1 - v) + H(i, j + 1) * (1 - u) * v + H(i + 1, j + 1) * u * v, n: nrm(r, q), k: who[n], f: floored[n]};
-  };
-  const tileV = [], half = KIRI_TILE.size / 2;
-  lobes.forEach((l, li) => { for (const g of l.kiri) {
-    const gx = cx + g.at[0], gz = cz + g.at[1], c = Math.cos(g.turn ?? KIRI_TILE.turn), s = Math.sin(g.turn ?? KIRI_TILE.turn);
-    for (let r = 0; r < g.rows; r++) for (let q = 0; q < g.cols; q++) {
-      if (g.drop?.includes(r * g.cols + q)) continue;
-      const lx = (q - (g.cols - 1) / 2) * KIRI_TILE.pitch, lz = (r - (g.rows - 1) / 2) * KIRI_TILE.pitch, x = gx + c * lx - s * lz, z = gz + s * lx + c * lz;
-      const co = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [x + (c * a - s * b) * half, z + (s * a + c * b) * half]);
-      const ok = [[x, z], ...co].every(([px, pz]) => { const p = at(px, pz); return p.k === li && !p.f && p.n[1] >= KIRI_FLAT && inside(l.seg, px, pz) > KIRI_EDGE && !(l.hole && holeOut(l.hole, px, pz) < KIRI_EDGE); });
-      if (!ok) continue;
-      const ys = co.map(([px, pz]) => at(px, pz).h + NIKU.lift + KIRI_TILE.lift);
-      for (const k of [0, 1, 2, 0, 2, 3]) tileV.push(co[k][0], ys[k], co[k][1], 0, 1, 0, co[k][0], co[k][1]);
-    }
-  } });
   const mesh = [...out.entries()].map(([mat, vertices]) => ({mat, vertices}));
-  if (tileV.length) mesh.push({mat: MAT.kirikane, vertices: tileV});
   // The footprint is the pattern (the plane under it is part of the rock).
   const foot = new Float32Array(hs.length);
   for (let n = 0; n < foot.length; n++) foot[n] = on(n) ? 1 : 0;

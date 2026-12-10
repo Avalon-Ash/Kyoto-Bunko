@@ -12,7 +12,10 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   // Doha rocks (pilot wards only): one raised form of fine pale powder, gold or silver, with grooves along its grain; no cut-gold squares.
   rockGold: 25, rockSilver: 26,
   // The crags (the two pilot wards): a blue-gold body (pale olive gold) and the fine pale-gold lines drawn over their faces.
-  rockOlive: 27, rockLine: 28, hyomonAokin: 29};
+  rockOlive: 27, rockLine: 28, hyomonAokin: 29,
+  // The lobed rocks (rock-mesh.js): togidashi lacquer bodies with fine cut gold in them (olive, gold, silver), and the granular gold in
+  // the floor of an inlay. The crags keep 25-28 until every ward has moved to lobed rocks.
+  rockLobeOlive: 30, rockLobeGold: 31, rockLobeSilver: 32, rockLobeFloor: 33};
 
 /**
  * MAT_LOOK: one row per material, one column per property. It is the only place a material's look on the lid is decided; the ground
@@ -67,11 +70,14 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   rock       'gold': the body of a cut-foil mound (the stone wall), with gold foil; null otherwise. The silver kind went
  *              with rock() (2026-11-24); three-renderer.js has no silver branch, and a fence test keeps the column gold or null.
  *   rockPowder a ward's crag (crag-mesh.js): fine pale powder in one raised form, no foil.
- *   grain      'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood (three-pack.js PART_POWDER_GLSL); null none.
+ *   lobe       a lobed rock (rock-mesh.js; its uv carries the distance to the outline and the share of cut gold, rock-common.js
+ *              LOBE_FACE): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
+ *              granular gold of an inlay's floor; null otherwise.
+ *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood (three-pack.js PART_POWDER_GLSL); null none.
  *   wood       a tree's limbs in this material are 'silver' wood (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, grain: null, wood: 'gold'};
+const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, rockPowder: false, lobe: null, grain: null, wood: 'gold'};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
@@ -154,6 +160,16 @@ export const MAT_LOOK = Object.freeze({
     {name: 'rockPowderOlive', color: '#9a8d5c', paint: '#8c8052', metalness: .8, roughness: .6, clearcoat: .25, clearcoatRoughness: .15, flake: .15, rockPowder: true}),
   [MAT.rockLine]: look({refColour: '#f0d98c'},
     {name: 'rockPowderLine', color: '#f0d98c', paint: '#e6cf80', metalness: .9, roughness: .4, clearcoat: .2, clearcoatRoughness: .15, flake: .1, rockPowder: true}),
+  // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
+  // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
+  [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
+    {name: 'rockLobeOlive', color: '#6f6548', paint: '#6f6548', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+  [MAT.rockLobeGold]: look({refColour: '#9a7a44'},
+    {name: 'rockLobeGold', color: '#806a40', paint: '#806a40', metalness: .38, roughness: .48, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+  [MAT.rockLobeSilver]: look({tone: 'silver', refColour: '#8e8a7e'},
+    {name: 'rockLobeSilver', color: '#7a776c', paint: '#7a776c', metalness: .38, roughness: .45, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+  [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},
+    {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0, lobe: 'floor'}),
 });
 /** A material's row in MAT_LOOK; an id the table does not list reads row 0 (the plain ground's). Read rows through this. */
 export const lookOf = mat => MAT_LOOK[mat] ?? MAT_LOOK[0];
