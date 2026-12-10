@@ -8,7 +8,7 @@
 //   behind the shoin  bare lacquer and the mist: nothing is laid there.
 import {pond, hall, moonDeck, moon, steppingStones, lantern, branchPine as pine, bird, suyari, bambooFence} from './vocab.js';
 import {tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 /// The shores, far to near (a later piece lies over an earlier one). Each outline is written as a few broad lobes (a big lobe 40-70 wide,
@@ -34,24 +34,16 @@ const SHORES = [
   {p: [[186, 128], [198, 120], [206, 118], [214, 111], [222, 108], [228, 102], [236, 98], [252, 92], [268, 98], [284, 92], [300, 100], [314, 98], [324, 108], [340, 112], [350, 128], [352, 146],
     [346, 168], [350, 186], [338, 204], [316, 212], [290, 214], [262, 208], [240, 214], [216, 210], [196, 200], [186, 178], [181, 165], [187, 142]], tone: 'gold', seed: 65},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
+// Rocks traced from the lacquer photographs, with the far planes continuing beneath the near ones.
 export const ROCKS = [
-  // east of the shore lantern, on the south-east shore: a long slab that leans to the right, low at its left foot and steep at its high back-right end, a gold shoulder at the left, silver in front
-  {id: 'east-stone', x: 330, z: 182, scale: 1.45,
-    crags: [
-      {seed: 7, blocks: [
-        {mat: 'olive', ridge: [[-14, 6, 5, 4.6], [-8, 1, 12, 5.3], [-2, -3, 19, 5], [6, -7, 25, 4.5], [10, -10, 28, 4]], strata: {ang: .8, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'gold', ridge: [[-11, -4, 9, 4.8], [-6, -7, 13, 4.6]], strata: {ang: .6, period: 3.6, amp: .5, w: 1}},
-        {mat: 'silver', ridge: [[4, 3, 10, 5], [11, 1, 8, 4.5]], q: .85},
-        {mat: 'olive', ridge: [[-2, 8, 5, 4.5], [6, 9, 5, 4]]},
-      ], grooves: [{p: [[3, -12], [3, -6], [2, 0]], w: 2.4, depth: 3.2}]},
+  // left lid, upright stone behind the rim; 01-lids-pair.webp pixels in trace-nishikyo-east-stone.py.
+  {id: 'east-stone', x: 330, z: 182, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [5, -10], size: [6, 4]}], d: [[-8.9, -4.8], [-7.4, -13.1], [-5.4, -15.9], [-3.2, -16.5], [-4.2, -19.0], [-1.2, -20.2], [3.2, -19.9], [7.4, -21.6], [11.1, -23.6], [16.1, -24.2], [17.3, -22.7], [17.0, -9.5], [16.3, -7.7], [12.4, -4.8], [11.6, 7.8], [11.4, 13.2], [11.0, 12.9], [10.4, 10.4], [10.1, 8.3], [9.9, 6.5], [6.2, -2.6], [5.7, -4.3], [-2.7, -2.0]], rise: {h: 1.5, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'gold', stray: .4, fade: {x: [-21, 11.4], from: 1, to: .6}, d: [[-20.8, 0.6], [-15.8, -1.4], [-11.1, -2.6], [-6.4, -6.0], [-1.7, -8.2], [2.2, -11.1], [5.4, -11.4], [7.7, -8.8], [8.6, -4.0], [7.7, 2.8], [8.6, 3.1], [10.1, 7.4], [11.4, 9.2], [11.4, 13.1], [6.2, 16.2], [-0.5, 14.8], [-5.7, 15.1], [-7.6, 15.5], [-7.7, 13.2], [-8.6, 11.9], [-18.0, 9.9], [-21.0, 12.8]], rise: {h: 1.7, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .4, d: [[5.7, 1.4], [7.2, -3.7], [9.6, -7.4], [14.6, -9.4], [17.0, -10.8], [20.0, -11.1], [21.0, -9.1], [19.5, -5.1], [16.3, -0.9], [16.6, 2.0], [18.3, 4.8], [17.5, 6.8], [13.1, 6.8], [12.3, 7.4], [12.2, 15.8], [11.6, 15.1], [11.4, 13.9], [11.3, 8.2], [10.1, 8.8], [6.2, 6.3]], rise: {h: 1.65, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', stray: .12, d: [[-7.7, 15.3], [-4.9, 11.6], [-2.7, 9.4], [0.7, 8.5], [4.4, 8.8], [8.4, 11.1], [11.6, 14.2], [12.4, 16.2], [9.4, 19.0], [4.2, 22.2], [1.2, 24.2], [-3.0, 23.3], [-5.2, 21.0], [-7.2, 19.9]], rise: {h: 1.7, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[10, -10], [6, -6], [1, -2], [-4, 3]], [[6, -7], [9, -2], [10, 3]], [[-14, -4], [-16, 1]], [[11, 1], [13, 5]], [[-2, 8], [3, 10]]],
-    kiri: [{at: [-6, -4], cols: 2, rows: 3, turn: .6}],
-    pebbles: [[-17, 11, 3, 1.8, .8, .2, 'silver'], [6, 13, 3.4, 2, .9, -.2, 'olive'], [12, 13, 2.2, 1.5, .6, .3, 'silver']],
     on: 'the south-east shore, east of the stone lantern at the water\'s edge', why: 'the lantern has a stone to lean its light toward; the garden\'s east edge is closed by it'},
 ];
 
@@ -67,7 +59,7 @@ export const nishikyo = composition([
   () => suyari('mist-sky', -300, -72, -201, 13, 9),
   // Behind the new shoin, between it and the far pine: the last roof of the line rises out of the mist.
   () => suyari('mist-bank', 96, 320, -86, 12, 3),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   () => hall('old-shoin', -205, -99, 80, 33, {wallH: 27, group: 'old-shoin'}),
   () => hall('middle-shoin', -18, -65, 75, 31, {wallH: 25}),
   () => hall('new-shoin', 144, -29, 62, 29, {wallH: 24}),

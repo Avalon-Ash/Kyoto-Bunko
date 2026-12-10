@@ -6,6 +6,12 @@
 - `main`＝`origin/main`（12-01 時 `51913e0`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
 - B10 做完。12-06 視覺收尾（已回 `main`）：金閣鳳凰重畫成日本絵型的側面立鳥（細頸、放射飛羽、五條長尾；形由 `scripts/phoenix-forma.gen.mjs` 寫出 `.forma`，ADR 0031 的流程不變），身翼比例與肩、腳接點經三方會談定案、使用者說對了；南區岸草放大；README 與 OG 圖重拍。岩與細線草在 TODO 第 2 項。
 - **V4 岩：南區樣板已回 `main`（12-10）**。南區三簇改成瘤岩（`plate/rock-mesh.js`，數字表 `rock-common.js` 的 `LOBE_FACE`）：形照實物正面描、肉合研出剖面；材質是橄欖漆身、切金錯落成行＋行間細金粉、描割細線、孔底金粒（新材質列 `rockLobe*`，id 30–33）。使用者 12-10 核可。其他十區仍是舊尖峰岩（`crag-mesh.js`），往後的工作在 [`TODO.md`](TODO.md) 第 2 項；這條線的完整紀錄封存在 [`archive/2026-12-10-v4-minami-log.md`](archive/2026-12-10-v4-minami-log.md)，開案書 [`plans/2026-12-06-rocks-v4.md`](plans/2026-12-06-rocks-v4.md)。
+  - **P4 進行中（12-10 晚，Opus 主席；使用者「妳長鏈和蒔配合做完全區」）**：分支 `claude/rocks-v4-p4`，工作樹 `C:\Git\_wt_kyoto_p4`（`node_modules` 是 junction，拆前先 `cmd /c rmdir`）。參考照：初音調度一系四張（本機 `C:\Git\Kyoto-Bunko\.shots\ref\rock3\`）。
+    - **照描岩的模組（做完）**：`rock-mesh.js` 的 `EDGE.crisp`（輪廓照點不圓化、稜在每片遠緣、長坡落到漆、接縫近片高、法線放大 6 倍做陰影線）；自己的材質 `rockCrisp*`（id 34–38，`mat.js`）與面表 `CRISP_FACE`（`rock-common.js`，著色器 `three-pack.js` 的 `PART_CRISP_GLSL`）：素漆、每片 stray／切金群／fade、只在近緣的奶白線、只在整簇外緣的描割線、孔＝暗環＋淡芯、孔外 1.5 不放切金。南區逐像素不變、其他區部件雜湊不變。過程與三生顧問、蒔的問答在本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\`。
+    - **北區做完**：`island`（`19a3976`）、`shore-west`（`5460c05`）照蒔的定義上材質，驗收數字在 commit 訊息。已知限制：一片的切金分量同時決定露不露粉色，切金群會把周圍一圈染成粉色（`shore-west` 的 A 群因此縮小，原因寫在區檔註解）；陡邊在 0.5 格距有鋸齒；畫布最大 1182 寬，拍不了更近的近照。
+    - **A 包五區已回 `main`（12-11，使用者「合併推上」）**：伏見、東山、山科、西京、左京九簇，Codex GPT-6.2 Astra 照描（形；剖面 scan 全過，或照片上本來就露地子的缺口），材質照蒔（本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\ask-maki-A-answer.md`），每區一個 commit。打光板 `C:\Git\Kyoto-Bunko\.shots\p4-packA-lit.png`。已知：金、銀片的切金分量低時不露素漆（只有 olive 片會），暗面靠整片素漆的片。
+    - **B 包四區（還沒做完）**：右京、上京、下京、中京九簇，派 Codex Astra medium 在 `C:\Git\_wt_kyoto_p4a`（分支 `claude/rocks-v4-p4a`，派工單 `.shots/p4/codex/brief-b.md`，只改那四個區檔）。回來後主席：`scan.mjs` 重跑、看對照板、問蒔（前言 `.shots/p4/maki-preamble.md`、寫入 `apply-maki.py`）、拍打光並用 `litcrop.py` 相減裁切、每區一個 commit。之後 P5：刪 `crag-mesh.js` 與 id 25–28、圍欄數字、`plate-parts-hash --write`；工具都在 `C:\Git\_wt_kyoto_p4\.shots\p4\`。
+    - 額度（12/10 23:50）：Claude 週剩 13%（12/13 20:59 重設）、Fable 0、Gemini 3%、Codex 100%、API 約 $33。
   - 部件雜湊基準刻意沒更新：`plate-parts-hash --check` 會報 W_MINAMI 變，等 P4 收尾一起 `--write`。
   - 對照板在本機 `.shots/v4/`（`fleck-tune3.png` 是定案版），不提交。
 - 量測腳本與 agy 原文在本機 `.shots/vc/v4/`（不提交）。

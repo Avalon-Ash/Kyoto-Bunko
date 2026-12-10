@@ -9,7 +9,7 @@
 //   the rocks     only in the near land, each against something: see ROCKS.
 import {suyari, branchPine as pine, bird, shell, torii, romon, fox, pawPrints, steppingStones, lantern} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {cragSteps} from './crag-mesh.js';
+import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 /** Five gates up the slope, each smaller than the one before and clear of its neighbours. */
@@ -54,52 +54,33 @@ const FOX = [
   {at: [250, 184], p: [[-16, 0], [-8, -8], [6, -8], [16, 0], [10, 8], [-4, 10], [-14, 6]], tone: 'silver', seed: 43},
 ];
 
-// Rocks (docs/plans/2026-11-16-doha.md §15.1): only in the near land, each cluster against something. A cluster is one large crag of
-// three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one or two small
-// crags beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is
-// relative to (x, z). on: what it stands against; why: the reason it is there. No rock on the mountain.
+// Rocks traced from the lacquer photographs, with the far planes continuing beneath the near ones.
 export const ROCKS = [
-  // between the east post of the great torii and the root of the pine: a broad stone, a high spine at the back, a lower crown in front
-  {id: 'torii-foot', x: -139, z: 211, scale: 1.15,
-    crags: [
-      {seed: 3, blocks: [
-        {mat: 'olive', ridge: [[-8, -6, 16, 8], [0, -8, 20, 8], [10, -5, 14, 6]], strata: {ang: -.9, period: 4.4, amp: 0.65, w: 1.1}},
-        {mat: 'silver', ridge: [[-17, -2, 11, 6], [-13, -7, 14, 5]], q: .85},
-        {mat: 'olive', ridge: [[-5, 2, 10, 6], [4, 3, 12, 6]], strata: {ang: .6, period: 3.6, amp: 0.5, w: 1}},
-        {mat: 'gold', ridge: [[10, 4, 8, 4.5], [13, 0, 10, 4]]},
-        {mat: 'silver', ridge: [[-9, 8, 5, 4], [0, 9, 6, 4.5]], q: .8},
-      ], grooves: [{p: [[-10, 0], [-2, 1], [7, 0]], w: 2.4, depth: 2.2}]},
-      {at: [-24, -6], blocks: [{mat: 'silver', ridge: [[0, 0, 5, 4], [4, 1, 6, 3.4]]}]},
+  // left lid, rear hump and curled shoulders; 01-lids-pair.webp pixels in trace-fushimi-torii-foot.py.
+  {id: 'torii-foot', x: -139, z: 211, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .4, kiri: [{at: [10, -4], size: [4, 2]}], d: [[-5.1, -2.2], [-1.7, -6.9], [0.9, -10.4], [5.1, -13.4], [10.0, -14.7], [14.8, -12.1], [20.5, -8.6], [22.7, -4.3], [22.4, 10.7], [16.0, 9.5], [8.1, 12.1], [3.6, 14.3], [-3.6, 10.4], [-5.4, 3.9], [-5.1, 3.9]], rise: {h: 1.85, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .35, fade: {x: [-28, 5.8], from: 1, to: .4}, d: [[-28.0, 1.3], [-24.6, -3.0], [-18.2, -6.1], [-13.0, -6.5], [-10.7, -4.8], [-4.3, -6.1], [0.9, -3.9], [5.8, 1.3], [4.7, 10.4], [-2.4, 13.4], [-11.8, 13.8], [-20.9, 11.2], [-23.1, 6.5], [-27.2, 5.2]], rise: {h: 1.7, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .12, d: [[-19.4, 9.1], [-17.5, 3.9], [-12.2, -0.4], [-8.5, -2.2], [-6.2, -0.9], [-9.6, 2.6], [-3.9, 2.2], [0.9, 5.2], [-0.6, 10.4], [-5.1, 13.8], [-12.6, 14.7], [-17.9, 12.5]], rise: {h: 1.8, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [16, 10], size: [8, 3]}], d: [[2.4, 14.3], [4.3, 9.9], [8.8, 6.5], [16.0, 4.3], [20.5, 4.3], [25.4, 6.5], [28.0, 10.4], [25.7, 12.5], [19.0, 10.8], [12.6, 10.8], [7.0, 14.3]], rise: {h: 1.35, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[1, -8], [0, -3], [-2, 2], [-4, 6]], [[5, -7], [6, -2], [8, 2], [10, 5]], [[-4, -6], [-8, -2], [-10, 3]], [[-13, -6], [-15, -1], [-17, 4]], [[-1, 4], [2, 6], [6, 7]], [[16, 0], [17, 4], [17, 7]]],
-    pebbles: [[-13, 11, 3.4, 2, .9, .2, 'silver'], [4, 13, 2.4, 1.6, .7, -.3, 'olive'], [14, 10, 3, 1.9, .8, .1, 'silver'], [-30, 1, 2.2, 1.5, .6, 0, 'olive']],
     on: 'the east post of the great torii and the root of the pine, on the big gold ground', why: 'a stone where the torii post and the pine both plant their feet, the stone that holds the ground between them'},
-  // at the foot of the two-storey gate: two crowns with a deep notch between, a small stone at its side
-  {id: 'romon-step', x: -166, z: 47, scale: 1.2,
-    crags: [
-      {seed: 7, blocks: [
-        {mat: 'olive', ridge: [[-12, -4, 15, 7], [-6, -8, 20, 7], [-1, -5, 14, 6]], strata: {ang: 1.2, period: 4, amp: 0.6, w: 1}},
-        {mat: 'gold', ridge: [[8, -6, 15, 6], [14, -2, 11, 6]], strata: {ang: -.5, period: 3.8, amp: 0.5, w: 1}},
-        {mat: 'silver', ridge: [[-12, 3, 8, 6], [-3, 6, 7, 6]], q: .85},
-        {mat: 'olive', ridge: [[3, 3, 9, 5], [11, 3, 10, 5]]},
-      ], grooves: [{p: [[2, -12], [2, -4], [3, 2]], w: 3, depth: 4}]},
-      {at: [30, 5], blocks: [{mat: 'olive', ridge: [[0, 0, 8, 5], [4, 2, 6, 4]]}, {mat: 'silver', ridge: [[-3, 4, 4, 3.5]]}]},
+  // left lid, gold blocks below the bank; 01-lids-pair.webp pixels in trace-fushimi-romon-step.py.
+  {id: 'romon-step', x: -166, z: 47, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [2, -8], size: [10, 4]}], d: [[-19.0, -11.6], [-16.6, -14.4], [-9.7, -15.4], [-5.7, -17.7], [1.2, -18.2], [5.7, -15.4], [13.4, -14.4], [18.2, -8.8], [20.2, -0.9], [17.8, 6.1], [10.1, 7.0], [-0.4, 5.6], [-10.5, 3.7], [-15.8, 3.7], [-18.6, 3.7]], rise: {h: 0.8, fall: 90, spread: 60, lip: 0.4}},
+      {edge: 'crisp', stray: .15, d: [[11.3, 2.9], [15.4, 0.5], [18.6, -5.1], [23.1, -7.9], [27.9, -7.4], [30.8, -4.2], [34.0, 1.4], [31.6, 8.8], [26.3, 14.0], [18.6, 14.0], [13.4, 10.7]], rise: {h: 0.8, fall: 90, spread: 60}},
+      {edge: 'crisp', mat: 'gold', stray: .4, kiri: [{at: [8, 8], size: [6, 3]}], d: [[-18.2, 4.2], [-12.5, -0.5], [-8.5, -1.4], [-5.7, -7.4], [-1.6, -7.9], [2.8, -5.1], [7.3, -4.2], [11.3, -1.4], [10.9, 3.7], [17.8, 5.6], [19.8, 8.6], [20.2, 10.2], [15.8, 13.0], [10.1, 13.0], [4.9, 14.9], [-3.2, 14.0], [5.3, 15.4], [-1.6, 16.3], [-8.1, 13.5], [-14.6, 9.3]], rise: {h: 1, fall: 90, spread: 60, lip: 0.35}, hole: {at: [-1.2, 5.1], r: [1.6, 2.3], fill: 'ring', core: {r: [0.88, 1.265]}}},
+      {edge: 'crisp', mat: 'gold', stray: .45, fade: {x: [-34, -.4], from: 1, to: .5}, d: [[-34.0, 5.1], [-31.2, 1.9], [-25.1, 0.0], [-17.8, 0.9], [-12.1, 3.7], [-8.5, 7.4], [-3.6, 9.8], [-0.4, 12.9], [-0.4, 15.4], [-5.3, 16.3], [-10.5, 13.0], [-9.7, 16.8], [-14.6, 18.2], [-19.0, 14.0], [-25.5, 11.6], [-29.5, 16.3], [-33.2, 16.8]], rise: {h: 2.6, fall: 90, spread: 60, lip: 0.4}},
     ],
-    lines: [[[-6, -9], [-8, -4], [-11, 1], [-13, 5]], [[-3, -8], [-2, -2], [-1, 4]], [[9, -7], [11, -2], [13, 2]], [[14, -3], [16, 1]], [[-9, 5], [-4, 8], [2, 8]], [[30, 0], [32, 3], [34, 6]]],
-    kiri: [{at: [-9, -2], cols: 2, rows: 3, turn: .2}],
-    pebbles: [[-21, 9, 3, 1.8, .8, .1, 'silver'], [15, 11, 3.6, 2, .9, -.2, 'olive'], [24, 0, 2.2, 1.5, .6, .4, 'silver'], [-20, -3, 2, 1.4, .6, 0, 'olive']],
     on: 'the small gold ground east of the two-storey gate, at its foot', why: 'the stone the steps of the gate rest on'},
-  // by the fox seat: a long spine that rises from the left, one steep crown, and falls away to the right; a gold lobe in front, a silver shoulder at the left
-  {id: 'fox-seat', x: 227, z: 212, scale: 1.1,
-    crags: [
-      {seed: 11, blocks: [
-        {mat: 'olive', ridge: [[-20, 1, 10, 8], [-12, -4, 17, 8], [-5, -7, 21, 6.5], [2, -5, 15, 5.2], [8, -1, 10, 4.2], [12, 4, 6, 3]], strata: {ang: .2, period: 4.2, amp: .6, w: 1.1}},
-        {mat: 'silver', ridge: [[-24, 5, 7, 5], [-16, 7, 8, 5]], q: .85},
-        {mat: 'gold', ridge: [[-6, 5, 7, 5], [2, 6, 6, 4]], strata: {ang: -1, period: 3.4, amp: .45, w: 1}},
-      ]},
+  // right lid, dark rock above the lower rim; 01-lids-pair.webp pixels in trace-fushimi-fox-seat.py.
+  {id: 'fox-seat', x: 227, z: 212, scale: 1, body: 'olive',
+    lobes: [
+      {edge: 'crisp', mat: 'silver', stray: .4, kiri: [{at: [-6, -8], size: [4, 2]}], fade: {x: [-13.8, 17.2], from: 1, to: .5}, d: [[-13.8, -11.0], [-10.8, -14.5], [-4.9, -17.0], [-1.2, -17.3], [2.2, -15.2], [5.8, -11.7], [11.1, -7.4], [15.1, -2.8], [17.2, 3.2], [15.7, 7.8], [7.4, 10.6], [0.3, 14.2], [-4.9, 11.7], [-5.0, 12.3], [-5.9, 12.5], [-11.7, 11.0], [-13.2, 6.7], [-13.5, 0.4], [-13.2, -5.3]], rise: {h: 2.2, fall: 90, spread: 60}},
+      {edge: 'crisp', stray: .15, d: [[-24.0, 8.5], [-21.5, 5.7], [-17.2, 5.0], [-14.5, 2.8], [-10.5, 2.8], [-7.7, 5.3], [-5.8, 10.3], [-4.6, 13.1], [-8.9, 14.2], [-12.9, 11.7], [-17.5, 13.1], [-21.8, 11.7]], rise: {h: 1.25, fall: 90, spread: 60, lip: 0.35}},
+      {edge: 'crisp', mat: 'silver', stray: .35, fade: {x: [-.9, 24], from: .6, to: 1}, d: [[-0.9, 12.0], [3.1, 7.8], [8.0, 6.4], [12.3, 5.3], [14.8, 2.8], [18.8, 2.1], [22.8, 4.2], [24.0, 7.8], [19.1, 9.9], [23.4, 12.0], [19.4, 14.9], [13.8, 15.6], [10.8, 17.3], [3.4, 15.6]], rise: {h: 1.55, fall: 90, spread: 60, lip: 0.35}},
     ],
-    lines: [[[-6, -9], [-8, -4], [-10, 0], [-12, 4]], [[-2, -8], [0, -3], [1, 3]], [[5, -8], [8, -3], [10, 1]], [[-21, 3], [-22, 6]], [[7, 5], [10, 7], [13, 7]]],
-    pebbles: [[-28, 9, 2.6, 1.7, .7, .2, 'silver'], [12, 10, 3.2, 1.9, .8, -.1, 'olive'], [-2, 11, 2.2, 1.4, .6, .3, 'silver']],
     on: 'the shore of the fox ground, east of its stone seat', why: 'a stone by the seat: the fox sits among stones'},
 ];
 
@@ -122,7 +103,7 @@ export const fushimi = composition([
   () => suyari('mist-sky', -372, -128, -222, 15, 6),
   () => suyari('mist-gate', -372, -190, -40, 13, 12),
   () => suyari('mist-foot', 78, 336, 92, 14, 4),
-  ...cragSteps(ROCKS),
+  ...rockSteps(ROCKS),
   // Slot 2: the gates, the fox and the trunks. These stand up from the lid.
   () => torii('torii', -232, 204, 1.22, {cap: true}),
   // A stone lantern at the great torii's west foot, outside the post: the way in. Only this side has room: between the
