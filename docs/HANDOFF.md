@@ -10,7 +10,7 @@
     - **照描岩的模組（做完）**：`rock-mesh.js` 的 `EDGE.crisp`（輪廓照點不圓化、稜在每片遠緣、長坡落到漆、接縫近片高、法線放大 6 倍做陰影線）；自己的材質 `rockCrisp*`（id 34–38，`mat.js`）與面表 `CRISP_FACE`（`rock-common.js`，著色器 `three-pack.js` 的 `PART_CRISP_GLSL`）：素漆、每片 stray／切金群／fade、只在近緣的奶白線、只在整簇外緣的描割線、孔＝暗環＋淡芯、孔外 1.5 不放切金。南區逐像素不變、其他區部件雜湊不變。過程與三生顧問、蒔的問答在本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\`。
     - **北區做完**：`island`（`19a3976`）、`shore-west`（`5460c05`）照蒔的定義上材質，驗收數字在 commit 訊息。已知限制：一片的切金分量同時決定露不露粉色，切金群會把周圍一圈染成粉色（`shore-west` 的 A 群因此縮小，原因寫在區檔註解）；陡邊在 0.5 格距有鋸齒；畫布最大 1182 寬，拍不了更近的近照。
     - **A 包五區已回 `main`（12-11，使用者「合併推上」）**：伏見、東山、山科、西京、左京九簇，Codex GPT-6.2 Astra 照描（形；剖面 scan 全過，或照片上本來就露地子的缺口），材質照蒔（本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\ask-maki-A-answer.md`），每區一個 commit。打光板 `C:\Git\Kyoto-Bunko\.shots\p4-packA-lit.png`。已知：金、銀片的切金分量低時不露素漆（只有 olive 片會），暗面靠整片素漆的片。
-    - **B 包與 P5 做完（12-11，使用者「開下層代理作完」）**：右京、上京、下京、中京九簇（Codex Astra 描、蒔定材質，本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\ask-maki-B-answer.md`，打光板 `C:\Git\Kyoto-Bunko\.shots\p4-packB-lit.png`）。P5：Codex Sol 刪 `crag-mesh.js`、材質 25–28、粉岩著色器分支，圍欄改成確切簇數（報告本機 `.shots/v4-rocks-line/p5-report.md`）；主席重拍 22 張降級圖、寫部件雜湊基準。全套檢查過、雜湊 11/11 相同。**等使用者決定合併與 push**；回 `main` 後拆 `C:\Git\_wt_kyoto_p4`、`_wt_kyoto_p4a`、`_wt_kyoto_p5`（都有 node_modules junction）。
+    - **B 包與 P5 做完（12-11，使用者「開下層代理作完」）**：右京、上京、下京、中京九簇（Codex Astra 描、蒔定材質，本機 `C:\Git\Kyoto-Bunko\.shots\v4-rocks-line\ask-maki-B-answer.md`，打光板 `C:\Git\Kyoto-Bunko\.shots\p4-packB-lit.png`）。P5：Codex Sol 刪 `crag-mesh.js`、材質 25–28、粉岩著色器分支，圍欄改成確切簇數（報告本機 `.shots/v4-rocks-line/p5-report.md`）；主席重拍 22 張降級圖、寫部件雜湊基準。全套檢查過、雜湊 11/11 相同。12-11 合併進 `main` 並 push（`9cc8307`），三個工作樹已拆。
     - 額度（12/10 23:50）：Claude 週剩 13%（12/13 20:59 重設）、Fable 0、Gemini 3%、Codex 100%、API 約 $33。
   - 部件雜湊基準刻意沒更新：`plate-parts-hash --check` 會報 W_MINAMI 變，等 P4 收尾一起 `--write`。
   - 對照板在本機 `.shots/v4/`（`fleck-tune3.png` 是定案版），不提交。
@@ -19,7 +19,7 @@
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-（目前沒有）
+- **開卷之後的資訊架構（12-12）**：提案 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md)、ADR 0032（提議），分支 `claude/volume-ia`，等使用者同意才動程式。背景：issue #1；使用者否決四入口並列、篩選面板與兩版文箱中心原型，定案首頁＝文箱＋御秘帖＋歲時記、名所目録拿掉、卷裡維持 Tab。原型在本機 `.shots/proto-*`（不提交）。
 
 
 ## 怎麼開工
