@@ -1,8 +1,11 @@
 /* Mobile-first components for every production route. Tokens live in theme.css. */
-.kyoto-app { height:100dvh; background:var(--entry-paper); color:var(--entry-ink); font:15px/1.7 var(--font-serif); -webkit-tap-highlight-color:transparent; }
+.kyoto-app { --spot-card-inset:18px; height:100dvh; background:var(--entry-paper); color:var(--entry-ink); font:15px/1.7 var(--font-serif); -webkit-tap-highlight-color:transparent; }
 .app-shell { height:100%; max-width:1440px; margin:auto; overflow:hidden; position:relative; background:var(--entry-paper); }
 /* The home and a volume share the shell for a moment while one replaces the other (the volume unrolls over the box). */
 .app-shell>.kyoto-home, .app-shell>.detail-view { position:absolute; inset:0; }
+.app-shell>.kyoto-home { z-index:0; }
+.app-shell>.detail-view[inert] { z-index:1; }
+.app-shell>.detail-view { z-index:2; }
 .kyoto-app button, .kyoto-app a, .kyoto-app input { touch-action:manipulation; }
 .kyoto-app button { cursor:pointer; }
 .kyoto-app :is(button,a,input,summary):focus-visible { outline:2px solid var(--hira-gold); outline-offset:3px; }
@@ -18,11 +21,42 @@
 .hira-icon { display:inline-flex; flex-shrink:0; width:26px; height:26px; color:var(--hira-gold); }
 .hira-icon svg { width:100%; height:100%; }
 
-/* Volume: every list of places is a scroll unrolled between two rollers (paper spindle, wooden ends, brass collars). */
-.scroll-roller { flex-shrink:0; display:flex; align-items:center; height:12px; margin:-3px 4px; position:relative; z-index:6; pointer-events:none; filter:drop-shadow(0 3px 3px #32251135); }
-.scroll-roller span { flex:1; height:100%; border-radius:2px; border-top:1px solid #ede2c7; border-bottom:1px solid #a89570; background:repeating-linear-gradient(0deg,transparent 0 3px,#7963440c 3px 4px),linear-gradient(#c9b890 0%,#eee2c6 18%,#f8f0dc 42%,#e5d5b0 76%,#a9956d 100%); box-shadow:inset 0 -2px 2px #59482b18; }
-.scroll-roller i { width:16px; height:calc(100% + 4px); margin:0 2px; border:1px solid #493723; border-radius:2px; background:linear-gradient(90deg,#503623 0 12%,#8b6240 14% 24%,transparent 26% 74%,#39291e 80%),linear-gradient(#30251b,#795337 30%,#a07950 44%,#68492f 61%,#32251b); box-shadow:inset 0 1px 0 #b69b70; }
-.kyoto-app[data-theme="dark"] .scroll-roller span { border-color:#59636a; background:linear-gradient(#20282d,#485158 42%,#303941 76%,#1b2228); }
+/* The box roll's paper cylinder, gold collars and spindle ends. The wrap and loose end belong to the head roller. */
+.scroll-roller {
+  --roller-metal:linear-gradient(var(--volume-gold-shade),var(--volume-gold-mid) 17%,var(--volume-gold-light) 34%,var(--volume-gold-mid) 61%,var(--volume-gold-shade) 88%,var(--volume-gold-mid));
+  --roller-collar:13px;
+  --roller-collar-inset:14px; /* Leave paper showing between each collar and spindle cap. */
+  --roller-scale:1.416667; /* 17px of rolled paper in the existing 12px animation box. */
+  flex-shrink:0; display:flex; align-items:center; height:12px; margin:-3px var(--roller-margin);
+  position:relative; z-index:6; overflow:visible; pointer-events:none;
+  filter:drop-shadow(0 3px 3px var(--entry-shadow));
+}
+.roller-paper {
+  position:absolute; inset:0 calc(var(--volume-edge) - var(--roller-margin));
+  transform:scaleY(var(--roller-scale)); border-radius:3px;
+  background:linear-gradient(var(--volume-roll-shade),var(--volume-paper) 19%,var(--volume-roll-light) 36%,var(--volume-paper) 56%,var(--volume-roll-shade) 88%,var(--volume-paper));
+  box-shadow:0 1px 2px var(--entry-shadow);
+}
+.roller-paper::before, .roller-paper::after { content:""; position:absolute; inset-block:0; width:var(--roller-collar); background:var(--roller-metal); }
+.roller-paper::before { left:var(--roller-collar-inset); }
+.roller-paper::after { right:var(--roller-collar-inset); }
+.roller-end { position:absolute; inset-block:0; left:0; width:18px; transform:scaleY(var(--roller-scale)); z-index:1; }
+.roller-end::before, .roller-end::after { content:""; position:absolute; background:var(--roller-metal); border-radius:2px; }
+.roller-end::before { inset:34% 0; }
+.roller-end::after { inset:6% 0 6% 32%; box-shadow:inset 0 0 0 1px var(--volume-gold-shade); }
+.roller-end:last-child { left:auto; right:0; transform:scale(-1,var(--roller-scale)); }
+.scroll-roller[data-end="head"]::before, .scroll-roller[data-end="head"]::after { content:""; position:absolute; left:50%; z-index:2; }
+.scroll-roller[data-end="head"]::before {
+  inset-block:-3px; width:6px; border-radius:45%;
+  background:linear-gradient(var(--volume-cord-shade),var(--volume-cord) 38%,var(--volume-cord-shade));
+  transform:translateX(-50%) rotate(12deg);
+}
+.scroll-roller[data-end="head"]::after {
+  top:4px; width:28px; height:14px;
+  background:linear-gradient(var(--volume-cord),var(--volume-cord-shade));
+  clip-path:path(evenodd,"M14 5C9 0 3 0 3 4S7 9 12 7C9 10 4 12 0 11L0 13C7 14 12 11 15 8C19 12 24 14 28 13L27 11C23 12 19 9 17 7C22 8 26 6 25 3S20 0 14 5ZM11 5C7 7 5 6 5 4S9 3 11 5ZM17 5C20 3 23 2 23 4S20 6 17 5Z");
+  transform:translateX(-50%) rotate(-7deg);
+}
 .volume-note { grid-column:1/-1; margin:22px 0 0; font-size:11px; line-height:1.8; letter-spacing:.03em; color:var(--entry-muted); }
 .ui-status { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; min-height:220px; padding:32px 20px; color:var(--entry-muted); text-align:center; grid-column:1/-1; }
 
@@ -78,8 +112,23 @@
 
 /* Detail: scroll the filters natively and reserve a bottom navigation row. */
 /* One left/right gutter for every row of a volume (header rows, cards, view switch); wider from 701px. */
-.detail-view { --volume-gutter:16px; height:100%; display:flex; flex-direction:column; position:relative; background:var(--entry-paper); min-height:0; }
-.detail-header { flex-shrink:0; border-bottom:1px solid var(--entry-line); padding-top:env(safe-area-inset-top); }
+.detail-view {
+  --volume-gutter:16px;
+  --roller-margin:4px; /* The roller's horizontal layout margin. */
+  --volume-edge:12px; /* Painted edge only. The gold spindle reaches into this margin. */
+  --volume-edge-tone:color-mix(in srgb,var(--entry-paper),var(--volume-roll-shade) 24%);
+  /* One fixed-size image of papermaking clouds, softly blended into cover and sheet. */
+  --volume-paper-clouds:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009 .014' numOctaves='1' seed='12' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)' opacity='.06'/%3E%3C/svg%3E");
+  height:100%; display:flex; flex-direction:column; position:relative; background:var(--volume-paper); min-height:0;
+}
+.detail-header, .detail-content {
+  background-color:var(--sheet-color);
+  background-image:linear-gradient(90deg,var(--volume-edge-tone) var(--volume-edge),transparent var(--volume-edge) calc(100% - var(--volume-edge)),var(--volume-edge-tone) calc(100% - var(--volume-edge))),var(--volume-paper-clouds);
+  background-blend-mode:normal,var(--volume-paper-blend);
+}
+.detail-header { --sheet-color:var(--volume-cover); --entry-muted:var(--volume-muted); flex-shrink:0; position:relative; border-bottom:1px solid transparent; padding-top:env(safe-area-inset-top); }
+/* Paint the rule above the roller's overhang. The header border still reserves its original pixel. */
+.detail-header::after { content:""; position:absolute; inset-inline:var(--volume-edge); bottom:6px; border-bottom:1px solid var(--volume-cover-rule); pointer-events:none; }
 .detail-topline { display:flex; justify-content:space-between; gap:8px; padding:6px var(--volume-gutter) 0; }
 .back-button { border-color:transparent; padding-left:0; }
 .back-to { margin-left:.35em; }
@@ -99,15 +148,27 @@
 .tag-selector { display:flex; gap:8px; overflow-x:auto; padding:6px var(--volume-gutter); border-top:1px solid var(--entry-line); touch-action:pan-x; overscroll-behavior-x:contain; }
 .tag-selector button { flex-shrink:0; min-height:44px; min-width:44px; padding:7px 13px; border:1px solid var(--entry-line); border-radius:3px; color:var(--entry-muted); font-size:13px; background:transparent; }
 .tag-selector button[aria-pressed="true"] { color:var(--entry-ink); border-color:var(--hira-gold); background:var(--entry-selected); }
-.detail-content { flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; }
-.spot-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; max-width:1180px; margin:auto; padding:0 var(--volume-gutter) 24px; }
-.view-switch { display:flex; flex-shrink:0; gap:8px; border-top:1px solid var(--entry-line); background:var(--entry-paper); padding:6px var(--volume-gutter) max(6px,env(safe-area-inset-bottom)); z-index:5; }
+.detail-content { --sheet-color:var(--volume-paper); flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; background-attachment:scroll,local; }
+.spot-grid { --entry-muted:var(--volume-muted); --entry-accent:var(--volume-accent-ink); display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; max-width:1180px; margin:auto; padding:0 var(--volume-gutter) 24px; position:relative; isolation:isolate; }
+.volume-foil {
+  position:absolute; inset-inline:var(--volume-edge); width:calc(100% - 2 * var(--volume-edge)); z-index:-1; pointer-events:none;
+  /* The rim is bare paper. Fade before the first text and again before the first row's controls. */
+  mask-image:linear-gradient(var(--foil-direction),#000 10px,rgb(0 0 0 / var(--volume-foil-over-text)) var(--spot-card-inset),rgb(0 0 0 / var(--volume-foil-over-controls)) calc(2 * var(--spot-card-inset)),transparent);
+}
+.volume-foil[data-edge="head"] { top:0; --foil-direction:to bottom; }
+.volume-foil[data-edge="tail"] { bottom:0; --foil-direction:to top; }
+.volume-foil-cloud { overflow:visible; }
+.volume-foil-dust { fill:var(--volume-foil-dust); opacity:var(--volume-foil-dust-alpha); }
+.volume-foil-cut { fill:var(--volume-foil-cut); opacity:var(--volume-foil-cut-alpha); }
+.volume-foil-large { fill:var(--volume-foil-large); opacity:var(--volume-foil-large-alpha); }
+.view-switch { --entry-muted:var(--volume-muted); display:flex; flex-shrink:0; gap:8px; border-top:1px solid var(--entry-line); background:var(--entry-paper); padding:6px var(--volume-gutter) max(6px,env(safe-area-inset-bottom)); z-index:5; }
 .view-switch button { flex:1; display:flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:8px; border:1px solid transparent; border-radius:4px; color:var(--entry-muted); font-size:14px; background:transparent; }
 .view-switch button[aria-pressed="true"] { background:var(--entry-selected); border-color:var(--entry-line); color:var(--entry-ink); }
 
 /* One entry layout for theme results, detail lists and map sheets. */
 /* A card is a grid: the Maps link sits beside the title instead of taking a row of its own. */
-.spot-entry { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; padding:18px 0; border-bottom:1px solid var(--entry-line); color:var(--entry-ink); }
+.spot-entry { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; padding:var(--spot-card-inset) 0; border-bottom:1px solid var(--entry-line); color:var(--entry-ink); }
+.spot-grid>.spot-entry { --hira-gold:var(--volume-gold-ink); border-bottom-color:var(--volume-card-rule); }
 .spot-entry>* { grid-column:1/-1; }
 .spot-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:var(--entry-muted); }
 .spot-meta small { font:10px var(--font-numeric); letter-spacing:.05em; white-space:nowrap; }
@@ -135,6 +196,7 @@
 .spot-entry { position:relative; isolation:isolate; }
 .spot-entry::after { content:""; position:absolute; inset:6px -10px; z-index:-1; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .28s ease; background:radial-gradient(280px circle at var(--glow-x,50%) var(--glow-y,30%), var(--gloss,color-mix(in srgb,var(--hira-gold) 14%,transparent)), transparent 72%); -webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 22%,#000 78%,transparent); -webkit-mask-composite:source-in; mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 22%,#000 78%,transparent); mask-composite:intersect; }
 .kyoto-app[data-theme="light"] .spot-entry { --gloss:var(--entry-surface); }
+.kyoto-app[data-theme="dark"] .spot-grid>.spot-entry { --gloss:color-mix(in srgb,var(--hira-gold) 6%,transparent); }
 .spot-entry[data-fx] { will-change:transform; transform:perspective(900px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale(var(--press,1)); }
 .spot-entry[data-fx="touch"] { transition:transform .38s cubic-bezier(.34,1.56,.64,1); }
 .spot-entry[data-pressed] { --press:.985; transition-duration:.12s; transition-timing-function:ease-out; }

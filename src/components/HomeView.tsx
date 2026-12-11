@@ -1,5 +1,4 @@
 import React, { useRef, useEffect } from 'react';
-import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
@@ -7,7 +6,7 @@ import { BunkoTools } from './BunkoTools';
 import { MakieIcon } from './MakieIcon';
 import type { MakieMotif } from '../lib/makie-icons';
 import { NAV_MODES, type NavMode } from '../lib/nav-modes';
-import { rectQuad, setUnrollOrigin, UNROLL_MS } from '../lib/unroll';
+import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 
 const SeasonalView = React.lazy(() => import('./SeasonalView').then(module => ({ default: module.SeasonalView })));
 
@@ -20,14 +19,12 @@ interface HomeViewProps {
   onCabinetWardChange: (ward: string) => void;
   cabinetPreferences: BunkoPreferences;
   onCabinetPreferencesChange: (value: BunkoPreferences) => void;
+  inactive: boolean;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, inactive }) => {
   const { lang, mode, t, toggleLang, openWard, openTag, tagCounts, totalCount, returnFocusId } = engine;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion() || cabinetPreferences.paused;
-  // While a volume unrolls over it the home stays in view (the box the roll came from) but takes no input.
-  const isPresent = useIsPresent();
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' }); }, [mode]);
 
@@ -73,9 +70,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   };
 
   return (
-    <motion.div key="home" initial={false} animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: reduceMotion ? { duration: 0 } : { delay: UNROLL_MS / 1000, duration: 0 } }}
-      transition={reduceMotion ? { duration: 0 } : undefined} className="kyoto-home" inert={!isPresent}>
+    <div className="kyoto-home" inert={inactive}>
       <header className="app-header">
         <div className="app-brand">
           <span className="app-seal" aria-hidden="true">京</span>
@@ -96,6 +91,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
       <div ref={scrollRef} className="home-body">
         {renderMode[mode]()}
       </div>
-    </motion.div>
+    </div>
   );
 };

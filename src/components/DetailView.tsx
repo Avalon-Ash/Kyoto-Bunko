@@ -6,7 +6,7 @@
  * allows (TYPE_TAG_GROUP_MAP in src/data/type-tag-groups.ts) and drops a tag the new type cannot have.
  */
 import React, { useRef, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
 import { ChevronLeft, List, Filter, Map } from 'lucide-react';
@@ -24,25 +24,39 @@ import type { BunkoPreferences } from './BunkoEntrance';
 import { TagSelector } from './TagSelector';
 import { TAG_REGISTRY } from '../data/tags';
 import { TYPE_TAG_GROUP_MAP, DEFAULT_TAG_GROUPS } from '../data/type-tag-groups';
-import { clipPolygon, fullQuad, rectQuad, rollerStart, setUnrollOrigin, takeUnrollOrigin, UNROLL_EASE, UNROLL_MS, WORDS_FROM, type Quad } from '../lib/unroll';
+import { rectQuad, setUnrollOrigin, takeUnrollOrigin, unrollKeyframes, UNROLL_MS, VOLUME_FADE_MS, type Quad } from '../lib/unroll';
+import { volumeFoil, type FoilEdge } from '../lib/volume-foil';
 
 const ClusterMap = React.lazy(() =>
   import('./ClusterMap').then(module => ({ default: module.ClusterMap }))
 );
 
+function VolumeFoil({ edge }: { edge: FoilEdge }) {
+  const { height, clouds } = volumeFoil[edge];
+  return <svg className="volume-foil" data-edge={edge} aria-hidden="true" focusable="false" height={height}>
+    {clouds.map(({ position, dust, cut, large }) =>
+      <svg key={position} className="volume-foil-cloud" x={`${position}%`} width="1" height={height}>
+        <path className="volume-foil-dust" d={dust} />
+        <path className="volume-foil-cut" d={cut} />
+        <path className="volume-foil-large" d={large} />
+      </svg>)}
+  </svg>;
+}
 
 interface DetailViewProps {
   engine: ReturnType<typeof useKyotoEngine>;
   preferences: BunkoPreferences;
   onPreferencesChange: (value: BunkoPreferences) => void;
+  onEntryComplete: () => void;
 }
 
-export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onPreferencesChange }) => {
+export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onPreferencesChange, onEntryComplete }) => {
   const {
     lang, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,
     t, toggleLang, goBack, openTag, returnChip, chipReturned, filteredSpots, typeCounts
   } = engine;
   const volumeKey = scopeKey(scope);
+  const isPresent = useIsPresent();
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = Boolean(preferences.paused || systemReducedMotion);
   const list = listMotion(filteredSpots.length, reduceMotion);
@@ -50,28 +64,49 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const scrollRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null), headRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null), switchRef = useRef<HTMLElement>(null);
-  // Where this volume unrolls from (docs/adr/0033): taken once on mount, then again each time the volume changes in place.
-  const mountOrigin = useRef<Quad | null | undefined>(undefined);
-  if (mountOrigin.current === undefined) mountOrigin.current = takeUnrollOrigin();
-  const unrolledVolume = useRef<string | null>(null);
+  // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
+  const entryRef = useRef<{ key: string; from: Quad | null; first: boolean; settled: boolean } | null>(null);
   React.useLayoutEffect(() => {
-    const first = unrolledVolume.current === null;
-    if (unrolledVolume.current === volumeKey) return;
-    unrolledVolume.current = volumeKey;
-    const from = first ? mountOrigin.current : takeUnrollOrigin();
-    const view = viewRef.current;
-    if (!from || reduceMotion || !view || typeof view.animate !== 'function') return;
-    const box = view.getBoundingClientRect(), timing = { duration: UNROLL_MS, easing: UNROLL_EASE };
-    // The volume's outline grows from the roll (or the tag) to the whole view; the rollers start on its long edges.
-    view.animate([{ clipPath: clipPolygon(from, box) }, { clipPath: clipPolygon(fullQuad(box), box) }], timing);
-    for (const [roller, edge] of [[headRef.current, 'top'], [tailRef.current, 'bottom']] as const) {
-      if (roller) roller.animate([{ transform: rollerStart(from, edge, roller.getBoundingClientRect()) }, { transform: 'none' }], timing);
+    if (!isPresent) return;
+    const previous = entryRef.current;
+    const entry = previous?.key === volumeKey
+      ? previous : { key: volumeKey, from: takeUnrollOrigin(), first: !previous, settled: false };
+    entryRef.current = entry;
+    if (entry.settled) return;
+
+    const [view, head, tail] = [viewRef.current, headRef.current, tailRef.current];
+    const animations: Animation[] = [];
+    if (!reduceMotion && view && typeof view.animate === 'function') {
+      const frames = entry.from && head && tail && unrollKeyframes(entry.from,
+        view.getBoundingClientRect(), head.getBoundingClientRect(), tail.getBoundingClientRect());
+      if (frames && head && tail && window.CSS?.supports('clip-path', frames.clip[0].clipPath)) {
+        animations.push(view.animate(frames.clip, UNROLL_MS));
+        animations.push(head.animate(frames.head, UNROLL_MS), tail.animate(frames.tail, UNROLL_MS));
+        for (const words of [headerRef.current, scrollRef.current, switchRef.current]) {
+          if (words) animations.push(words.animate(frames.words, UNROLL_MS));
+        }
+      } else if (entry.first) {
+        animations.push(view.animate([{ opacity: 0 }, { opacity: 1 }], VOLUME_FADE_MS));
+      }
     }
-    // The paper arrives first; the words fade in over the second part.
-    for (const words of [headerRef.current, scrollRef.current, switchRef.current]) {
-      words?.animate([{ opacity: 0 }, { opacity: 0, offset: WORDS_FROM }, { opacity: 1 }], timing);
+
+    let disposed = false;
+    const complete = () => {
+      if (disposed) return;
+      entry.settled = true;
+      onEntryComplete();
+    };
+    if (animations.length) {
+      // The home stays mounted under the volume until the last animation finishes, even if playback is paused.
+      void Promise.allSettled(animations.map(animation => animation.finished)).then(complete);
+    } else {
+      complete();
     }
-  }, [volumeKey, reduceMotion]);
+    return () => {
+      disposed = true;
+      animations.forEach(animation => animation.cancel());
+    };
+  }, [isPresent, onEntryComplete, volumeKey, reduceMotion]);
 
   // A long list mounts the first screens at once and the rest one batch per frame (a new list starts over).
   const total = filteredSpots.length;
@@ -85,6 +120,13 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     return () => cancelAnimationFrame(id);
   }, [shown, total, filteredSpots]);
 
+  const allowedGroups = TYPE_TAG_GROUP_MAP[activeType] ?? DEFAULT_TAG_GROUPS;
+  const tagIsAllowed = React.useCallback((tagId: string) => {
+    const meta = TAG_REGISTRY[tagId];
+    return !!meta && allowedGroups.includes(meta.group);
+  }, [allowedGroups]);
+  const visibleLocalTags = useMemo(() => localTags.filter(tagIsAllowed), [localTags, tagIsAllowed]);
+
   // Auto scroll to top when changing type filters or active tag
   React.useEffect(() => {
     if (scrollRef.current) {
@@ -92,25 +134,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     }
 
     // 若當前選中的 tag 不屬於新主 Tab 的允許範圍，自動取消選取
-    const allowedGroups = TYPE_TAG_GROUP_MAP[activeType] ?? DEFAULT_TAG_GROUPS;
-    const tagStillValid = activeTag
-      ? (() => {
-          const meta = TAG_REGISTRY[activeTag];
-          return meta ? allowedGroups.includes(meta.group) : false;
-        })()
-      : true;
-    if (!tagStillValid) setActiveTag(null);
-  }, [activeType, volumeKey, activeTag, localTags, setActiveTag]);
-
-  // 根據當前 activeType，篩選出相關的 localTags 子集
-  const visibleLocalTags = useMemo(() => {
-    const allowedGroups = TYPE_TAG_GROUP_MAP[activeType] ?? DEFAULT_TAG_GROUPS;
-    return localTags.filter(tagId => {
-      const meta = TAG_REGISTRY[tagId];
-      return meta ? allowedGroups.includes(meta.group) : false;
-    });
-    // 結果仍為 string[]，符合 TagSelector tags: string[] 介面
-  }, [activeType, localTags]);
+    if (activeTag && !tagIsAllowed(activeTag)) setActiveTag(null);
+  }, [activeType, volumeKey, activeTag, localTags, setActiveTag, tagIsAllowed]);
 
   // Each new volume puts focus on its title; a ward volume coming back from a tag volume puts it on the chip instead.
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -143,8 +168,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   };
   const title = !scope ? '' : scope.kind === 'ward' ? t(scope.id, WARD_NAMES) : TAG_REGISTRY[scope.id]?.label[lang] ?? scope.id;
   const scopeTotal = !scope ? 0 : scope.kind === 'ward' ? WARD_STATS[scope.id] : tagCounts[scope.id] ?? 0;
-  // A volume that unrolls from somewhere does not also fade in; one with nowhere to come from (a return, a reload) fades.
-  return <motion.div ref={viewRef} key="detail" initial={mountOrigin.current && !reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" onKeyDown={onEscape}>
+  return <motion.div ref={viewRef} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" inert={!isPresent} onKeyDown={onEscape}>
     <header ref={headerRef} className="detail-header">
       <div className="detail-topline">
         <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
@@ -176,7 +200,11 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           {filteredSpots.slice(0, shown).map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
             scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag} />)}
           {!filteredSpots.length && <div className="ui-status" role="status"><Filter size={28} /><p>{t('empty_msg')}</p></div>}
-          {shown >= total && total > 0 && <p className="volume-note">{t('volume_note')}</p>}
+          {shown >= total && total > 0 && <>
+            <p className="volume-note">{t('volume_note')}</p>
+            <VolumeFoil edge="tail" />
+          </>}
+          <VolumeFoil edge="head" />
         </main>}
     </div>
     <ScrollRoller ref={tailRef} end="tail" />

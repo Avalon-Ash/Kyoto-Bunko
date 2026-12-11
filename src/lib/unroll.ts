@@ -1,8 +1,7 @@
 /**
  * The volume unrolls from what was opened (docs/adr/0033): the middle handscroll in the open box, or the tag that was pressed.
- * Like a container transform, the volume's own outline grows from that place to the whole view, its two rollers start on
- * the place's long edges and travel to their rest, and the words fade in over the second part. Pure geometry and timing here;
- * DetailView runs it with the Web Animations API (clip-path, transform and opacity only, ADR 0008).
+ * The volume straightens as a band, then opens into the whole view. Both rollers follow the same geometry and timing.
+ * DetailView plays the keyframes with the Web Animations API (clip-path, transform and opacity only, ADR 0008).
  */
 
 export type Point = [number, number];
@@ -12,10 +11,13 @@ export interface Box { left: number; top: number; width: number; height: number 
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
 export const UNROLL_MS = 620;
-/** Material's emphasized easing: a fast start that settles slowly, so the roll leaves the box at once and lands softly. */
-export const UNROLL_EASE = 'cubic-bezier(.2,0,0,1)';
-/** The words of the volume wait for this share of the unroll (the paper arrives first), then fade in over the rest. */
-export const WORDS_FROM = .45;
+const LEVEL_AT = .28;
+const LEVEL_EASE = 'cubic-bezier(.35,0,.45,1)';
+const OPEN_EASE = 'cubic-bezier(.24,.56,.32,1)';
+/** Give rectangular tag origins a little movement in the leveling phase too. */
+const LEVEL_WIDTH_SHARE = .12;
+const WORDS_FROM = .5;
+export const VOLUME_FADE_MS = 220;
 
 /** A rectangle as a quad (a pressed tag, a button). */
 export const rectQuad = (r: { left: number; top: number; right: number; bottom: number }): Quad =>
@@ -37,28 +39,55 @@ export function rollQuad(axis: [Point, Point], halfWidth: number): Quad {
 }
 
 /** The quad as a clip-path polygon in the volume's own px (box is the volume's client rect). */
-export function clipPolygon(q: Quad, box: Box): string {
+function clipPolygon(q: Quad, box: Box): string {
   return `polygon(${q.map(([x, y]) => `${round(x - box.left)}px ${round(y - box.top)}px`).join(', ')})`;
 }
 
 /** The whole volume as the same four-point polygon, so the browser interpolates corner by corner. */
-export const fullQuad = (box: Box): Quad =>
+const fullQuad = (box: Box): Quad =>
   rectQuad({ left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height });
+
+const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** The straightened roll keeps the origin's thickness. Its centre stays near the thing that opened it. */
+function levelBand(q: Quad, box: Box): Quad {
+  const width = distance(q[0], q[1]);
+  const halfWidth = (width + (box.width - width) * LEVEL_WIDTH_SHARE) / 2;
+  const halfHeight = distance(q[0], q[3]) / 2;
+  const x = (q[0][0] + q[2][0]) / 2, y = (q[0][1] + q[2][1]) / 2;
+  return rectQuad({ left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
+}
 
 /**
  * A roller's pose at the start: lying along one long edge of the quad (top edge for the head roller, bottom for the tail),
  * from its rest box. A transform about the roller's centre: move, turn to the edge's angle, stretch to the edge's length.
  */
-export function rollerStart(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
+function rollerPose(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
   const [p, r] = edge === 'top' ? [q[0], q[1]] : [q[3], q[2]];
   const cx = (p[0] + r[0]) / 2, cy = (p[1] + r[1]) / 2;
   const dx = cx - (rest.left + rest.width / 2), dy = cy - (rest.top + rest.height / 2);
   const angle = Math.atan2(r[1] - p[1], r[0] - p[0]) * 180 / Math.PI;
-  const scale = Math.max(.05, Math.hypot(r[0] - p[0], r[1] - p[1]) / Math.max(1, rest.width));
+  const scale = distance(p, r) / Math.max(1, rest.width);
   return `translate(${round(dx)}px, ${round(dy)}px) rotate(${round(angle)}deg) scaleX(${round(scale, 3)})`;
 }
 
 const round = (v: number, places = 1) => Number(v.toFixed(places));
+
+export function unrollKeyframes(origin: Quad, view: Box, head: Box, tail: Box) {
+  const stages = [
+    { quad: origin, offset: 0, easing: LEVEL_EASE },
+    { quad: levelBand(origin, view), offset: LEVEL_AT, easing: OPEN_EASE },
+    { quad: fullQuad(view), offset: 1, easing: 'linear' },
+  ];
+  const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
+    ({ offset, easing, transform: offset === 1 ? 'none' : rollerPose(quad, edge, rest) }));
+  return {
+    clip: stages.map(({ quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(quad, view) })),
+    head: poses(head, 'top'),
+    tail: poses(tail, 'bottom'),
+    words: [{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FROM, easing: 'ease-out' }, { opacity: 1, offset: 1 }],
+  };
+}
 
 // The hand-off: whoever opens a volume leaves the place it opens from; the volume takes it once, when it unrolls.
 let pending: Quad | null = null;

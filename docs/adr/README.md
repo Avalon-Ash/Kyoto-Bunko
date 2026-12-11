@@ -102,3 +102,4 @@
 - [0030 部件的環境圖可在窗旁加黑旗](0030-plate-room-env-negative-flag.md)：0028 之外第二個偏離房間的旋鈕 `ROOM_ENV.flag`；部件金的環境反射可沿物件軸彎折（`brushBend`），不用 three 內建 anisotropy。
 - [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作。
 - [0032 景點列表只有一個畫面、範圍判斷只有一處](0032-one-volume-surface-one-scope-predicate.md)：範圍只有區或全京都的一個標籤，判斷在 `src/lib/spot-scope.ts`；御秘帖結果與卡片標籤都開 `DetailView`，不另設蓋板；卷的範圍一格狀態、「歸、」回進入點。
+- [0033 卷從開啟它的捲軸或標籤展開](0033-volume-unrolls-from-what-opened-it.md) 記錄起點交接與展卷關鍵幀，以及首頁隨入場完成才卸載的規則。

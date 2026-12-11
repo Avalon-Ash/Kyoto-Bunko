@@ -20,5 +20,55 @@
   --entry-selected:#d2bb8914; --entry-shadow:#0006;
   color-scheme:dark;
 }
+/* Volume palette: daylight paper and cord from 1440-day-ja-seq-03-opening-0.660.png;
+   metal uses the lit rims and shaded collars in both opening captures (also 375-night-zh-seq-05-opening-0.891.png).
+   Cut gold follows Met 44614; the blue-black paper and restrained rules follow Met 44887. See .shots/volume-art/. */
+:root, .kyoto-app[data-theme="light"] {
+  --volume-paper:color-mix(in srgb, var(--entry-surface) 78%, #efcc8c);
+  --volume-cover:#e8d9bc;
+  --volume-cover-rule:#a8802a;
+  --volume-card-rule:#c49b3e;
+  --volume-muted:#534531;
+  --volume-gold-ink:#674822;
+  --volume-accent-ink:#803b23;
+  --volume-roll-light:#fcd7a0;
+  --volume-roll-shade:#a9946a;
+  --volume-paper-blend:multiply;
+  --volume-foil-dust:#be9448;
+  --volume-foil-cut:#c69a45;
+  --volume-foil-large:#e8b951;
+  --volume-foil-dust-alpha:.45;
+  --volume-foil-cut-alpha:.65;
+  --volume-foil-large-alpha:.8;
+  --volume-foil-over-text:46%;
+  --volume-foil-over-controls:26%;
+}
+:root, .kyoto-app {
+  --volume-gold-light:#f7d9a0;
+  --volume-gold-mid:#c19e56;
+  --volume-gold-shade:#62490f;
+  --volume-cord:#b43e2c;
+  --volume-cord-shade:#7a0e01;
+}
+:root[data-theme="dark"], .kyoto-app[data-theme="dark"] {
+  --volume-paper:#1e2339;
+  --volume-cover:#191e32;
+  --volume-cover-rule:#d7b36a;
+  --volume-card-rule:color-mix(in srgb, var(--volume-cover-rule) 38%, var(--volume-paper));
+  --volume-muted:#d5d2c7;
+  --volume-gold-ink:#f2d492;
+  --volume-accent-ink:#f1c2a9;
+  --volume-roll-light:#373e59;
+  --volume-roll-shade:#161a2c;
+  --volume-paper-blend:screen;
+  --volume-foil-dust:#ebca81;
+  --volume-foil-cut:#e7bc63;
+  --volume-foil-large:#f9dc95;
+  --volume-foil-dust-alpha:.6;
+  --volume-foil-cut-alpha:.76;
+  --volume-foil-large-alpha:.9;
+  --volume-foil-over-text:17%;
+  --volume-foil-over-controls:8%;
+}
 :lang(ja) { --font-serif:"Shippori Mincho B1","Noto Serif JP",serif; }
 html { background:var(--entry-paper); color:var(--entry-ink); }
