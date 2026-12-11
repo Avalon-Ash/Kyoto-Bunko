@@ -18,10 +18,11 @@
 - 待清：`C:\Git\_wt_kyoto_rocks` 已從 git 拆掉，剩一個空資料夾被別的行程佔用刪不掉（12-10）；下次開工先刪。
 - 12-12 起新工作階段多兩個 MCP：`threejs-devtools`（只在 Kyoto 主資料夾，橋接頁 `http://localhost:9231`，代理 3000 埠；FFT 也用 3000，試改前先 `scene_tree` 確認是 Kyoto）與 `sculta`（全域）。細節 `C:\Git\_art_study\threejs-devtools-mcp.md` §5。
 - **開卷之後的資訊架構（12-12）已回 `main` 並 push**：名所目録拿掉；御秘帖結果與區的卷共用 `DetailView`；卡片標籤開全京都；「歸、」回進入點（ADR 0032，提案 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md)）。受保護檔 `src/data/areas.ts` 檔頭「雙軌檢索模式」已過時，照規定沒改；首頁介紹仍寫「十九區」。切版排版也已回 `main`（12-12，375px 卷頂 266→199、一畫面 4 張卡，數字在計畫 §4）。剩下：開蓋銜接與質感（美術輪）、375px 操作逐項量。原型在本機 `.shots/proto-*`（不提交）。
+- **卷的美術輪（12-12 夜，Opus 主席當路由；Codex Sol 實作、Gemini API 盲評、Fable API 終審）**：分支 `claude/volume-art`，**未合併、未 push**。開蓋後卷從盒中那卷的螢幕位置轉平再展開，首頁留在下面到動畫結束（inert）；晝象牙料紙／夜紺紙、天地切箔成群、低頻抄紙紋、卷頭八双（紅繩）＋表紙包住標題與 Tab、卷尾圓軸（ADR 0033）。終審五條必改已改，全套檢查過。美術目標「和文箱接上」未達標（盲評連續感 2），下一輪要動盤面：展卷時把盒內中間那卷從 3D 場景拿掉、紙帶承接卷的斜角。結果與數字在 [`plans/2026-12-12-volume-art.md`](plans/2026-12-12-volume-art.md) §6；對照板與盲評原文在本機 `.shots/volume-art/`（`board-r3-chair.png`）。第二段（375 操作逐項量）還沒開始。
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-（目前沒有）
+- `claude/volume-art` 要不要合併進 `main`；要不要 push（分開問）。
 
 
 ## 怎麼開工

@@ -16,7 +16,7 @@ export default function App() {
   const theme = preferences.night ? 'dark' : 'light';
   const lang = engine.lang === 'zh' ? 'zh-Hant' : 'ja';
   const reading = engine.scope !== null;
-  const [pages, setPages] = useState({ reading, visit: 0, homeCovered: false });
+  const [pages, setPages] = useState({ reading, visit: 0, homeCovered: reading });
   if (pages.reading !== reading) {
     // Returning starts a fresh home even if the reader closed the volume before the unroll finished.
     setPages({ reading, visit: pages.visit + Number(!reading), homeCovered: false });

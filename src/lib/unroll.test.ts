@@ -29,7 +29,7 @@ test('the diagonal roll becomes a thin, level band before the page opens', () =>
 });
 
 test('the latest opener hands its origin off once', () => {
-  const tag = rectQuad({ left: 14, top: 200, right: 98, bottom: 244 });
+  const tag = { quad: rectQuad({ left: 14, top: 200, right: 98, bottom: 244 }), source: 'tag' } as const;
   setUnrollOrigin(tag);
   assert.equal(takeUnrollOrigin(), tag);
   assert.equal(takeUnrollOrigin(), null);

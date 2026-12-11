@@ -1,5 +1,5 @@
 /**
- * The volume unrolls from what was opened (docs/adr/0033): the middle handscroll in the open box, or the tag that was pressed.
+ * The volume unrolls from home (docs/adr/0033): the middle handscroll in the open box, or a tag in the index.
  * The volume straightens as a band, then opens into the whole view. The hasso and tail roller follow its edges.
  * DetailView plays the keyframes with the Web Animations API (clip-path, transform and opacity only, ADR 0008).
  */
@@ -7,6 +7,7 @@
 export type Point = [number, number];
 /** Four corners in client px, in the order top-left, top-right, bottom-right, bottom-left of the volume they become. */
 export type Quad = [Point, Point, Point, Point];
+export interface UnrollOrigin { quad: Quad; source: 'box' | 'tag' }
 export interface Box { left: number; top: number; width: number; height: number }
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
@@ -94,9 +95,9 @@ export function unrollKeyframes(origin: Quad, view: Box, head: Box, tail: Box) {
   };
 }
 
-// The hand-off: whoever opens a volume leaves the place it opens from; the volume takes it once, when it unrolls.
-let pending: Quad | null = null;
+// Home leaves the place the next volume opens from; the volume takes it once, when it mounts.
+let pending: UnrollOrigin | null = null;
 /** Leave the place the next volume unrolls from (null: it has none and fades in). */
-export function setUnrollOrigin(q: Quad | null) { pending = q; }
+export function setUnrollOrigin(origin: UnrollOrigin | null) { pending = origin; }
 /** Take (and clear) the place the volume unrolls from. */
-export function takeUnrollOrigin(): Quad | null { const q = pending; pending = null; return q; }
+export function takeUnrollOrigin(): UnrollOrigin | null { const origin = pending; pending = null; return origin; }

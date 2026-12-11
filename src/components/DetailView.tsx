@@ -24,7 +24,7 @@ import type { BunkoPreferences } from './BunkoEntrance';
 import { TagSelector } from './TagSelector';
 import { TAG_REGISTRY } from '../data/tags';
 import { TYPE_TAG_GROUP_MAP, DEFAULT_TAG_GROUPS } from '../data/type-tag-groups';
-import { rectQuad, setUnrollOrigin, takeUnrollOrigin, unrollKeyframes, UNROLL_MS, VOLUME_FADE_MS, type Quad } from '../lib/unroll';
+import { takeUnrollOrigin, unrollKeyframes, UNROLL_MS, VOLUME_FADE_MS, type UnrollOrigin } from '../lib/unroll';
 import { volumeFoil, type FoilEdge } from '../lib/volume-foil';
 
 const ClusterMap = React.lazy(() =>
@@ -64,9 +64,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const scrollRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null), hassoRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
   const coverWordsRef = useRef<HTMLDivElement>(null), ivoryRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
-  const showIvory = preferences.night && scope?.kind === 'ward';
   // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
-  const entryRef = useRef<{ key: string; from: Quad | null; first: boolean; settled: boolean } | null>(null);
+  const entryRef = useRef<{ key: string; from: UnrollOrigin | null; first: boolean; settled: boolean } | null>(null);
   React.useLayoutEffect(() => {
     if (!isPresent) return;
     const previous = entryRef.current;
@@ -77,18 +76,19 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
 
     const [view, hasso, tail] = [viewRef.current, hassoRef.current, tailRef.current];
     const animations: Animation[] = [];
-    if (!reduceMotion && view && typeof view.animate === 'function') {
-      const frames = entry.from && hasso && tail && unrollKeyframes(entry.from,
+    // A scope change within this view has no home beneath it to reveal through the clip.
+    if (entry.first && !reduceMotion && view && typeof view.animate === 'function') {
+      const frames = entry.from && hasso && tail && unrollKeyframes(entry.from.quad,
         view.getBoundingClientRect(), hasso.getBoundingClientRect(), tail.getBoundingClientRect());
       if (frames && hasso && tail && window.CSS?.supports('clip-path', frames.clip[0].clipPath)) {
         animations.push(view.animate(frames.clip, UNROLL_MS));
         animations.push(hasso.animate(frames.head, UNROLL_MS), tail.animate(frames.tail, UNROLL_MS));
         const ivory = ivoryRef.current;
-        if (ivory) animations.push(ivory.animate(frames.ivory, UNROLL_MS));
+        if (ivory && entry.from?.source === 'box') animations.push(ivory.animate(frames.ivory, UNROLL_MS));
         for (const words of [coverWordsRef.current, scrollRef.current, switchRef.current]) {
           if (words) animations.push(words.animate(frames.words, UNROLL_MS));
         }
-      } else if (entry.first) {
+      } else {
         animations.push(view.animate([{ opacity: 0 }, { opacity: 1 }], VOLUME_FADE_MS));
       }
     }
@@ -158,10 +158,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     else if (shown >= total) chipReturned();
   }, [returnChip, isLoading, viewMode, shown, total, volumeKey, chipReturned]);
   // A card's tag opens that tag across Kyoto; the chip is remembered so 「歸、」 can return to it.
-  // The tag volume unrolls from the chip that was pressed.
   const openCardTag = React.useCallback((tagId: string, spotId: string) => {
-    const chip = scrollRef.current?.querySelector(`[data-spot-id="${spotId}"] [data-tag-id="${tagId}"]`);
-    setUnrollOrigin(chip ? rectQuad(chip.getBoundingClientRect()) : null);
     openTag(tagId, { spotId, tagId });
   }, [openTag]);
   // Escape closes the scroll as it closes the cabinet; a panel that handles Escape itself stops it first.
@@ -196,7 +193,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
         <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
       </div>
     </header>
-    <div ref={scrollRef} className={`detail-content volume-sheet ${viewMode === 'map' ? 'is-map' : ''}`}>
+    <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`}>
       {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
@@ -212,7 +209,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <VolumeFoil edge="head" />
         </main>}
     </div>
-    {showIvory && <div ref={ivoryRef} className="volume-entry-paper" aria-hidden="true" />}
+    {preferences.night && <div ref={ivoryRef} className="volume-entry-paper" aria-hidden="true" />}
     <ScrollRoller ref={tailRef} />
     <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>

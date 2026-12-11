@@ -29,7 +29,7 @@ export function BunkoEntrance(props: Props) {
     const instance=mountBunko(element,{
       embedded:true,language:initial.lang,wardId:initial.wardId,...initial.preferences,
       onWardChange:ward=>current.current.onWardChange(ward),
-      onOpenVolume:(ward,roll)=>{setUnrollOrigin(roll?rollQuad(roll.axis,roll.halfWidth):null);current.current.onOpenVolume(ward);},
+      onOpenVolume:(ward,roll)=>{setUnrollOrigin(roll?{quad:rollQuad(roll.axis,roll.halfWidth),source:'box'}:null);current.current.onOpenVolume(ward);},
     });
     controller.current=instance;
     return ()=>{instance.destroy();controller.current=null;element.replaceChildren();};
