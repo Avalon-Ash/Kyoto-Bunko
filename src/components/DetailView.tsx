@@ -12,7 +12,7 @@ import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
 import { ChevronLeft, List, Filter, Map } from 'lucide-react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
-import { scopeKey } from '../lib/spot-scope';
+import { ALL_TYPES, scopeKey } from '../lib/spot-scope';
 
 const WARD_STATS = getWardStats();
 import { SpotCard } from './SpotCard';
@@ -126,7 +126,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
         <small>{filteredSpots.length} / {scopeTotal} {t('unit_spot')}</small>
       </div>
       <div className="type-selector" role="group" aria-label={t('type_filter')}>
-        {Object.keys(TYPES).map(type => <button key={type} type="button" aria-pressed={activeType === type}
+        {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
+        {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
           onClick={() => engine.setActiveType(type)}>
           <MakieIcon motif={typeMotifs[type] ?? 'all'} />
           <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>

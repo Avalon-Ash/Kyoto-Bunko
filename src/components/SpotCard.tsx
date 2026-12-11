@@ -196,7 +196,7 @@ export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag,
         : <span key={tag.id} data-active={activeTag === tag.id || tag.id === scopeTag}>{tag.label}</span>)}
     </div>
     <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer">
-      <MakieIcon motif="map" /><span>{t('btn_map')}</span><span aria-hidden="true">↗</span>
+      <MakieIcon motif="map" /><span className="nav-label">{t('btn_map')}</span><span aria-hidden="true">↗</span>
     </a>
   </article>;
 });
