@@ -17,10 +17,11 @@
 - 量測腳本與 agy 原文在本機 `.shots/vc/v4/`（不提交）。
 - 待清：`C:\Git\_wt_kyoto_rocks` 已從 git 拆掉，剩一個空資料夾被別的行程佔用刪不掉（12-10）；下次開工先刪。
 - 12-12 起新工作階段多兩個 MCP：`threejs-devtools`（只在 Kyoto 主資料夾，橋接頁 `http://localhost:9231`，代理 3000 埠；FFT 也用 3000，試改前先 `scene_tree` 確認是 Kyoto）與 `sculta`（全域）。細節 `C:\Git\_art_study\threejs-devtools-mcp.md` §5。
+- **開卷之後的資訊架構（12-12）已回 `main` 並 push**：名所目録拿掉；御秘帖結果與區的卷共用 `DetailView`；卡片標籤開全京都；「歸、」回進入點（ADR 0032，提案 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md)）。受保護檔 `src/data/areas.ts` 檔頭「雙軌檢索模式」已過時，照規定沒改；首頁介紹仍寫「十九區」。下一段（使用者 12-12 選）：**卷的切版排版**，見計畫 §4；之後是開蓋銜接與質感（美術輪）、375px 操作逐項量。原型在本機 `.shots/proto-*`（不提交）。
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-- **開卷之後的資訊架構（12-12）**：使用者同意提案並已實作，分支 `claude/volume-ia`，**等使用者決定合併與 push**。名所目録拿掉；御秘帖的結果與區的卷共用 `DetailView`；卷裡卡片上的標籤可點開全京都；「歸、」回進入點並把焦點還給那顆標籤；範圍判斷只在 `src/lib/spot-scope.ts`（ADR 0032）。合併後：刪 `src/lib/spot-scope.test.ts` 裡改前程式的對照（`before`）；受保護檔 `src/data/areas.ts` 檔頭「雙軌檢索模式」已過時，照規定沒改。之後各段（各自開案，見 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md) §4）：開蓋後與文箱的銜接與質感（美術輪）、卷的切版排版、375px 操作逐項量、卷裡閱讀順序（要另外授權）。原型在本機 `.shots/proto-*`（不提交）。
+（目前沒有）
 
 
 ## 怎麼開工
