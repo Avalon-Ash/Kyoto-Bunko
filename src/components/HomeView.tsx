@@ -36,7 +36,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
       ? scrollRef.current?.querySelector<HTMLElement>(`[data-tag-id="${returnFocusId}"]`)
       : scrollRef.current?.querySelector<HTMLElement>('#scene');
     target?.focus({ preventScroll: mode !== 'tag' });
-    if (mode === 'tag') target?.scrollIntoView({ block: 'nearest' });
+    if (mode === 'tag') target?.scrollIntoView({ block: 'center' });
     // Only on mount: later mode switches start at the top of their index.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only, see the line above
   }, []);

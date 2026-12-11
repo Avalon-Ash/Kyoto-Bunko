@@ -104,7 +104,7 @@
 應用採用了整合 CartoDB/OpenStreetMap 的 Leaflet 真實地圖庫，提供更直覺的地理導航體驗：
 - **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與重要景點經緯度。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。
 - **世界遺產與國寶標記 (Landmark Icons) 優先級**：各行政區內名勝古蹟（如金閣寺、清水寺、各種世界遺產、國寶建築等）**必須**定義絕對中心點於 `SPOT_POSITIONS`。當景點屬於此清單時，地圖會渲染獨立的「地標圖示加名稱 (Icon + Name)」 SVG 標記，而非一般的群集點，藉此彰顯其重要地位。
-- **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；分區模式不套行政區遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
+- **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；標籤卷（全京都）不畫區界也不套遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
 - **日夜視界切換**：兩者皆使用 OSM 標準圖磚，日輪以 `.map-tiles-day` 呈現和紙暖色，夜巡以 `.map-tiles-night` 轉為暗色；濾鏡不作用在金線與標記。
 - **UX 邏輯**：`DetailView` 可切換卡片／地圖；朱印標記以漢字呈現叢集筆數，點擊或 Enter／空白鍵開啟清單。卡片導航共用 `buildGoogleMapsUrl`；減少動態設定會停用程式平移與面板動畫。
 

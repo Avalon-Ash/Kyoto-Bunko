@@ -79,7 +79,8 @@ test('a tag volume shows what the home tag overlay showed, across every ward', (
 });
 
 test('a spot without tags is in its ward and in no tag volume', () => {
-  const spot = { wardId: 'W_MINAMI', typeId: 'T_HUB' };
-  assert.ok(inScope(spot, { kind: 'ward', id: 'W_MINAMI' }));
+  const ward = WARD_KEY_LIST[0];
+  const spot = { wardId: ward, typeId: typeTabs[1] };
+  assert.ok(inScope(spot, { kind: 'ward', id: ward }));
   assert.ok(!inScope(spot, { kind: 'tag', id: Object.keys(TAG_REGISTRY)[0] }));
 });
