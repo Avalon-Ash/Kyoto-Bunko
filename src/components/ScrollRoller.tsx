@@ -1,8 +1,8 @@
 import type { Ref } from 'react';
 
-/** The roller at either end of an unrolled volume, dressed as the rolls in the box are; decoration only. */
-export function ScrollRoller({ ref, end }: { ref?: Ref<HTMLDivElement>; end: 'head' | 'tail' }) {
-  return <div ref={ref} className="scroll-roller" data-end={end} aria-hidden="true">
+/** The tail's paper cylinder, gold collars and spindle ends; decoration only. */
+export function ScrollRoller({ ref }: { ref?: Ref<HTMLDivElement> }) {
+  return <div ref={ref} className="scroll-roller" aria-hidden="true">
     <span className="roller-end" />
     <span className="roller-paper" />
     <span className="roller-end" />

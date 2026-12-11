@@ -62,8 +62,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const list = listMotion(filteredSpots.length, reduceMotion);
   const [viewMode, setViewMode] = useState<'card' | 'map'>('card');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<HTMLDivElement>(null), headRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null), switchRef = useRef<HTMLElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null), hassoRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
+  const coverWordsRef = useRef<HTMLDivElement>(null), ivoryRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
+  const showIvory = preferences.night && scope?.kind === 'ward';
   // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
   const entryRef = useRef<{ key: string; from: Quad | null; first: boolean; settled: boolean } | null>(null);
   React.useLayoutEffect(() => {
@@ -74,15 +75,17 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     entryRef.current = entry;
     if (entry.settled) return;
 
-    const [view, head, tail] = [viewRef.current, headRef.current, tailRef.current];
+    const [view, hasso, tail] = [viewRef.current, hassoRef.current, tailRef.current];
     const animations: Animation[] = [];
     if (!reduceMotion && view && typeof view.animate === 'function') {
-      const frames = entry.from && head && tail && unrollKeyframes(entry.from,
-        view.getBoundingClientRect(), head.getBoundingClientRect(), tail.getBoundingClientRect());
-      if (frames && head && tail && window.CSS?.supports('clip-path', frames.clip[0].clipPath)) {
+      const frames = entry.from && hasso && tail && unrollKeyframes(entry.from,
+        view.getBoundingClientRect(), hasso.getBoundingClientRect(), tail.getBoundingClientRect());
+      if (frames && hasso && tail && window.CSS?.supports('clip-path', frames.clip[0].clipPath)) {
         animations.push(view.animate(frames.clip, UNROLL_MS));
-        animations.push(head.animate(frames.head, UNROLL_MS), tail.animate(frames.tail, UNROLL_MS));
-        for (const words of [headerRef.current, scrollRef.current, switchRef.current]) {
+        animations.push(hasso.animate(frames.head, UNROLL_MS), tail.animate(frames.tail, UNROLL_MS));
+        const ivory = ivoryRef.current;
+        if (ivory) animations.push(ivory.animate(frames.ivory, UNROLL_MS));
+        for (const words of [coverWordsRef.current, scrollRef.current, switchRef.current]) {
           if (words) animations.push(words.animate(frames.words, UNROLL_MS));
         }
       } else if (entry.first) {
@@ -169,28 +172,30 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const title = !scope ? '' : scope.kind === 'ward' ? t(scope.id, WARD_NAMES) : TAG_REGISTRY[scope.id]?.label[lang] ?? scope.id;
   const scopeTotal = !scope ? 0 : scope.kind === 'ward' ? WARD_STATS[scope.id] : tagCounts[scope.id] ?? 0;
   return <motion.div ref={viewRef} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" inert={!isPresent} onKeyDown={onEscape}>
-    <header ref={headerRef} className="detail-header">
-      <div className="detail-topline">
-        <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
-          {origin && <span className="back-to">{t(origin.id, WARD_NAMES)}</span>}</button>
-        <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang} />
+    <div ref={hassoRef} className="volume-hasso" aria-hidden="true" />
+    <header className="detail-header">
+      <div ref={coverWordsRef}>
+        <div className="detail-topline">
+          <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
+            {origin && <span className="back-to">{t(origin.id, WARD_NAMES)}</span>}</button>
+          <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang} />
+        </div>
+        <div className="detail-heading">
+          <div><p className="ui-kicker">{scope?.kind === 'tag' ? t('scope_all_kyoto') : 'KYOTO / BUNKO'}</p>
+            <h2 ref={titleRef} tabIndex={-1}>{title}</h2></div>
+          <small>{filteredSpots.length} / {scopeTotal} {t('unit_spot')}</small>
+        </div>
+        <div className="type-selector" role="group" aria-label={t('type_filter')}>
+          {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
+          {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
+            onClick={() => engine.setActiveType(type)}>
+            <MakieIcon motif={typeMotifs[type] ?? 'all'} />
+            <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>
+          </button>)}
+        </div>
+        <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
       </div>
-      <div className="detail-heading">
-        <div><p className="ui-kicker">{scope?.kind === 'tag' ? t('scope_all_kyoto') : 'KYOTO / BUNKO'}</p>
-          <h2 ref={titleRef} tabIndex={-1}>{title}</h2></div>
-        <small>{filteredSpots.length} / {scopeTotal} {t('unit_spot')}</small>
-      </div>
-      <div className="type-selector" role="group" aria-label={t('type_filter')}>
-        {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
-        {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
-          onClick={() => engine.setActiveType(type)}>
-          <MakieIcon motif={typeMotifs[type] ?? 'all'} />
-          <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>
-        </button>)}
-      </div>
-      <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
     </header>
-    <ScrollRoller ref={headRef} end="head" />
     <div ref={scrollRef} className={`detail-content volume-sheet ${viewMode === 'map' ? 'is-map' : ''}`}>
       {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
@@ -207,7 +212,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <VolumeFoil edge="head" />
         </main>}
     </div>
-    <ScrollRoller ref={tailRef} end="tail" />
+    {showIvory && <div ref={ivoryRef} className="volume-entry-paper" aria-hidden="true" />}
+    <ScrollRoller ref={tailRef} />
     <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>
       <button type="button" aria-pressed={viewMode === 'map'} onClick={() => setViewMode('map')}><Map size={18} />{t('view_map')}</button>

@@ -1,6 +1,6 @@
 /**
  * The volume unrolls from what was opened (docs/adr/0033): the middle handscroll in the open box, or the tag that was pressed.
- * The volume straightens as a band, then opens into the whole view. Both rollers follow the same geometry and timing.
+ * The volume straightens as a band, then opens into the whole view. The hasso and tail roller follow its edges.
  * DetailView plays the keyframes with the Web Animations API (clip-path, transform and opacity only, ADR 0008).
  */
 
@@ -11,11 +11,15 @@ export interface Box { left: number; top: number; width: number; height: number 
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
 export const UNROLL_MS = 620;
+/** Fraction of UNROLL_MS at which the origin has leveled and the ivory veil is gone. */
 const LEVEL_AT = .28;
+/** Unitless cubic Bézier controls for the origin-to-band phase, from offset 0 to LEVEL_AT. */
 const LEVEL_EASE = 'cubic-bezier(.35,0,.45,1)';
+/** Unitless cubic Bézier controls for the band-to-view phase, from LEVEL_AT to the end. */
 const OPEN_EASE = 'cubic-bezier(.24,.56,.32,1)';
-/** Give rectangular tag origins a little movement in the leveling phase too. */
+/** Fraction of the origin-to-view width difference covered by LEVEL_AT, so rectangular tags also move. */
 const LEVEL_WIDTH_SHARE = .12;
+/** Fraction of UNROLL_MS at which the words begin to fade in, after the band has leveled at LEVEL_AT. */
 const WORDS_FROM = .5;
 export const VOLUME_FADE_MS = 220;
 
@@ -59,10 +63,10 @@ function levelBand(q: Quad, box: Box): Quad {
 }
 
 /**
- * A roller's pose at the start: lying along one long edge of the quad (top edge for the head roller, bottom for the tail),
- * from its rest box. A transform about the roller's centre: move, turn to the edge's angle, stretch to the edge's length.
+ * A fitting lies along a long edge of the quad: the hasso at the top and the roller at the bottom.
+ * Transform its rest box about its centre: move, turn to the edge's angle, stretch to the edge's length.
  */
-function rollerPose(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
+function edgePose(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
   const [p, r] = edge === 'top' ? [q[0], q[1]] : [q[3], q[2]];
   const cx = (p[0] + r[0]) / 2, cy = (p[1] + r[1]) / 2;
   const dx = cx - (rest.left + rest.width / 2), dy = cy - (rest.top + rest.height / 2);
@@ -80,11 +84,12 @@ export function unrollKeyframes(origin: Quad, view: Box, head: Box, tail: Box) {
     { quad: fullQuad(view), offset: 1, easing: 'linear' },
   ];
   const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
-    ({ offset, easing, transform: offset === 1 ? 'none' : rollerPose(quad, edge, rest) }));
+    ({ offset, easing, transform: offset === 1 ? 'none' : edgePose(quad, edge, rest) }));
   return {
     clip: stages.map(({ quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(quad, view) })),
     head: poses(head, 'top'),
     tail: poses(tail, 'bottom'),
+    ivory: [{ opacity: 1, offset: 0 }, { opacity: 0, offset: LEVEL_AT }, { opacity: 0, offset: 1 }],
     words: [{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FROM, easing: 'ease-out' }, { opacity: 1, offset: 1 }],
   };
 }

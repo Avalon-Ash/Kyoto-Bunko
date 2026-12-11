@@ -21,13 +21,41 @@
 .hira-icon { display:inline-flex; flex-shrink:0; width:26px; height:26px; color:var(--hira-gold); }
 .hira-icon svg { width:100%; height:100%; }
 
-/* The box roll's paper cylinder, gold collars and spindle ends. The wrap and loose end belong to the head roller. */
+/* The cloth-wrapped hasso folds into the cover edge. Its red cord crosses the strip and hangs over the cover. */
+.volume-hasso {
+  flex-shrink:0; height:calc(var(--volume-end-space) * 1px); margin-inline:var(--volume-edge);
+  position:relative; z-index:8; pointer-events:none;
+  background:
+    repeating-linear-gradient(120deg,transparent 0 2px,color-mix(in srgb,var(--volume-gold-light) 36%,transparent) 2px 3px,transparent 3px 5px),
+    repeating-linear-gradient(60deg,transparent 0 2px,color-mix(in srgb,var(--volume-gold-shade) 22%,transparent) 2px 3px,transparent 3px 5px),
+    var(--volume-gold-mid);
+  box-shadow:inset 0 -1px var(--volume-gold-shade);
+}
+.volume-hasso::before, .volume-hasso::after { content:""; position:absolute; left:50%; }
+.volume-hasso::before {
+  inset-block:0; width:6px; border-radius:25%;
+  background:linear-gradient(90deg,var(--volume-cord-shade),var(--volume-cord) 38%,var(--volume-cord-shade));
+  transform:translateX(-50%) skewX(-12deg);
+}
+.volume-hasso::after {
+  top:1px; width:28px; height:14px;
+  background:linear-gradient(var(--volume-cord),var(--volume-cord-shade));
+  clip-path:path(evenodd,"M14 5C9 0 3 0 3 4S7 9 12 7C9 10 4 12 0 11L0 13C7 14 12 11 15 8C19 12 24 14 28 13L27 11C23 12 19 9 17 7C22 8 26 6 25 3S20 0 14 5ZM11 5C7 7 5 6 5 4S9 3 11 5ZM17 5C20 3 23 2 23 4S20 6 17 5Z");
+  transform:translateX(-50%) rotate(-7deg);
+}
+/* The thin origin band includes the tail's overhang, so the veil sits over it and below the hasso. */
+.volume-entry-paper { position:absolute; inset:0; z-index:7; opacity:0; background:var(--volume-box-paper); pointer-events:none; }
+
+/* The tail roller overlaps the sheet and the switch row while reserving the same space as the hasso. */
 .scroll-roller {
   --roller-metal:linear-gradient(var(--volume-gold-shade),var(--volume-gold-mid) 17%,var(--volume-gold-light) 34%,var(--volume-gold-mid) 61%,var(--volume-gold-shade) 88%,var(--volume-gold-mid));
   --roller-collar:13px;
   --roller-collar-inset:14px; /* Leave paper showing between each collar and spindle cap. */
-  --roller-scale:1.416667; /* 17px of rolled paper in the existing 12px animation box. */
-  flex-shrink:0; display:flex; align-items:center; height:12px; margin:-3px var(--roller-margin);
+  --roller-overlap:3; /* px per side, outside the space reserved for the tail. */
+  --roller-box-height:calc(var(--volume-end-space) + 2 * var(--roller-overlap));
+  --roller-diameter:17; /* px of painted paper, centered on the animation box. */
+  --roller-scale:calc(var(--roller-diameter) / var(--roller-box-height));
+  flex-shrink:0; height:calc(var(--roller-box-height) * 1px); margin:calc(-1px * var(--roller-overlap)) var(--roller-margin);
   position:relative; z-index:6; overflow:visible; pointer-events:none;
   filter:drop-shadow(0 3px 3px var(--entry-shadow));
 }
@@ -45,18 +73,6 @@
 .roller-end::before { inset:34% 0; }
 .roller-end::after { inset:6% 0 6% 32%; box-shadow:inset 0 0 0 1px var(--volume-gold-shade); }
 .roller-end:last-child { left:auto; right:0; transform:scale(-1,var(--roller-scale)); }
-.scroll-roller[data-end="head"]::before, .scroll-roller[data-end="head"]::after { content:""; position:absolute; left:50%; z-index:2; }
-.scroll-roller[data-end="head"]::before {
-  inset-block:-3px; width:6px; border-radius:45%;
-  background:linear-gradient(var(--volume-cord-shade),var(--volume-cord) 38%,var(--volume-cord-shade));
-  transform:translateX(-50%) rotate(12deg);
-}
-.scroll-roller[data-end="head"]::after {
-  top:4px; width:28px; height:14px;
-  background:linear-gradient(var(--volume-cord),var(--volume-cord-shade));
-  clip-path:path(evenodd,"M14 5C9 0 3 0 3 4S7 9 12 7C9 10 4 12 0 11L0 13C7 14 12 11 15 8C19 12 24 14 28 13L27 11C23 12 19 9 17 7C22 8 26 6 25 3S20 0 14 5ZM11 5C7 7 5 6 5 4S9 3 11 5ZM17 5C20 3 23 2 23 4S20 6 17 5Z");
-  transform:translateX(-50%) rotate(-7deg);
-}
 .volume-note { grid-column:1/-1; margin:22px 0 0; font-size:11px; line-height:1.8; letter-spacing:.03em; color:var(--entry-muted); }
 .ui-status { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; min-height:220px; padding:32px 20px; color:var(--entry-muted); text-align:center; grid-column:1/-1; }
 
@@ -114,21 +130,25 @@
 /* One left/right gutter for every row of a volume (header rows, cards, view switch); wider from 701px. */
 .detail-view {
   --volume-gutter:16px;
+  --volume-safe-top:env(safe-area-inset-top);
+  --volume-end-space:6; /* px of layout space per end, moved from the former upper roller to the hasso. */
   --roller-margin:4px; /* The roller's horizontal layout margin. */
   --volume-edge:12px; /* Painted edge only. The gold spindle reaches into this margin. */
   --volume-edge-tone:color-mix(in srgb,var(--entry-paper),var(--volume-roll-shade) 24%);
   /* One fixed-size image of papermaking clouds, softly blended into cover and sheet. */
   --volume-paper-clouds:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009 .014' numOctaves='1' seed='12' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)' opacity='.06'/%3E%3C/svg%3E");
-  height:100%; display:flex; flex-direction:column; position:relative; background:var(--volume-paper); min-height:0;
+  height:100%; display:flex; flex-direction:column; position:relative; min-height:0;
+  padding-block-start:var(--volume-safe-top);
+  background:linear-gradient(var(--entry-paper) var(--volume-safe-top),var(--volume-paper) var(--volume-safe-top));
 }
 .detail-header, .detail-content {
   background-color:var(--sheet-color);
   background-image:linear-gradient(90deg,var(--volume-edge-tone) var(--volume-edge),transparent var(--volume-edge) calc(100% - var(--volume-edge)),var(--volume-edge-tone) calc(100% - var(--volume-edge))),var(--volume-paper-clouds);
   background-blend-mode:normal,var(--volume-paper-blend);
 }
-.detail-header { --sheet-color:var(--volume-cover); --entry-muted:var(--volume-muted); flex-shrink:0; position:relative; border-bottom:1px solid transparent; padding-top:env(safe-area-inset-top); }
-/* Paint the rule above the roller's overhang. The header border still reserves its original pixel. */
-.detail-header::after { content:""; position:absolute; inset-inline:var(--volume-edge); bottom:6px; border-bottom:1px solid var(--volume-cover-rule); pointer-events:none; }
+.detail-header { --sheet-color:var(--volume-cover); --entry-muted:var(--volume-muted); flex-shrink:0; position:relative; border-bottom:1px solid transparent; }
+/* Paint the gold rule in the header's reserved border pixel. */
+.detail-header::after { content:""; position:absolute; inset-inline:var(--volume-edge); bottom:-1px; border-bottom:1px solid var(--volume-cover-rule); pointer-events:none; }
 .detail-topline { display:flex; justify-content:space-between; gap:8px; padding:6px var(--volume-gutter) 0; }
 .back-button { border-color:transparent; padding-left:0; }
 .back-to { margin-left:.35em; }
