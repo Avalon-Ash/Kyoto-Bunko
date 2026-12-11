@@ -86,7 +86,7 @@
 - [0014 測試區分行為測試與範圍圍欄並採統一驗收管線](0014-behavior-tests-and-scope-fences.md)：區分不可改弱的行為測試與可階段更新的範圍圍欄，整合一律跑 lint、validate、test、build 四閘門。
 - [0015 主代理整合、Git 權限邊界與定調工作歸屬](0015-agent-authority-and-git-integration-boundary.md)：子代理不執行 Git 操作且限於派工單範圍，主代理負責整合與前後相依的定調視覺工作，架構決策記錄於 `docs/adr/`。
 - [0016 材質表併表：網格參數與烘焙畫法也是材質表的欄](0016-material-table-mesh-and-bake-columns.md)：`MATERIALS` 成為 `MAT_LOOK` 的 `mesh` 欄，renderer 讀網格欄不比名字（包漿與光澤下限分兩欄），bake 依 `fine` 欄選畫法，參考圖顏色是 `refColour` 欄。
-- [0017 禁止架構耦合與蒔繪盤的一張材質表](0017-no-coupling-one-material-table.md)：沿用 0013 的不做耦合原則與著色器做法，材質性質全在 `mat.js` 的一張 `MAT_LOOK`（`lookOf` 讀列），不以名字、編號或填色旗標判斷材質（取代 0013）。
+- [0017 禁止架構耦合與蒔繪盤的一張材質表](0017-no-coupling-one-material-table.md)：沿用 0013 的不做耦合原則與著色器做法，材質性質全在 `mat.js` 的一張 `MAT_LOOK`（`lookOf` 讀列），不以名字、編號或填色旗標判斷材質（取代 0013）。
 - [0018 蒔繪盤先非同步編譯完再畫，期間顯示降級圖](0018-plate-precompile-with-still-placeholder.md)：第一塊盤先 `compileAsync` 整個場景，編譯中不畫、canvas 鋪降級圖，避免冷快取時整頁卡十幾秒；`data-renderer` 第一幀實景才變 `three`。
 - [0019 著色器先用 mSetLightAt 設好光與位置，再呼叫 mNashiji、mMetal](0019-shaders-set-light-and-position-once.md)：兩者只跟位置與光有關的部分每個像素算一次，地著色器冷編譯 9–11 秒 → 約 5 秒。
 - [0020 鄰盒的預覽只畫背景已建好的區，沒好就淡出淡入](0020-neighbour-pictures-only-from-prefetch.md)：畫預覽圖不再同步建鄰區（換函後 285–600 ms 的卡頓 → ≤77 ms），來不及預建時換函改淡出淡入。
@@ -101,3 +101,4 @@
 - [0029 蓋的幾何與部件的姿勢數字只定義在 lid.js](0029-plate-lid-geometry-and-pose-one-source.md)：畫面與蓋頂範圍、穹、軟隆起與淡出、離地高度、站起區間、開蓋位移與傾斜樞紐只在 `lid.js`；GLSL 讀 `LID_GLSL` 的具名常數，開蓋與傾斜用文字樣板 `lidPoseGlsl` 展開，CPU 鏡像與盒繩讀同一張表。
 - [0030 部件的環境圖可在窗旁加黑旗](0030-plate-room-env-negative-flag.md)：0028 之外第二個偏離房間的旋鈕 `ROOM_ENV.flag`；部件金的環境反射可沿物件軸彎折（`brushBend`），不用 three 內建 anisotropy。
 - [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作。
+- [0032 景點列表只有一個畫面、範圍判斷只有一處](0032-one-volume-surface-one-scope-predicate.md)：範圍只有區或全京都的一個標籤，判斷在 `src/lib/spot-scope.ts`；御秘帖結果與卡片標籤都開 `DetailView`，不另設蓋板；卷的範圍一格狀態、「歸、」回進入點。

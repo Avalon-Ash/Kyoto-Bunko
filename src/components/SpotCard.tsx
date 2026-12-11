@@ -47,6 +47,10 @@ interface SpotCardProps {
   lang: Lang;
   t: (key: string, dict?: Record<string, { zh: string; ja: string }>) => string;
   activeTag?: string | null;
+  /** In a tag volume, that tag: it is on every card, so it is not a way out. */
+  scopeTag?: string;
+  /** Opens one of the card's tags across Kyoto; without it (the map panel) tags are plain labels. */
+  onOpenTag?: (tagId: string, spotId: string) => void;
 }
 
 const MAPS_SEARCH = 'https://www.google.com/maps/search/?api=1&query=';
@@ -171,7 +175,7 @@ function useCardFx() {
   return { onPointerEnter, onPointerLeave, onPointerMove, onPointerDown, onPointerUp, onPointerCancel: onPointerUp };
 }
 
-export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag }: SpotCardProps) {
+export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag, scopeTag, onOpenTag }: SpotCardProps) {
   const location = getSpotLocation(spot);
   const area = location.isNearby ? t('nearby_trip') : t(spot.areaId, AREA_NAMES);
   const ward = location.isNearby ? `${location.prefecture[lang]} · ${location.city[lang]}` : t(spot.wardId, WARD_NAMES);
@@ -179,14 +183,17 @@ export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag 
     ? spot.tagIds.map(id => ({ id, label: TAG_REGISTRY[id]?.label[lang] ?? id }))
     : spot.tags.split(',').filter(Boolean).map(label => ({ id: label, label: label.trim() }));
   const fx = useCardFx();
-  return <article className="spot-entry" aria-label={spot.name} {...fx}>
+  return <article className="spot-entry" aria-label={spot.name} data-spot-id={spot.id} {...fx}>
     <div className="spot-meta"><span>{area} · {ward}</span><small>{spot.id}</small></div>
     <h3><MakieIcon motif={typeMotifs[spot.typeId] ?? 'all'} /><span>{spot.name}</span></h3>
     <p className="spot-description">{spot.desc}</p>
     <div className="spot-tags">
       <span className="spot-kind">{t(spot.typeId, TYPE_NAMES)}</span>
       {spot.reservationRequired && <span className="reservation">{t('reservation')}</span>}
-      {tags.map(tag => <span key={tag.id} data-active={activeTag === tag.id}>{tag.label}</span>)}
+      {tags.map(tag => onOpenTag && tag.id !== scopeTag && TAG_REGISTRY[tag.id]
+        ? <button key={tag.id} type="button" data-tag-id={tag.id} data-active={activeTag === tag.id}
+            aria-label={`${tag.label}・${t('scope_all_kyoto')}`} onClick={() => onOpenTag(tag.id, spot.id)}>{tag.label}</button>
+        : <span key={tag.id} data-active={activeTag === tag.id || tag.id === scopeTag}>{tag.label}</span>)}
     </div>
     <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer">
       <MakieIcon motif="map" /><span>{t('btn_map')}</span><span aria-hidden="true">↗</span>

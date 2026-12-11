@@ -48,12 +48,8 @@
 .index-group h2 { display:flex; align-items:center; gap:12px; margin:0 0 12px; padding-bottom:12px; border-bottom:1px solid var(--entry-line); font:600 17px var(--title-font); letter-spacing:.15em; }
 .index-tags { display:flex; flex-wrap:wrap; gap:6px; }
 .index-tags button { display:flex; align-items:center; gap:9px; min-height:44px; padding:8px 10px; border:1px solid var(--entry-line); border-radius:3px; background:transparent; color:var(--entry-ink); font-size:13px; letter-spacing:.06em; }
-.index-tags small, .area-leaves small { color:var(--entry-muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.index-tags button:hover, .area-leaves button:hover { background:var(--entry-selected); }
-.area-leaves { display:grid; grid-template-columns:1fr; gap:0 36px; }
-.area-leaves button { display:flex; align-items:center; gap:10px; min-width:0; padding:19px 0; border:0; border-bottom:1px solid var(--entry-line); background:transparent; color:var(--entry-ink); text-align:left; }
-.leaf-number { display:none; font-size:11px; color:var(--entry-muted); }
-.leaf-name { flex:1; font:500 17px var(--title-font); letter-spacing:.09em; }
+.index-tags small { color:var(--entry-muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.index-tags button:hover { background:var(--entry-selected); }
 
 /* Seasonal index. */
 .seasonal-index { max-width:900px; }
@@ -79,20 +75,13 @@
 .seasonal-time { font-variant-numeric:tabular-nums; }
 .seasonal-official { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--hira-gold); text-decoration:underline; text-underline-offset:3px; }
 
-/* Theme results sheet. */
-.catalog-overlay { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; background:var(--entry-paper); color:var(--entry-ink); }
-.catalog-heading { flex-shrink:0; display:flex; align-items:center; gap:8px; min-height:72px; padding:12px 16px; padding-top:max(12px,env(safe-area-inset-top)); border-bottom:1px solid var(--entry-line); }
-.catalog-heading h2 { margin:0; min-width:0; font:600 18px var(--title-font); letter-spacing:.06em; overflow-wrap:anywhere; }
-.catalog-heading small { color:var(--entry-muted); font-size:12px; white-space:nowrap; }
-.catalog-heading .ui-button { margin-left:auto; }
-.catalog-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 20px 24px; }
-.catalog-results { max-width:1100px; margin:auto; display:grid; grid-template-columns:minmax(0,1fr); gap:0 32px; }
 
 /* Detail: scroll the filters natively and reserve a bottom navigation row. */
 .detail-view { height:100%; display:flex; flex-direction:column; position:relative; background:var(--entry-paper); min-height:0; }
 .detail-header { flex-shrink:0; border-bottom:1px solid var(--entry-line); padding-top:env(safe-area-inset-top); }
 .detail-topline { display:flex; justify-content:space-between; gap:8px; padding:10px 12px 0; }
 .back-button { border-color:transparent; padding-left:0; }
+.back-to { margin-left:.35em; }
 .detail-heading { display:flex; justify-content:space-between; align-items:end; gap:14px; padding:8px 20px 14px; }
 .detail-heading h2 { margin:0; font:500 25px/1.4 var(--title-font); letter-spacing:.08em; overflow-wrap:anywhere; }
 .detail-heading h2:focus { outline:none; }
@@ -119,7 +108,10 @@
 .spot-entry h3 .hira-icon { width:24px; height:24px; margin-top:5px; }
 .spot-description { font-size:15px; line-height:1.95; white-space:pre-line; overflow-wrap:anywhere; margin:0 0 16px; }
 .spot-tags { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--entry-muted); }
-.spot-tags>span { padding:3px 8px; border:1px solid var(--entry-line); border-radius:3px; }
+.spot-tags>span, .spot-tags>button { padding:3px 8px; border:1px solid var(--entry-line); border-radius:3px; }
+/* A tag on a card opens that tag across Kyoto (ADR 0032). */
+.spot-tags>button { font:inherit; color:inherit; background:none; cursor:pointer; }
+.spot-tags>button:hover { color:var(--hira-gold); border-color:var(--hira-gold); }
 .spot-tags .spot-kind, .spot-tags [data-active="true"] { color:var(--hira-gold); background:var(--entry-selected); }
 .spot-tags .reservation { color:var(--entry-accent); }
 .spot-navigation { display:flex; align-items:center; gap:10px; min-height:46px; margin-top:18px; padding:9px 12px; color:var(--hira-gold); border:1px solid var(--entry-line); border-radius:4px; font-size:13px; text-decoration:none; }
@@ -182,14 +174,6 @@
   .bunko-index { padding:32px 36px 48px; }
   .index-tags { gap:8px 14px; }
   .index-tags button { gap:16px; padding:8px 12px; font-size:14px; }
-  .area-leaves { grid-template-columns:1fr 1fr; }
-  .area-leaves button { gap:14px; padding:23px 4px; }
-  .leaf-number { display:inline; }
-  .leaf-name { font-size:19px; }
-  .catalog-heading { gap:14px; padding:24px 32px; }
-  .catalog-heading h2 { font-size:22px; letter-spacing:.12em; }
-  .catalog-body { padding:8px 32px 36px; }
-  .catalog-results { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .detail-topline { padding:16px 32px 0; }
   .detail-heading { padding:12px 36px 20px; }
   .detail-heading h2 { font-size:32px; }

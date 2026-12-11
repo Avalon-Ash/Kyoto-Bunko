@@ -37,15 +37,9 @@
 
 ---
 
-### 名所目録（Area Mode）
+### 地區（Area）
 
-**入口**：`mode === 'area'`  
-**資料來源**：`AREA_KEYS`、`AREA_NAMES`、`getAreaStats()`（`src/data/index.ts`）  
-**渲染方式**：`HomeView.tsx` 直接渲染列表 → 點擊進入 `DetailView`（area 模式）
-
-以京都觀光慣用的散策區域（Area）為索引，將全市細分為更小的遊覽單元
-（例：嵐山、金閣寺周邊、祇園・清水等），共 19 個區域（`A01`–`A19`）。
-Area 粒度比 Ward 更細，適合依據旅遊動線規劃單日行程。
+名所目録（依 19 個散策區域開卷）已於 2026-12-12 移除（ADR 0032）；`areaId` 仍是資料欄位，只在卡片上顯示。
 
 **規則與禁則：**
 - 每個景點必須歸屬唯一的 `areaId`（於 `spots/*.ts` 的 `areaId` 欄位定義）
@@ -59,7 +53,7 @@ Area 粒度比 Ward 更細，適合依據旅遊動線規劃單日行程。
 
 **入口**：`mode === 'tag'`  
 **資料來源**：`TAG_REGISTRY`、`PINNED_GLOBAL_TAGS`（`src/data/tags.ts`）  
-**渲染方式**：`HomeView.tsx` 渲染標籤選擇器 → 選中標籤後以全螢幕 overlay 展示結果
+**渲染方式**：`HomeView.tsx` 渲染標籤索引 → 選中標籤後開「全京都・該標籤」的卷（`DetailView`，與區的卷同一個畫面；ADR 0032）。卷裡卡片上的標籤也開同一種卷，「歸、」回到進入點
 
 以「風物筆記」為隱喻的跨區域主題索引系統。使用者選擇標籤後，
 系統從所有行政區中橫向篩選出符合條件的景點，不受地理分區限制，
@@ -110,13 +104,13 @@ Area 粒度比 Ward 更細，適合依據旅遊動線規劃單日行程。
 應用採用了整合 CartoDB/OpenStreetMap 的 Leaflet 真實地圖庫，提供更直覺的地理導航體驗：
 - **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與重要景點經緯度。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。
 - **世界遺產與國寶標記 (Landmark Icons) 優先級**：各行政區內名勝古蹟（如金閣寺、清水寺、各種世界遺產、國寶建築等）**必須**定義絕對中心點於 `SPOT_POSITIONS`。當景點屬於此清單時，地圖會渲染獨立的「地標圖示加名稱 (Icon + Name)」 SVG 標記，而非一般的群集點，藉此彰顯其重要地位。
-- **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；分區模式不套行政區遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
+- **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；標籤卷（全京都）不畫區界也不套遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
 - **日夜視界切換**：兩者皆使用 OSM 標準圖磚，日輪以 `.map-tiles-day` 呈現和紙暖色，夜巡以 `.map-tiles-night` 轉為暗色；濾鏡不作用在金線與標記。
 - **UX 邏輯**：`DetailView` 可切換卡片／地圖；朱印標記以漢字呈現叢集筆數，點擊或 Enter／空白鍵開啟清單。卡片導航共用 `buildGoogleMapsUrl`；減少動態設定會停用程式平移與面板動畫。
 
 以下是各核心互動的設計意圖說明，供開發者在修改 UI 邏輯前參照。
 
-進入「洛中洛外」或「名所目録」的 DetailView 後，
+進入區的卷或標籤卷（DetailView）後，
 副標籤列（TagSelector）會依據當前選中的主 Tab（typeId）動態縮減，
 僅顯示與該類型語意相關的標籤分組，避免無效的跨類型標籤干擾。
 
@@ -278,7 +272,7 @@ public/                 # 舊 seasonal.html 已移除；歲時記改在首頁第
 ## 🎨 視覺風格：漆藝 (Urushi Style)
 
 目前主入口以「初音調度」意象發展十一區文庫，既有地圖原型保留於程式庫：
-- **首頁與檢索介面**：預設月光，暖日可切換；名所目錄、御秘帖及標籤結果共用紙色、金銀線、Shippori Mincho B1 題字與 Noto Serif TC 繁中內文。書卷以平紋蒔繪意象的 SVG 圖形與短標籤篩選。
+- **首頁與檢索介面**：預設月光，暖日可切換；御秘帖索引及各卷共用紙色、金銀線、Shippori Mincho B1 題字與 Noto Serif TC 繁中內文。書卷以平紋蒔繪意象的 SVG 圖形與短標籤篩選。
 - **文庫浮雕**：`src/studies/toji/` 以 three.js（WebGL2）渲染十一區代表地標、山水、梨地與金銀材質；具有幾何高度、視差、陰影與光跡。固定構圖的簡化浮雕不是測繪建築／完整 3D 復原，沒有導入 Rust 或大型繪圖依賴。
 - **操作與動態**：左右拖動／方向鍵換函，直接點蓋／Enter 展開真實雙語書卷；手動換函立即播放，閒置循環上限 30 次繪製／秒。主動操作讓出控制，讀卷、離屏、背景與減少動態時抑制播放；不能沿用舊原型「閒置沒有動畫」的描述。
 - **樣式分層**：`src/theme.css` 是唯一色票（`--entry-*`、`--hira-*` 晝夜兩組），主站、文庫與獨立展示頁共用；`index.css` 只放 Tailwind 重設、捲軸與地圖標記，元件樣式在 `bunko-ui.css`，書卷與文庫在 `studies/toji/study.css`。元件不寫色碼，Canvas／Leaflet 需要字面色值時註明「mirrors theme.css」。

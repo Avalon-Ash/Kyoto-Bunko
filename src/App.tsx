@@ -28,7 +28,7 @@ export default function App() {
       <div className="kyoto-app" data-theme={theme} data-reduced-motion={preferences.paused} lang={lang}>
         <div className="app-shell">
           <AnimatePresence mode="wait">
-            {!engine.activeId ? (
+            {!engine.scope ? (
               <HomeView engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
                 cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences} />
             ) : (
