@@ -22,6 +22,7 @@ import { AREA_NAMES } from '../data/index';
 import { WARD_BOUNDARIES } from '../data/geo/ward-boundaries';
 import { MapPin, ChevronDown, Plus, Minus, LocateFixed } from 'lucide-react';
 import { SpotCard } from './SpotCard';
+import { scopeKey } from '../lib/spot-scope';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, Polyline, CircleMarker } from 'react-leaflet';
 import L from 'leaflet';
 import { createOutsideMask } from '../lib/map-geometry';
@@ -140,14 +141,15 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
 }
 
 export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused }) => {
-  const { lang, mode, activeId, filteredSpots, t } = engine;
+  const { lang, scope, filteredSpots, t } = engine;
+  const volumeKey = scopeKey(scope);
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = systemReducedMotion || paused;
   const [selectedClusterKey, setSelectedClusterKey] = useState<string | null>(null);
   // 切換行政區／分區時關閉面板。
   useEffect(() => {
     setSelectedClusterKey(null);
-  }, [activeId, mode]);
+  }, [volumeKey]);
 
   const mapTheme = night ? 'dark' : 'light';
   const palette = MAP_PALETTE[mapTheme];
@@ -160,8 +162,8 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
     else openerRef.current?.focus();
   }, [selectedClusterKey]);
   const geoJsonData = useMemo(
-    () => mode === 'ward' && activeId ? WARD_BOUNDARIES[activeId] ?? null : null,
-    [mode, activeId]
+    () => scope?.kind === 'ward' ? WARD_BOUNDARIES[scope.id] ?? null : null,
+    [scope]
   );
   const dynamicBounds = useMemo<L.LatLngBounds | null>(() => {
     if (!geoJsonData) return null;
@@ -244,13 +246,13 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
           <MapControls center={mapCenter} bounds={effectiveBounds} reduced={reducedMotion} t={t} />
           
           {outsideMask && (
-            <GeoJSON key={`mask-${activeId}`} data={outsideMask} interactive={false}
+            <GeoJSON key={`mask-${volumeKey}`} data={outsideMask} interactive={false}
               style={{ className: 'ward-outside-mask', stroke: false, fillColor: palette.mask, fillOpacity: palette.maskOpacity, fillRule: 'evenodd' }} />
           )}
           {geoJsonData && <>
-            <GeoJSON key={`halo-${activeId}`} data={geoJsonData} interactive={false}
+            <GeoJSON key={`halo-${volumeKey}`} data={geoJsonData} interactive={false}
               style={{ className: 'ward-boundary-halo', color: palette.halo, weight: 7, opacity: 0.3, fill: false }} />
-            <GeoJSON key={`line-${activeId}`} data={geoJsonData} interactive={false}
+            <GeoJSON key={`line-${volumeKey}`} data={geoJsonData} interactive={false}
               style={{ className: 'ward-boundary-line', color: palette.line, weight: 1.5, opacity: 0.95, fill: false }} />
           </>}
 

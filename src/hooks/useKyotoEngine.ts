@@ -9,44 +9,42 @@
  * 管理的核心狀態
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * - lang          : 當前語系（'zh' | 'ja'），影響 locale 載入與排序
- * - mode          : 導航模式（`NavMode`，集合只定義在 src/lib/nav-modes.ts），互斥路徑
- * - activeId      : 當前選中的 wardId 或 areaId（null 表示在首頁）
- * - activeType    : 主 Tab 類型篩選（'T_ALL' 或具體 typeId）
- * - activeTag     : 副標籤篩選（null 表示未篩選）
- * - loadedSpots   : 當前分區的 FlatSpot[]（Lazy Loaded，切換 activeId 觸發）
- * - allLoadedSpots: 御秘帖模式的全域 FlatSpot[]（有 activeTag 且無 activeId 觸發）
+ * - mode          : 首頁分頁（`NavMode`，集合只定義在 src/lib/nav-modes.ts）；開卷時不變，歸來時回到同一頁
+ * - scope         : 開著的卷（`SpotScope`：一個區，或全京都的一個標籤；null 表示在首頁）。ADR 0032
+ * - origin        : 從區卷點卡片標籤開標籤卷時，記下那一區的卷（含當時的 Tab 與被點的標籤），「歸、」回到它
+ * - activeType    : 卷裡的類型 Tab（ALL_TYPES 或具體 typeId）
+ * - activeTag     : 卷裡的標籤 Tab（null 表示未篩選）；只管篩選，不決定範圍
+ * - loaded        : 已載入的景點與它們來自哪幾區（區卷載一區，標籤卷載十一區；已載入的不重載）
  *
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * 回傳的派生計算值
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * - filteredSpots : 依 activeType + activeTag 過濾並排序後的景點陣列
- * - typeCounts    : 各 typeId 在當前 activeId 下的景點計數（附防閃爍快取）
- * - localTags     : 當前 activeId + activeType 範圍內景點實際使用的 tagId 集合
- *                   ⚠️ useMemo 依賴陣列必須包含 activeType，缺少會導致 B 層不重算
+ * - filteredSpots : 範圍 × 類型 × 標籤過濾後排序的景點（判斷在 src/lib/spot-scope.ts）
+ * - typeCounts    : 各 typeId 在當前範圍內的景點計數（附防閃爍快取）
+ * - localTags     : 當前範圍 + activeType 內景點實際使用的 tagId（標籤卷不含自己的標籤）
  * - tagCounts     : 全域靜態 tagId 計數（getTagCounts，只計算一次）
  *
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * 三條導航路徑說明
+ * 開卷與歸來
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * Ward Mode  : openDetail(wardId, 'ward') → 載入單一行政區資料
- * Area Mode  : openDetail(areaId, 'area') → 依 WARD_BY_AREA 找出跨 ward 並行載入
- * Tag Mode   : setActiveTag(tagId) 且 activeId === null → 全域 11 ward 並行載入
- *              ⚠️ Tag Mode 不得與 activeId 同時成立，否則觸發兩條路徑衝突
+ * openWard(wardId)       : 文箱開該區的卷
+ * openTag(tagId, chip?)  : 御秘帖索引（無 chip）或卷裡卡片上的標籤（有 chip）開全京都的標籤卷
+ * goBack()               : 有 origin 回到那一區的卷並把焦點還給那顆標籤，否則回首頁原來的分頁
  *
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * SSOT 原則與禁則
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * - 禁止在 UI 元件層（DetailView / SpotCard）直接操作 loadedSpots
+ * - 「景點在不在卷裡」只由 src/lib/spot-scope.ts 判斷；本 hook 與 UI 元件不自行比對 wardId／tagIds
  * - 禁止在 UI 元件層複製 filteredSpots 的排序邏輯（sortOrder）
- * - 禁止在 UI 元件層複製 localTags 的 tagId 統計邏輯
  * - TYPE_TAG_GROUP_MAP 定義於 src/data/type-tag-groups.ts（由 DetailView 使用），本 hook 不持有此映射
  * - tagCounts 使用 getTagCounts()，依賴陣列為 []，禁止改為動態依賴
  */
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Lang, FlatSpot, WardKey } from '../types';
-import { loadSpotsByWard, WARD_BY_AREA, getTagCounts, getWardStats } from '../data/index';
-import { WARD_KEY_LIST, isWardKey } from '../lib/ward-keys';
-import { DEFAULT_NAV_MODE, type NavMode, type VolumeMode } from '../lib/nav-modes';
+import { loadSpotsByWard, getTagCounts, getWardStats } from '../data/index';
+import { isWardKey } from '../lib/ward-keys';
+import { DEFAULT_NAV_MODE, type NavMode } from '../lib/nav-modes';
+import { ALL_TYPES, countTypes, filterSpots, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
 
@@ -58,80 +56,39 @@ function sortSpots(spots: FlatSpot[], lang: Lang): FlatSpot[] {
   return spots.sort((a, b) => ((TYPE_ORDER[a.typeId] ?? 9) - (TYPE_ORDER[b.typeId] ?? 9)) || collator.compare(a.name, b.name));
 }
 
+/** A tag chip on a card that the reader followed out of a volume; coming back focuses it again. */
+export interface ChipRef { spotId: string; tagId: string }
+/** The ward volume a tag volume was opened from, with its tabs as the reader left them. */
+interface Origin { scope: SpotScope; type: string; tag: string | null; chip: ChipRef }
+interface Loaded { lang: Lang; wards: readonly WardKey[]; spots: FlatSpot[] }
+
 export function useKyotoEngine() {
   const [lang, setLang] = useState<Lang>('zh');
   const [mode, setMode] = useState<NavMode>(DEFAULT_NAV_MODE);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [activeType, setActiveType] = useState<string>('T_ALL');
+  const [scope, setScope] = useState<SpotScope | null>(null);
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const [activeType, setActiveType] = useState<string>(ALL_TYPES);
   const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [allLoadedSpots, setAllLoadedSpots] = useState<FlatSpot[]>([]);
-  const [isGlobalLoading, setIsGlobalLoading] = useState(false);
-  
-  // 核心：當前分區的景點資料 (Lazy Loaded)
-  const [loadedSpots, setLoadedSpots] = useState<FlatSpot[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  // The place the reader last opened, so returning to an index can put focus back on it.
+  const [loaded, setLoaded] = useState<Loaded>({ lang, wards: [], spots: [] });
+  // The place the reader last opened from the home page, so returning to it can put focus back.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
+  // The card chip to focus when a ward volume comes back from a tag volume.
+  const [returnChip, setReturnChip] = useState<ChipRef | null>(null);
 
   // 用於保留切換時的計數，防止閃爍為 0
   const previousTypeCounts = useRef<Record<string, number>>({});
 
-  /**
-   * 根據當前選擇的行政區或分區，動態加載資料
-   */
+  // A volume waits only for wards it does not have yet: a ward opened from a tag volume is already loaded.
+  const isLoading = scope !== null && (loaded.lang !== lang || !wardsToLoad(scope).every(ward => loaded.wards.includes(ward)));
   useEffect(() => {
-    if (!activeId) {
-      setLoadedSpots([]);
-      setIsLoading(false);
-      return;
-    }
-
+    if (!scope || !isLoading) return;
     let isMounted = true;
-    const id = activeId;
-
-    async function loadData() {
-      setIsLoading(true);
-
-      // 找出這筆資料屬於哪個行政區 (一區可能跨多個 Ward)
-      const wardIds: WardKey[] = mode === 'ward' ? (isWardKey(id) ? [id] : []) : WARD_BY_AREA[id] ?? [];
-
-      if (wardIds.length > 0) {
-        // 並行載入所有相關行政區資料
-        const results = await Promise.all(
-          wardIds.map(wardId => loadSpotsByWard(wardId, lang))
-        );
-        
-        if (isMounted) {
-          setLoadedSpots(results.flat());
-        }
-      }
-      
-      if (isMounted) {
-        setIsLoading(false);
-      }
-    }
-
-    loadData();
-
+    const wards = wardsToLoad(scope);
+    Promise.all(wards.map(ward => loadSpotsByWard(ward, lang)))
+      .then(results => { if (isMounted) setLoaded({ lang, wards, spots: results.flat() }); });
     return () => { isMounted = false; };
-  }, [activeId, mode, lang]);
-
-  useEffect(() => {
-    if (!activeTag || activeId !== null) {
-      setAllLoadedSpots([]);
-      return;
-    }
-    let isMounted = true;
-    setIsGlobalLoading(true);
-    Promise.all(WARD_KEY_LIST.map(w => loadSpotsByWard(w, lang)))
-      .then(results => {
-        if (isMounted) setAllLoadedSpots(results.flat());
-      })
-      .finally(() => {
-        if (isMounted) setIsGlobalLoading(false);
-      });
-    return () => { isMounted = false; };
-  }, [activeTag, activeId, lang]);
+  }, [scope, lang, isLoading]);
+  const loadedSpots = loaded.spots;
 
   // Stable per language: map clusters and other memoised views depend on it.
   const t = useCallback((key: string, dict?: Record<string, Partial<Record<Lang, string>>>) => translate(key, lang, dict), [lang]);
@@ -139,99 +96,102 @@ export function useKyotoEngine() {
   const toggleLang = useCallback(() => setLang(prev => (prev === 'zh' ? 'ja' : 'zh')), []);
 
   const switchMode = (newMode: NavMode) => {
-    setActiveId(null);
-    setActiveType('T_ALL');
+    setScope(null);
+    setOrigin(null);
+    setActiveType(ALL_TYPES);
     setActiveTag(null);
     setMode(newMode);
   };
 
   const typeCounts = useMemo(() => {
-    // 取得當前基準景點（尚未套用類型過濾，但套用了區域/行政區過濾）
-    const baseSpots = loadedSpots.filter(spot => 
-      mode === 'area' ? spot.areaId === activeId : spot.wardId === activeId
-    );
-
     // Keep the last counts only while the next place is loading, so tabs do not flash to zero.
     if (isLoading) return previousTypeCounts.current;
-    if (baseSpots.length === 0) return {};
-
-    const counts: Record<string, number> = { T_ALL: baseSpots.length };
-    baseSpots.forEach(spot => {
-      counts[spot.typeId] = (counts[spot.typeId] || 0) + 1;
-    });
-
-    previousTypeCounts.current = counts;
+    if (!scope) return {};
+    const counts = countTypes(loadedSpots, scope);
+    if (Object.keys(counts).length > 0) previousTypeCounts.current = counts;
     return counts;
-  }, [loadedSpots, isLoading, activeId, mode]);
+  }, [loadedSpots, isLoading, scope]);
 
-  const filteredSpots = useMemo(() => {
-    // Global Tag View：無 activeId，有 activeTag → 全屏蓋板資料來源
-    if (!activeId && activeTag) {
-      return sortSpots(allLoadedSpots.filter(s => s.tagIds?.includes(activeTag)), lang);
-    }
+  const filteredSpots = useMemo(
+    () => scope ? sortSpots(filterSpots(loadedSpots, scope, activeType, activeTag), lang) : [],
+    [scope, activeType, activeTag, lang, loadedSpots]);
 
-    if (!activeId) return [];
-
-    let result = loadedSpots.filter(spot =>
-      mode === 'area' ? spot.areaId === activeId : spot.wardId === activeId
-    );
-    if (activeType !== 'T_ALL') result = result.filter(spot => spot.typeId === activeType);
-    if (activeTag) result = result.filter(spot => spot.tagIds?.includes(activeTag));
-    return sortSpots(result, lang);
-  }, [activeId, mode, activeType, activeTag, lang, loadedSpots, allLoadedSpots]);
-
-  const localTags = useMemo(() => {
-    const tagSet = new Set<string>();
-    loadedSpots
-      .filter(s => {
-        // Step 1: 確認屬於當前行政區/分區
-        const inScope = mode === 'area' ? s.areaId === activeId : s.wardId === activeId;
-        if (!inScope) return false;
-        // Step 2: 若 A 有選擇特定類型（非全選），只收集該類型的 spots
-        if (activeType !== 'T_ALL') return s.typeId === activeType;
-        return true;
-      })
-      .forEach(s => s.tagIds?.forEach(tag => tagSet.add(tag)));
-    return Array.from(tagSet);
-  }, [loadedSpots, activeId, mode, activeType]);
+  const localTags = useMemo(() => scope ? tagsInScope(loadedSpots, scope, activeType) : [], [loadedSpots, scope, activeType]);
 
   const tagCounts = useMemo<Record<string, number>>(() => getTagCounts(), []);
 
-  /** Only the modes whose list opens a volume (a ward or an area) come here. */
-  const openDetail = (id: string, viewMode: VolumeMode) => {
-    setReturnFocusId(id);
-    setActiveId(id);
-    setMode(viewMode);
-    setActiveType('T_ALL');
-    setActiveTag(null);
-  };
+  // openTag reads the open volume through a ref, so the cards' handler stays the same object between renders.
+  const view = useRef({ scope, activeType, activeTag });
+  view.current = { scope, activeType, activeTag };
 
-  const closeDetail = () => {
-    setActiveId(null);
+  const showVolume = useCallback((next: SpotScope) => {
+    setScope(next);
+    setActiveType(ALL_TYPES);
     setActiveTag(null);
-    setMode(DEFAULT_NAV_MODE);  // 防護的リセット
-  };
+    setReturnChip(null);
+  }, []);
+
+  /** The cabinet opens its ward's volume. */
+  const openWard = useCallback((ward: string) => {
+    if (!isWardKey(ward)) return;
+    setReturnFocusId(ward);
+    setOrigin(null);
+    showVolume({ kind: 'ward', id: ward });
+  }, [showVolume]);
+
+  /** One tag across Kyoto: from the 御秘帖 index (no chip), or from a card's chip inside a volume. */
+  const openTag = useCallback((tagId: string, chip?: ChipRef) => {
+    const from = view.current;
+    if (!from.scope) {
+      setReturnFocusId(tagId);
+      setOrigin(null);
+    } else if (from.scope.kind === 'ward' && chip) {
+      setOrigin({ scope: from.scope, type: from.activeType, tag: from.activeTag, chip });
+    }
+    // From a tag volume the way back stays where it was: 「歸、」 always returns to the entry point.
+    showVolume({ kind: 'tag', id: tagId });
+  }, [showVolume]);
+
+  /** 「歸、」: back to the ward volume this tag volume came from, else to the home tab the reader left. */
+  const goBack = useCallback(() => {
+    if (origin) {
+      setScope(origin.scope);
+      setActiveType(origin.type);
+      setActiveTag(origin.tag);
+      setReturnChip(origin.chip);
+      setOrigin(null);
+      return;
+    }
+    setScope(null);
+    setActiveType(ALL_TYPES);
+    setActiveTag(null);
+  }, [origin]);
+
+  const chipReturned = useCallback(() => setReturnChip(null), []);
 
   return {
     lang,
     mode,
-    activeId,
+    scope,
+    origin: origin?.scope ?? null,
     activeType,
     isLoading,
     switchMode,
     setActiveType,
     t,
     toggleLang,
-    openDetail,
-    closeDetail,
+    openWard,
+    openTag,
+    goBack,
     filteredSpots,
     typeCounts,
     activeTag,
     setActiveTag,
-    isGlobalLoading,
     localTags,
     tagCounts,
     returnFocusId,
+    returnChip,
+    chipReturned,
     totalCount: TOTAL_COUNT,
   };
 }

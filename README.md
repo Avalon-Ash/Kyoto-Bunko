@@ -20,9 +20,9 @@ The interface is in Traditional Chinese and Japanese.
 
 | | |
 |---|---|
-| **京洛文庫 · The Boxes** | One box per ward. Open a lid to read the ward's places, filtered by type and tag, as cards or on a map. |
-| **名所目録 · The Catalogue** | 19 sightseeing areas (Arashiyama, Gion–Kiyomizu, around Kinkaku-ji…) at a finer grain than wards, for planning a day on foot. |
+| **京洛文庫 · The Boxes** | One box per ward. Open a lid to read the ward's places, filtered by type and tag, as cards or on a map. Tap a tag on a card to see that theme across the whole city. |
 | **御秘帖 · The Secret Book** | Search by theme across the whole city: matcha, ramen, World Heritage, autumn leaves, quiet old shops, anime pilgrimage spots. |
+| **歲時記 · The Almanac** | The year's festivals and seasonal events, month by month, with the places they happen. |
 
 Every place opens in Google Maps with one tap.
 
