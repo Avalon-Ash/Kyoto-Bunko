@@ -27,7 +27,8 @@ export default function App() {
     <MotionConfig reducedMotion={preferences.paused ? 'always' : 'user'}>
       <div className="kyoto-app" data-theme={theme} data-reduced-motion={preferences.paused} lang={lang}>
         <div className="app-shell">
-          <AnimatePresence mode="wait">
+          {/* Both views stay for a moment while one replaces the other: a volume unrolls over the box it came from. */}
+          <AnimatePresence>
             {!engine.scope ? (
               <HomeView engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
                 cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences} />

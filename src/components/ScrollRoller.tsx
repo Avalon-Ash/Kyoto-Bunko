@@ -1,4 +1,6 @@
-/** The roller at either end of an unrolled volume; decoration only. */
-export function ScrollRoller() {
-  return <div className="scroll-roller" aria-hidden="true"><i /><span /><i /></div>;
+import type { Ref } from 'react';
+
+/** The roller at either end of an unrolled volume, dressed as the rolls in the box are; decoration only. */
+export function ScrollRoller({ ref, end }: { ref?: Ref<HTMLDivElement>; end: 'head' | 'tail' }) {
+  return <div ref={ref} className="scroll-roller" data-end={end} aria-hidden="true"><i /><span /><i /></div>;
 }

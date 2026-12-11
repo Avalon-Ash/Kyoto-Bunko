@@ -24,6 +24,7 @@ import type { BunkoPreferences } from './BunkoEntrance';
 import { TagSelector } from './TagSelector';
 import { TAG_REGISTRY } from '../data/tags';
 import { TYPE_TAG_GROUP_MAP, DEFAULT_TAG_GROUPS } from '../data/type-tag-groups';
+import { clipPolygon, fullQuad, rectQuad, rollerStart, setUnrollOrigin, takeUnrollOrigin, UNROLL_EASE, UNROLL_MS, WORDS_FROM, type Quad } from '../lib/unroll';
 
 const ClusterMap = React.lazy(() =>
   import('./ClusterMap').then(module => ({ default: module.ClusterMap }))
@@ -47,6 +48,30 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const list = listMotion(filteredSpots.length, reduceMotion);
   const [viewMode, setViewMode] = useState<'card' | 'map'>('card');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null), headRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null), switchRef = useRef<HTMLElement>(null);
+  // Where this volume unrolls from (docs/adr/0033): taken once on mount, then again each time the volume changes in place.
+  const mountOrigin = useRef<Quad | null | undefined>(undefined);
+  if (mountOrigin.current === undefined) mountOrigin.current = takeUnrollOrigin();
+  const unrolledVolume = useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    const first = unrolledVolume.current === null;
+    if (unrolledVolume.current === volumeKey) return;
+    unrolledVolume.current = volumeKey;
+    const from = first ? mountOrigin.current : takeUnrollOrigin();
+    const view = viewRef.current;
+    if (!from || reduceMotion || !view || typeof view.animate !== 'function') return;
+    const box = view.getBoundingClientRect(), timing = { duration: UNROLL_MS, easing: UNROLL_EASE };
+    // The volume's outline grows from the roll (or the tag) to the whole view; the rollers start on its long edges.
+    view.animate([{ clipPath: clipPolygon(from, box) }, { clipPath: clipPolygon(fullQuad(box), box) }], timing);
+    for (const [roller, edge] of [[headRef.current, 'top'], [tailRef.current, 'bottom']] as const) {
+      if (roller) roller.animate([{ transform: rollerStart(from, edge, roller.getBoundingClientRect()) }, { transform: 'none' }], timing);
+    }
+    // The paper arrives first; the words fade in over the second part.
+    for (const words of [headerRef.current, scrollRef.current, switchRef.current]) {
+      words?.animate([{ opacity: 0 }, { opacity: 0, offset: WORDS_FROM }, { opacity: 1 }], timing);
+    }
+  }, [volumeKey, reduceMotion]);
 
   // A long list mounts the first screens at once and the rest one batch per frame (a new list starts over).
   const total = filteredSpots.length;
@@ -105,7 +130,12 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     else if (shown >= total) chipReturned();
   }, [returnChip, isLoading, viewMode, shown, total, volumeKey, chipReturned]);
   // A card's tag opens that tag across Kyoto; the chip is remembered so 「歸、」 can return to it.
-  const openCardTag = React.useCallback((tagId: string, spotId: string) => openTag(tagId, { spotId, tagId }), [openTag]);
+  // The tag volume unrolls from the chip that was pressed.
+  const openCardTag = React.useCallback((tagId: string, spotId: string) => {
+    const chip = scrollRef.current?.querySelector(`[data-spot-id="${spotId}"] [data-tag-id="${tagId}"]`);
+    setUnrollOrigin(chip ? rectQuad(chip.getBoundingClientRect()) : null);
+    openTag(tagId, { spotId, tagId });
+  }, [openTag]);
   // Escape closes the scroll as it closes the cabinet; a panel that handles Escape itself stops it first.
   const onEscape = (event: React.KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || (event.target as HTMLElement).closest('input, textarea, select')) return;
@@ -113,8 +143,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   };
   const title = !scope ? '' : scope.kind === 'ward' ? t(scope.id, WARD_NAMES) : TAG_REGISTRY[scope.id]?.label[lang] ?? scope.id;
   const scopeTotal = !scope ? 0 : scope.kind === 'ward' ? WARD_STATS[scope.id] : tagCounts[scope.id] ?? 0;
-  return <motion.div key="detail" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" onKeyDown={onEscape}>
-    <header className="detail-header">
+  // A volume that unrolls from somewhere does not also fade in; one with nowhere to come from (a return, a reload) fades.
+  return <motion.div ref={viewRef} key="detail" initial={mountOrigin.current && !reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" onKeyDown={onEscape}>
+    <header ref={headerRef} className="detail-header">
       <div className="detail-topline">
         <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
           {origin && <span className="back-to">{t(origin.id, WARD_NAMES)}</span>}</button>
@@ -135,7 +166,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
       </div>
       <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
     </header>
-    <ScrollRoller />
+    <ScrollRoller ref={headRef} end="head" />
     <div ref={scrollRef} className={`detail-content volume-sheet ${viewMode === 'map' ? 'is-map' : ''}`}>
       {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
@@ -148,8 +179,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           {shown >= total && total > 0 && <p className="volume-note">{t('volume_note')}</p>}
         </main>}
     </div>
-    <ScrollRoller />
-    <nav className="view-switch" aria-label={t('view_mode')}>
+    <ScrollRoller ref={tailRef} end="tail" />
+    <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>
       <button type="button" aria-pressed={viewMode === 'map'} onClick={() => setViewMode('map')}><Map size={18} />{t('view_map')}</button>
     </nav>
