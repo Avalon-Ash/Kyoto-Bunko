@@ -1206,6 +1206,40 @@ test('the near side of each Minami rock falls towards the viewer, with no raised
   }
 });
 
+test('traced rocks keep the same height under pale rims, inlays and powder', async () => {
+  const {rockField} = await import('../src/studies/toji/plate/rock-mesh.js');
+  const {ROCKS} = await import('../src/studies/toji/plate/kita.js');
+  const spec = ROCKS.find(r => r.lobes.some(l => l.paleRim));
+  const {x, z} = spec;
+  const original = rockField(x, z, spec);
+  const plain = rockField(x, z, {...spec, lobes: spec.lobes.map(l => ({
+    ...l, paleRim: false, stray: 0, kiri: [], hole: undefined,
+  }))});
+  assert.deepEqual(original.hs, plain.hs, 'the inlays and powder do not change the surface');
+  assert.notDeepEqual(original.edge, plain.edge);
+  assert.notDeepEqual(original.share, plain.share);
+  assert.ok(original.hs.some(h => h > 0) && original.hs.every(h => h >= 0));
+});
+
+test('Inari fox and pedestal rise together and the silver silhouette has no disconnected islands', () => {
+  const parts = PLATES.W_FUSHIMI();
+  const body = parts.find(p => p.id === 'kitsune-body'), stone = parts.find(p => p.id === 'kitsune-stone');
+  assert.equal(body.motionWith, stone.id);
+  const {vertices} = body.mesh.find(chunk => chunk.mat === MAT.kirigin);
+  // Each triangle links its three points. Walk the welded positions across the whole silver surface.
+  const links = new Map();
+  for (let i = 0; i < vertices.length; i += 24) {
+    const tri = [i, i + 8, i + 16].map(k => vertices.slice(k, k + 3).join(','));
+    for (const p of tri) {
+      if (!links.has(p)) links.set(p, new Set());
+      for (const q of tri) links.get(p).add(q);
+    }
+  }
+  const seen = new Set([links.keys().next().value]);
+  for (const p of seen) for (const q of links.get(p)) seen.add(q);
+  assert.equal(seen.size, links.size);
+});
+
 test('every ward draws lobed rocks with valid closed meshes', () => {
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());

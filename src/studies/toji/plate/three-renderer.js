@@ -300,23 +300,16 @@ roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNi
 vec2 kyotoLobeTilt;
 ${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground.
 float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_GRAIN, K_GRAIN_SZ, K_GRAIN_SZ_SPREAD, K_GRAIN_FILL, K_GRAIN_DRAW_LO, K_GRAIN_DRAW_HI, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : isCrisp ? `// A traced rock (rock-common.js CRISP_FACE): its bare lacquer where it carries no powder, the kakiwari along the cluster's outer
-// outline, a cream line along a thick near edge, cut gold in fine ordered rows by its share and a dust that follows it.
-float kyotoCrispP = kyotoCrispPale(), kyotoCrispDist = kyotoCrispD();
-float kyotoLobeAmt = vLobeUv.y * smoothstep(K_CRISP_CLEAR, K_CRISP_CLEAR + K_CRISP_CLEAR_FADE, kyotoCrispDist);
-float kyotoLobeKiri = kyotoRowsAt(vLobeXZ, kyotoLobeAmt, uPx, K_CRISP_GAP, K_CRISP_SLOT, K_CRISP_FLECK, kyotoLobeTilt);
-float kyotoCrispC = kyotoCrispP * kyotoCrispCream(kyotoCrispDist, uPx);
-diffuseColor.rgb = mix(K_CRISP_BARE, diffuseColor.rgb, smoothstep(0., K_CRISP_FULL, vLobeUv.y));
-diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, (1. - kyotoCrispP) * kyotoCrispLine(kyotoCrispDist, uPx));
-diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_CREAM, kyotoCrispC);
-diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_KIRI, kyotoCrispDust(kyotoLobeAmt, uPx));
-diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_KIRI, kyotoLobeKiri * K_ROCK_KIRI_COVER);` : `// Togidashi lacquer: a thin bare line at the outline, paler in the lip inside it; cut-gold diamonds in ordered rows where the ward lays them, in bands,
-// and a fine gold dust filling between them.
-float kyotoLobeAmt = kyotoLobeAmount();
+diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Both rock styles use the same polished shoulder, scattered powder and groups of cut gold.
+${isCrisp ? `float kyotoEdge = kyotoCrispD();
+float kyotoCrispC = kyotoCrispPale() * kyotoCrispCream(kyotoEdge, uPx);
+diffuseColor.rgb = mix(K_CRISP_BARE, diffuseColor.rgb, smoothstep(0., K_CRISP_FULL, vLobeUv.y));` : 'float kyotoEdge = vLobeUv.x;'}
+float kyotoLobeAmt = kyotoLobeAmount(kyotoEdge);
 float kyotoLobeKiri = kyotoLobeRows(vLobeXZ, kyotoLobeAmt, uPx, kyotoLobeTilt);
-diffuseColor.rgb *= 1. + K_LOBE_LIP_LIFT * kyotoLobeLip();
-diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, kyotoLobeLine(uPx));
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeDust(kyotoLobeAmt, uPx));
+diffuseColor.rgb *= 1. + K_LOBE_LIP_LIFT * kyotoLobeLip(kyotoEdge);
+diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, kyotoLobeLine(uPx, kyotoEdge));
+${isCrisp ? 'diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_CREAM, kyotoCrispC);' : ''}
+diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeDust(kyotoLobeAmt, uPx, kyotoEdge));
 diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_ROCK_KIRI_COVER);`}`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoLobeKiri);${isCrisp ? `

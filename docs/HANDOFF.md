@@ -3,7 +3,9 @@
 更新：2026-12-13（文箱手勢、蒔繪與開蓋交接）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
 
 ## 現在的狀態
-- `main`＝`origin/main`（12-12 推送 `33ea2fa`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
+- **12-13 橫向指示、伏見白狐及十區岩石**　首頁 `b0d40a7` 已部署。矮視窗在箭頭之間保留十一枚菱形。白狐改用單片銀地浮雕，隨台座同步起落。南區三簇岩與上版網格雜湊相同，其他十區二十簇共 88 片，逐片指定稜線和落坡，沿用南區的肩形、法線與金粉。描圖輪廓來源在本機 `.shots/ref/rock3/`，另參照 `.shots/ref/rock/rock-front.jpg`。新資料的 `rise.ridge` 必填，`paleRim` 只管紋樣。舊版的法線六倍放大和近緣增高已移除。
+  - 基準 `b0d40a7`，分支 `codex/inari-rocks`。使用者已同意合併並推送。主代理直接處理，未派子代理。`npm run lint`、資料驗證、`npm test`（218 + 104）及 `npm run build` 通過。Chrome 中逐簇驗收日夜、左右光和法線，更新十區共 20 張備用圖。修訂前後切換頁在本機 `.shots/inari-review.html`，不提交。
+- `main`＝`origin/main`（12-13 推送 `b0d40a7`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
 - B10 做完。12-06 視覺收尾（已回 `main`）：金閣鳳凰重畫成日本絵型的側面立鳥（細頸、放射飛羽、五條長尾；形由 `scripts/phoenix-forma.gen.mjs` 寫出 `.forma`，ADR 0031 的流程不變），身翼比例與肩、腳接點經三方會談定案、使用者說對了；南區岸草放大；README 與 OG 圖重拍。岩與岸草的現行規格見[開案書 §5.2](plans/2026-12-06-rocks-v4.md#52-規格)。
 - **文箱 V4** 於 12-11 完成 P4、P5 並推送（`9cc8307`），已退役 `crag-mesh.js`。南區三簇沿用 `LOBE_FACE` 與寬葉草，北區等十區共二十簇使用 `EDGE.crisp`、`CRISP_FACE`。南區舊輪紀錄在[封存檔](archive/2026-12-10-v4-minami-log.md)，十一區原始照描與打光板保存在本機 `.shots/v4-rocks-line/`、`.shots/p4-packA-lit.png` 和 `.shots/p4-packB-lit.png`。
 - **12-13 文箱修訂 `codex/cabinet-finish`** 從 `33ea2fa` 接續。依使用者指定的 [#1](https://github.com/avalon-ash/Kyoto-Bunko/issues/1) 移除另設的開卷按鈕，換函箭頭與景點數保留。校正遠山、霞、流水、岸岩、切金與銀蘆，補做 30 ms 合成驗收、重新輸出 22 張備用圖。詳見[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。使用者已授權合併並推送。

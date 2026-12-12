@@ -286,23 +286,6 @@ export function dot(x, z, r, surface, mat, opts = {}) {
   return sheet(ring, surface, mat, {target: r * 3, ...opts});
 }
 
-/** Shrinks a convex polygon about its centroid (ear linings, the heart of a feather). */
-export function inset(poly, k) {
-  const c = poly.reduce(([x, z], p) => [x + p[0] / poly.length, z + p[1] / poly.length], [0, 0]);
-  return poly.map(([x, z]) => [c[0] + (x - c[0]) * k, c[1] + (z - c[1]) * k]);
-}
-
-/** The part of a polygon lying at z <= zCut (Sutherland-Hodgman against one half-plane): a tail tip, a hem. */
-export function clipAbove(poly, zCut) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length], ain = a[1] <= zCut, bin = b[1] <= zCut;
-    if (ain) out.push(a);
-    if (ain !== bin) { const t = (zCut - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, zCut]); }
-  }
-  return out;
-}
-
 /** Chunks of the same material are merged, in the order materials first appear, as a part's `mesh`. */
 export function mergeChunks(chunks) {
   const by = new Map();
@@ -327,31 +310,75 @@ export function shiftChunks(chunks, dx, dz, shiftUv = false) {
 
 // ---- compositions -------------------------------------------------------------------------------------------------
 
-/** Inari's fox: the stone in two stepped blocks of cut gold; the fox a silver boss with gold and lacquer laid on it. */
-export function meshFox(stone, body, s) {
-  const lift = clamp(s * .16, .16, .3), W = w => w * s;
-  const blocks = [makePillow(stone.fills[0].d, {h: 5.5 * s, round: 2.6 * s, dome: .04}), makePillow(stone.fills[1].d, {h: 8.5 * s, round: 3 * s, dome: .04})];
-  const stoneSurface = surfaceOf(blocks);
-  stone.mesh = mergeChunks([
-    ...blocks.map(b => pillowChunk(b, MAT.kirikane)),
-    strip(stone.lines[0].d, W(.8), stoneSurface, MAT.kirigin, {lift: .12 * s}),
-  ]);
-  // torso, chest/haunch, head, muzzle, two ears, brush
-  const heights = [[12.5, 5], [10.8, 4.5], [13.8, 4.5], [9, 3.2], [8.2, 2.6], [7.6, 2.6], [8.6, 4]];
-  const pillows = body.fills.map((f, i) => makePillow(f.d, {h: heights[i][0] * s, round: heights[i][1] * s, dome: .12}));
-  const surface = surfaceOf(pillows);
-  const chunks = pillows.map(p => pillowChunk(p, MAT.kirigin));
-  const [, , , muzzle, earA, earB, brush] = body.fills;
-  for (const ear of [earA, earB]) chunks.push(sheet(inset(ear.d, .5), surface, MAT.kirikane, {lift, target: 1.8}));
-  const tip = clipAbove(brush.d, brush.d.reduce((m, q) => Math.min(m, q[1]), Infinity) + 10 * s);
-  if (tip.length >= 3) chunks.push(sheet(tip, surface, MAT.kirikane, {lift, target: 1.8}));
-  for (const i of [0, 1]) chunks.push(strip(body.lines[i].d, W(.9), surface, MAT.kirikane, {lift}));
-  chunks.push(strip(body.lines[2].d, W(1.5), surface, MAT.lacquer, {lift}));
-  // The nose: a small lacquer dot just inside the muzzle's tip (its second point).
-  const tipPoint = muzzle.d[1];
-  const mc = muzzle.d.reduce(([x, z], q) => [x + q[0] / 3, z + q[1] / 3], [0, 0]);
-  chunks.push(dot(tipPoint[0] + (mc[0] - tipPoint[0]) * .12, tipPoint[1] + (mc[1] - tipPoint[1]) * .12, W(.75), surface, MAT.lacquer, {lift}));
+/** Inari's messenger. Draw in the plane of the lid, measured up from the cap of the pedestal.
+ * Short quadratic arcs share their endpoints. Ears, muzzle, neck and brush all belong to one skin. */
+export function meshFox(stone, body, flip, s, base) {
+  const [cx, cz] = body.anchor;
+  const point = (u, v) => [cx + flip * u * s, cz - (base + v) * s];
+  const curve = ([u, v], ...arcs) => {
+    const path = [point(u, v)];
+    for (const [a, b, x, y] of arcs) {
+      const steps = Math.max(2, Math.ceil((hyp(a - u, b - v) + hyp(x - a, y - b)) / 3));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, w = 1 - t;
+        path.push(point(w*w*u + 2*w*t*a + t*t*x, w*w*v + 2*w*t*b + t*t*y));
+      }
+      u = x; v = y;
+    }
+    return path;
+  };
+  const outline = curve([22, 39],
+    // Bridge of the nose, brow, far ear, crown and nearer ear.
+    [18, 39.4, 14, 41], [11, 45, 8, 45.5], [8.4, 51, 7, 55],
+    [3, 51, 2, 46.6], [.5, 46.6, -1, 46], [-4, 51, -9, 53],
+    [-9.4, 46, -6.5, 41], [-7, 38, -10, 35], [-8, 35, -6, 36],
+    [-7, 33, -9, 32], [-6, 32, -4, 33],
+    // Concave nape, sloping back, fold where the tail leaves the haunch.
+    [-3, 29, -8, 23], [-14, 17, -13, 8], [-18, 11, -16, 21],
+    [-13, 33, -23, 40], [-21, 35, -25, 28], [-29, 22, -28, 16],
+    [-27, 18, -26, 18.5], [-29, 7, -18, 2], [-12, -.6, -5, -.6],
+    // Hind foot, two front paws and the taper of the foreleg.
+    [0, -.8, 2, -.4], [3, 1, 1, 2], [0, 2.5, -2, 2.5],
+    [1, 5, 2.5, 12], [3.5, 7, 3.5, 2], [3.4, -.4, 5, -.5],
+    [8, -.9, 14, -.5], [14, 1.7, 10, 2.5], [9, 8, 10, 15],
+    [13, 23, 10, 29], [12, 28, 13, 27.5], [12, 31, 10, 34],
+    [15, 34, 21, 37], [22.5, 37.6, 22, 39]);
+  outline.pop();
+  body.fills.push({d: outline, soft: .25, crisp: .9});
+
+  // Roll the edge once. The modelling of cheek, shoulder, bent thigh and brush
+  // stays continuous across the neck and hips, independent of the inlaid details.
+  const skin = makePillow(outline, {h: 2.1*s, round: 2.8*s, target: 1.5*s, coarse: 2.1*s});
+  const surface = (x, z) => {
+    const u = flip*(x - cx)/s, v = (cz - z)/s - base;
+    const swell = (a, b, rx, ry) => Math.exp(-(((u-a)/rx)**2 + ((v-b)/ry)**2));
+    return skin.height(x, z) * (1 + .74*swell(4, 39, 7, 5) + .52*swell(5, 23, 4, 10)
+      + .86*swell(-6, 11, 6, 8) + .55*swell(-22, 20, 5, 11));
+  };
+  const lift = .21*s, chunks = [pillowChunk({...skin, height: surface}, MAT.kirigin)];
+  const inlay = (mat, d) => chunks.push(sheet(d, surface, mat, {lift, target: .65*s}));
+  const line = (mat, w, d) => chunks.push(strip(d, w*s, surface, mat, {lift}));
+  // Gold inner ear and fur strokes, lacquer almond and nose.
+  inlay(MAT.kirikane, curve([-7.5, 50.5], [-3, 47, -2, 42.5], [-5, 42, -5.5, 43], [-7, 46, -7.5, 50.5]));
+  inlay(MAT.lacquer, curve([4, 41.8], [7, 40.4, 11.2, 40], [7, 37, 4, 41.8]));
+  inlay(MAT.lacquer, curve([19.3, 38.8], [22.8, 39.2, 21, 37.2], [19.8, 37, 19.3, 38.8]));
+  line(MAT.lacquer, .38, curve([19, 37.2], [15, 35.8, 11, 36.8]));
+  line(MAT.kirikane, .6, curve([1, 40], [2, 37, 7, 36]));
+  line(MAT.kirikane, .5, curve([-.5, 38.5], [.5, 36, 3.5, 35]));
+  // A narrow collar with a gold bell. Keep the breast silver.
+  inlay(MAT.coral, curve([-3.8, 31.6], [2, 29, 10.4, 28.6], [11, 28, 11, 26.2], [2, 26.5, -4.1, 30]));
+  chunks.push(dot(...point(8.7, 25), 1.65*s, surface, MAT.kirikane, {lift}));
+  line(MAT.kirikane, .58, curve([7.7, 18], [6.2, 9, 7.2, 2], [9, 2, 9.3, .6]));
+  line(MAT.kirikane, .66, curve([-9, 15], [-3, 19, -.8, 13], [1, 8, -5, 3.5]));
+  line(MAT.kirikane, .7, curve([-10, 3], [-23, 6, -22, 19], [-22, 25, -21, 28]));
+  line(MAT.kirikane, .45, curve([-16, 4], [-25, 9, -24, 18]));
   body.mesh = mergeChunks(chunks);
+
+  const plinth = makePillow(stone.fills[0].d, {h: 1.9*s, round: 1.4*s, dome: .04, target: s});
+  stone.mesh = mergeChunks([
+    pillowChunk(plinth, MAT.kirikane),
+    ...stone.lines.map(({d, w}) => strip(d, w*s, plinth.height, MAT.kirigin, {lift})),
+  ]);
 }
 
 /** Place the Forma mesh and its picking outlines in the carrier's rest frame. */

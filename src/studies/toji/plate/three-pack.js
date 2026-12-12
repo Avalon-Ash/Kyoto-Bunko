@@ -592,52 +592,38 @@ float kyotoLobeNoise(vec2 p){
   return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+vec2(1.,1.)),f.x),f.y);
 }
 // How much cut gold lies here: the ward's groups (uv.y), gathered into drifting bands, none in the clean band inside the outline.
-float kyotoLobeAmount(){
+float kyotoLobeAmount(float edge){
   float band=kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*K_LOBE_BAND_STRETCH)*.65+kyotoLobeNoise(vLobeXZ/K_LOBE_BAND*2.3+7.1)*.35;
-  return vLobeUv.y*mix(K_LOBE_BAND_FLOOR,1.,smoothstep(K_LOBE_BAND_EDGE.x,K_LOBE_BAND_EDGE.y,band))*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
+  return vLobeUv.y*mix(K_LOBE_BAND_FLOOR,1.,smoothstep(K_LOBE_BAND_EDGE.x,K_LOBE_BAND_EDGE.y,band))*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,edge);
 }
-float kyotoLobeLip(){ return 1.-smoothstep(0.,K_LOBE_LIP,vLobeUv.x); }
+float kyotoLobeLip(float edge){ return 1.-smoothstep(0.,K_LOBE_LIP,edge); }
 // The kakiwari (LOBE_FACE.line): the ground lacquer (mat.js lacquer) left bare along the outline. LINE_INK: how much of it shows
 // (a little dust lies in it). Under a pixel the line is drawn a pixel wide and as faint as its share of it: it neither vanishes nor thickens.
 const float K_LOBE_LINE=${glslFloat(LOBE_FACE.line)}, K_LOBE_LINE_INK=.55;
 const vec3 K_LOBE_INK=${glslVec3(linearOf(MAT_LOOK[MAT.lacquer].mesh.color))};
-float kyotoLobeLine(float px){
+float kyotoLobeLine(float px,float edge){
   float w=max(K_LOBE_LINE,px),aa=.5*max(px,.05);
-  return K_LOBE_LINE_INK*K_LOBE_LINE/w*(1.-smoothstep(w-aa,w+aa,vLobeUv.x));
+  return K_LOBE_LINE_INK*K_LOBE_LINE/w*(1.-smoothstep(w-aa,w+aa,edge));
 }
 // The fine gold dust between the rows: mottled where a speck is a pixel or more, its mean tone where it is less.
-float kyotoLobeDust(float amt,float px){
+float kyotoLobeDust(float amt,float px,float edge){
   float n=kyotoLobeNoise(vLobeXZ/K_DUST)*.6+kyotoLobeNoise(vLobeXZ/K_DUST*2.3+3.7)*.4;
   float fine=1.-smoothstep(.6,1.6,max(px,.05)/K_DUST);
-  return K_DUST_COVER*mix(K_DUST_FLOOR,1.,clamp(amt,0.,1.))*mix(.5,smoothstep(.35,.75,n),fine)*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,vLobeUv.x);
+  return K_DUST_COVER*mix(K_DUST_FLOOR,1.,clamp(amt,0.,1.))*mix(.5,smoothstep(.35,.75,n),fine)*smoothstep(K_LOBE_CLEAR,K_LOBE_CLEAR+K_LOBE_CLEAR_FADE,edge);
 }`;
 
 /**
  * A crisp (traced) rock's face (mat.js lobe 'crisp'; read after PART_LOBE_GLSL, whose rows, noise and kakiwari ink it reuses). uv.x is
- * the distance in from the cluster's outer outline, or CRISP_FACE.paleBase + cap minus the distance in from a cream edge; uv.y the share
+ * the distance in from a visible edge, or CRISP_FACE.paleBase + cap minus the distance in from a cream edge; uv.y the share
  * of cut gold (rock-mesh.js crispFaceField). The numbers are rock-common.js CRISP_FACE; K_CRISP_BARE is the material's (mat.js bare).
  */
 export const PART_CRISP_GLSL = `
-const float K_CRISP_LINE=${glslFloat(CRISP_FACE.line)}, K_CRISP_PALE=${glslFloat(CRISP_FACE.pale)}, K_CRISP_PALE_BASE=${glslFloat(CRISP_FACE.paleBase)}, K_CRISP_CAP=${glslFloat(CRISP_FACE.cap)};
-const float K_CRISP_CLEAR=${glslFloat(CRISP_FACE.clear)}, K_CRISP_CLEAR_FADE=${glslFloat(CRISP_FACE.clearFade)}, K_CRISP_FULL=${glslFloat(CRISP_FACE.full)};
-const float K_CRISP_GAP=${glslFloat(CRISP_FACE.cell)}, K_CRISP_SLOT=${glslFloat(CRISP_FACE.slot)}, K_CRISP_DUST=${glslFloat(CRISP_FACE.dust)}, K_CRISP_PALE_ROUGH=${glslFloat(CRISP_FACE.paleRough)};
-const vec2 K_CRISP_FLECK=vec2(${glslFloat(CRISP_FACE.fleck[0])},${glslFloat(CRISP_FACE.fleck[1])});
-const vec3 K_CRISP_CREAM=${glslVec3(linearOf(CRISP_FACE.paleColour))}, K_CRISP_KIRI=${glslVec3(linearOf(CRISP_FACE.kiriColour))};
-// Which kind of edge a sample is nearer (1: a cream edge) and how far in from it.
+const float K_CRISP_PALE=${glslFloat(CRISP_FACE.pale)}, K_CRISP_PALE_BASE=${glslFloat(CRISP_FACE.paleBase)}, K_CRISP_CAP=${glslFloat(CRISP_FACE.cap)};
+const float K_CRISP_FULL=${glslFloat(CRISP_FACE.full)}, K_CRISP_PALE_ROUGH=${glslFloat(CRISP_FACE.paleRough)};
+const vec3 K_CRISP_CREAM=${glslVec3(linearOf(CRISP_FACE.paleColour))};
 float kyotoCrispPale(){ return step(K_CRISP_PALE_BASE,vLobeUv.x); }
 float kyotoCrispD(){ return mix(vLobeUv.x,K_CRISP_PALE_BASE+K_CRISP_CAP-vLobeUv.x,kyotoCrispPale()); }
-// The kakiwari along the outer outline, as kyotoLobeLine draws it (a pixel wide and as faint as its share under a pixel).
-float kyotoCrispLine(float d,float px){
-  float w=max(K_CRISP_LINE,px),aa=.5*max(px,.05);
-  return K_LOBE_LINE_INK*K_CRISP_LINE/w*(1.-smoothstep(w-aa,w+aa,d));
-}
-float kyotoCrispCream(float d,float px){ float aa=.5*max(px,.05); return 1.-smoothstep(K_CRISP_PALE-aa,K_CRISP_PALE+aa,d); }
-// The fine dust follows the share: none where the piece carries no powder.
-float kyotoCrispDust(float amt,float px){
-  float n=kyotoLobeNoise(vLobeXZ/K_DUST)*.6+kyotoLobeNoise(vLobeXZ/K_DUST*2.3+3.7)*.4;
-  float fine=1.-smoothstep(.6,1.6,max(px,.05)/K_DUST);
-  return K_CRISP_DUST*clamp(amt,0.,1.)*mix(.5,smoothstep(.35,.75,n),fine);
-}`;
+float kyotoCrispCream(float d,float px){ float aa=.5*max(px,.05); return 1.-smoothstep(K_CRISP_PALE-aa,K_CRISP_PALE+aa,d); }`;
 const TREE_MOTION_CORE_GLSL = `
 uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
 varying float vGlow; varying float vLift;

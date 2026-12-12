@@ -91,6 +91,13 @@ const HILL = {coat: 'foot', hill: true, tier: 'dense'};
 const agedGoldRoughness = roughness => roughness * 0.8;
 // Fraction of the gold's environment normal bent across the object's brush direction.
 const GOLD_BRUSH_BEND = 0.24;
+// The traced and freehand rocks use the same satin powder under their different inlays.
+const rockPowder = {
+  olive: {color: '#6f6548', paint: '#6f6548', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0},
+  gold: {color: '#776a4a', paint: '#776a4a', metalness: .38, roughness: .48, clearcoat: .4, clearcoatRoughness: .2, flake: 0},
+  silver: {color: '#7a776c', paint: '#7a776c', metalness: .38, roughness: .45, clearcoat: .35, clearcoatRoughness: .2, flake: 0},
+};
+
 export const MAT_LOOK = Object.freeze({
   0: look(), // a material this table does not list: painted as the lamp's glow
   [MAT.ground]: look({coat: 'sunk', density: true, tier: 'ground', recipe: 'ground', refColour: '#c48f42'},
@@ -156,23 +163,21 @@ export const MAT_LOOK = Object.freeze({
   // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
   // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
-    {name: 'rockLobeOlive', color: '#6f6548', paint: '#6f6548', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+    {name: 'rockLobeOlive', ...rockPowder.olive, lobe: 'body'}),
   [MAT.rockLobeGold]: look({refColour: '#9a7a44'},
-    {name: 'rockLobeGold', color: '#776a4a', paint: '#776a4a', metalness: .38, roughness: .48, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+    {name: 'rockLobeGold', ...rockPowder.gold, lobe: 'body'}),
   [MAT.rockLobeSilver]: look({tone: 'silver', refColour: '#8e8a7e'},
-    {name: 'rockLobeSilver', color: '#7a776c', paint: '#7a776c', metalness: .38, roughness: .45, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'body'}),
+    {name: 'rockLobeSilver', ...rockPowder.silver, lobe: 'body'}),
   [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},
     {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0, lobe: 'floor'}),
-  // Crisp rocks (Maki, 2026-12-10, .shots/v4-rocks-line/ask-maki-define-answer.md, local; read off the Hatsune table's side): a pale
-  // olive powder over a warm grey-brown bare lacquer (#6a5848, where a piece or half of one carries no powder: the jaw, the head's
-  // left half), a yellow gold (#c79a3e, so the gold piece reads against them), a pale silver (the palest piece). An inlay: a dark
-  // ring of bare ground lacquer and a pale silver core, the brightest point of the rock. Hex values are albedo targets.
+  // On traced rocks the olive powder fades into the warm bare lacquer of the original.
+  // A dark ring surrounds each pale flush inlay.
   [MAT.rockCrispOlive]: look({tone: 'blue', refColour: '#857a4e'},
-    {name: 'rockCrispOlive', color: '#857a4e', paint: '#857a4e', metalness: .3, roughness: .5, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#6a5848'}),
+    {name: 'rockCrispOlive', ...rockPowder.olive, lobe: 'crisp', bare: '#6a5848'}),
   [MAT.rockCrispGold]: look({refColour: '#c79a3e'},
-    {name: 'rockCrispGold', color: '#c79a3e', paint: '#c79a3e', metalness: .55, roughness: .38, clearcoat: .4, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#c79a3e'}),
+    {name: 'rockCrispGold', ...rockPowder.gold, lobe: 'crisp', bare: rockPowder.gold.color}),
   [MAT.rockCrispSilver]: look({tone: 'silver', refColour: '#a8a288'},
-    {name: 'rockCrispSilver', color: '#a8a288', paint: '#a8a288', metalness: .38, roughness: .42, clearcoat: .35, clearcoatRoughness: .2, flake: 0, lobe: 'crisp', bare: '#a8a288'}),
+    {name: 'rockCrispSilver', ...rockPowder.silver, lobe: 'crisp', bare: rockPowder.silver.color}),
   [MAT.rockCrispRing]: look({refColour: '#3a2a1c'},
     {name: 'rockCrispRing', color: '#3a2a1c', paint: '#3a2a1c', metalness: .1, roughness: .6, clearcoat: .4, clearcoatRoughness: .2, flake: 0}),
   [MAT.rockCrispCore]: look({tone: 'silver', refColour: '#e9dfc4'},

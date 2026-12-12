@@ -252,29 +252,15 @@ export function pawPrints(id, points, {size = 4.6} = {}) {
 export function fox(id, x, z, flip = 1, s = 1, {layer = 2} = {}) {
   const f = (dx, h) => [x + dx * flip * s, z - h * s], B = 16;
   const stone = part(`${id}-stone`, KIND.tier, layer, MAT.kirikane, [x, z], {group: id, order: 0});
-  stone.fills.push({d: [f(-15, 0), f(15, 0), f(13, 12), f(-13, 12)], soft: .3, crisp: .9});
-  stone.fills.push({d: [f(-17, 12), f(17, 12), f(17, B), f(-17, B)], soft: .2, crisp: 1});
-  stone.lines.push({d: [f(-13.5, 6), f(13.5, 6)], w: .6, amp: .7});
-  const body = part(`${id}-body`, KIND.tier, layer, MAT.silver, [x, z], {group: id, order: 1, thick: 14});
-  body.fills.push({d: blob(...f(-3, B + 10), 7.5 * s, 10 * s, 3, .04, 22), soft: .3, crisp: .8});
-  body.fills.push({d: [f(1, B), f(8, B), f(8, B + 23), f(5, B + 32), f(-2, B + 25)], soft: .3, crisp: .8});
-  body.fills.push({d: blob(...f(6, B + 35), 7 * s, 6 * s, 5, .02, 20), soft: .2, crisp: .9});
-  // A long, tapering muzzle and two high ears; their tips remain above the brush.
-  body.fills.push({d: [f(9, B + 40), f(27, B + 33), f(11, B + 29)], soft: .15, crisp: 1});
-  body.fills.push({d: [f(-2, B + 35), f(-3, B + 58), f(8, B + 39)], soft: .15, crisp: 1});
-  body.fills.push({d: [f(7, B + 38), f(16, B + 55), f(16, B + 34)], soft: .15, crisp: 1});
-  // A broad brush folds up close to the back, with a clear cleft below the ears.
-  body.fills.push({d: [...quad(f(-5, B + 1), f(-34, B + 5), f(-24, B + 31), 14), ...quad(f(-24, B + 31), f(-19, B + 39), f(-18, B + 44), 8), ...quad(f(-18, B + 44), f(-8, B + 29), f(-12, B + 17), 12), ...quad(f(-12, B + 17), f(-17, B + 7), f(-5, B + 8), 8)], soft: .25, crisp: .9});
-  body.lines.push({d: quad(f(-9, B + 6), f(-26, B + 14), f(-20, B + 31), 12), w: .75, amp: .9});
-  body.lines.push({d: [f(3, B + 2), f(4, B + 19)], w: .8, amp: .9});
-  body.lines.push({d: [f(9, B + 36), f(12, B + 35)], w: .9, amp: 1});
-  body.lines.push({d: [f(0, B + 44), f(0, B + 50)], w: .7, amp: .8});
+  stone.fills.push({d: [f(-15, 0), f(15, 0), f(13, 12), f(17, 12), f(17, B), f(-17, B), f(-17, 12), f(-13, 12)], soft: .3, crisp: .9});
+  stone.lines.push({d: [f(-13, 4), f(13, 4)], w: .65, amp: .7}, {d: [f(-12, 12), f(12, 12)], w: .5, amp: .7});
+  const body = part(`${id}-body`, KIND.tier, layer, MAT.silver, [x, z], {group: id, order: 1, motionWith: stone.id, thick: 14});
   // The jewel is an inlaid sign at the feet, not another swollen appendage.
   const jewel = part(`${id}-jewel`, KIND.still, 0, MAT.kirikane, [x + 22 * flip * s, z + 10 * s]);
   const jx = x + 22 * flip * s, jz = z + 10 * s;
   jewel.fills.push({d: blob(jx, jz, 7 * s, 6 * s, 1, 0, 24), soft: 0, crisp: 1});
   jewel.fills.push({d: [[jx - 4 * s, jz - 3 * s], [jx + 1 * s, jz - 12 * s], [jx + 4 * s, jz - 3 * s]], soft: 0, crisp: 1});
-  meshFox(stone, body, s); // the fills and lines above stay as the picture's outline; the relief is raised from them
+  meshFox(stone, body, flip, s, B);
   return [jewel, stone, body];
 }
 
