@@ -1,6 +1,6 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-10（V4 南區樣板回 `main`，這條線的紀錄封存）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、目前的開案書 [`plans/2026-12-06-rocks-v4.md`](plans/2026-12-06-rocks-v4.md)。
+更新：2026-12-12 夜（卷的美術輪交班）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、目前的開案書 [`plans/2026-12-12-volume-art.md`](plans/2026-12-12-volume-art.md)。
 
 ## 現在的狀態
 - `main`＝`origin/main`（12-01 時 `51913e0`，實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
@@ -15,10 +15,15 @@
   - 部件雜湊基準刻意沒更新：`plate-parts-hash --check` 會報 W_MINAMI 變，等 P4 收尾一起 `--write`。
   - 對照板在本機 `.shots/v4/`（`fleck-tune3.png` 是定案版），不提交。
 - 量測腳本與 agy 原文在本機 `.shots/vc/v4/`（不提交）。
+- 待清：`C:\Git\_wt_kyoto_base`（12-12 量改前效能用，git 已拆，剩空資料夾被行程佔用刪不掉）；刪掉後一併刪 `C:\Git\_contracts\FOLDERS.md` 那一列。
 - 待清：`C:\Git\_wt_kyoto_rocks` 已從 git 拆掉，剩一個空資料夾被別的行程佔用刪不掉（12-10）；下次開工先刪。
 - 12-12 起新工作階段多兩個 MCP：`threejs-devtools`（只在 Kyoto 主資料夾，橋接頁 `http://localhost:9231`，代理 3000 埠；FFT 也用 3000，試改前先 `scene_tree` 確認是 Kyoto）與 `sculta`（全域）。細節 `C:\Git\_art_study\threejs-devtools-mcp.md` §5。
 - **開卷之後的資訊架構（12-12）已回 `main` 並 push**：名所目録拿掉；御秘帖結果與區的卷共用 `DetailView`；卡片標籤開全京都；「歸、」回進入點（ADR 0032，提案 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md)）。受保護檔 `src/data/areas.ts` 檔頭「雙軌檢索模式」已過時，照規定沒改；首頁介紹仍寫「十九區」。切版排版也已回 `main`（12-12，375px 卷頂 266→199、一畫面 4 張卡，數字在計畫 §4）。剩下：開蓋銜接與質感（美術輪）、375px 操作逐項量。原型在本機 `.shots/proto-*`（不提交）。
 - **卷的美術輪（12-12 夜，Opus 主席當路由；Codex Sol 實作、Gemini API 盲評、Fable API 終審）**：分支 `claude/volume-art`，**未合併、未 push**。開蓋後卷從盒中那卷的螢幕位置轉平再展開，首頁留在下面到動畫結束（inert）；晝象牙料紙／夜紺紙、天地切箔成群、低頻抄紙紋、卷頭八双（紅繩）＋表紙包住標題與 Tab、卷尾圓軸（ADR 0033）。終審五條必改已改，全套檢查過。美術目標「和文箱接上」未達標（盲評連續感 2），下一輪要動盤面：展卷時把盒內中間那卷從 3D 場景拿掉、紙帶承接卷的斜角。結果與數字在 [`plans/2026-12-12-volume-art.md`](plans/2026-12-12-volume-art.md) §6；對照板與盲評原文在本機 `.shots/volume-art/`（`board-r3-chair.png`）。第二段（375 操作逐項量）還沒開始。
+  - **接班先做**：用卡片分開問合併、push。合併後才開第二段（issue #1 第二段：375px 主席親自量點擊目標、兩排 Tab 橫捲、列表捲動、歸、Esc、焦點、地圖手勢，列表摩擦給數字，能修的修；已知卡片標籤點擊區 40px 小於索引的 44px）。分支 `claude/volume-ops` 從合併後的 `main` 開。
+  - **工具（本機 `.shots/volume-art/`，不提交）**：`cap.mjs`（全套靜態圖與序列，`node .shots/volume-art/cap.mjs <out> all|still|seq`）、`strip.mjs`（固定進度幀條＋版面數字，`node .shots/volume-art/strip.mjs <out> 375 812 night`）、`board3.py`（對照板）、`review-prompt-r3.md`（盲評提示，用 `gemini-ledger.mjs run -- generate -m gemini-4-neon|carbon -i <板> --stdin`）、`boxhash.mjs`（`buildBox()` 雜湊）。效能腳本（4 倍降速最長幀）隨基準工作樹刪了，要重寫：375×812、CPU 4 倍、開蓋到展卷與捲動最大標籤卷各 5 次，取最長幀中位數；改前基準 233ms／17ms。
+  - **還沒驗**：盒子在卷下 inert 那 620ms 是否仍在繪製；實機 Safari 紙紋混合模式的捲動成本；捲動最長幀改後 23–31ms（改前 17，無超過 50ms 的幀）。
+  - **額度（12-12 夜）**：使用者說 Claude 週額度快沒了，這條線 Claude 只當路由；實作派 Codex（週剩約 15%，12/17 重設）、盲評走 Gemini API（抵免額約 NT$2100）、終審走 Fable API（Console 點數約 US$22，12/17 發放）。
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
