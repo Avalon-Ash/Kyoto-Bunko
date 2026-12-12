@@ -3,7 +3,7 @@ import { I18nText, Lang } from '../types';
 /** Every interface string lives here; components never write their own zh/ja ternaries. */
 export const UI_DICT: Record<string, I18nText> = {
   app_title: { zh: "京都 雅遊 手帖", ja: "京都 雅遊 手帖" },
-  db_info: { zh: "京洛紀勝：共收錄 {n} 處｜十九區｜十一行政區", ja: "京洛紀勝：計 {n} 件｜十九区｜十一行政区" },
+  db_info: { zh: "京都十一行政區 ・ 收錄 {n} 處", ja: "京都市十一区 ・ 全 {n} 件" },
   mode_label: { zh: "首頁分頁", ja: "表示の切り替え" },
   mode_bunko: { zh: "京洛文庫", ja: "京洛文庫" },
   mode_tag: { zh: "御秘帖", ja: "御秘帖" },
@@ -67,6 +67,11 @@ export const UI_DICT: Record<string, I18nText> = {
   theme_to_night: { zh: "切換月光", ja: "月光に切り替え" },
   motion_reduce: { zh: "減少動態", ja: "動きを抑える" },
   lang_switch: { zh: "日本語", ja: "繁中" },
+  bunko_prev: { zh: "上一區", ja: "前の区" },
+  bunko_next: { zh: "下一區", ja: "次の区" },
+  bunko_open: { zh: "開箱展卷", ja: "巻を開く" },
+  filter_prev: { zh: "往前捲動", ja: "前へスクロール" },
+  filter_next: { zh: "往後捲動", ja: "次へスクロール" },
   bunko_loading: { zh: "正在鋪設金地…", ja: "金地を準備しています…" },
   bunko_failed: { zh: "無法啟用 WebGL。請使用支援硬體加速的瀏覽器。", ja: "WebGL を使用できません。ハードウェアアクセラレーション対応のブラウザーでご覧ください。" },
   bunko_zoom_reset: { zh: "回到全景", ja: "全体に戻す" },

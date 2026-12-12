@@ -513,7 +513,7 @@ return {
     syncNight();syncMotion();schedule();
   },
   setLanguage(next){if(!destroyed&&next!==language){activity();language=next;syncLanguage();}},
-  /** For the study page's own controls; the home uses gestures and keys only. */
+  /** The home and study page buttons use the same switch as gestures and keys. */
   changeCabinet:(direction,focusTarget)=>changeCabinet(direction,focusTarget),
   openBook,closeBook,setFlat,demo,setGround,save,state:snapshot,
   destroy(){

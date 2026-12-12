@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Scroll } from 'lucide-react';
+import { translate } from '../data/i18n';
 import type { Lang } from '../types';
+import { cabinetFor } from '../studies/toji/collection';
 import { BUNKO_STAGE } from '../studies/toji/template';
 import { mountBunko } from '../studies/toji/study.js';
 import '../studies/toji/bunko.css';
@@ -36,5 +39,19 @@ export function BunkoEntrance(props: Props) {
   },[]);
   useEffect(()=>{controller.current?.setLanguage(props.lang);},[props.lang]);
   useEffect(()=>{controller.current?.setPreferences(props.preferences);},[props.preferences]);
-  return <div ref={root} className="bunko" data-embedded="true" />;
+  const t = (key: string) => translate(key, props.lang);
+  return <div className="cabinet-frame">
+    <div ref={root} className="bunko" data-embedded="true" />
+    <div className="cabinet-actions">
+      <button type="button" aria-label={t('bunko_prev')} onClick={e => controller.current?.changeCabinet(-1, e.currentTarget)}>
+        <ChevronLeft />
+      </button>
+      <button type="button" className="cabinet-open" onClick={e => controller.current?.openBook(e.currentTarget)}>
+        <Scroll size={18} />{t('bunko_open')}<small>{cabinetFor(props.wardId).count} {t('unit_spot')}</small>
+      </button>
+      <button type="button" aria-label={t('bunko_next')} onClick={e => controller.current?.changeCabinet(1, e.currentTarget)}>
+        <ChevronRight />
+      </button>
+    </div>
+  </div>;
 }

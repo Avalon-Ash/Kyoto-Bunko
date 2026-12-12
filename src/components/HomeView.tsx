@@ -1,4 +1,6 @@
 import React, { useRef, useEffect } from 'react';
+import { BookOpen, CalendarDays, Tags } from 'lucide-react';
+import { CoverArt } from './CoverArt';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
@@ -10,8 +12,9 @@ import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 
 const SeasonalView = React.lazy(() => import('./SeasonalView').then(module => ({ default: module.SeasonalView })));
 
+const MODE_ICONS = { ward: BookOpen, tag: Tags, seasonal: CalendarDays };
 const GROUPS = ['food', 'misc', 'culture', 'nature', 'transport', 'acg'] as const;
-const GROUP_MOTIFS: Record<string, MakieMotif> = { food: 'food', misc: 'all', culture: 'temple', nature: 'nature', transport: 'transport', acg: 'acg' };
+const GROUP_MOTIFS: Record<typeof GROUPS[number], MakieMotif> = { food: 'food', misc: 'all', culture: 'temple', nature: 'nature', transport: 'transport', acg: 'acg' };
 
 interface HomeViewProps {
   engine: ReturnType<typeof useKyotoEngine>;
@@ -47,11 +50,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
         onWardChange={onCabinetWardChange} onOpenVolume={openWard} />
     ),
     tag: () => (
-      <div className="bunko-index">
-        <p className="index-caption">{t('caption_tag')}</p>
+      <div className="bunko-index tag-index">
+        <header className="index-heading">
+          <CoverArt />
+          <h2>{t('caption_tag')}</h2>
+        </header>
         {GROUPS.map(group => (
           <section className="index-group" key={group}>
-            <h2><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h2>
+            <h3><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h3>
             <div className="index-tags">{Object.values(TAG_REGISTRY).filter(tag => tag.group === group).map(tag => (
               <button key={tag.id} type="button" data-tag-id={tag.id}
                 onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()), source: 'tag' }); openTag(tag.id); }}>
@@ -72,21 +78,25 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   return (
     <div className="kyoto-home" inert={inactive}>
       <header className="app-header">
-        <div className="app-brand">
-          <span className="app-seal" aria-hidden="true">京</span>
-          <div>
-            <h1>{t('app_title')}</h1>
-            <p>{t('db_info').replace('{n}', totalCount.toString())}</p>
+        <div className="app-masthead">
+          <div className="app-brand">
+            <span className="app-seal" aria-hidden="true">京</span>
+            <div>
+              <h1>{t('app_title')}</h1>
+              <p>{t('db_info').replace('{n}', totalCount.toString())}</p>
+            </div>
           </div>
+          <BunkoTools lang={lang} preferences={cabinetPreferences} onChange={onCabinetPreferencesChange} onLanguage={toggleLang} />
         </div>
-        <BunkoTools lang={lang} preferences={cabinetPreferences} onChange={onCabinetPreferencesChange} onLanguage={toggleLang} />
+        <nav className="mode-tabs" aria-label={t('mode_label')}>
+          {NAV_MODES.map(([id, label]) => {
+            const Icon = MODE_ICONS[id];
+            return <button key={id} type="button" aria-pressed={mode === id} onClick={() => engine.switchMode(id)}>
+              <Icon size={18} aria-hidden="true" />{t(label)}
+            </button>;
+          })}
+        </nav>
       </header>
-
-      <nav className="mode-tabs" aria-label={t('mode_label')}>
-        {NAV_MODES.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => engine.switchMode(id)}>{t(label)}</button>
-        ))}
-      </nav>
 
       <div ref={scrollRef} className="home-body">
         {renderMode[mode]()}

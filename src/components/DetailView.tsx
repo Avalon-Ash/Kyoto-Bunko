@@ -21,7 +21,8 @@ import { BunkoTools } from './BunkoTools';
 import { MakieIcon } from './MakieIcon';
 import { typeMotifs } from '../lib/makie-icons';
 import type { BunkoPreferences } from './BunkoEntrance';
-import { TagSelector } from './TagSelector';
+import { CoverArt } from './CoverArt';
+import { FilterRow, TagSelector } from './TagSelector';
 import { TAG_REGISTRY } from '../data/tags';
 import { TYPE_TAG_GROUP_MAP, DEFAULT_TAG_GROUPS } from '../data/type-tag-groups';
 import { takeUnrollOrigin, unrollKeyframes, UNROLL_MS, VOLUME_FADE_MS, type UnrollOrigin } from '../lib/unroll';
@@ -124,21 +125,20 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   }, [shown, total, filteredSpots]);
 
   const allowedGroups = TYPE_TAG_GROUP_MAP[activeType] ?? DEFAULT_TAG_GROUPS;
-  const tagIsAllowed = React.useCallback((tagId: string) => {
-    const meta = TAG_REGISTRY[tagId];
-    return !!meta && allowedGroups.includes(meta.group);
-  }, [allowedGroups]);
-  const visibleLocalTags = useMemo(() => localTags.filter(tagIsAllowed), [localTags, tagIsAllowed]);
+  const visibleLocalTags = useMemo(() => localTags.filter(id => {
+    const meta = TAG_REGISTRY[id];
+    return meta && allowedGroups.includes(meta.group);
+  }), [localTags, allowedGroups]);
 
-  // Auto scroll to top when changing type filters or active tag
-  React.useEffect(() => {
+  // Clear an incompatible selection before painting an empty list.
+  React.useLayoutEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
 
-    // 若當前選中的 tag 不屬於新主 Tab 的允許範圍，自動取消選取
-    if (activeTag && !tagIsAllowed(activeTag)) setActiveTag(null);
-  }, [activeType, volumeKey, activeTag, localTags, setActiveTag, tagIsAllowed]);
+    // A tag can belong to a permitted group but have no results in the new type.
+    if (!isLoading && activeTag && !visibleLocalTags.includes(activeTag)) setActiveTag(null);
+  }, [activeType, volumeKey, activeTag, isLoading, setActiveTag, visibleLocalTags]);
 
   // Each new volume puts focus on its title; a ward volume coming back from a tag volume puts it on the chip instead.
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -171,25 +171,26 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   return <motion.div ref={viewRef} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" inert={!isPresent} onKeyDown={onEscape}>
     <div ref={hassoRef} className="volume-hasso" aria-hidden="true" />
     <header className="detail-header">
-      <div ref={coverWordsRef}>
+      <div ref={coverWordsRef} className="volume-cover">
         <div className="detail-topline">
           <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
             {origin && <span className="back-to">{t(origin.id, WARD_NAMES)}</span>}</button>
           <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang} />
         </div>
         <div className="detail-heading">
-          <div><p className="ui-kicker">{scope?.kind === 'tag' ? t('scope_all_kyoto') : 'KYOTO / BUNKO'}</p>
+          <div><p className="ui-kicker">{scope?.kind === 'tag' ? t('scope_all_kyoto') : t('mode_bunko')}</p>
             <h2 ref={titleRef} tabIndex={-1}>{title}</h2></div>
-          <small>{filteredSpots.length} / {scopeTotal} {t('unit_spot')}</small>
+          <CoverArt />
+          <small role="status">{!isLoading && <><strong>{total}</strong>{total !== scopeTotal && ` / ${scopeTotal}`} {t('unit_spot')}</>}</small>
         </div>
-        <div className="type-selector" role="group" aria-label={t('type_filter')}>
+        <FilterRow className="type-selector" label={t('type_filter')} lang={lang} selection={activeType}>
           {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
           {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
             onClick={() => engine.setActiveType(type)}>
             <MakieIcon motif={typeMotifs[type] ?? 'all'} />
             <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>
           </button>)}
-        </div>
+        </FilterRow>
         <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
       </div>
     </header>

@@ -24,10 +24,10 @@
    metal uses the lit rims and shaded collars in both opening captures (also 375-night-zh-seq-05-opening-0.891.png).
    Cut gold follows Met 44614; the blue-black paper and restrained rules follow Met 44887. See .shots/volume-art/. */
 :root, .kyoto-app[data-theme="light"] {
-  --volume-paper:color-mix(in srgb, var(--entry-surface) 78%, #efcc8c);
-  --volume-cover:#e8d9bc;
+  --volume-paper:color-mix(in srgb, var(--entry-surface) 90%, #efcc8c);
+  --volume-cover:#ede2cc;
   --volume-cover-rule:#a8802a;
-  --volume-card-rule:#c49b3e;
+  --volume-card-rule:color-mix(in srgb,var(--volume-cover-rule) 46%,var(--volume-paper));
   --volume-muted:#534531;
   --volume-gold-ink:#674822;
   --volume-accent-ink:#803b23;
@@ -44,6 +44,7 @@
   --volume-foil-over-controls:26%;
 }
 :root, .kyoto-app {
+  --seal-ink:#a8402f; --seal-paper:#fff8ee;
   --volume-gold-light:#f7d9a0;
   --volume-gold-mid:#c19e56;
   --volume-gold-shade:#62490f;
@@ -51,12 +52,12 @@
   --volume-cord-shade:#7a0e01;
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"] {
-  --volume-paper:#1e2339;
+  --volume-paper:#1b2535;
   --volume-box-paper:#d8cbad; /* Lit ivory on the cabinet roll before the night volume takes on its indigo. */
-  --volume-cover:#191e32;
+  --volume-cover:#141e2e;
   --volume-cover-rule:#d7b36a;
   --volume-card-rule:color-mix(in srgb, var(--volume-cover-rule) 38%, var(--volume-paper));
-  --volume-muted:#d5d2c7;
+  --volume-muted:#c1c6c9;
   --volume-gold-ink:#f2d492;
   --volume-accent-ink:#f1c2a9;
   --volume-roll-light:#373e59;

@@ -1,4 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { CalendarRange, ChevronDown } from 'lucide-react';
+import { CoverArt } from './CoverArt';
 import { EVENT_OCCURRENCES, loadEvents, type LoadedEvent } from '../data/events/loader';
 import { SEASONS, type Season } from '../data/events/seasons';
 import { STATUS_RULES, type IsoDate } from '../data/events/types';
@@ -224,14 +226,16 @@ export function SeasonalView({ lang }: { lang: Lang }) {
 
   return (
     <section className="bunko-index seasonal-index" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="seasonal-title">
-        {year === undefined ? t('mode_seasonal') : t('seasonal_title').replace('{year}', formats.number.format(year))}
-      </h2>
-      {data && year !== undefined && <p className="index-caption">{t('seasonal_caption')
-        .replace('{n}', formats.number.format(data.events.length)).replace('{date}', data.checkedOn)}</p>}
-
-      <section className="index-group">
-        <h2 id={`${id}-seasons`}>{t('seasonal_seasons')}</h2>
+      <header className="index-heading">
+        <CoverArt />
+        <h2 id={`${id}-title`}>
+          {year === undefined ? t('mode_seasonal') : t('seasonal_title').replace('{year}', formats.number.format(year))}
+        </h2>
+        {data && year !== undefined && <p className="index-caption">{t('seasonal_caption')
+          .replace('{n}', formats.number.format(data.events.length)).replace('{date}', data.checkedOn)}</p>}
+      </header>
+      <section className="seasonal-filters">
+        <h3 className="sr-only" id={`${id}-seasons`}>{t('seasonal_seasons')}</h3>
         <div className="seasonal-controls" role="group" aria-labelledby={`${id}-seasons`}>
           {BROWSE_OPTIONS.map(key => {
             const label = key === 'year' || year === undefined ? undefined : seasonRangeLabel(year, key, formats.number);
@@ -245,8 +249,8 @@ export function SeasonalView({ lang }: { lang: Lang }) {
         </div>
       </section>
 
-      <section className="index-group">
-        <h2 id={`${id}-range`}>{t('seasonal_range')}</h2>
+      <details className="seasonal-range">
+        <summary id={`${id}-range`}><CalendarRange size={18} />{t('seasonal_range')}<ChevronDown size={16} /></summary>
         <form aria-labelledby={`${id}-range`} noValidate onSubmit={submitRange}>
           <div className="seasonal-fields">
             <label htmlFor={`${id}-from`}>{t('seasonal_from')}
@@ -266,17 +270,19 @@ export function SeasonalView({ lang }: { lang: Lang }) {
             <button className="ui-button" type="button" onClick={clearRange}>{t('seasonal_clear')}</button>
           </div>
         </form>
-      </section>
+      </details>
 
       <section className="index-group" aria-labelledby={`${id}-results`}>
-        <h2 id={`${id}-results`}>{range
-          ? formatDateRange(range, formats.date)
-          : t(`seasonal_${browse}`)}</h2>
-        <p className="ui-muted seasonal-result-summary" role="status">
-          {data === null ? t('seasonal_load_failed') : !data ? t('loading')
-            : matches.length ? t('seasonal_result_count').replace('{n}', formats.number.format(matches.length))
-              : t(emptyKey)}
-        </p>
+        <div className="seasonal-summary">
+          <h3 id={`${id}-results`}>{range
+            ? formatDateRange(range, formats.date)
+            : t(`seasonal_${browse}`)}</h3>
+          <p className="ui-muted seasonal-result-summary" role="status">
+            {data === null ? t('seasonal_load_failed') : !data ? t('loading')
+              : matches.length ? t('seasonal_result_count').replace('{n}', formats.number.format(matches.length))
+                : t(emptyKey)}
+          </p>
+        </div>
         {data && matches.length > 0 && (
           <ul className="seasonal-results" role="list">
             {matches.map(match => (
