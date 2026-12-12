@@ -1,5 +1,4 @@
 import React, { useRef, useEffect } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
@@ -7,6 +6,7 @@ import { BunkoTools } from './BunkoTools';
 import { MakieIcon } from './MakieIcon';
 import type { MakieMotif } from '../lib/makie-icons';
 import { NAV_MODES, type NavMode } from '../lib/nav-modes';
+import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 
 const SeasonalView = React.lazy(() => import('./SeasonalView').then(module => ({ default: module.SeasonalView })));
 
@@ -19,12 +19,12 @@ interface HomeViewProps {
   onCabinetWardChange: (ward: string) => void;
   cabinetPreferences: BunkoPreferences;
   onCabinetPreferencesChange: (value: BunkoPreferences) => void;
+  inactive: boolean;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, inactive }) => {
   const { lang, mode, t, toggleLang, openWard, openTag, tagCounts, totalCount, returnFocusId } = engine;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion() || cabinetPreferences.paused;
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' }); }, [mode]);
 
@@ -53,7 +53,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
           <section className="index-group" key={group}>
             <h2><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h2>
             <div className="index-tags">{Object.values(TAG_REGISTRY).filter(tag => tag.group === group).map(tag => (
-              <button key={tag.id} type="button" data-tag-id={tag.id} onClick={() => openTag(tag.id)}>
+              <button key={tag.id} type="button" data-tag-id={tag.id}
+                onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()), source: 'tag' }); openTag(tag.id); }}>
                 <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? '—'}</small>
               </button>
             ))}</div>
@@ -69,8 +70,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   };
 
   return (
-    <motion.div key="home" initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      transition={reduceMotion ? { duration: 0 } : undefined} className="kyoto-home">
+    <div className="kyoto-home" inert={inactive}>
       <header className="app-header">
         <div className="app-brand">
           <span className="app-seal" aria-hidden="true">京</span>
@@ -91,6 +91,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
       <div ref={scrollRef} className="home-body">
         {renderMode[mode]()}
       </div>
-    </motion.div>
+    </div>
   );
 };

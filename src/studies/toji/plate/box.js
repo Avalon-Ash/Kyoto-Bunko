@@ -14,6 +14,18 @@ export const BOX_VERTEX = Object.freeze({
 /** Where each cord leaves its ring: on the two sides of the body that face the viewer. `out` points away from the wall. */
 export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -72, -30], out: [1, 0]}];
 
+/**
+ * The three handscrolls lying in the body (plate units, the box's own frame): their z, their axis height, the paper's x span
+ * and radius, the rod with its end knobs, the gold bands at the paper's ends and the red cord. study.js reads the middle roll
+ * (rolls[MIDDLE_ROLL]) to hand the volume the place on screen it unrolls from (docs/adr/0033).
+ */
+export const SCROLLS = Object.freeze({
+  rolls: Object.freeze([-135, 0, 135]), y: -70, paper: Object.freeze([-88, 300]), radius: 17,
+  rod: Object.freeze([-104, 318]), rodRadius: 4.5, band: 20, bandLift: .5, cord: Object.freeze([102, 107]), cordLift: .9,
+});
+/** The roll the volume is taken from: the middle one. */
+export const MIDDLE_ROLL = 1;
+
 /** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, ring fittings, and its ground shadow. */
 export function buildBox() {
   const out = [];
@@ -93,11 +105,12 @@ export function buildBox() {
       for (const [x, nx] of [[x0, -1], [x1, 1]]) { v([x, y, z], [nx, 0, 0], [0, 0], mat, 2); v(at(x, t)[0], [nx, 0, 0], [0, 0], mat, 2); v(at(x, s)[0], [nx, 0, 0], [0, 0], mat, 2); }
     }
   };
-  for (const z of [-135, 0, 135]) {
-    cylinder(-88, 300, -70, z, 17, 23); cylinder(-104, 318, -70, z, 4.5, 24, 12);
+  const {rolls, y: SY, paper: [P0, P1], radius: SR, rod: [R0, R1], rodRadius, band: BAND, bandLift, cord: [C0, C1], cordLift} = SCROLLS;
+  for (const z of rolls) {
+    cylinder(P0, P1, SY, z, SR, 23); cylinder(R0, R1, SY, z, rodRadius, 24, 12);
     // Each roll is dressed as a handscroll is: a band of gold at either end of the paper, and a red cord tied round its middle.
-    cylinder(-88, -68, -70, z, 17.5, 24); cylinder(280, 300, -70, z, 17.5, 24);
-    cylinder(102, 107, -70, z, 17.9, 27);
+    cylinder(P0, P0 + BAND, SY, z, SR + bandLift, 24); cylinder(P1 - BAND, P1, SY, z, SR + bandLift, 24);
+    cylinder(C0, C1, SY, z, SR + cordLift, 27);
   }
   // Himo-kanagu: a domed seat and a ring on each side that faces the viewer. Local axes: u along the wall, w outward.
   for (const {anchor: [ax, , az], out: [ox, oz]} of FITTINGS) {

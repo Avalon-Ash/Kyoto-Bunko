@@ -1,4 +1,5 @@
-import {groundPoint, trailIntensity} from './geometry.js';
+import {groundPoint, trailIntensity, project} from './geometry.js';
+import {SCROLLS, MIDDLE_ROLL} from './plate/box.js';
 import {createRenderer, cameraMatrix} from './renderer.js';
 import {translate} from '../../data/i18n';
 import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,cabinetOffset,switchDistance,idlePlaybackAllowed,kanjiNumber} from './interaction.js';
@@ -20,10 +21,16 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  * flat: boolean, failed: boolean, demo: boolean, ground: number, bookState: string, cabinet: typeof CABINETS[number]}} BunkoState
  */
 /**
+ * The middle handscroll in the open box, on screen (client px): its axis from the paper's left end to its right end, and the
+ * half width of its outline across the axis. The volume unrolls from here (docs/adr/0033).
+ * @typedef {{axis: [[number, number], [number, number]], halfWidth: number}} RollOnScreen
+ */
+/**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
  * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean,
- * onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string)=>void, onState?: (state: BunkoState)=>void}} options
- * onOpenVolume: called once the lid is open; without it the lid simply stays open until closed again.
+ * onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
+ * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
+ * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
  */
 export function mountBunko(root,options={}){
 /** @param {string} id @returns {HTMLElement} */
@@ -290,7 +297,19 @@ function syncBook(){
   canvas.setAttribute('aria-disabled',String(!['closed','reading'].includes(bookState)));
   notify();
 }
-function enterReading(){bookState='reading';syncBook();options.onOpenVolume?.(cabinet.id);}
+/** Where the middle roll lies on screen, from the plate's live projection (the box rests level once open); null without one. */
+function rollOnScreen(){
+  if(!projection||failed||still()||canvas.dataset.renderer!=='three')return null;
+  const r=canvas.getBoundingClientRect(),z=SCROLLS.rolls[MIDDLE_ROLL],{y,radius}=SCROLLS;
+  const screen=p=>{const [nx,ny]=project(projection,p);return /** @type {[number,number]} */([r.left+(nx+1)/2*r.width,r.top+(1-ny)/2*r.height]);};
+  const axis=/** @type {[[number,number],[number,number]]} */(SCROLLS.paper.map(x=>screen([x,y,z])));
+  const [[ax,ay],[bx,by]]=axis,len=Math.hypot(bx-ax,by-ay)||1;
+  // The outline's half width: the furthest the rim gets from the axis line, across it.
+  const rim=SCROLLS.paper.flatMap(x=>[[x,y+radius,z],[x,y-radius,z],[x,y,z+radius],[x,y,z-radius]]).map(screen);
+  const halfWidth=Math.max(...rim.map(([px,py])=>Math.abs((px-ax)*(by-ay)-(py-ay)*(bx-ax))/len));
+  return {axis,halfWidth};
+}
+function enterReading(){bookState='reading';syncBook();options.onOpenVolume?.(cabinet.id,rollOnScreen());}
 function openBook(trigger){
   if(bookState!=='closed')return;
   resetZoom();
@@ -305,7 +324,8 @@ function closeBook(){
   if(still()||failed){bookProgress=0;bookState='closed';syncBook();returnFocus?.focus({preventScroll:true});}
   schedule();
 }
-listen(document,'keydown',e=>{if(e.key==='Escape'&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
+// Not while the page holding the box is inert: a volume is unrolling over it and Escape belongs to the volume.
+listen(document,'keydown',e=>{if(e.key==='Escape'&&!root.closest('[inert]')&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
 function save(){
   if(!render)return;
   // Export the same visible scene at its current size; no separate evidence renderer.

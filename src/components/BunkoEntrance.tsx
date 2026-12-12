@@ -3,6 +3,7 @@ import type { Lang } from '../types';
 import { BUNKO_STAGE } from '../studies/toji/template';
 import { mountBunko } from '../studies/toji/study.js';
 import '../studies/toji/bunko.css';
+import { rollQuad, setUnrollOrigin } from '../lib/unroll';
 
 export interface BunkoPreferences { night: boolean; paused: boolean }
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
   wardId: string;
   preferences: BunkoPreferences;
   onWardChange: (ward: string) => void;
-  /** The lid is open: unroll that ward's volume. */
+  /** The lid is open: unroll that ward's volume (from the middle roll in the box, docs/adr/0033). */
   onOpenVolume: (ward: string) => void;
 }
 
@@ -28,7 +29,7 @@ export function BunkoEntrance(props: Props) {
     const instance=mountBunko(element,{
       embedded:true,language:initial.lang,wardId:initial.wardId,...initial.preferences,
       onWardChange:ward=>current.current.onWardChange(ward),
-      onOpenVolume:ward=>current.current.onOpenVolume(ward),
+      onOpenVolume:(ward,roll)=>{setUnrollOrigin(roll?{quad:rollQuad(roll.axis,roll.halfWidth),source:'box'}:null);current.current.onOpenVolume(ward);},
     });
     controller.current=instance;
     return ()=>{instance.destroy();controller.current=null;element.replaceChildren();};

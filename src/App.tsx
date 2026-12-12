@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useKyotoEngine } from './hooks/useKyotoEngine';
 import { HomeView } from './components/HomeView';
@@ -15,6 +15,15 @@ export default function App() {
   const [preferences, setPreferences] = useState<BunkoPreferences>({ night: true, paused: false });
   const theme = preferences.night ? 'dark' : 'light';
   const lang = engine.lang === 'zh' ? 'zh-Hant' : 'ja';
+  const reading = engine.scope !== null;
+  const [pages, setPages] = useState({ reading, visit: 0, homeCovered: reading });
+  if (pages.reading !== reading) {
+    // Returning starts a fresh home even if the reader closed the volume before the unroll finished.
+    setPages({ reading, visit: pages.visit + Number(!reading), homeCovered: false });
+  }
+  const coverHome = useCallback(() => {
+    setPages(current => current.reading && !current.homeCovered ? { ...current, homeCovered: true } : current);
+  }, []);
 
   // The root carries theme and language too, so overscroll, scrollbars and the browser chrome follow the app.
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -27,12 +36,14 @@ export default function App() {
     <MotionConfig reducedMotion={preferences.paused ? 'always' : 'user'}>
       <div className="kyoto-app" data-theme={theme} data-reduced-motion={preferences.paused} lang={lang}>
         <div className="app-shell">
-          <AnimatePresence mode="wait">
-            {!engine.scope ? (
-              <HomeView engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
-                cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences} />
-            ) : (
-              <DetailView engine={engine} preferences={preferences} onPreferencesChange={setPreferences} />
+          {(!reading || !pages.homeCovered) && (
+            <HomeView key={pages.visit} engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
+              cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences} inactive={reading} />
+          )}
+          <AnimatePresence>
+            {reading && (
+              <DetailView key={pages.visit} engine={engine} preferences={preferences} onPreferencesChange={setPreferences}
+                onEntryComplete={coverHome} />
             )}
           </AnimatePresence>
         </div>
