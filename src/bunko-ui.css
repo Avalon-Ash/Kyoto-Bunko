@@ -120,6 +120,8 @@
 .home-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; }
 .cabinet-frame {
   --switch-top:clamp(38px,6vh,68px);
+  --switch-size:44px;
+  --era-bottom:max(4px,env(safe-area-inset-bottom));
   --caption-top:calc(var(--switch-top) - 26px);
   --caption-gap:5px;
   --caption-width:clamp(142px,42vw,230px);
@@ -138,14 +140,14 @@
 }
 .cabinet-actions button {
   pointer-events:auto; display:flex; align-items:center; justify-content:center; gap:9px;
-  min-width:44px; min-height:44px; color:var(--entry-ink); text-shadow:0 0 5px var(--entry-paper);
+  min-width:var(--switch-size); min-height:var(--switch-size); color:var(--entry-ink); text-shadow:0 0 5px var(--entry-paper);
 }
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); background-color:var(--entry-paper); }
 .cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption) { visibility:hidden; }
 .cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:12px; }
 .cabinet-frame .era-range { height:44px; }
-.cabinet-frame .era-panel { bottom:max(4px,env(safe-area-inset-bottom)); gap:0; }
+.cabinet-frame .era-panel { bottom:var(--era-bottom); gap:0; }
 @media (max-width:700px) {
   .cabinet-frame { --switch-top:clamp(44px,10vh,100px); }
   .cabinet-frame .track { top:calc(var(--switch-top) + 58px); }
@@ -160,8 +162,22 @@
 }
 @media (max-height:540px), (min-aspect-ratio:2/1) {
   .cabinet-frame .stage-caption { top:auto; bottom:12px; left:18px; transform:none; align-items:flex-start; }
-  .cabinet-frame .track { display:none; }
-  .cabinet-actions { gap:8px; padding-top:6px; }
+  /* The caption moves down, leaving its space between the arrows for the ward markers. */
+  .cabinet-frame { --switch-top:6px; }
+  .cabinet-frame .track {
+    --step:min(16px,3.6vw);
+    top:calc(var(--switch-top) + var(--switch-size) / 2); transform:translateY(-50%);
+  }
+  /* Let longer verses wrap above the age label, slider and mode buttons. */
+  .cabinet-frame .cabinet-verse { bottom:calc(var(--era-bottom) + 136px); text-wrap:balance; }
+}
+
+@media (max-height:540px) and (max-width:420px) {
+  /* Stack the caption below the markers when it cannot sit beside the age controls. */
+  .cabinet-frame .stage-caption { top:calc(var(--switch-top) + var(--switch-size)); bottom:auto; left:50%; transform:translateX(-50%); align-items:center; }
+  .cabinet-frame .era-panel { flex-direction:row; align-items:center; gap:6px; right:50%; transform:translateX(50%); white-space:nowrap; }
+  .cabinet-frame .era-panel>small { display:none; }
+  .cabinet-frame .bunko { --era-scale-w:clamp(66px,calc(100vw - 254px),128px); }
 }
 
 /* A foil landscape on the index and volume covers, clear of the title. */
