@@ -8,7 +8,7 @@ import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {packMeshes, PART_VERTEX, VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
-import {BOX_VERTEX} from './box.js';
+import {BOX_VERTEX, MIDDLE_ROLL_PART} from './box.js';
 import {limbMesh, stampInstances, STAMP_INSTANCE} from './limbs.js';
 import {shiftChunks, feetCentre} from './creature-mesh.js';
 import {CRISP_FACE, LOBE_FACE} from './rock-common.js';
@@ -540,13 +540,12 @@ const float K_LOBE_CLEAR_FADE=${glslFloat(LOBE_FACE.clearFade)};
 const float K_LOBE_LIP_LIFT=.5; // how much paler the lacquer is at the outline than in the lobe (the piece's lip)
 const vec2 K_LOBE_BAND_STRETCH=vec2(.4,1.); // the bands run long and narrow along the lid's width (x): the noise is slower in x
 const vec2 K_LOBE_BAND_EDGE=vec2(.46,.66); // where in the noise a band begins and reaches its core: narrow, so the flecks crowd its middle
-// Ordered cut gold (rock-common.js LOBE_FACE cell, slot, fleck, drawPx). A slot's diamond is laid where the amount passes its own
-// threshold, drawn between ROW_ON.x and ROW_ON.y: in a band's core every slot holds one, toward its edge they drop out and shrink,
-// so a row ends raggedly, not on a ruled line. ROW_JITTER: how far a diamond strays from its slot (share of the slot).
+// A short group sits inside a larger patch of powder, with clear space
+// around all four sides even if the neighbouring patch is also gilded.
+const vec2 K_GROUP_PITCH=vec2(8.,7.);
 const float K_ROW_GAP=${glslFloat(LOBE_FACE.cell)}, K_ROW_SLOT=${glslFloat(LOBE_FACE.slot)};
 const vec2 K_ROW_FLECK=vec2(${glslFloat(LOBE_FACE.fleck[0])},${glslFloat(LOBE_FACE.fleck[1])}), K_ROW_DRAW=vec2(${glslFloat(LOBE_FACE.drawPx[0])},${glslFloat(LOBE_FACE.drawPx[1])});
 const vec2 K_ROW_ON=vec2(.2,.6);
-const float K_ROW_JITTER=.12, K_ROW_SHRINK=.7; // K_ROW_SHRINK: a diamond's size at a band's edge, as a share of its size in the core
 // The fine dust between the rows: its speck size (LOBE_FACE.dust), how much of the face it covers where the gold is thickest, and the
 // share of it that still lies where there is little (it fills the gaps; it is not only in the bands).
 const float K_DUST=${glslFloat(LOBE_FACE.dust)}, K_DUST_COVER=.24, K_DUST_FLOOR=.35;
@@ -565,19 +564,27 @@ float kyotoLobeFlecks(vec2 p,float cell,float sz,float spread,float fill,float d
   tilt=j*vis;
   return mix(mean,cov,vis);
 }
-// Cut gold in staggered rows along the lid's width (lid units throughout): rows \`gap\` apart, a slot every \`slot\`, diamonds
-// \`fleck\` wide (smallest, largest). Under K_ROW_DRAW pixels a slot shows as its mean cover.
+// The painted share controls where a group is allowed, independently of
+// how many foils lie in it. Keep each group's slots together at low LOD.
 float kyotoRowsAt(vec2 p,float amt,float px,float gap,float slot,vec2 fleck,out vec2 tilt){
-  float row=floor(p.y/gap);
-  vec2 q=vec2(p.x/slot+.5*mod(row,2.),p.y/gap),id=floor(q),j=kyotoHash2(id)-.5;
-  vec2 f=(fract(q)-.5-j*K_ROW_JITTER)*vec2(slot,gap);
-  float a=clamp(amt,0.,1.),pxSafe=max(px,.05),vis=smoothstep(K_ROW_DRAW.x,K_ROW_DRAW.y,min(slot,gap)/pxSafe);
-  float laid=step(mix(K_ROW_ON.x,K_ROW_ON.y,kyotoHash(id+9.7)),a),grow=mix(K_ROW_SHRINK,1.,smoothstep(K_ROW_ON.x,K_ROW_ON.y,a));
-  float hw=.5*mix(fleck.x,fleck.y,kyotoHash(id+5.1))*grow*laid; // half the width across the corners
-  float aa=pxSafe*K_KIRI_AA,cov=(1.-smoothstep(hw-aa,hw+aa,abs(f.x)+abs(f.y)))*step(.01,hw);
-  float hm=.25*(fleck.x+fleck.y)*grow,mean=2.*hm*hm/(slot*gap)*clamp((a-K_ROW_ON.x)/(K_ROW_ON.y-K_ROW_ON.x),0.,1.);
-  tilt=j*vis;
-  return mix(mean,cov,vis);
+  vec2 pitch=vec2(slot,gap),q=p/pitch;
+  vec2 group=floor(q/K_GROUP_PITCH),seed=kyotoHash2(group+19.3);
+  vec2 size=vec2(2.+step(.5,kyotoHash(group+7.4)),2.);
+  vec2 inset=floor(vec2(1.)+seed*(K_GROUP_PITCH-size-1.));
+  vec2 index=mod(floor(q),K_GROUP_PITCH)-inset;
+  float inside=float(all(greaterThanEqual(index,vec2(0.)))&&all(lessThan(index,size)));
+  float laid=inside*step(mix(K_ROW_ON.x,K_ROW_ON.y,kyotoHash(group+9.7)),amt);
+  vec2 f=(fract(q)-.5)*pitch;
+  float vis=smoothstep(K_ROW_DRAW.x,K_ROW_DRAW.y,min(slot,gap)/max(px,.05));
+  float hw=.5*mix(fleck.x,fleck.y,kyotoHash(floor(q)+5.1));
+  float aa=max(px,.05)*K_KIRI_AA;
+  float cov=1.-smoothstep(hw-aa,hw+aa,abs(f.x)+abs(f.y));
+  float mean=(fleck.x*fleck.x+fleck.x*fleck.y+fleck.y*fleck.y)/(6.*slot*gap);
+  float resolved=laid*mix(mean,cov,vis);
+  float ratio=size.x*size.y/(K_GROUP_PITCH.x*K_GROUP_PITCH.y);
+  float groupVis=smoothstep(.4,1.4,min(slot,gap)/max(px,.05));
+  tilt=(kyotoHash2(floor(q))-.5)*vis;
+  return mix(mean*ratio*smoothstep(K_ROW_ON.x,K_ROW_ON.y,amt),resolved,groupVis);
 }
 float kyotoLobeRows(vec2 p,float amt,float px,out vec2 tilt){ return kyotoRowsAt(p,amt,px,K_ROW_GAP,K_ROW_SLOT,K_ROW_FLECK,tilt); }
 float kyotoLobeNoise(vec2 p){
@@ -683,12 +690,14 @@ void kyotoStamp(vec2 aUv, out vec3 outPos, out vec3 outNormal, out vec3 outTanX,
 
 /** The box and its lid: only the lid (part 0) opens, everything leans with the hand. */
 export const BOX_MOTION_GLSL = `
-uniform mat3 uTilt; uniform float uOpening;
+uniform mat3 uTilt; uniform float uOpening; uniform bool uRollTaken;
 attribute float aPart;
 varying float vGlow;
 ${LID_GLSL}
 void kyotoBox(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
-  vec3 p=aPos;
+  // During handoff the reader draws this scroll. Collapse only its triangles
+  // in the shared colour/depth vertex path, keeping the tray and other rolls.
+  vec3 p=uRollTaken&&aPart==${glslFloat(MIDDLE_ROLL_PART)}?vec3(0.):aPos;
   ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
 }`;
@@ -809,13 +818,10 @@ const float M_AMB=.17, M_KEY=.44, M_POOL=1.75;
 // Raised gold keeps its value but loses saturation (M_AGE_PALE): the picture ends up paler than its ground.
 const vec3 M_AGE_VEIL=vec3(.0035,.003,.002);
 const float M_DEPTH_A=.078, M_DEPTH_B=.19, M_DEPTH_C=.53, M_FILL=.8, M_FLAKE_NIGHT=.78;
-// Silver on the lid sulphides the same way (M_TARNISH at age 1), in blotches; fine drawn lines stay bright.
-// The coat no longer mirrors evenly (M_AGE_HAZE: how far its gloss swings from place to place), the lacquer lies a
-// little thicker here and thinner there (M_AGE_MURA: the swing in the ground's value), and where a bank's crown has
-// been rubbed for centuries the red-brown under-lacquer shows through the gold (M_AGE_WEAR, M_UNDER).
-const float M_AGE_BOKASHI=2.4;
-const float M_AGE_HAZE=1.1, M_AGE_MURA=.26, M_AGE_WEAR=.3;
-const vec3 M_UNDER=vec3(.21,.075,.04);
+// Intact lacquer: age reveals the buried gold and softens the reflection.
+// A close scatter near the motifs still leaves dark amber between chips.
+const float M_AGE_BOKASHI=1.45;
+const float M_AGE_HAZE=.65, M_AGE_MURA=.15;
 const vec3 M_CORAL=vec3(.60,.115,.06);
 const vec3 M_TARNISH=${glslCompactVec3(AGE_COLORS.silver.tarnish)};
 const float M_AGE_GLOSS=.35, M_AGE_SHEEN=.25, M_AGE_POOL=.28, M_AGE_PALE=.42;
@@ -988,7 +994,11 @@ float mChips(MChip k,float pres,float depth,vec3 hueMul,vec3 L,vec3 broad,out ve
   vec3 chip=k.hue*hueMul*k.tone*depth*(.06+.90*L);
   float avg=pres*2.7*(k.lo+k.hi)*(k.lo+k.hi)*.25*.8*.9;
   col=mix(vec3(1.,.40,.10)*hueMul*.95*depth*(.06+.90*L),chip,k.vis);
-  glint=mix(avg*broad*.55,cov*k.gl*2.6,k.vis);
+  // Rolled-off highlights keep the amber and the fine lines legible under
+  // the moving lamp. A chip under the film reflects less at greater depth.
+  const float GLINT_KNEE=1.25;
+  vec3 flash=k.gl/(1.+max(max(k.gl.r,k.gl.g),k.gl.b)/GLINT_KNEE);
+  glint=mix(avg*broad*.55,cov*flash*1.9,k.vis);
   return mix(avg,cov,k.vis);
 }
 vec3 mNashiji(float dens,vec3 tint){
@@ -1004,7 +1014,7 @@ vec3 mNashiji(float dens,vec3 tint){
   vec3 col=mix(mix(mix(lacq,c1,a),c2,b),c3,c);
   float sheen=mSheen*mix(1.,M_AGE_SHEEN,uAge);
   col*=(1.+M_SHEEN_GAIN*sheen)*(1.+(mMura-.5)*M_AGE_MURA*uAge);
-  vec3 glint=(g1+g2*1.1+g3*1.3)*tint*M_AMBER;
+  vec3 glint=(g1*.62+g2*.95+g3*1.25)*tint*M_AMBER;
   return col+glint*(1.+2.2*mBand*mix(1.,M_AGE_GLOSS,uAge)+1.2*sheen)+M_AGE_VEIL*uAge*(mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh)+mCoat()*.18;
 }
 vec3 mMetal(vec3 f0,float rise){
@@ -1132,16 +1142,12 @@ float mPartCoverage(vec2 p,int owner){
 
 /** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid top. */
 export const MAKIE_GROUND_FRAG_GLSL = `
-if(uOpening>.999)discard;
+// The translated lid still occupies the top of the viewport when fully open.
 vec2 kp=vKyotoPlate;
 if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
   vec3 bc=out_>7.4?mMetal(M_GOLD*.92,1.):out_>6.4?mMetal(M_GOLD*.6,1.):mNashiji(.9,M_GOLD);
-  // The lip is where hands lift the lid: its gold has worn through to the lacquer in patches, most at the corners.
-  float corner=smoothstep(.86,1.,min(abs(kp.x)/LID_PICTURE.x,abs(kp.y)/LID_PICTURE.y));
-  float worn=uAge*step(6.4,out_)*smoothstep(.46-.22*corner,.86,mVnoise(kp*.045+2.))*.5;
-  bc=mix(bc,M_UNDER*(.3+mLight()),worn);
 #ifdef KYOTO_COAT_ON
   mKS=0.;mKT=1.; // the lip's gold is thin and bright
 #endif
@@ -1234,11 +1240,16 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   else if(rc==RECIPE_AOGAI){wN=1.;}
   else if(rc==RECIPE_SHEET){
     wS=inlay;wN=1.-inlay;
-    if(T_TONE[mi]==TONE_SILVER)f0=mAgedSilver(M_SILVER,kp,.3);
+    // Very fine parallel polishing marks stay inside the cut metal.
+    float polish=1.+.045*(2.*mVnoise(vec2(kp.x*.07,kp.y*2.8))-1.)*(1.-smoothstep(.2,.7,uPx));
+    if(T_TONE[mi]==TONE_SILVER){
+      f0=mAgedSilver(M_SILVER,kp,.3)*polish;
+      c+=f0*(.05+.26*L)*inlay;
+    }
     else{
       // Polished gold sheet: silver in the alloy cools both the reflection and the broad lit face.
       float alloy=T_SHEET_SILVER[mi];
-      f0=mix(M_PALE,M_SILVER,alloy);
+      f0=mix(M_PALE,M_SILVER,alloy)*polish;
       vec3 body=mix(mix(M_GOLD,M_PALE,.4),M_SILVER,alloy);
       if(T_SHEET_LIP_SLOPE[mi]>0.){
         vec2 across=vec2(mPartCoverage(kp+vec2(lipRadius.x,0.),id)-mPartCoverage(kp-vec2(lipRadius.x,0.),id),
@@ -1260,7 +1271,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   else if(rc==RECIPE_LACQUER)c=M_LACQ*(.8+1.4*L)+mCoat()*2.2+M_GOLD*line*(.16+.80*L)*mix(.5,1.,rise);
   else c=mix(vec3(.10,.06,.025)*(.4+.5*L),vec3(1.,.62,.22)*1.15,glow)+M_LACQ;
   c+=wN*mNashiji(dens,tint)+wM*mMetal(f0,rise)+wS*mSheet(f0);
-  // Gold suhama and far mountains carry a scatter of larger flakes that catch the light (the powder of the Hatsune set is coarse and of several golds).
+  // Gold suhama carries a scatter of larger flakes that catch the light (the powder of the Hatsune set is coarse and of several golds).
   if(T_FLAKE_D[mi]>0.){bigD=T_FLAKE_D[mi];bigCell=T_FLAKE_CELL[mi];}
   vec3 bigG;float bigX=mFlake(M_R2*kp,bigCell,mix(.47,.30,bigSq),bigD,bigSq,.26,bigG);
   if(T_FOIL[mi]){
@@ -1272,27 +1283,20 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     float kiri=smoothstep(.86,.98,fine.b);
     if(rc==RECIPE_BANK){
       // A bank. fine.g is its height: 1 at the ridge, falling to 0 where the wedge ends in the lacquer, so its colour fades out with it.
-      float Hh=fine.g,ha=smoothstep(.01,.2,Hh),crest=smoothstep(.58,.9,Hh);
-      const float eW=3.5;
-      vec2 gw=vec2(texture(uFine0,mPuv(kp+vec2(eW,0.))).g-texture(uFine0,mPuv(kp-vec2(eW,0.))).g,texture(uFine0,mPuv(kp+vec2(0.,eW))).g-texture(uFine0,mPuv(kp-vec2(0.,eW))).g);
-      float sl=smoothstep(.015,.25,length(gw)),face=-dot(gw/max(length(gw),1e-4),normalize(uKey.xz))*sl;
+      float Hh=fine.g,ha=smoothstep(.01,.2,Hh),crest=smoothstep(.18,.92,Hh);
       if(gold){
         // Gold: dense powder at the crest, thinning down the wedge into the ground's own; large flakes of gyobu on it.
         c=mix(c,mix(mNashiji(mix(1.2,2.2,crest),mix(M_GOLD,M_PALE,.5)),mMetal(mix(M_GOLD,M_PALE,.5+.3*crest),max(rise,.75)),.55)*(1.05+.2*crest),ha*.92);
         vec2 gid,gcen;float gbd=mVoro(M_R2*kp/M_GY_CELL,gid,gcen);
         float hC=texture(uFine0,mPuv(transpose(M_R2)*(gcen*M_GY_CELL))).g;
-        float gcov=mGyobuCov(kp,gbd,gid,smoothstep(.01,.3,Hh),smoothstep(.01,.3,hC));
+        float gcov=mGyobuCov(kp,gbd,gid,smoothstep(.01,.85,Hh),smoothstep(.01,.85,hC));
         vec3 gg,gcol=mGyobuShade(gid,gg);
         c=mix(c,gcol,gcov*ha)+gg*gcov*ha;
         c=mix(c,mMetal(mix(M_GOLD,M_PALE,.7),max(rise,.7)),crest*.5*ha);
       }else{
-        // Silver: a sheet of sulphided silver over the wedge; it fades into the ground the same way.
-        c=mix(mHirame(c,kp,ha*.96,max(rise,.7)),mMetal(mAgedSilver(M_OXID,kp,1.),1.)*.8,.28*ha);
+        // Silver hirame is polished level. Its flake density follows the wedge.
+        c=mHirame(c,kp,ha*mix(.35,1.,crest),max(rise,.7));
       }
-      // The side turned from the light carries the sulphide (silver is the shade of a bank).
-      c=mix(c,mMetal(mAgedSilver(M_OXID,kp,1.),1.)*.8,clamp(max(-face,0.)*1.3,0.,.75)*ha*(gold?1.:.6));
-      // Below the crest, away from the light, the powder lies deeper under the lacquer: a darker, redder gold.
-      if(gold)c*=1.-.34*clamp(max(-face,0.)*1.2,0.,1.)*ha;
       kiriB=ha;
     }else{
       // A suhama tongue (togidashi): ground flush with the lid, no step and no shade at its edge.
@@ -1312,7 +1316,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
         // Silver suhama, made the way the gold is: fine.g is how thick the powder lies, 1 along the drawn edge, thinning away from it into
         // the ground's own sprinkle. Thick, it is a matt grey-white body with flat flakes in it; thin, single silver flakes on the lacquer.
         float dn=fine.g,body=smoothstep(.3,.85,dn),a=smoothstep(.0,.1,dn);
-        vec3 sil=mAgedSilver(mix(M_SILVER,M_OXID,.4),kp,.8);
+        vec3 sil=mAgedSilver(M_SILVER,kp,.8);
         vec3 pw=mix(mNashiji(mix(dens,2.6,pow(dn,1.3)),mix(tint,sil,.35+.5*a)),mix(mHirame(mMetal(sil,max(rise,.8))*.9,kp,.8,max(rise,.8)),mMetal(mAgedSilver(M_OXID,kp,1.),1.)*.8,.25),.2+.7*body);
         c=mix(c,pw,a);
         c=mix(c,mMetal(mix(M_SILVER,M_PALE,.25),1.)*1.1,smoothstep(.1,.45,line)*.8);
@@ -1323,20 +1327,14 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     kiriV=kiri;
   }
   if(rc==RECIPE_TOYAMA){
-    // Toyama (a far mountain, niku-ai togidashi): the ridge is a raised, hard edge (a step where it lies over the head behind it, and the
-    // ground is ground down to the same level a little below); fine powder, densest and brightest on it, thinning evenly down the slope until
-    // it is the ground's own. No flake, no cut gold, no grain but the powder's. Powder is laid on or left off; no dark is mixed in.
-    float Ht=fine.g,a=smoothstep(.0,.85,Ht),ridgeV=smoothstep(.45,1.,Ht),edgeV=smoothstep(.6,1.,Ht);
-    // A silver head (24) is made the way a gold one is: opaque pale silver powder, a warm neutral, thinning from the ridge to the ground. Its ridge is a line of gold.
-    // A blue-gold head (24, aokin: gold with silver in it) is a pale, greenish gold, never white.
-    vec3 pw=gold?mix(M_GOLD,M_PALE,.5):vec3(.86,.90,.62);
-    vec3 pwd=mNashiji(mix(1.4,2.5,Ht),pw)*mix(1.55,2.1,ridgeV);
-    // Silver is laid thick: opaque over most of the face (the ground's flakes do not show through), and only the last of the slope thins into the ground.
-    if(!gold){pwd=mix(mMetal(pw*.9,.9)*1.1,pwd*1.05,.35);a=1.-pow(1.-smoothstep(.0,.4,Ht),2.4);}
-    // Gold: toward the ridge the powder closes into a matt body (the ground's flakes no longer show through); lower down it is a veil.
-    else{pwd=mix(pwd,mMetal(pw,.9)*1.05,.3+.4*smoothstep(.1,.7,Ht));a=1.-pow(1.-smoothstep(.0,.45,Ht),2.);}
-    if(gold)pwd=mix(pwd,mix(M_GOLD,M_PALE,.6)*(.1+.85*L),bigX*.45)+M_AMBER*bigG*.5;
-    c=mix(c,pwd,a)+(!gold?mMetal(M_GOLD*1.25,1.)*1.5*smoothstep(.55,.9,Ht):mMetal(pw,.9)*.9*edgeV);
+    // Niku-ai togidashi: fine satin powder at the ridge. The open foot
+    // thins into the original lacquer. No large chips or cut gold here.
+    float ridge=smoothstep(.12,.98,fine.g);
+    vec3 powder=gold?mix(M_GOLD,M_PALE,.56):vec3(.86,.90,.62);
+    float grain=mVnoise(kp*1.7);
+    float cover=smoothstep(.0,.78,fine.g+.14*(grain-.5)*fine.g);
+    vec3 satin=mMetal(powder,.9)*(.88+.24*grain)+powder*(.09+.24*L);
+    c=mix(c,satin,cover)+powder*ridge*(.05+.32*L);
   }
   if(kAmt>0.){
     // Halftone kirikane on banks: light-facing slopes and the rim of the bank get the big pieces.
@@ -1344,8 +1342,6 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     // is left darker with only specks, so the pieces carry the bank's depth.
     float slope=smoothstep(.02,.25,length(gs)),face=-dot(gs/max(length(gs),1e-4),normalize(uKey.xz))*slope;
     float rim=smoothstep(.0,.04,hs)*(1.-smoothstep(.1,.7,hs));
-    // Silver carries the shade: the Hatsune rocks and sandbars are gold where lit and grey silver on the far face.
-    c=mix(c*(1.-.14*kAmt),mMetal(mAgedSilver(M_OXID,kp,1.),1.)*.82,clamp(kAmt*max(-face,0.)*1.1,0.,.75));
     // One gradient from the rim inward, carried by two techniques (Hatsune rocks and sandbars): kirikane at the bright
     // end, thinning; dense nashiji under and between the pieces, carrying on past the last piece and thinning in turn
     // into the plain ground.
@@ -1389,32 +1385,29 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     vec2 q=kp+vec2(mVnoise(kp*.035),mVnoise(kp*.035+7.3))*14.;
     float ph=(q.y+sin(q.x*.085+q.y*.02)*5.5+sin(q.x*.23+q.y*.05)*1.6)/3.4-uTime*.05;
     float fw=fwidth(ph),d=abs(fract(ph)-.5)*2.;
-    float ln=mix(1.-smoothstep(.26-fw,.26+fw,d),.26,smoothstep(.22,.55,fw));
+    const float LINE_FILL=.19;
+    float ln=mix(1.-smoothstep(LINE_FILL-fw,LINE_FILL+fw,d),LINE_FILL,smoothstep(.22,.55,fw));
     float flow=.55+.45*sin(kp.y*.20-uTime*1.5+kp.x*.06);
     // Depth: how far this point is from the pond's own edge (share of the points around it, out to 40 units, that are water).
     float inn=0.;
     for(int k=0;k<8;k++){float a=float(k)*.7854+.39;vec2 dv=vec2(cos(a),sin(a));inn+=float(mIdent0(kp+dv*10.).x==id)+float(mIdent0(kp+dv*22.).x==id)+float(mIdent0(kp+dv*40.).x==id);}
     float deep=smoothstep(.45,.96,inn/24.+(mVnoise(kp*.05)-.5)*.12);
-    // Broad swells: every few lines the water lightens and darkens, so it still reads as water when the lines are too fine to see.
-    float sw=.5+.5*sin(ph*.55+mVnoise(kp*.018)*5.);
-    // Powder lies thick and pale along the shore and thins toward the middle, where the lines carry the water (maki-bokashi).
-    vec3 shoal=mMetal(mix(M_GOLD,M_PALE,.15)*.86,.9)*.95+tint*vec3(.36,.17,.045)*(.10+.30*L);
-    vec3 pool=mNashiji(1.3,mix(M_GOLD,M_PALE,.15))*.9;
-    vec3 base=mix(shoal,pool,deep*.75)+mKeyC*mBand*.10;
-    vec3 crest=mSheet(M_PALE)*.45+mix(M_PALE,M_GOLD,.3)*(.10+.62*L)*(.8+.2*flow)+M_PALE*mBand*.12;
-    vec3 wtr=mix(base,crest,ln)+M_SILVER*line*(.08+.36*L)*(.5+.5*flow)+M_SILVER*max(ring,0.)*.5*(.2+L)+mCoat()*.6;
-    // The depth and the swells are laid over the whole of it (lines and gloss too): the lines and the lid's gloss are most of the water's
-    // brightness away from the light, so a depth carried by the powder alone is lost there, and on a phone, where no light follows a pointer.
-    wtr*=mix(vec3(1.),vec3(.85,.76,.62),deep)*mix(.9,1.1,sw);
-    // A silver shore just inside the water's edge (the Hatsune sandbars and banks are grey silver).
-    float e=.25*(texture(uFine0,mPuv(kp+vec2(7.,0.))).g+texture(uFine0,mPuv(kp-vec2(7.,0.))).g+texture(uFine0,mPuv(kp+vec2(0.,7.))).g+texture(uFine0,mPuv(kp-vec2(0.,7.))).g);
-    float shore=1.-smoothstep(.5,.95,e/max(fine.g,.01));
-    wtr=mix(wtr*vec3(1.,.93,.80),mMetal(mAgedSilver(M_OXID,kp,1.),1.)*.85+M_SILVER*line*(.1+.3*L),shore*.35);
+    // More flakes gather at the banks and in narrow channels. The pool's
+    // centre shows the spaces between chips through intact amber lacquer.
+    float shore=1.-deep,sw=.5+.5*sin(ph*.55+mVnoise(kp*.018)*5.);
+    const float POOL_DENSITY=1.28, BANK_DENSITY=2.16;
+    // Vary the powder field across the pool independently of the fine
+    // line rhythm. Repeating that rhythm in both layers produces stripes.
+    float density=mix(POOL_DENSITY,BANK_DENSITY,shore)+.10*mVnoise(kp*.046);
+    vec3 water=mNashiji(density,mix(M_GOLD,M_PALE,.22*shore));
+    // Fine gold lines gather into currents. Silver is limited to small
+    // reflections and the wake, so it cannot form a border around a pond.
+    float current=mix(.2,.92,smoothstep(.19,.75,sw))*mix(.48,1.,flow);
+    current=mix(current,.38+.15*flow,smoothstep(.34,.95,fw));
+    vec3 crest=mSheet(M_PALE)*.5+M_PALE*(.14+.68*L);
+    float fleck=line*smoothstep(.55,.8,mVnoise(kp*.14))*flow;
+    vec3 wtr=mix(water,crest,ln*current)+M_SILVER*(fleck+max(ring,0.)*.5)*(.12+.38*L)+mCoat()*.24;
     c=mix(c,wtr,m);
-  }
-  if(uAge>0.&&T_HILL[mi]){
-    float wr=smoothstep(.62,.95,hs)*smoothstep(.50,.72,mVnoise(M_R1*kp*.07+5.)*.62+mVnoise(M_R2*kp*.19)*.38)*M_AGE_WEAR*uAge;
-    c=mix(c,M_UNDER*(.3+L),wr);
   }
   if(uDensView>4.5)c=T_TIER[mi]==TIER_GROUND?vec3(1.,0.,1.):T_TIER[mi]==TIER_DENSE?vec3(0.,1.,1.):vec3(0.,1.,0.); // dev layers: plain ground magenta, dense-nashiji faces cyan, the rest green
   else if(uDensView>2.5)c=vec3(texture(uContact,mPuv(kp)).r*.8);
@@ -1487,7 +1480,7 @@ void main(){
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`;
 
-/** Fragment shader for KIND.mist: semi-transparent gold foil drifting over the plate, clipped inside the lid lip. */
+/** Fragment shader for KIND.mist: graduated gold powder drifting over the plate, clipped inside the lid lip. */
 export const MAKIE_MIST_FRAG_GLSL = `
 uniform sampler2D uState, uMistFine, uMistIdent;
 uniform float uDensView;
@@ -1497,24 +1490,19 @@ varying float vPartId;
 out vec4 fragColor;
 ${MAKIE_COMMON_GLSL}
 void main(){
-  if(uOpening>.999)discard;
   ivec2 sz=textureSize(uMistIdent,0);
   int id=int(texelFetch(uMistIdent,clamp(ivec2((vKyotoUv+LID_PICTURE)/(2.*LID_PICTURE)*vec2(sz)),ivec2(0),sz-1),0).r*255.+.5);
   if(id==0||id!=int(vPartId+.5))discard;
   vec4 fine=texture(uMistFine,mPuv(vKyotoUv));
-  // The band is sprinkled, not cut: its coverage is taken over a few units round the pixel, so that it thins toward its edge, and the
-  // powder's own grain decides where the last of it lies (no line anywhere round it).
-  float cov=fine.a*2.;
-  cov+=texture(uMistFine,mPuv(vKyotoUv+vec2(3.,0.))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(3.,0.))).a+texture(uMistFine,mPuv(vKyotoUv+vec2(0.,3.))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(0.,3.))).a;
-  cov+=texture(uMistFine,mPuv(vKyotoUv+vec2(2.1,2.1))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(2.1,2.1))).a+texture(uMistFine,mPuv(vKyotoUv+vec2(2.1,-2.1))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(2.1,-2.1))).a;
-  cov+=texture(uMistFine,mPuv(vKyotoUv+vec2(1.4,0.))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(1.4,0.))).a+texture(uMistFine,mPuv(vKyotoUv+vec2(0.,1.4))).a+texture(uMistFine,mPuv(vKyotoUv-vec2(0.,1.4))).a;
-  cov/=14.;
-  float grain=mVnoise(vKyotoUv*1.7+vPartId*5.)*.6+mVnoise(vKyotoUv*.35+vPartId)*.4;
-  float core=smoothstep(.5,.92,cov),alpha=smoothstep(.22+.2*grain,.58+.22*grain,cov)*.92;
+  // A resolved grain is either present or absent. When smaller than a
+  // pixel, integrate its expected footprint to avoid sparkle during motion.
+  float core=smoothstep(.02,.94,fine.g);
   vec2 lip=1.-smoothstep(LID_PICTURE-5.,LID_PICTURE-1.,abs(vKyotoMeta));
-  alpha*=lip.x*lip.y;
+  float cover=smoothstep(.02,.88,fine.g)*lip.x*lip.y;
+  const float MIST_GRAIN=.92;
+  vec2 seed=floor(vKyotoUv/MIST_GRAIN)+vPartId;
+  float alpha=mix(step(mHash(seed),cover),cover,smoothstep(.25,1.,uPx/MIST_GRAIN));
   if(alpha<.01)discard;
-  float rise=texelFetch(uState,ivec2(id,0),0).z;
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,vKyotoUv);
 #ifdef KYOTO_COAT_ON
   if(uCoatK>0.){ // mist is ground flush: bare face, wrapped edge
@@ -1522,12 +1510,8 @@ void main(){
     mKS=0.;mKE=ke;mKT=1.-ke;
   }
 #endif
-  // Suyari-gasumi in the Hatsune lids is dense, bright gold (濃梨子地 into flat gold), clearly richer than the ground.
-  // Thin at its edge it is single flakes on the lacquer; toward its middle the powder closes into pale gold.
-  vec3 c=mix(mNashiji(mix(1.9,2.9,core),mix(M_GOLD,M_PALE,.25)),mMetal(mix(M_GOLD,M_PALE,.45),1.)*1.12,.18+.5*core)*vec3(1.12,1.04,.9);
-  // A few long thin strips of pale silver lie in the gold (the Hatsune mist bands carry the two metals): a thread, never the band's colour.
-  float sv=smoothstep(.74,.84,mVnoise(vec2(vKyotoUv.x*.012,vKyotoUv.y*.55)+vPartId*3.7))*core;
-  c=mix(c,mMetal(mAgedSilver(M_SILVER,vKyotoUv,.45),1.)*.95+.15*mSheet(mAgedSilver(M_SILVER,vKyotoUv,.5)),sv*.6);
+  vec3 powder=mNashiji(mix(1.35,2.35,core),mix(M_GOLD,M_PALE,.26));
+  vec3 c=mix(powder,mMetal(mix(M_GOLD,M_PALE,.48),1.)+M_GOLD*(.05+.28*mLight()),.65*core);
   fragColor=mFinish(c,alpha);
   if(uDensView>4.5)fragColor=vec4(0.,1.,1.,alpha); // dev layers mask: mist is a dense-nashiji face
 }`;

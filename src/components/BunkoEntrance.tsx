@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Scroll } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { translate } from '../data/i18n';
 import type { Lang } from '../types';
-import { cabinetFor } from '../studies/toji/collection';
 import { BUNKO_STAGE } from '../studies/toji/template';
 import { mountBunko } from '../studies/toji/study.js';
 import '../studies/toji/bunko.css';
@@ -45,9 +44,6 @@ export function BunkoEntrance(props: Props) {
     <div className="cabinet-actions">
       <button type="button" aria-label={t('bunko_prev')} onClick={e => controller.current?.changeCabinet(-1, e.currentTarget)}>
         <ChevronLeft />
-      </button>
-      <button type="button" className="cabinet-open" onClick={e => controller.current?.openBook(e.currentTarget)}>
-        <Scroll size={18} />{t('bunko_open')}<small>{cabinetFor(props.wardId).count} {t('unit_spot')}</small>
       </button>
       <button type="button" aria-label={t('bunko_next')} onClick={e => controller.current?.changeCabinet(1, e.currentTarget)}>
         <ChevronRight />

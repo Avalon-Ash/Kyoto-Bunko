@@ -21,7 +21,8 @@ export const FEEL = Object.freeze({
   switchFadeStudyPx: 28, // Horizontal travel (px) for the standalone study page fade-switch
   slideBaseMs: 240, // Base duration (ms) of a track slide switch; total is up to slideBaseMs + slideExtraMs (~460 ms, near bunko.css .track>b .5s)
   slideExtraMs: 220, // Additional slide duration (ms) scaled by the remaining distance fraction
-  returnMs: 180, // Spring-back duration (ms) when a cabinet drag is released below switchDistance
+  returnDamping: .72, // Small overshoot on release, bypassed for reduced motion
+  returnMs: 300, // Spring-back duration (ms) when a cabinet drag is released below switchDistance
 
   // Lid & reading
   unrollMs: 420, // Pause (ms) in the unrolling state after lid opening completes (OPEN_DURATION in interaction.js) before entering reading

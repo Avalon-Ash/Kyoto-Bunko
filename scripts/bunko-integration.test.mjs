@@ -1,5 +1,7 @@
 import test, {before,after} from 'node:test';
 import assert from 'node:assert/strict';
+import {DOUBLE_TAP_MS} from '../src/studies/toji/view.js';
+import {cabinetOffset} from '../src/studies/toji/interaction.js';
 import {JSDOM} from 'jsdom';
 import {createServer} from 'vite';
 
@@ -67,8 +69,9 @@ function environment(t,reduced=false,options={}){
 const lidPoint=(x=0,z=0)=>{const [nx,ny]=project(cameraMatrix(375,300),[x,0,z]);return [(nx+1)/2*375,(1-ny)/2*300];};
 const until=async(condition,ms=10000)=>{for(let i=0;i<ms/20&&!condition();i++)await new Promise(r=>setTimeout(r,20));assert.ok(condition(),'condition met in time');};
 
-function pointer(env,type,x,y,id=1){
+function pointer(env,type,x,y,id=1,timeStamp=0){
   const event=new env.window.Event(type,{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'timeStamp',{value:timeStamp});
   Object.assign(event,{pointerId:id,pointerType:'mouse',button:0,clientX:x,clientY:y});
   env.root.querySelector('#scene').dispatchEvent(event);
 }
@@ -102,7 +105,18 @@ test('home cabinet works without WebGL (the still picture), hands the opened war
   pointer(env,'pointerdown',5,5);pointer(env,'pointerup',5,5);
   assert.deepEqual(opened,[],'a tap off the lid does not open it');
   const [lx,ly]=lidPoint();
+  t.mock.timers.enable({apis:['setTimeout']});
   pointer(env,'pointerdown',lx,ly);pointer(env,'pointerup',lx,ly);
+  assert.deepEqual(opened,[],'the first tap waits for a possible zoom');
+  pointer(env,'pointerdown',lx,ly);pointer(env,'pointerup',lx,ly);
+  assert.equal(canvas.dataset.zoomed,'true');
+  t.mock.timers.tick(DOUBLE_TAP_MS);
+  assert.deepEqual(opened,[],'double tap never hands over');
+  pointer(env,'pointerdown',lx,ly);pointer(env,'pointerup',lx,ly);
+  pointer(env,'pointerdown',lx,ly);pointer(env,'pointerup',lx,ly);
+  assert.equal(canvas.dataset.zoomed,'false');
+  pointer(env,'pointerdown',lx,ly);pointer(env,'pointerup',lx,ly);
+  t.mock.timers.tick(DOUBLE_TAP_MS);
   assert.deepEqual(opened,['W_HIGASHIYAMA'],'a tap on the lid opens it and hands over exactly once');
   assert.equal(states.at(-1),'reading');
   controller.setLanguage('zh');
@@ -210,15 +224,34 @@ test('home cabinet drag respects reduced motion, selects one ward and supports k
 test('vertical, reversed, caress-length and cancelled drags do not switch cabinets or accidentally open',async t=>{
   const env=environment(t),{root}=env,wards=[],opened=[];
   const controller=mountBunko(root,{embedded:true,paused:true,onWardChange:id=>wards.push(id),onOpenVolume:id=>opened.push(id)});
-  pointer(env,'pointerdown',200,100);pointer(env,'pointermove',205,180);pointer(env,'pointermove',80,190);pointer(env,'pointerup',80,190);
+  pointer(env,'pointerdown',200,100);pointer(env,'pointermove',205,180);pointer(env,'pointermove',80,250);pointer(env,'pointerup',80,250);
   pointer(env,'pointerdown',200,100);pointer(env,'pointermove',20,105);pointer(env,'pointermove',200,100);pointer(env,'pointerup',200,100);
-  pointer(env,'pointerdown',200,100);pointer(env,'pointermove',60,100);pointer(env,'pointerup',60,100);
+  pointer(env,'pointerdown',200,100);pointer(env,'pointermove',135,100);pointer(env,'pointerup',135,100);
   pointer(env,'pointerdown',200,100);pointer(env,'pointermove',20,105);pointer(env,'pointercancel',20,105);pointer(env,'pointerup',20,105);
   await settle();
   assert.deepEqual(wards,[]);assert.deepEqual(opened,[]);
   assert.equal(root.querySelector('#scene').dataset.ward,'W_MINAMI');
   assert.equal(root.querySelector('#scene').hasPointerCapture(1),false);
   controller.destroy();
+});
+
+test('a quick flick moves one ward and cancels a pending lid tap',async t=>{
+  const env=environment(t,true,{layout:true}),opened=[],wards=[];
+  const controller=mountBunko(env.root,{embedded:true,onOpenVolume:id=>opened.push(id),onWardChange:id=>wards.push(id)});
+  env.frames();
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [x,y]=lidPoint();
+  pointer(env,'pointerdown',x,y);pointer(env,'pointerup',x,y);
+  pointer(env,'pointerdown',x,y,1,100);
+  pointer(env,'pointermove',x-35,y,1,150);
+  pointer(env,'pointerup',x-60,y,1,180);
+  await settle();
+  t.mock.timers.tick(DOUBLE_TAP_MS);
+  assert.deepEqual(wards,['W_UKYO']);assert.deepEqual(opened,[]);
+  pointer(env,'pointerdown',x,y);pointer(env,'pointerup',x,y);
+  controller.destroy();
+  t.mock.timers.tick(DOUBLE_TAP_MS);
+  assert.deepEqual(opened,[],'unmounted canvas must not open');
 });
 
 test('the box sways with a caress and returns to rest without changing cabinet',t=>{
@@ -228,7 +261,7 @@ test('the box sways with a caress and returns to rest without changing cabinet',
   pointer(env,'pointerdown',200,100);pointer(env,'pointermove',191,100);
   assert.equal(canvas.style.transform,'','inside the dead zone the box rests');
   pointer(env,'pointermove',100,100);
-  assert.equal(canvas.style.transform,`translateX(${-(100-14)*.6}px)`);
+  assert.equal(canvas.style.transform,`translateX(${cabinetOffset(-100,canvas.clientWidth)}px)`);
   pointer(env,'pointerup',100,100);
   assert.equal(canvas.style.transform,'');assert.equal(canvas.dataset.ward,'W_MINAMI');
   controller.destroy();

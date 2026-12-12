@@ -69,7 +69,6 @@ export const UI_DICT: Record<string, I18nText> = {
   lang_switch: { zh: "日本語", ja: "繁中" },
   bunko_prev: { zh: "上一區", ja: "前の区" },
   bunko_next: { zh: "下一區", ja: "次の区" },
-  bunko_open: { zh: "開箱展卷", ja: "巻を開く" },
   filter_prev: { zh: "往前捲動", ja: "前へスクロール" },
   filter_next: { zh: "往後捲動", ja: "次へスクロール" },
   bunko_loading: { zh: "正在鋪設金地…", ja: "金地を準備しています…" },
@@ -82,7 +81,7 @@ export const UI_DICT: Record<string, I18nText> = {
   bunko_age_custom: { zh: "自訂", ja: "手動" },
   bunko_age_new: { zh: "新", ja: "新" },
   bunko_age_old: { zh: "古", ja: "古" },
-  bunko_canvas_home: { zh: "{name}文庫：撫過盒面移光，左右拖動或方向鍵換函；點蓋或 Enter 展卷；雙指或 +／− 放大", ja: "{name}の文庫：漆面をなぞると光が移る。左右のドラッグ・矢印キーで函を選択。蓋を押すか Enter で巻を開く。二本指か +／− で拡大" },
+  bunko_canvas_home: { zh: "{name}文庫：撫過盒面移光，左右拖動或方向鍵換函；點蓋、Enter 或空白鍵展卷；雙擊、雙指或 +／− 縮放", ja: "{name}の文庫：漆面をなぞると光が移る。左右のドラッグ・矢印キーで函を選択。蓋を押すか Enter・スペースキーで巻を開く。ダブルタップ・二本指・+／− で拡大縮小" },
   bunko_canvas_study: { zh: "{name}文庫：點擊或 Enter 開盒；方向鍵移光，空白鍵演示；雙指或 +／− 放大", ja: "{name}の文庫：クリック・Enter で蓋を開く。矢印キーで光を移動、スペースキーで実演。二本指か +／− で拡大" },
   lang_switch_label: { zh: "切換日文", ja: "繁体字中国語に切り替え" },
 };

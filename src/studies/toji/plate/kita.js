@@ -11,15 +11,16 @@ import {rockSteps} from './rock-mesh.js';
 import {composition} from './compose.js';
 
 // The outline pond() draws for 'kyoko' (same arguments): the reeds are set on its north-west bank.
+/** @type {[number, number, number, number, number]} */
 const POND = [-5, 68, 244, 82, 3];
 const shore = blob(...POND, .055, 80);
 /**
  * A reed clump on the shore at index i, rooted a little inland, leaning out over the water.
  * @returns {[number, number, number, number, number]}
  */
-function reed(i, h, n) {
+function reed(i, h, n, lean) {
   const [x, z] = shore[i];
-  return [x, z - 1.2, h, n, .08];
+  return [x, z - 1.2, h, n, lean];
 }
 
 // Kinugasa, far to near. Why: it is the green hill behind the Golden Pavilion; low, so it answers the pavilion instead of competing.
@@ -129,10 +130,10 @@ function kinkaku() {
 export const kita = composition([
   () => mountain('kinugasa', KINUGASA),
   () => tongues('suhama', SHORE, {toward: [[-150, 68], [-5, 68], [140, 68]]}),
-  () => pond('kyoko', -5, 68, 244, 82, 3, {reflection: {x: -85, z: 9, width: 78, height: 90}}),
+  () => pond('kyoko', ...POND, {reflection: {x: -85, z: 9, width: 78, height: 90}}),
   // Reeds in bright silver sheet on the north-west bank, from the pavilion's west foot toward the shore stone. Why sheet: silver powder
   // blades tarnish to the colour of the ground and were lost; the reeds are what say the pavilion stands at a water's edge.
-  () => grassTufts('kyoko-reeds', [reed(45, 30, 6), reed(47, 40, 7), reed(49, 46, 7), reed(51, 32, 6)], {on: 'kyoko', seed: 5, blade: BLADE.reed}),
+  () => grassTufts('kyoko-reeds', [reed(45, 24, 4, .14), reed(47, 38, 5, -.08), reed(49, 42, 5, .14), reed(51, 29, 3, .18)], {on: 'kyoko', seed: 5, blade: BLADE.reed}),
   () => suyari('mist-west', -350, -196, -98, 10, 2),
   () => suyari('mist-east', 232, 352, -84, 10, 7),
   ...rockSteps(ROCKS),

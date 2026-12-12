@@ -2,12 +2,13 @@ import {groundPoint, trailIntensity, project} from './geometry.js';
 import {SCROLLS, MIDDLE_ROLL} from './plate/box.js';
 import {createRenderer, cameraMatrix} from './renderer.js';
 import {translate} from '../../data/i18n';
-import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,cabinetOffset,switchDistance,idlePlaybackAllowed,kanjiNumber} from './interaction.js';
+import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,kanjiNumber} from './interaction.js';
 import {CABINETS,DEFAULT_CABINET,cabinetFor,adjacentCabinet} from './collection';
 import {LANDMARK_STUDIES} from './landmarks.js';
-import {viewBox,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,ZOOM_STEP} from './view.js';
+import {viewBox,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
 import {mountBackdrop,cabinetKeepout} from './backdrop.js';
 import {WARD_ART} from './ward-art.js';
+import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
@@ -50,6 +51,11 @@ if(import.meta.env.DEV)window.__kyotoCabinetIds=CABINETS.map(c=>c.id);
 let dragOffset=0,dragAnimation=null,kick=0;
 // Close-up: current and target zoom/pan; a pinch or pan writes both, the tick eases current toward target.
 let zoom=1,zoomTarget=1,panX=0,panY=0,panTX=0,panTY=0,pinch=null,lastTap=null;
+/** @type {ReturnType<typeof setTimeout>|number} */
+let lidTimer=0;
+function cancelTap(){
+  clearTimeout(lidTimer);lidTimer=0;lastTap=null;
+}
 let lastActivity=-Infinity,idlePhase=0,autoPlaying=false;
 // The lid's age in years while it is shown (null: the age it was made with). Two ways to set it, side by side in the era panel
 // (template.ts, bottom right, mirroring the ward caption; chain-3):
@@ -91,24 +97,33 @@ const ghosts=options.embedded?[-1,1].map(side=>{
 }):[];
 let ghostAnimations=[],ghostsStale=true,/** @type {ReturnType<typeof setTimeout>|number} */ghostTimer=0,drawNeighbour=null;
 const spacing=()=>canvas.clientWidth*FEEL.trackSpacingRatio;
+const neighbourOpacity=(ghost,x)=>ghost.dataset.ward?Math.min(FEEL.neighbourOpacity,Math.abs(x)/FEEL.neighbourFadePx):0;
 /** Puts the box and its neighbours at `offset` px along the track. */
 function placeTrack(offset){
   ghostAnimations.forEach(a=>a.cancel());ghostAnimations=[];
   canvas.style.transform=offset?`translateX(${offset}px)`:'';
   for(const ghost of ghosts){
     ghost.style.transform=`translateX(${Number(ghost.dataset.side)*spacing()+offset}px)`;
-    ghost.style.opacity=ghost.dataset.ward&&offset?String(Math.min(FEEL.neighbourOpacity,Math.abs(offset)/FEEL.neighbourFadePx)):'0';
+    ghost.style.opacity=String(neighbourOpacity(ghost,offset));
   }
 }
 /** Moves the whole track from one offset to another; resolves with the box's own animation. */
-function slide(from,to,duration){
-  const gap=spacing(),/** @type {KeyframeAnimationOptions} */timing={duration,easing:'cubic-bezier(.3,.7,.2,1)',fill:'forwards'};
+function slide(from,to,duration,rebound=false){
+  // Sample one spring for the whole track. Seven radians leave <1% amplitude.
+  const travel=[from];
+  if(rebound){
+    const sampleHz=60,seconds=duration/1000,omega=7/seconds;
+    const steps=Math.ceil(seconds*sampleHz),s={x:from,v:0};
+    for(let i=1;i<steps;i++)travel.push(stepDamped(s,to,omega,FEEL.returnDamping,seconds/steps).x);
+  }
+  travel.push(to);
+  const gap=spacing(),/** @type {KeyframeAnimationOptions} */timing={duration,easing:rebound?'linear':'cubic-bezier(.3,.7,.2,1)',fill:'forwards'};
   ghostAnimations.forEach(a=>a.cancel());
   ghostAnimations=ghosts.filter(ghost=>typeof ghost.animate==='function').map(ghost=>{
-    const at=Number(ghost.dataset.side)*gap,shown=ghost.dataset.ward?FEEL.neighbourOpacity:0;
-    return ghost.animate([{transform:`translateX(${at+from}px)`,opacity:from?shown:0},{transform:`translateX(${at+to}px)`,opacity:to?shown:0}],timing);
+    const at=Number(ghost.dataset.side)*gap;
+    return ghost.animate(travel.map(x=>({transform:'translateX('+(at+x)+'px)',opacity:neighbourOpacity(ghost,x)})),timing);
   });
-  return canvas.animate([{transform:`translateX(${from}px)`},{transform:`translateX(${to}px)`}],timing);
+  return canvas.animate(travel.map(x=>({transform:'translateX('+x+'px)'})),timing);
 }
 function snapshotNeighbours(){
   ghostsStale=false;
@@ -164,7 +179,8 @@ function syncCabinet(){
   const name=cabinet.names[language];
   $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
   $('cabinet-place').textContent=cabinet.landmark.oldName[language];
-  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language];
+  const count=options.embedded?'  ·  '+cabinet.count+' '+translate('unit_spot',language):'';
+  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language]+count;
   $('cabinet-verse').textContent=WARD_ART[cabinet.id].verse[language];
   canvas.setAttribute('aria-label',translate(options.embedded?'bunko_canvas_home':'bunko_canvas_study',language).replace('{name}',name));
   canvas.dataset.ward=cabinet.id;
@@ -280,6 +296,7 @@ function point(e){
   if(gesture&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX)gesture.moved=true;
   canvas.dataset.pointerType=e.pointerType;
   if(options.embedded&&gesture?.moved){
+    sampleDrag(gesture.samples,e.clientX,e.timeStamp);
     // The box trails the finger along its unseen track; the light below still follows the finger itself.
     dragOffset=still()?0:cabinetOffset(e.clientX-gesture.x,canvas.clientWidth);
     placeTrack(dragOffset);canvas.dataset.dragging=String(Boolean(dragOffset));syncTrack(dragOffset);
@@ -309,7 +326,14 @@ function rollOnScreen(){
   const halfWidth=Math.max(...rim.map(([px,py])=>Math.abs((px-ax)*(by-ay)-(py-ay)*(bx-ax))/len));
   return {axis,halfWidth};
 }
-function enterReading(){bookState='reading';syncBook();options.onOpenVolume?.(cabinet.id,rollOnScreen());}
+let rollTaken=false;
+function enterReading(){
+  bookState='reading';syncBook();
+  if(!options.onOpenVolume)return;
+  const roll=rollOnScreen();
+  rollTaken=Boolean(roll);
+  options.onOpenVolume(cabinet.id,roll);
+}
 function openBook(trigger){
   if(bookState!=='closed')return;
   resetZoom();
@@ -320,7 +344,7 @@ function openBook(trigger){
 }
 function closeBook(){
   if(bookState==='closed'||bookState==='closing')return;
-  bookState='closing';bookTarget=0;syncBook();
+  rollTaken=false;bookState='closing';bookTarget=0;syncBook();
   if(still()||failed){bookProgress=0;bookState='closed';syncBook();returnFocus?.focus({preventScroll:true});}
   schedule();
 }
@@ -354,12 +378,13 @@ const touches=new Map();let multiTouch=false;
 const frac=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];};
 const aspectNow=()=>canvas.clientWidth/Math.max(1,canvas.clientHeight);
 function setZoom(next,fx=.5,fy=.5,instant=false){
+  cancelTap();
   const aspect=aspectNow(),z=clampZoom(next),anchor=planePoint(aspect,zoomTarget,panTX,panTY,fx,fy);
   zoomTarget=z;[panTX,panTY]=clampPan(aspect,z,...anchorPan(aspect,z,anchor,fx,fy));
   if(instant||still()){zoom=zoomTarget;panX=panTX;panY=panTY;}
   syncZoomUi();schedule();
 }
-function resetZoom(instant=false){pinch=null;zoomTarget=1;panTX=panTY=0;if(instant||still()){zoom=1;panX=panY=0;}syncZoomUi();schedule();}
+function resetZoom(instant=false){cancelTap();pinch=null;zoomTarget=1;panTX=panTY=0;if(instant||still()){zoom=1;panX=panY=0;}syncZoomUi();schedule();}
 function syncZoomUi(){
   const zoomed=isZoomed(zoomTarget)||Boolean(pinch);
   // Close-up owns every touch on the canvas; at full view the page may still scroll vertically.
@@ -405,10 +430,11 @@ listen(canvas,'wheel',e=>{
 },{passive:false});
 listen($('zoom-reset'),'click',()=>{resetZoom();canvas.focus({preventScroll:true});});
 listen(canvas,'pointerdown',e=>{
+  clearTimeout(lidTimer);lidTimer=0;
   if(e.pointerType==='touch'){
     touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(touches.size>1){
-      multiTouch=true;
+      cancelTap();multiTouch=true;
       if(gesture){endDrag();returnCabinet();release();}
       if(touches.size===2&&bookState==='closed'&&!failed)startPinch();
       return;
@@ -419,7 +445,7 @@ listen(canvas,'pointerdown',e=>{
   if(e.button!==0||bookState!=='closed'||gesture||multiTouch)return;
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;
   if(ghostsStale)snapshotNeighbours();
-  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,moved:false,panning:isZoomed(zoomTarget),panX,panY};
+  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,samples:[{x:e.clientX,time:e.timeStamp}],moved:false,panning:isZoomed(zoomTarget),panX,panY};
   if(options.embedded||gesture.panning)canvas.setPointerCapture(e.pointerId);
   hover=true;demoStart=0;notify();point(e);
 });
@@ -432,18 +458,19 @@ function endDrag(){
 }
 function returnCabinet(){
   const offset=dragOffset;dragOffset=0;placeTrack(0);syncTrack(0);
-  if(offset&&!still()&&typeof canvas.animate==='function')dragAnimation=slide(offset,0,FEEL.returnMs);
+  if(offset&&!still()&&typeof canvas.animate==='function')dragAnimation=slide(offset,0,FEEL.returnMs,true);
 }
 // Once the hand has let go, the track belongs to whatever the release started (a switch slides the
 // cabinet out from under a resting mouse): leaving only lets the light go, it does not pull the track back.
 listen(canvas,'pointerleave',()=>{if(!gesture){release();return;}if(options.embedded||gesture.panning)return;endDrag();returnCabinet();release();});
-listen(canvas,'pointercancel',()=>{if(!gesture){release();return;}endDrag();returnCabinet();release();});
+listen(canvas,'pointercancel',()=>{cancelTap();if(!gesture){release();return;}endDrag();returnCabinet();release();});
 listen(canvas,'lostpointercapture',()=>{if(gesture){endDrag();returnCabinet();release();}});
 listen(canvas,'pointerup',e=>{
   if(!gesture||gesture.id!==e.pointerId||multiTouch)return;
   // Event time, not handler time: a slow frame must not turn a tap into a long press.
   const end={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
   const tap=isTap(gesture,end);
+  if(!tap)cancelTap();
   if(gesture.panning){
     // In close-up a drag only pans; a double tap returns to the full view; a single tap does nothing.
     endDrag();
@@ -459,22 +486,37 @@ listen(canvas,'pointerup',e=>{
     if(e.pointerType==='touch')release();
     return;
   }
-  lastTap=null;
-  const direction=options.embedded?cabinetDragDirection(gesture,end,canvas.clientWidth):0,offset=dragOffset;
+  const direction=options.embedded?cabinetDragDirection(gesture,end,canvas.clientWidth,gesture.samples):0,offset=dragOffset;
   endDrag();
   if(direction){e.preventDefault();release();void changeCabinet(direction,canvas,offset);return;}
   returnCabinet();
-  if(tap&&failed)openBook(canvas);
-  else if(tap&&projection){const r=canvas.getBoundingClientRect();const [x,z]=groundPoint(projection,(e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);if(onLid(x,z))openBook(canvas);}
+  if(tap){
+    const [fx,fy]=frac(e);
+    if(options.embedded&&!failed&&isDoubleTap(lastTap,end)){
+      setZoom(ZOOM_STEP**2,fx,fy);
+    }else{
+      const view=projection??cameraMatrix(canvas.clientWidth,canvas.clientHeight);
+      const hit=onLid(...groundPoint(view,fx*2-1,1-fy*2));
+      if(options.embedded&&!failed){
+        // Wait for the second press before handing a single lid tap to the reader.
+        lastTap=end;
+        if(hit)lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
+      }else if(hit)openBook(canvas);
+    }
+  }
   if(e.pointerType==='touch')release();
 });
 listen(eraRange,'input',()=>{manualYears=Number(eraRange.value);years=manualYears;if(demoStart)endDemo();syncEra();schedule();});
 // The two modes (the era panel): 自訂 holds the age shown now; 自動 hands it back and runs the demonstration once.
 listen($('era-custom'),'click',()=>{if(manualYears!==null)return;manualYears=Math.round(years??startYears);years=manualYears;if(demoStart)endDemo();syncEra();schedule();});
 listen($('era-auto'),'click',()=>{if(manualYears===null)return;manualYears=null;years=null;syncEra();demo();schedule();});
-listen(canvas,'focus',()=>{hover=true;schedule();});listen(canvas,'blur',release);
+listen(canvas,'focus',()=>{hover=true;schedule();});listen(canvas,'blur',()=>{cancelTap();release();});
 listen(canvas,'keydown',e=>{
-  if(e.key==='Escape'&&isZoomed(zoomTarget)){e.preventDefault();resetZoom();return;}
+  if(e.key==='Escape'){
+    if(isZoomed(zoomTarget)){e.preventDefault();resetZoom();}
+    else cancelTap();
+    return;
+  }
   if(e.key==='Enter'){e.preventDefault();if(bookState==='reading')closeBook();else openBook(canvas);return;}
   if(bookState!=='closed')return;
   if(['+','=','-','_','0'].includes(e.key)){e.preventDefault();if(e.key==='0')resetZoom();else setZoom(zoomTarget*(e.key==='-'||e.key==='_'?1/ZOOM_STEP:ZOOM_STEP));return;}
@@ -486,14 +528,14 @@ listen(canvas,'keydown',e=>{
   ty=Math.max(-1,Math.min(1,ty+(e.key==='ArrowUp'?-FEEL.keyLightStep:e.key==='ArrowDown'?FEEL.keyLightStep:0)));
   addTrail(tx,ty);schedule();
 });
-listen(document,'visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});
-const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
+listen(document,'visibilitychange',()=>{if(document.hidden){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});
+const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
+  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();
@@ -518,7 +560,7 @@ return {
   openBook,closeBook,setFlat,demo,setGround,save,state:snapshot,
   destroy(){
     if(destroyed)return;destroyed=true;
-    events.abort();intersection.disconnect();resize.disconnect();clearTimeout(ghostTimer);ghostAnimations.forEach(a=>a.cancel());ghosts.forEach(ghost=>ghost.remove());
+    cancelTap();events.abort();intersection.disconnect();resize.disconnect();clearTimeout(ghostTimer);ghostAnimations.forEach(a=>a.cancel());ghosts.forEach(ghost=>ghost.remove());
     switchAnimation?.cancel();dragAnimation?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
     dispose?.();backdrop.destroy();render=null;updateMesh=null;
   },

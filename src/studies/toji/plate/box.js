@@ -25,6 +25,9 @@ export const SCROLLS = Object.freeze({
 });
 /** The roll the volume is taken from: the middle one. */
 export const MIDDLE_ROLL = 1;
+// The part channel already distinguishes lid, body and contents. Only the
+// scroll handed to the reader must disappear from both colour and shadow.
+export const MIDDLE_ROLL_PART = 3;
 
 /** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, ring fittings, and its ground shadow. */
 export function buildBox() {
@@ -98,11 +101,12 @@ export function buildBox() {
     packet(TX-3,TX+3,z+59,z+59.5,-57,-49.1,24);
   }
   const cylinder = (x0, x1, y, z, r, mat, sides = 20) => {
+    const part = z === SCROLLS.rolls[MIDDLE_ROLL] ? MIDDLE_ROLL_PART : 2;
     const at = (x, t) => [[x, y + Math.cos(t) * r, z + Math.sin(t) * r], [0, Math.cos(t), Math.sin(t)], [x, t * r]];
     for (let i = 0; i < sides; i++) {
       const t = i / sides * 6.2832, s = (i + 1) / sides * 6.2832, q = [at(x0, t), at(x1, t), at(x1, s), at(x0, s)];
-      for (const k of [0, 1, 2, 0, 2, 3]) v(q[k][0], q[k][1], q[k][2], mat, 2);
-      for (const [x, nx] of [[x0, -1], [x1, 1]]) { v([x, y, z], [nx, 0, 0], [0, 0], mat, 2); v(at(x, t)[0], [nx, 0, 0], [0, 0], mat, 2); v(at(x, s)[0], [nx, 0, 0], [0, 0], mat, 2); }
+      for (const k of [0, 1, 2, 0, 2, 3]) v(q[k][0], q[k][1], q[k][2], mat, part);
+      for (const [x, nx] of [[x0, -1], [x1, 1]]) { v([x, y, z], [nx, 0, 0], [0, 0], mat, part); v(at(x, t)[0], [nx, 0, 0], [0, 0], mat, part); v(at(x, s)[0], [nx, 0, 0], [0, 0], mat, part); }
     }
   };
   const {rolls, y: SY, paper: [P0, P1], radius: SR, rod: [R0, R1], rodRadius, band: BAND, bandLift, cord: [C0, C1], cordLift} = SCROLLS;

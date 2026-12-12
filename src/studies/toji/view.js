@@ -40,4 +40,5 @@ export function renderDpr(deviceDpr,zoom,cssW,cssH){
   if(zoom<=1.2||cssW<=0||cssH<=0)return base;
   return Math.max(base,Math.min(device,2,Math.sqrt(PIXEL_CAP/(cssW*cssH))));
 }
-export function isDoubleTap(previous,tap){return Boolean(previous&&tap&&tap.time-previous.time>=0&&tap.time-previous.time<=320&&Math.hypot(tap.x-previous.x,tap.y-previous.y)<=28);}
+export const DOUBLE_TAP_MS=320;
+export function isDoubleTap(previous,tap){return Boolean(previous&&tap&&tap.time-previous.time>=0&&tap.time-previous.time<=DOUBLE_TAP_MS&&Math.hypot(tap.x-previous.x,tap.y-previous.y)<=28);}

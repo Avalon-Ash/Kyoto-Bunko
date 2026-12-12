@@ -104,7 +104,7 @@ export function stream(id, points, widths, layer = 0) {
   return [p];
 }
 
-/** Suyari-gasumi: the stepped mist band of the picture scrolls. Flat sheets of gold, with connected steps and a cut edge. */
+/** Suyari-gasumi: the stepped mist band of the picture scrolls. Each round-ended bar carries its own powder gradient (bake.js). */
 export function suyari(id, x0, x1, z, thick, seed, layer = 1) {
   const r = rand(seed), bars = [], p = part(id, KIND.mist, layer, MAT.kasumi, [(x0 + x1) / 2, z], {reach: 4, thick: 0});
   const bar = (a, b, zc, h) => {
@@ -493,7 +493,7 @@ const five = (cx, cz, r, turn) => Array.from({length: 5}, (_, i) => blob(cx + Ma
  */
 export const BLADE = Object.freeze({
   grass: Object.freeze({mat: MAT.hyomonAokin, w: 3, rise: 1.8, gap: 1.05, fan: .6, bend: .2, bow: 1.1, arch: .4, short: .3}),
-  reed: Object.freeze({mat: MAT.hyomonSilver, w: 2.2, rise: 1, gap: .2, fan: .13, bend: .14, bow: .55, arch: 0, short: .38}),
+  reed: Object.freeze({mat: MAT.hyomonSilver, w: 2.2, rise: 1, gap: .78, fan: .30, bend: .18, bow: .57, arch: 0, short: .38}),
 });
 /** How far a blade's tip and control point move with the tuft's lean, times the tallest blade (outer blades lean further). */
 const LEAN_TIP = .6, LEAN_TIP_OUTER = .4, LEAN_BEND = .15;

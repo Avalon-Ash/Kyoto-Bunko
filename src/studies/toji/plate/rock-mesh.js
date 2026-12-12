@@ -127,16 +127,15 @@ function seg2(g, k, x, z) {
   const px = x - g[k], pz = z - g[k + 1], t = clamp((px * g[k + 2] + pz * g[k + 3]) * g[k + 4], 0, 1), ex = px - t * g[k + 2], ez = pz - t * g[k + 3];
   return ex * ex + ez * ez;
 }
-/** How far (x, z) lies inside a closed outline (its segments()): positive inside, negative outside. */
-function inside(g, x, z) {
+/** Find the nearest edge once for both the rounded shoulder and the flush slope. */
+function inside(g, x, z, hit) {
   let best = Infinity, odd = false;
   for (let k = 0; k < g.length; k += 5) {
     const e2 = seg2(g, k, x, z), az = g[k + 1], dz = g[k + 3];
-    if (e2 < best) best = e2;
+    if (e2 < best) { best = e2; hit.edge = k / 5; }
     if ((az > z) !== (az + dz > z) && x < g[k] + (z - az) / dz * g[k + 2]) odd = !odd;
   }
-  best = Math.sqrt(best);
-  return odd ? best : -best;
+  return odd ? Math.sqrt(best) : 0;
 }
 /** The distance from (x, z) to the nearest of a set of segments (Infinity when there are none). */
 function nearest(g, x, z) {
@@ -228,24 +227,18 @@ function lobeFields(spec, cx, cz) {
     return f;
   });
 }
-/** The index of the outline segment nearest (x, z). */
-function nearestSeg(g, x, z) {
-  let best = Infinity, at = 0;
-  for (let k = 0; k < g.length; k += 5) { const e = seg2(g, k, x, z); if (e < best) { best = e; at = k / 5; } }
-  return at;
-}
 /**
  * A lobe's height at (x, z), s in from its outline. Toward the togidashi edge the face falls in one long low curve to the plane
  * (s = dT / (dT + dR): 1 on the ridge, 0 on that edge); at a nikuage edge it keeps its height to a rounded shoulder.
  */
-function lobeHeight(l, s, x, z) {
+function lobeHeight(l, s, x, z, edge) {
   const r = l.rise;
   if (!r || s <= 0) return 0;
   const dR = nearest(r.ridge, x, z), dT = nearest(r.flush, x, z), t = dT / (dT + dR + 1e-9);
   const top = r.h * (1 + NIKU.vary * r.vary(x, z)), fallen = l.style.tail ? t ** l.style.tail : smooth(t), face = top * (r.lip + (1 - r.lip) * fallen);
   // The shoulder: a quarter sine over its width (it leaves the plane at a slant, never a wall), weighed out where the nearest edge is togidashi (the face is already down there).
   const w = Math.max(l.style.shoulderMin, l.style.shoulder * face), q = clamp(s / w, 0, 1), round = Math.sin(q * Math.PI / 2);
-  const flush = r.lip ? 0 : r.flushShare[nearestSeg(l.seg, x, z)];
+  const flush = r.lip ? 0 : r.flushShare[edge];
   return face * (round + (1 - round) * flush);
 }
 
@@ -272,17 +265,18 @@ export function rockField(cx, cz, spec0) {
   const nx = Math.ceil((Math.max(...lobes.map(f => f.box[2])) + pad - x0) / (STEP * BLOCK)) * BLOCK, nz = Math.ceil((Math.max(...lobes.map(f => f.box[3])) + pad - z0) / (STEP * BLOCK)) * BLOCK;
   const W = nx + 1, N = W * (nz + 1), hs = new Float32Array(N), who = new Int16Array(N).fill(-1), floored = new Uint8Array(N);
   const X = i => x0 + i * STEP, Z = j => z0 + j * STEP;
+  const hit = {edge: 0};
   // Per lobe: each sample in its box that lies inside it takes the pattern (a later lobe over an earlier) and, when the lobe
   // stands higher there or covers (EDGE.cover), the height.
   lobes.forEach((l, k) => {
     const i0 = Math.max(0, Math.floor((l.box[0] - x0) / STEP)), i1 = Math.min(nx, Math.ceil((l.box[2] - x0) / STEP));
     const j0 = Math.max(0, Math.floor((l.box[1] - z0) / STEP)), j1 = Math.min(nz, Math.ceil((l.box[3] - z0) / STEP));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const s = inside(l.seg, X(i), Z(j));
+      const s = inside(l.seg, X(i), Z(j), hit);
       if (s <= 0) continue;
       const n = j * W + i;
       who[n] = k;
-      const h = lobeHeight(l, s, X(i), Z(j));
+      const h = lobeHeight(l, s, X(i), Z(j), hit.edge);
       if (h > hs[n] || l.style.cover) hs[n] = h;
     }
   });

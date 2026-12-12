@@ -52,7 +52,7 @@ export const COAT_KIND = {top: 0, sunk: 1, half: 2, foot: 3, powder30: 4, powder
 export const TONE = {gold: 0, silver: 1, blue: 2};
 /** Age colors shared by the raised materials and the picture under them, in linear RGB. */
 export const AGE_COLORS = {
-  silver: {oxid: [.66, .66, .64], tarnish: [.46, .42, .36]},
+  silver: {oxid: [.66, .66, .64], tarnish: [.88, .87, .84]},
   ground: [.43, .29, .14], // The aged ground color used where a raised rock meets the lid.
 };
 export const TIER = {pattern: 0, ground: 1, dense: 2};
@@ -149,7 +149,7 @@ export const MAT_LOOK = Object.freeze({
     {name: 'sandGold', color: '#d6ad55', paint: '#cfa44a', metalness: .9, roughness: .4, clearcoat: .4, clearcoatRoughness: .1, flake: .3}),
   [MAT.sandSilver]: look({ch: 0, coat: 'powder35', density: true, tone: 'silver', tier: 'dense', recipe: 'suhama', fine: 'powder', refColour: '#b4b4ae'},
     {name: 'sandSilver', color: '#a9a8a0', paint: '#9b9a93', metalness: .85, roughness: .35, clearcoat: .3, clearcoatRoughness: .1, flake: .3}),
-  [MAT.toyamaGold]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, flakeD: .3, flakeCell: 5.2, tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#d9b865'},
+  [MAT.toyamaGold]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#d9b865'},
     {name: 'toyamaGold', color: '#d9b865', paint: '#cfa850', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   [MAT.toyamaBlue]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tone: 'blue', tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#cdbf86'},
     {name: 'toyamaBlue', color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),

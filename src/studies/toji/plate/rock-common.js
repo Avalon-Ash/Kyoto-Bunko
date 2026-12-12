@@ -17,7 +17,7 @@ export const KIRI_TILE = Object.freeze({pitch: 2.75, turn: .3});
  *   clear      no cut gold lies this close to an outline (the piece keeps a clean band of lacquer there)
  *   clearFade  and the band's inner edge is not a ruled line: the flecks come in over this width
  *   cell, slot the cut gold is laid in order (the user, 2026-12-10: its point is the ordered rows; a dust fills between): rows
- *              `cell` apart, a diamond every `slot` along a row, each row shifted half a slot, so they also read as diagonals
+ *              `cell` apart, diamonds one `slot` apart in isolated 2×2 or 2×3 groups
  *   fleck      a diamond's width across its corners, smallest and largest (not all one size)
  *   drawPx     from how many pixels a cell holds to how many its diamonds come in one by one; under the first, a cell shows as
  *              its mean cover (flecks a pixel or two apart only alias into stripes)

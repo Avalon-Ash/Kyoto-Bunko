@@ -7,7 +7,7 @@ import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
 import {KIND, MAT, PLATE, roof, storey, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
-import {buildBox, BOX_VERTEX} from '../src/studies/toji/plate/box.js';
+import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../src/studies/toji/plate/box.js';
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
@@ -224,6 +224,22 @@ test('the box mesh is closed into the ranges the renderer draws', () => {
   for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 0, 'the lid top comes first');
   for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 25, 'the floor shadow comes last');
   assert.ok(box.data.every(Number.isFinite));
+});
+
+test('only the complete middle scroll follows the paper out of the box', () => {
+  const {data, opaque} = buildBox();
+  const {stride, part, mat, position} = BOX_VERTEX;
+  const {rolls, rod, cordLift, radius} = SCROLLS;
+  const materials = rolls.map(() => []);
+  for (let i = 0; i < opaque * stride; i += stride) {
+    const x = data[i + position], z = data[i + position + 2];
+    const roll = rolls.findIndex(c => Math.abs(z - c) <= radius + cordLift + 1e-5 && x >= rod[0] && x <= rod[1] &&
+      Math.abs(data[i + position + 1] - SCROLLS.y) <= radius + cordLift + 1e-5);
+    assert.equal(data[i + part] === MIDDLE_ROLL_PART, roll === MIDDLE_ROLL);
+    if (roll >= 0) materials[roll].push(data[i + mat]);
+  }
+  assert.ok(materials[MIDDLE_ROLL].length);
+  for (const list of materials) assert.deepEqual(list, materials[MIDDLE_ROLL]);
 });
 
 test('a cord keeps its length, stays on the floor and out of the box, and comes to rest', async () => {
@@ -1179,6 +1195,15 @@ test('D3 density field falls from 1 on a part to 0 beyond the falloff, smoothly 
   for (let x = 20; x < 80; x++) assert.ok(at(x + 1) <= at(x), `monotone at ${x}`);
   assert.equal(at(110), 0, 'far away is empty');
   assert.ok(densityFromMask(new Float32Array(w * h), w, h, 60).every(v => v === 0), 'no parts, no density');
+});
+
+test('the near side of each Minami rock falls towards the viewer, with no raised lip', async () => {
+  const {ROCKS} = await import('../src/studies/toji/plate/minami.js');
+  for (const {id, lobes} of ROCKS) for (const {rise} of lobes) {
+    if (!rise) continue;
+    assert.ok(Math.sin(rise.fall * Math.PI / 180) > 0, id);
+    assert.equal(rise.lip ?? 0, 0, id);
+  }
 });
 
 test('every ward draws lobed rocks with valid closed meshes', () => {

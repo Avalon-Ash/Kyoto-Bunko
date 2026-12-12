@@ -187,7 +187,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   yield 'stamp-texture';
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
-    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0},
+    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uMistFine: {value: dummyRgba}, uMistIdent: {value: dummyRg}, uStamps: {value: stampTex},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, 70, 0)},
@@ -586,7 +586,7 @@ void main() {`)
   for (const [id, slice] of sliceBox(box.data, box.lidTop, box.opaque)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
     const spec = BOX_MATERIALS[id];
-    // The cords are drawn live; the fixed geometry here never carries id 27 (they come from cordTube), but guard anyway.
+    // The fixed red ties travel with their rolls. The hanging cords are drawn separately below.
     const boxMaterial = patchMaterial(physical(spec), spec, BOX_MOTION_GLSL, 'kyotoBox');
     if (spec.nashijiSide) {
       // The walls share the lid's nashiji shader (three-pack BOX_SIDE_*), on top of the box hinge patch.
@@ -1116,6 +1116,7 @@ void main() {`)
     const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
     shared.uTilt.value.fromArray([cz, cx * sz, sx * sz, -sz, cx * cz, sx * cz, 0, -sx, cx]);
     shared.uCoatUp.value.set(-sz, cx * cz, sx * cz);
+    shared.uRollTaken.value = Boolean(f.rollTaken);
     shared.uOpening.value = f.opening * f.opening * (3 - 2 * f.opening);
 
     // The cords feel the box lean and feel it pulled along its track; reduced motion leaves them hanging still.

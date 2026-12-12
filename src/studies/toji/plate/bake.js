@@ -14,6 +14,22 @@ const trace = (ctx, d, close) => {
   for (let i = 1; i < d.length; i++) ctx.lineTo(d[i][0], d[i][1]);
   if (close) ctx.closePath();
 };
+// Each suyari fill is a capsule. Keep its rounded ends in the powder field
+// (G) as well as the coverage mask (A). The denser band wins at a crossing.
+function paintMist(ctx, points) {
+  const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+  const top = Math.min(...zs), height = Math.max(...zs) - top, radius = height / 2;
+  const layers = Math.ceil(radius * ctx.getTransform().d);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighten';
+  trace(ctx, [[Math.min(...xs) + radius, top + radius], [Math.max(...xs) - radius, top + radius]], false);
+  for (let i = 0; i < layers; i++) {
+    ctx.strokeStyle = 'rgb(255,' + Math.round(255 * (i + .5) / layers) + ',0)';
+    ctx.lineWidth = height * (1 - i / layers);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 const toUnits = (ctx, w, h) => ctx.setTransform(w / (PLATE.halfW * 2), 0, 0, h / (PLATE.halfH * 2), w / 2, h / 2);
 
 /**
@@ -174,6 +190,7 @@ export function* paintLayer(ctx, w, h, parts, layer) {
     if (fine === FINE.powder && p.fills.some(f => f.fade)) { ctx.fillStyle = '#000'; for (const f of p.fills) if (f.fade) { trace(ctx, f.d, true); ctx.fill(); } }
     for (const f of p.fills) {
       if (slice.due()) { yield 'paint-layer'; slice.restart(); }
+      if (p.kind === KIND.mist) { paintMist(ctx, f.d); continue; }
       if (fine === FINE.ridge) {
         if (!farDone) {
           for (const g of fars) {

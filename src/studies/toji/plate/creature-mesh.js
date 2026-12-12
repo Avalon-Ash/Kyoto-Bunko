@@ -107,15 +107,20 @@ function slotOf(T, a, b) {
 /** Triangulates a polygon and bisects every edge longer than `target` (shared midpoints keep the mesh watertight). */
 function refine(poly, target, band = Infinity, coarse = target) {
   const pts = poly.map(p => [p[0], p[1]]), index = edgeIndex(poly), distOfMid = new Map();
+  // Closure only follows edges at least as long as the one marked. A triangle
+  // below both limits cannot split again, even when a neighbour is refined.
+  const limit = Math.min(target, coarse), finished = new Set();
   let current = earClip(poly);
   for (let pass = 0; pass < 40; pass++) {
     // Each pass bisects only the longest edge of every triangle that is too coarse for where it lies, so thin slivers
     // grow fat rather than getting thinner; the edge's neighbours split along it too, so the mesh stays watertight.
-    const n = current.length, T = edgeTable(n), lx = new Int32Array(n), ly = new Int32Array(n), ll = new Float64Array(n);
+    const n = current.length, T = edgeTable(n - finished.size), lx = new Int32Array(n), ly = new Int32Array(n), ll = new Float64Array(n);
     for (let t = 0; t < n; t++) {
       const tri = current[t];
+      if (finished.has(tri)) continue;
       let best = 0, bl = 0;
       for (let e = 0; e < 3; e++) { const x = tri[e], y = tri[(e + 1) % 3], l = hyp(pts[x][0] - pts[y][0], pts[x][1] - pts[y][1]); if (l > bl) { bl = l; best = e; } }
+      if (bl <= limit) { finished.add(tri); continue; }
       lx[t] = tri[best]; ly[t] = tri[(best + 1) % 3]; ll[t] = bl;
       for (let e = 0; e < 3; e++) {
         const h = slotOf(T, tri[e], tri[(e + 1) % 3]);
@@ -133,6 +138,7 @@ function refine(poly, target, band = Infinity, coarse = target) {
       if (more) for (const u of more) mark(lx[u], ly[u]);
     };
     for (let t = 0; t < n; t++) {
+      if (!ll[t]) continue;
       const x = lx[t], y = ly[t];
       if (T.mid[slotOf(T, x, y)] >= 0) continue;
       const k = edgeKey(x, y);
@@ -144,6 +150,7 @@ function refine(poly, target, band = Infinity, coarse = target) {
     const next = [];
     let split = false;
     for (const tri of current) {
+      if (finished.has(tri)) { next.push(tri); continue; }
       const a = tri[0], b = tri[1], c = tri[2], m0 = T.mid[slotOf(T, a, b)], m1 = T.mid[slotOf(T, b, c)], m2 = T.mid[slotOf(T, c, a)];
       const count = Number(m0 >= 0) + Number(m1 >= 0) + Number(m2 >= 0);
       if (!count) { next.push(tri); continue; }
@@ -255,8 +262,8 @@ export function sheet(poly, surface, mat, {lift = .22, shift = 0, target, uv = p
 
 /** A line of cut metal (tsukegaki) of width `w` following `surface`. `d` is a polyline of [x, z]. */
 export function strip(d, w, surface, mat, {lift = .2, shift = 0, uv = plateUv} = {}) {
-  const line = cleanPolygon(d.length > 2 && hyp(d[0][0] - d.at(-1)[0], d[0][1] - d.at(-1)[1]) <= 1e-6 ? d.slice(0, -1) : d);
   const closed = d.length > 2 && hyp(d[0][0] - d.at(-1)[0], d[0][1] - d.at(-1)[1]) <= 1e-6;
+  const line = cleanPolygon(closed ? d.slice(0, -1) : d);
   const pts = closed ? [...line, line[0]] : line, dense = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(hyp(b[0] - a[0], b[1] - a[1]) / 1.6));

@@ -99,7 +99,7 @@ test('material table: every predicate the ground shader used gives the same answ
     coat: m => m === 1 ? 'sunk' : m === 6 ? 'half' : (m === 2 || m === 3 || m === 4) ? 'foot' : (m === 19 || m === 20 || m === 23 || m === 24) ? 'powder30'
       : (m === 21 || m === 22) ? 'powder35' : m === 12 ? 'waterEdge' : (m === 5 || m === 7 || m === 8 || m === 10 || m === 11) ? 'inlayEdge' : (m === 9 || m === 17) ? 'none' : 'top',
     density: m => m === 1 || m === 12 || (m >= 19 && m <= 22) || m === 23 || m === 24,
-    flake: m => (m === 21 || m === 23) ? [.3, 5.2] : null,
+    flake: m => m === MAT.sandGold ? [.3, 5.2] : null,
     foil: m => m === 7 || m === 8,
     foilIsGold: m => m === 7,
     hill: m => m >= 2 && m <= 4,
