@@ -3,13 +3,14 @@
 更新：2026-12-13 晚（展卷效能補驗）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
 
 ## 現在的狀態
-- **12-13 晚 展卷效能補驗，分支 `claude/volume-perf`（`f890785`，未合併、未 push）**：新增 `scripts/perf-volume.mjs`（375×812、DPR 2、CPU 4 倍、RTX 4070，每次新分頁＝冷路徑；`--compare` 交錯量另一個 build），共用部分抽到 `scripts/lib/perf-common.mjs`。量法：兩個 `vite preview`（目前 build 與 `.shots/volume-art/_base-ba24357/dist`），`node scripts/perf-volume.mjs --runs 5 --compare <舊版網址>`；原始輸出在本機 `.shots/perf-volume-r1.log`（改前）與 `r3.log`（改後）。
-  - 盒子在卷下 inert 期間**原本每幀都在畫**（光的緩動跑一秒多），已改成被卷蓋住就不再排下一幀：卷下重畫 8→0 幀；停格看過，周圍盒子靜止無破圖（`.shots/perf-strip-after/board.png`）。
-  - **還沒解**：冷路徑第一次展卷最長幀中位數約 750ms，改卷前（ba24357）約 370ms。來源是卷第一次排版與樣式（React 版面讀位置時強迫排版 290–720ms、之後樣式約 200ms），不是盒子。舊紀錄的「中位數都是 233」是同分頁暖路徑。候選做法：卡片先排一屏、其餘展卷後補，或 `content-visibility`（會裁掉卡片光暈的 -10px，要改寫光暈）。
-  - 捲動 312 張的「打卡」卷：與改前無差（乾淨的幾次 20–29ms，兩版都偶有 180–300ms 尖峰，原因未查）。無頭 Chrome 不吃合成觸控捲動，改用滾輪手勢。
+- **12-13 晚 展卷效能補驗（已合併、已 push，`1f9c9d8`）**：新增 `scripts/perf-volume.mjs`（375×812、DPR 2、CPU 4 倍、RTX 4070，每次新分頁＝冷路徑；`--compare` 交錯量另一個 build），共用部分在 `scripts/lib/perf-common.mjs`。量法：兩個 `vite preview`（目前 `dist` 與 `.shots/volume-art/_base-ba24357/dist`，即卷美術輪之前），`node scripts/perf-volume.mjs --runs 5 --compare <舊版網址>`；原始輸出在本機 `.shots/perf-volume-r*.log`，逐幀歸因工具 `.shots/perf-loaf.mjs`（Long Animation Frames，`NOFONT=1` 把兩個字型變數換成 `serif`）。
+  - 盒子在卷下 inert 期間原本每幀都在畫（光的緩動跑一秒多），已改成被卷蓋住就不排下一幀：卷下重畫 8→0 幀，停格無破圖。中途返回會掛新首頁、舊的卸下，不會凍住。
+  - **還沒解：冷路徑第一次展卷的長幀**。4 倍降速中位數約 750ms，改前約 370ms；不降速的桌機 129ms 對 67ms（一次性）。**主因是字型，不是卡片數量**（清單本來就分批，首批 12 張）：把 `--title-font`、`--font-serif` 都換成 `serif` 後，改後 250–300ms、改前 210–240ms，與字型無關的退步只剩約 50ms。卷美術輪把卡片標題從 500 改成 600（`.spot-entry h3`），字型是 Google Fonts 的 Shippori Mincho B1／Noto Serif TC，切成上百個字元範圍切片。
+  - 試過沒用的：首頁閒置時 `document.fonts.load` 預載該區卡片字（已撤回）——切片在首頁載入時就已全部是 loaded（Shippori 600 有 93 片），成本像是第一次用這些切片排版時在渲染行程裡建字型資料。但「點蓋子當下 `fonts.load` 卡片全文」那次實驗確實把長幀壓到 310–350ms（代價是開蓋第一幀卡 133ms），兩者差在哪還沒查清（時機、字型字串含不含後備字族、文字含不含標籤與地名列）。
+  - 下一步（還沒排）：先分開量「只換標題字型」「只換內文字型」「標題改回 500」三種，找出是哪一個；改字重或字族是美術決定，要問使用者。捲動 312 張的「打卡」卷與改前無差（乾淨的幾次 20–29ms，兩版都偶有 180–300ms 尖峰，原因未查）；無頭 Chrome 不吃合成觸控捲動，改用滾輪手勢。
 - **12-13 橫向指示、伏見白狐及十區岩石**　首頁 `b0d40a7` 已部署。矮視窗在箭頭之間保留十一枚菱形。白狐改用單片銀地浮雕，隨台座同步起落。南區三簇岩與上版網格雜湊相同，其他十區二十簇共 88 片，逐片指定稜線和落坡，沿用南區的肩形、法線與金粉。描圖輪廓來源在本機 `.shots/ref/rock3/`，另參照 `.shots/ref/rock/rock-front.jpg`。新資料的 `rise.ridge` 必填，`paleRim` 只管紋樣。舊版的法線六倍放大和近緣增高已移除。
   - 基準 `b0d40a7`，分支 `codex/inari-rocks`。使用者已同意合併並推送。主代理直接處理，未派子代理。`npm run lint`、資料驗證、`npm test`（218 + 104）及 `npm run build` 通過。Chrome 中逐簇驗收日夜、左右光和法線，更新十區共 20 張備用圖。修訂前後切換頁在本機 `.shots/inari-review.html`，不提交。
-- `main` 比 `origin/main` 多一筆只改交接的 `4920d71`（使用者 12-13 晚說先不 push；實際以 `git log origin/main..main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
+- `main`＝`origin/main`（12-13 晚推送 `1f9c9d8`，部署成功；實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
 - B10 做完。12-06 視覺收尾（已回 `main`）：金閣鳳凰重畫成日本絵型的側面立鳥（細頸、放射飛羽、五條長尾；形由 `scripts/phoenix-forma.gen.mjs` 寫出 `.forma`，ADR 0031 的流程不變），身翼比例與肩、腳接點經三方會談定案、使用者說對了；南區岸草放大；README 與 OG 圖重拍。岩與岸草的現行規格見[開案書 §5.2](plans/2026-12-06-rocks-v4.md#52-規格)。
 - **文箱 V4** 於 12-11 完成 P4、P5 並推送（`9cc8307`），已退役 `crag-mesh.js`。南區三簇沿用 `LOBE_FACE` 與寬葉草，北區等十區共二十簇使用 `EDGE.crisp`、`CRISP_FACE`。南區舊輪紀錄在[封存檔](archive/2026-12-10-v4-minami-log.md)，十一區原始照描與打光板保存在本機 `.shots/v4-rocks-line/`、`.shots/p4-packA-lit.png` 和 `.shots/p4-packB-lit.png`。
 - **12-13 文箱修訂 `codex/cabinet-finish`** 從 `33ea2fa` 接續。依使用者指定的 [#1](https://github.com/avalon-ash/Kyoto-Bunko/issues/1) 移除另設的開卷按鈕，換函箭頭與景點數保留。校正遠山、霞、流水、岸岩、切金與銀蘆，補做 30 ms 合成驗收、重新輸出 22 張備用圖。詳見[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。使用者已授權合併並推送。
@@ -25,8 +26,7 @@
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-- `claude/volume-perf` 要不要合併進 `main`、`main` 要不要 push（各一題）。
-- 冷路徑第一次展卷的長幀要不要開一輪處理（改卡片排版時機，會碰卡片光暈）。
+（目前沒有；冷路徑長幀若要動卡片標題字重，到時再問）
 
 
 ## 怎麼開工
