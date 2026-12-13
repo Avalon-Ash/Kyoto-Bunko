@@ -230,6 +230,8 @@ function syncLanguage(){
   const reset=translate('bunko_zoom_reset',language);$('zoom-reset').setAttribute('aria-label',reset);$('zoom-reset').title=reset;
   syncEra();syncCabinet();notify();
 }
+/** A volume is unrolling over the page that holds the box (ADR 0033 keeps that page mounted and inert underneath). */
+const coveredByVolume=()=>Boolean(root.closest('[inert]'));
 function schedule(){if(!destroyed&&!frame&&visible&&!document.hidden&&render)frame=requestAnimationFrame(tick);}
 function activity(){
   if(!options.embedded)return;
@@ -278,7 +280,10 @@ function tick(time){
   canvas.dataset.autoplay=String(autoPlaying);canvas.dataset.idlePhase=idlePhase.toFixed(3);
   canvas.dataset.bookState=bookState;canvas.dataset.opening=bookProgress.toFixed(3);
   canvas.dataset.mode=flat?'flat':'relief';canvas.dataset.lift=lift.toFixed(3);canvas.dataset.trails=String(trails.length);canvas.dataset.still=String(still());canvas.dataset.zoom=zoom.toFixed(3);canvas.dataset.pan=`${panX.toFixed(1)},${panY.toFixed(1)}`;
-  if(zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||bookState==='unrolling'||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))schedule();
+  // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
+  // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The frame that takes the
+  // roll out has drawn by then.
+  if((zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||bookState==='unrolling'||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -349,7 +354,7 @@ function closeBook(){
   schedule();
 }
 // Not while the page holding the box is inert: a volume is unrolling over it and Escape belongs to the volume.
-listen(document,'keydown',e=>{if(e.key==='Escape'&&!root.closest('[inert]')&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
+listen(document,'keydown',e=>{if(e.key==='Escape'&&!coveredByVolume()&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
 function save(){
   if(!render)return;
   // Export the same visible scene at its current size; no separate evidence renderer.

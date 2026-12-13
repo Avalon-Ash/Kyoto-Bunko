@@ -14,8 +14,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {PERF_DEBUG_PORT, DEV_HOME_URL, launchChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {cliArg as arg, LONG_FRAME_MS as LONG_TASK_MS, GPU_RENDERER_EXPR} from './lib/perf-common.mjs';
 
-const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const CPU_RATE = Number(arg('cpu', '1'));
 const [WIDTH, HEIGHT] = arg('size', '1440x900').split('x').map(Number);
 const MOBILE = process.argv.includes('--mobile');
@@ -51,7 +51,6 @@ const COMPILE_BENCH = `(() => {
   }
   return out.sort((a, b) => b.ms - a.ms);
 })()`;
-const LONG_TASK_MS = 50;
 // --taps: from navigation until the end of the switch window, press Shift (no handler anywhere) every TAP_EVERY_MS and read
 // Event Timing: an interaction's duration is input delay + handlers + time to the next frame, so it shows how long a key
 // waits behind the long tasks (INP-like; L3 step one, plans/2026-11-24-chain-3.md §9.2).
@@ -116,8 +115,7 @@ try {
         row.longTasks = upToReady.length;
         row.longTaskMs = Math.round(upToReady.reduce((a, [, d]) => a + d, 0));
         row.longestTaskMs = Math.round(Math.max(0, ...upToReady.map(([, d]) => d)));
-        row.gpu = await evalJs(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info');
-          return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })()`);
+        row.gpu = await evalJs(GPU_RENDERER_EXPR);
         if (readyMs) {
           await sleep(PREFETCH_SETTLE_MS);
           // Idle frame time: nothing pressed, the idle light may be moving.
