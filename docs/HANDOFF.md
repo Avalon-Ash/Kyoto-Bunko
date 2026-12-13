@@ -11,7 +11,6 @@
 - **12-13 文箱修訂 `codex/cabinet-finish`** 從 `33ea2fa` 接續。依使用者指定的 [#1](https://github.com/avalon-ash/Kyoto-Bunko/issues/1) 移除另設的開卷按鈕，換函箭頭與景點數保留。校正遠山、霞、流水、岸岩、切金與銀蘆，補做 30 ms 合成驗收、重新輸出 22 張備用圖。詳見[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。使用者已授權合併並推送。
   - 對照板在本機 `.shots/v4/`（`fleck-tune3.png` 是定案版），不提交。
 - 量測腳本與 agy 原文在本機 `.shots/vc/v4/`（不提交）。
-- 待清：`C:\Git\_wt_kyoto_base`（12-12 量改前效能用，git 已拆，剩空資料夾被行程佔用刪不掉）；刪掉後一併刪 `C:\Git\_contracts\FOLDERS.md` 那一列。
 - 待清：`C:\Git\_wt_kyoto_rocks` 已從 git 拆掉，剩一個空資料夾被別的行程佔用刪不掉（12-10）；下次開工先刪。
 - 12-12 起新工作階段多兩個 MCP：`threejs-devtools`（只在 Kyoto 主資料夾，橋接頁 `http://localhost:9231`，代理 3000 埠；FFT 也用 3000，試改前先 `scene_tree` 確認是 Kyoto）與 `sculta`（全域）。細節 `C:\Git\_art_study\threejs-devtools-mcp.md` §5。
 - **開卷之後的資訊架構（12-12）已回 `main` 並 push**：名所目録拿掉；御秘帖結果與區的卷共用 `DetailView`；卡片標籤開全京都；「歸、」回進入點（ADR 0032，提案 [`plans/2026-12-12-volume-ia.md`](plans/2026-12-12-volume-ia.md)）。受保護檔 `src/data/areas.ts` 檔頭「雙軌檢索模式」已過時，照規定沒改；首頁介紹仍寫「十九區」。切版排版也已回 `main`（12-12，375px 卷頂 266→199、一畫面 4 張卡，數字在計畫 §4）。剩下：開蓋銜接與質感（美術輪）、375px 操作逐項量。原型在本機 `.shots/proto-*`（不提交）。
