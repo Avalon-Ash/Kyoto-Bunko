@@ -3,6 +3,7 @@
 更新：2026-12-13 晚（展卷效能補驗）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
 
 ## 現在的狀態
+- **12-13 夜 金閣鳳凰換成 Neon 版（分支 `claude/neon-phoenix`）**：使用者在合約線看三版對照後選 Gemini 4 Neon high 做的鳳凰（左右展翼的立體雕件，不再是側面圖），對照圖與交辦在 `C:\Git\_contracts\model-watch\2026-12-13-neon-phoenix\`。以 Neon 的 `scripts/phoenix-forma.gen.mjs` 為準接回 main 的三件台座（含 cap）。原版 41,670 個三角形會把 3D 程式包 gzip 從 273 KB 撐到 742 KB，產生器加了一張細節表 `LOD`（每圈段數、沿長取樣比例），降到 10,020 個三角形、程式包 362 KB；`.40` 與原版四視角看不出差別，`.30` 尾羽開始出折角（本機 `.shots/neon-lod/compare-lod.png`、`compare-lod2.png`）。盤面日夜近照 `.shots/neon-plate/neon-closeup.png`；W_KITA 日夜靜態圖已重出。
 - **12-13 晚 展卷效能補驗（已合併、已 push，`1f9c9d8`）**：新增 `scripts/perf-volume.mjs`（375×812、DPR 2、CPU 4 倍、RTX 4070，每次新分頁＝冷路徑；`--compare` 交錯量另一個 build），共用部分在 `scripts/lib/perf-common.mjs`。量法：兩個 `vite preview`（目前 `dist` 與 `.shots/volume-art/_base-ba24357/dist`，即卷美術輪之前），`node scripts/perf-volume.mjs --runs 5 --compare <舊版網址>`；原始輸出在本機 `.shots/perf-volume-r*.log`，逐幀歸因工具 `.shots/perf-loaf.mjs`（Long Animation Frames，`NOFONT=1` 把兩個字型變數換成 `serif`）。
   - 盒子在卷下 inert 期間原本每幀都在畫（光的緩動跑一秒多），已改成被卷蓋住就不排下一幀：卷下重畫 8→0 幀，停格無破圖。中途返回會掛新首頁、舊的卸下，不會凍住。
   - **還沒解：冷路徑第一次展卷的長幀**。4 倍降速中位數約 750ms，改前約 370ms；不降速的桌機 129ms 對 67ms（一次性）。**主因是字型，不是卡片數量**（清單本來就分批，首批 12 張）：把 `--title-font`、`--font-serif` 都換成 `serif` 後，改後 250–300ms、改前 210–240ms，與字型無關的退步只剩約 50ms。卷美術輪把卡片標題從 500 改成 600（`.spot-entry h3`），字型是 Google Fonts 的 Shippori Mincho B1／Noto Serif TC，切成上百個字元範圍切片。
