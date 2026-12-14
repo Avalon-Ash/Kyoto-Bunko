@@ -18,6 +18,8 @@ test('the diagonal roll becomes a thin, level band before the page opens', () =>
   assert.equal(bottomLeft[1], bottomRight[1]);
   assert.equal(bottomLeft[1] - topLeft[1], 2 * halfThickness);
   assert.ok(clip[1].offset > .2, 'the 20% frame is still in the thin-band phase');
+  const bandMiddle = (topLeft[1] + bottomLeft[1]) / 2, rollMiddle = (480 + 515) / 2, viewMiddle = view.top + view.height / 2;
+  assert.ok(bandMiddle < rollMiddle && bandMiddle > viewMiddle, 'the band is lifted from the roll toward the middle of the view');
   assert.deepEqual(points(clip[2].clipPath), [[0, 0], [view.width, 0], [view.width, view.height], [0, view.height]]);
   for (const roller of [headFrames, tailFrames]) {
     assert.deepEqual(roller.map(frame => frame.offset), clip.map(frame => frame.offset));
