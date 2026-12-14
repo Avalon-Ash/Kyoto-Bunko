@@ -327,6 +327,8 @@
 .spot-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:var(--entry-muted); }
 .spot-meta small { font:10px var(--font-numeric); letter-spacing:.05em; white-space:nowrap; }
 .spot-entry h3 { grid-column:1; display:flex; align-items:start; gap:10px; margin:6px 0; font:600 20px/1.55 var(--title-font); letter-spacing:.04em; overflow-wrap:anywhere; }
+/* CardFontWarmup: laid out, never painted or seen; the narrow width only bounds the layout. */
+.card-font-warmup { position:absolute; top:0; left:0; width:320px; height:0; overflow:hidden; visibility:hidden; contain:strict; pointer-events:none; }
 .spot-entry h3 .hira-icon { width:22px; height:22px; margin-top:5px; }
 .spot-description { font-size:15px; line-height:1.85; white-space:pre-line; overflow-wrap:anywhere; margin:0 0 6px; }
 .spot-tags { display:flex; align-items:center; flex-wrap:wrap; gap:0 5px; font-size:13px; color:var(--entry-muted); }

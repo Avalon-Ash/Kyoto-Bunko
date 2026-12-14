@@ -5,6 +5,7 @@ import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
 import { BunkoTools } from './BunkoTools';
+import { CardFontWarmup } from './CardFontWarmup';
 import { MakieIcon } from './MakieIcon';
 import type { MakieMotif } from '../lib/makie-icons';
 import { NAV_MODES, type NavMode } from '../lib/nav-modes';
@@ -46,8 +47,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
 
   const renderMode: Record<NavMode, () => React.JSX.Element> = {
     ward: () => (
-      <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences}
-        onWardChange={onCabinetWardChange} onOpenVolume={openWard} />
+      <>
+        <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences}
+          onWardChange={onCabinetWardChange} onOpenVolume={openWard} />
+        <CardFontWarmup ward={cabinetWard} lang={lang} />
+      </>
     ),
     tag: () => (
       <div className="bunko-index tag-index">

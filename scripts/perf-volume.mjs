@@ -85,7 +85,10 @@ async function run(name, url, index) {
     };
     await until(`!!document.querySelector('#scene[data-renderer="three"]') && document.querySelector('.bunko .loading')?.hidden !== false`, READY_TIMEOUT_MS, 'cabinet');
     row.gpu = await evalJs(GPU_RENDERER_EXPR);
+    const readyAt = await evalJs('performance.now()');
     await sleep(SETTLE_MS);
+    // The home's own longest frame while it settles (unthrottled): idle work such as the card font warm-up lands here.
+    row.homeSettleMaxGapMs = r1(Math.max(0, ...await evalJs(`__pv.gaps.filter(([t]) => t > ${readyAt}).map(r => r[1])`)));
     if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
 
     // Unroll: a tap on the middle of the lid.
