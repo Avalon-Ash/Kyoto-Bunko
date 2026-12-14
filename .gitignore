@@ -7,5 +7,7 @@ coverage/
 .env*
 !.env.example
 .claude/
+.agent/
+.codex/
 .shots/
 
