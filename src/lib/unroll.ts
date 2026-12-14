@@ -11,15 +11,17 @@ export interface UnrollOrigin { quad: Quad; source: 'box' | 'tag' }
 export interface Box { left: number; top: number; width: number; height: number }
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
-export const UNROLL_MS = 620;
+export const UNROLL_MS = 780;
 /** Fraction of UNROLL_MS at which the origin has leveled and the ivory veil is gone. */
-const LEVEL_AT = .28;
+const LEVEL_AT = .38;
 /** Unitless cubic Bézier controls for the origin-to-band phase, from offset 0 to LEVEL_AT. */
 const LEVEL_EASE = 'cubic-bezier(.35,0,.45,1)';
-/** Unitless cubic Bézier controls for the band-to-view phase, from LEVEL_AT to the end. */
-const OPEN_EASE = 'cubic-bezier(.24,.56,.32,1)';
+/** Unitless cubic Bézier controls for the band-to-view phase, from LEVEL_AT to the end: a slow start, so the band is seen to open. */
+const OPEN_EASE = 'cubic-bezier(.5,0,.2,1)';
 /** Fraction of the origin-to-view width difference covered by LEVEL_AT, so rectangular tags also move. */
-const LEVEL_WIDTH_SHARE = .12;
+const LEVEL_WIDTH_SHARE = .5;
+/** Fraction of the way from the origin's centre to the view's centre the band travels while it levels: the roll leaves the box. */
+const LEVEL_LIFT_SHARE = .6;
 /** Fraction of UNROLL_MS at which the words begin to fade in, after the band has leveled at LEVEL_AT. */
 const WORDS_FROM = .5;
 export const VOLUME_FADE_MS = 220;
@@ -54,12 +56,13 @@ const fullQuad = (box: Box): Quad =>
 
 const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
-/** The straightened roll keeps the origin's thickness. Its centre stays near the thing that opened it. */
+/** The straightened roll keeps the origin's thickness. It is lifted from the thing that opened it toward the middle of the view. */
 function levelBand(q: Quad, box: Box): Quad {
   const width = distance(q[0], q[1]);
   const halfWidth = (width + (box.width - width) * LEVEL_WIDTH_SHARE) / 2;
   const halfHeight = distance(q[0], q[3]) / 2;
-  const x = (q[0][0] + q[2][0]) / 2, y = (q[0][1] + q[2][1]) / 2;
+  const lift = (from: number, to: number) => from + (to - from) * LEVEL_LIFT_SHARE;
+  const x = lift((q[0][0] + q[2][0]) / 2, box.left + box.width / 2), y = lift((q[0][1] + q[2][1]) / 2, box.top + box.height / 2);
   return rectQuad({ left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
 }
 
