@@ -4,7 +4,7 @@ export const YEAR_2027 = 2027;
 
 const S1_CHECKED_ON: IsoDate = '2026-11-25';
 /** December recheck of the events due within 90 days that were still awaiting their 2027 dates (none announced yet). */
-const DEC_RECHECK_ON: IsoDate = '2026-12-01';
+const DEC_RECHECK_ON: IsoDate = '2026-12-14';
 const singleDay = (date: IsoDate): EventSession => ({ start: date, end: date });
 
 export const OCCURRENCES_2027: readonly EventOccurrence[] = [

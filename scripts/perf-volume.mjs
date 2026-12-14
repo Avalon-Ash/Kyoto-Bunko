@@ -22,6 +22,8 @@ const RUNS = Number(arg('runs', '5'));
 const CPU_RATE = Number(arg('cpu', '4'));
 const [WIDTH, HEIGHT] = arg('size', '375x812').split('x').map(Number);
 const DPR = Number(arg('dpr', '2'));
+/** --css "<rules>": extra CSS appended at DOMContentLoaded, to measure one styling variant (e.g. a font swap) on the same build. */
+const EXTRA_CSS = arg('css', '');
 const READY_TIMEOUT_MS = 90_000;
 const UNROLL_TIMEOUT_MS = 20_000;
 /** After the cabinet is ready: neighbours prefetch in idle time (ADR 0020); a tap before that measures the build. */
@@ -56,12 +58,14 @@ const PROBE = `(() => {
   }
   const tick = t => { const p = w.__pv; if (p.lastRaf) p.gaps.push([t, t - p.lastRaf, p.draws]); p.lastRaf = t; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
+  const css = ${JSON.stringify(EXTRA_CSS)};
+  if (css) document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = css; document.head.append(st); });
 })();`;
 
 if (await isChromeAlive(PERF_DEBUG_PORT)) { console.error(`Port ${PERF_DEBUG_PORT} already has a Chrome; close it first.`); process.exit(2); }
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kyoto-perf-volume-'));
 const chrome = launchChrome({port: PERF_DEBUG_PORT, profileDir: profile, width: WIDTH, height: HEIGHT, extraArgs: ['--force_high_performance_gpu']});
-console.log(JSON.stringify({chromePid: chrome.pid, tag: TAG, tagSpots: TAG_COUNT, cpu: CPU_RATE, size: `${WIDTH}x${HEIGHT}`, dpr: DPR, urls: URLS}));
+console.log(JSON.stringify({chromePid: chrome.pid, tag: TAG, tagSpots: TAG_COUNT, cpu: CPU_RATE, size: `${WIDTH}x${HEIGHT}`, dpr: DPR, urls: URLS, css: EXTRA_CSS}));
 const rows = [];
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
 const r1 = x => Math.round(x * 10) / 10;

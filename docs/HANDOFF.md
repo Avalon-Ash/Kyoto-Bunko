@@ -1,14 +1,19 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-13 晚（展卷效能補驗）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
+更新：2026-12-14（收尾、歲時記複查、長幀歸因、銜接重評）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
 
 ## 現在的狀態
-- **12-13 夜 金閣鳳凰換成 Neon 版（分支 `claude/neon-phoenix`）**：使用者在合約線看三版對照後選 Gemini 4 Neon high 做的鳳凰（左右展翼的立體雕件，不再是側面圖），對照圖與交辦在 `C:\Git\_contracts\model-watch\2026-12-13-neon-phoenix\`。以 Neon 的 `scripts/phoenix-forma.gen.mjs` 為準接回 main 的三件台座（含 cap）。原版 41,670 個三角形會把 3D 程式包 gzip 從 273 KB 撐到 742 KB，產生器加了一張細節表 `LOD`（每圈段數、沿長取樣比例），降到 10,020 個三角形、程式包 362 KB；`.40` 與原版四視角看不出差別，`.30` 尾羽開始出折角（本機 `.shots/neon-lod/compare-lod.png`、`compare-lod2.png`）。盤面日夜近照 `.shots/neon-plate/neon-closeup.png`；W_KITA 日夜靜態圖已重出。
+- **12-14 四包長鏈（已回 `main`）**：
+  - 收尾：19 條已在 `main` 的本機分支刪除；`.agent/`（11 月底的舊交接）、`.codex/`（Codex 設定）加進 `.gitignore`，來歷不明先留。
+  - 歲時記：EV-003、022、032、035、046 的官方頁 12-14 都還沒有 2027 年日期（清水寺、東寺仍列 2026 年；仁和寺、伏見稲荷、吉田神社沒寫年份），維持待公告，查核日改 12-14。吉田神社頁是 Shift_JIS，一般抓取會亂碼。
+  - **第一次展卷長幀的歸因**（`scripts/perf-volume.mjs` 新增 `--css`，同一個 build 注入樣式；375×812、CPU 4 倍、各 5 次冷啟動的最長幀中位數，原始輸出在本機 `.shots/perf-font-*.log`）：基準 617／633ms（前後各量一次）；標題字族換 `serif` 350；內文字族換 `serif` 283；兩個都換 250；**卡片標題字重改回 500 是 583，幾乎沒差**。結論：成本是 Shippori Mincho B1 與 Noto Serif TC 兩個網路字型第一次排版，兩者重疊（不是相加），和字重無關，所以不必動美術（字型連結只載 Shippori 400、600，改回 500 一樣是第一次用到的切片）。**退步來源還沒查**：卷美術輪前後字型成本從約 140ms 變成約 350ms，是什麼讓它變大不明。下一步是技術做法（例如首頁閒置時在看不見的元素裡先排一次該區卡片文字；先前只 `fonts.load` 沒用），那是繞過不是解釋，還沒做。
+  - **開蓋到展卷的銜接重評**（12-13 文箱修訂之後；同一份提示與錨點，Gemini 4 Neon、Carbon，取低分，花費約 US$0.39）：連續／紙／軸與表紙／可讀／晝夜＝**2／3／3／4／4**，連續感仍是 2（Carbon 給 3.5）。兩位都說：盒內中卷有亮起、夜間轉紺，但平紙直接以正面出現，沒有從盒內的位置與斜角轉正。加密取幀（進度 0.28–0.5 取 8 格）確認 0.28→0.31 之間紙就已是正面、展開約四分之一（幀條只把頁面動畫放慢到十分之一，文箱 3D 照常速；寫美術輪交辦前用實速幀再確認）。對照板與原文在本機 `.shots/volume-art/`（`board-r4.png`、`strip-r4-dense.png`、`review-r4-*.json`）。要過關得開美術輪：紙帶從中卷的螢幕投影（位置、斜角、寬度）起飛再轉正展開。Codex 週池 12/19 才重設，這輪若開由 Fable 做，卡兩輪交 Astra。
+- **12-13 夜 金閣鳳凰換成 Neon 版（`9e9cd5d`，已在 `main` 並部署）**：使用者在合約線看三版對照後選 Gemini 4 Neon high 做的鳳凰（左右展翼的立體雕件，不再是側面圖），對照圖與交辦在 `C:\Git\_contracts\model-watch\2026-12-13-neon-phoenix\`。以 Neon 的 `scripts/phoenix-forma.gen.mjs` 為準接回 main 的三件台座（含 cap）。原版 41,670 個三角形會把 3D 程式包 gzip 從 273 KB 撐到 742 KB，產生器加了一張細節表 `LOD`（每圈段數、沿長取樣比例），降到 10,020 個三角形、程式包 362 KB；`.40` 與原版四視角看不出差別，`.30` 尾羽開始出折角（本機 `.shots/neon-lod/compare-lod.png`、`compare-lod2.png`）。盤面日夜近照 `.shots/neon-plate/neon-closeup.png`；W_KITA 日夜靜態圖已重出。
 - **12-13 晚 展卷效能補驗（已合併、已 push，`1f9c9d8`）**：新增 `scripts/perf-volume.mjs`（375×812、DPR 2、CPU 4 倍、RTX 4070，每次新分頁＝冷路徑；`--compare` 交錯量另一個 build），共用部分在 `scripts/lib/perf-common.mjs`。量法：兩個 `vite preview`（目前 `dist` 與 `.shots/volume-art/_base-ba24357/dist`，即卷美術輪之前），`node scripts/perf-volume.mjs --runs 5 --compare <舊版網址>`；原始輸出在本機 `.shots/perf-volume-r*.log`，逐幀歸因工具 `.shots/perf-loaf.mjs`（Long Animation Frames，`NOFONT=1` 把兩個字型變數換成 `serif`）。
   - 盒子在卷下 inert 期間原本每幀都在畫（光的緩動跑一秒多），已改成被卷蓋住就不排下一幀：卷下重畫 8→0 幀，停格無破圖。中途返回會掛新首頁、舊的卸下，不會凍住。
-  - **還沒解：冷路徑第一次展卷的長幀**。4 倍降速中位數約 750ms，改前約 370ms；不降速的桌機 129ms 對 67ms（一次性）。**主因是字型，不是卡片數量**（清單本來就分批，首批 12 張）：把 `--title-font`、`--font-serif` 都換成 `serif` 後，改後 250–300ms、改前 210–240ms，與字型無關的退步只剩約 50ms。卷美術輪把卡片標題從 500 改成 600（`.spot-entry h3`），字型是 Google Fonts 的 Shippori Mincho B1／Noto Serif TC，切成上百個字元範圍切片。
+  - **還沒解：冷路徑第一次展卷的長幀**（12-14 已量完三種對照，字重已排除，見最上面那條）。4 倍降速中位數約 750ms，改前約 370ms；不降速的桌機 129ms 對 67ms（一次性）。**主因是字型，不是卡片數量**（清單本來就分批，首批 12 張）：把 `--title-font`、`--font-serif` 都換成 `serif` 後，改後 250–300ms、改前 210–240ms，與字型無關的退步只剩約 50ms。卷美術輪把卡片標題從 500 改成 600（`.spot-entry h3`），字型是 Google Fonts 的 Shippori Mincho B1／Noto Serif TC，切成上百個字元範圍切片。
   - 試過沒用的：首頁閒置時 `document.fonts.load` 預載該區卡片字（已撤回）——切片在首頁載入時就已全部是 loaded（Shippori 600 有 93 片），成本像是第一次用這些切片排版時在渲染行程裡建字型資料。但「點蓋子當下 `fonts.load` 卡片全文」那次實驗確實把長幀壓到 310–350ms（代價是開蓋第一幀卡 133ms），兩者差在哪還沒查清（時機、字型字串含不含後備字族、文字含不含標籤與地名列）。
-  - 下一步（還沒排）：先分開量「只換標題字型」「只換內文字型」「標題改回 500」三種，找出是哪一個；改字重或字族是美術決定，要問使用者。捲動 312 張的「打卡」卷與改前無差（乾淨的幾次 20–29ms，兩版都偶有 180–300ms 尖峰，原因未查）；無頭 Chrome 不吃合成觸控捲動，改用滾輪手勢。
+  - 捲動 312 張的「打卡」卷與改前無差（乾淨的幾次 20–29ms，兩版都偶有 180–300ms 尖峰，原因未查）；無頭 Chrome 不吃合成觸控捲動，改用滾輪手勢。
 - **12-13 橫向指示、伏見白狐及十區岩石**　首頁 `b0d40a7` 已部署。矮視窗在箭頭之間保留十一枚菱形。白狐改用單片銀地浮雕，隨台座同步起落。南區三簇岩與上版網格雜湊相同，其他十區二十簇共 88 片，逐片指定稜線和落坡，沿用南區的肩形、法線與金粉。描圖輪廓來源在本機 `.shots/ref/rock3/`，另參照 `.shots/ref/rock/rock-front.jpg`。新資料的 `rise.ridge` 必填，`paleRim` 只管紋樣。舊版的法線六倍放大和近緣增高已移除。
   - 基準 `b0d40a7`，分支 `codex/inari-rocks`。使用者已同意合併並推送。主代理直接處理，未派子代理。`npm run lint`、資料驗證、`npm test`（218 + 104）及 `npm run build` 通過。Chrome 中逐簇驗收日夜、左右光和法線，更新十區共 20 張備用圖。修訂前後切換頁在本機 `.shots/inari-review.html`，不提交。
 - `main`＝`origin/main`（12-13 晚推送 `1f9c9d8`，部署成功；實際以 `git log -1 main` 為準），GitHub Pages 已部署：https://avalon-ash.github.io/Kyoto-Bunko/ 。push `main` 自動部署，結果用 `gh run list --workflow deploy.yml --limit 3` 查。
@@ -27,7 +32,7 @@
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-（目前沒有；冷路徑長幀若要動卡片標題字重，到時再問）
+- 下一段先做哪個：展卷銜接的美術輪，或第一次展卷長幀的字型預熱（技術修正，不動外觀）。
 
 
 ## 怎麼開工
