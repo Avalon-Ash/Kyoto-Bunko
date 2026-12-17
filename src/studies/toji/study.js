@@ -441,8 +441,8 @@ listen(canvas,'wheel',e=>{
   const [fx,fy]=frac(e);setZoom(zoomTarget*Math.exp(-e.deltaY*(e.ctrlKey?FEEL.wheelPinchZoomRate:FEEL.wheelZoomRate)),fx,fy);
 },{passive:false});
 listen($('zoom-reset'),'click',()=>{resetZoom();canvas.focus({preventScroll:true});});
-// The first press on the box readies the sounds before its first cue.
-for(const type of ['pointerdown','keydown'])listen(canvas,type,sound.prepare);
+// Each press on the box readies the sounds and lets the browser start them (touch allows it on pointerup).
+for(const type of ['pointerdown','pointerup','keydown'])listen(canvas,type,sound.prepare);
 listen(canvas,'pointerdown',e=>{
   clearTimeout(lidTimer);lidTimer=0;
   if(e.pointerType==='touch'){

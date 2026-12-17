@@ -17,7 +17,8 @@ export const cueDelay = cue => Math.max(0, cue.meetMs / 1000 - cue.sync);
 
 /**
  * Always on (the user, 2026-12-17: the sounds only answer the hand, nothing plays on its own); study.js mutes them with
- * reduced motion. The files are fetched at once and decoded on the first press; a cue resumes the context inside the user's gesture.
+ * reduced motion. The files are decoded at once (an OfflineAudioContext needs no gesture), so even the first cue has
+ * them; the playing context is made on the first press, inside the user's gesture.
  * A browser without Web Audio, or one that cannot decode a file, simply stays silent.
  */
 export function createSound() {
@@ -25,19 +26,22 @@ export function createSound() {
   let context = null;
   /** @type {Map<string, AudioBuffer>} */
   const buffers = new Map();
-  const ids = [...new Set(Object.values(CUES).map(cue => cue.id))];
-  const files = typeof fetch === 'function' && typeof AudioContext === 'function'
-    ? ids.map(id => fetch(new URL(`./sfx/${id}.ogg`, import.meta.url)).then(response => response.arrayBuffer()))
-    : [];
-  files.forEach(file => file.catch(() => {}));
+  const supported = typeof fetch === 'function' && typeof AudioContext === 'function' && typeof OfflineAudioContext === 'function';
+  if (supported) {
+    // The kit's rate; a buffer source resamples to whatever rate the playing context runs at.
+    const decoder = new OfflineAudioContext(1, 1, 48000);
+    for (const id of new Set(Object.values(CUES).map(cue => cue.id))) {
+      fetch(new URL(`./sfx/${id}.ogg`, import.meta.url)).then(response => response.arrayBuffer())
+        .then(data => decoder.decodeAudioData(data)).then(buffer => buffers.set(id, buffer)).catch(() => {});
+    }
+  }
   return {
-    /** Call on the first press (pointerdown or keydown): makes the context and decodes the files before the first cue. */
+    /** Call on every press (pointerdown, pointerup, keydown): makes the context once, and resumes it. */
     prepare() {
-      if (!files.length) return;
-      if (!context) {
-        const ctx = context = new AudioContext();
-        files.forEach((file, i) => file.then(data => ctx.decodeAudioData(data)).then(buffer => buffers.set(ids[i], buffer)).catch(() => {}));
-      }
+      if (!supported) return;
+      context ??= new AudioContext();
+      // A touch grants the browser's permission on pointerup, not pointerdown; iOS also reports 'interrupted'.
+      if (context.state !== 'running') context.resume().catch(() => {});
     },
     /** @param {keyof typeof CUES} name */
     play(name) {

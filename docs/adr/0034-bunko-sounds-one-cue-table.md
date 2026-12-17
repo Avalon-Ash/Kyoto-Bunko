@@ -13,7 +13,7 @@
 - 開蓋的 `meetMs` 讀 `OPEN_DURATION` 的一半，因為蓋子用 smoothstep 緩動，最快的時候是一半；緩動或時長改了，這一項跟著改。
 - 音檔放在 `src/studies/toji/sfx/`，由 Vite 依 `new URL(..., import.meta.url)` 打包；執行時不讀音源庫。來源（id、kit 版本、來源 SHA-256、輸出檔名）記在同資料夾的 `README.md`。
 - 音效常開、沒有開關，只在手的操作後響（開蓋、合蓋、拖過換函門檻），不自動播放。減少動態（使用者暫停或系統設定）時不播，因為對位的動作也被跳過。
-- 音檔在文箱掛上時就下載；第一次在文箱上按下（`pointerdown`、`keydown`）時建立 AudioContext 並解碼。瀏覽器還沒允許出聲時，播放只在使用者手勢內（`navigator.userActivation.isActive`）要求恢復，手勢外的音直接略過，不排隊到下一次點擊才響。
+- 音檔在文箱掛上時就下載，並用 `OfflineAudioContext` 解碼（不需要手勢，第一次開蓋就有音）；第一次在文箱上按下時才建立播放用的 AudioContext；每次按下與放開（`pointerdown`、`pointerup`、`keydown`）都要求恢復，因為觸控要到 `pointerup` 才算使用者手勢。瀏覽器還沒允許出聲時，播放只在使用者手勢內（`navigator.userActivation.isActive`）要求恢復，手勢外的音直接略過，不排隊到下一次點擊才響。
 - 沒有 Web Audio 或解不開檔案的瀏覽器保持無聲，不顯示錯誤。
 
 ## 放棄的做法
