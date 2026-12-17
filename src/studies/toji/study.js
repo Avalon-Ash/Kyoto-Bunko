@@ -10,6 +10,7 @@ import {mountBackdrop,cabinetKeepout} from './backdrop.js';
 import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
+import {createSound} from './sound.js';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
 // Cabinet timings, distances and feel coefficients: feel.js (one table, read by the expressions below).
@@ -43,6 +44,9 @@ const canvas=/** @type {HTMLCanvasElement} */($('scene'));
 let language=options.language??'zh',night=options.night??true,flat=false,paused=options.paused??false,hover=false,visible=true,failed=false;
 const media=matchMedia('(prefers-reduced-motion: reduce)');
 const still=()=>paused||media.matches;
+// Sounds follow the motion: reduced motion skips the moves they meet, so it is silent too.
+const sound=createSound();
+const cue=(/** @type {keyof typeof import('./sound.js').CUES} */ name)=>{if(!still())sound.play(name);};
 let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,demoStart=0;
 let trails=[];
 let bookState='closed',bookProgress=0,bookTarget=0,bookReadyAt=0,gesture=null,returnFocus=null;
@@ -169,6 +173,7 @@ function syncTrack(offset=0){
   // Crossing the threshold is felt: the box checks for an instant and, where the device can, the hand feels a tick.
   canvas.style.scale=next&&!still()?String(FEEL.armedScale):'';
   if(next&&!still())navigator.vibrate?.(FEEL.armedVibrateMs);
+  if(next)cue('armed');
 }
 function syncNight(){root.classList.toggle('night',night);}
 function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h));}
@@ -260,7 +265,7 @@ function tick(time){
   if(bookProgress===1&&bookState==='opening'){bookState='unrolling';bookReadyAt=time+(still()?0:FEEL.unrollMs);syncBook();}
   if(bookState==='unrolling'&&(time>=bookReadyAt||still()))enterReading();
   if(destroyed)return;
-  if(bookProgress===0&&bookState==='closing'){bookState='closed';syncBook();returnFocus?.focus({preventScroll:true});}
+  if(bookProgress===0&&bookState==='closing'){bookState='closed';syncBook();cue('close');returnFocus?.focus({preventScroll:true});}
   const target=flat?FEEL.liftFlat:still()?FEEL.liftStill:autoPlaying?FEEL.liftEmbedded+Math.sin(idlePhase*FEEL.idleLiftFreq)*FEEL.idleLiftAmp:(hover||demoStart||bookState==='switching')?1:options.embedded?FEEL.liftEmbedded:FEEL.liftRest;
   const ease=1-Math.exp(-dt/FEEL.lightEaseMs);
   lift=still()?target:lift+(target-lift)*ease;
@@ -344,6 +349,8 @@ function openBook(trigger){
   resetZoom();
   returnFocus=trigger;bookState='opening';bookTarget=1;demoStart=0;trails=[];tx=ty=0;
   syncBook();
+  // shortcut: timed for a full opening from shut; reopening a half-closed lid comes sooner, the whoosh stays on its middle.
+  if(!failed)cue('open');
   if(still()||failed){bookProgress=1;enterReading();}
   schedule();
 }
@@ -434,6 +441,8 @@ listen(canvas,'wheel',e=>{
   const [fx,fy]=frac(e);setZoom(zoomTarget*Math.exp(-e.deltaY*(e.ctrlKey?FEEL.wheelPinchZoomRate:FEEL.wheelZoomRate)),fx,fy);
 },{passive:false});
 listen($('zoom-reset'),'click',()=>{resetZoom();canvas.focus({preventScroll:true});});
+// The first press on the box readies the sounds before its first cue.
+for(const type of ['pointerdown','keydown'])listen(canvas,type,sound.prepare);
 listen(canvas,'pointerdown',e=>{
   clearTimeout(lidTimer);lidTimer=0;
   if(e.pointerType==='touch'){
@@ -567,7 +576,7 @@ return {
     if(destroyed)return;destroyed=true;
     cancelTap();events.abort();intersection.disconnect();resize.disconnect();clearTimeout(ghostTimer);ghostAnimations.forEach(a=>a.cancel());ghosts.forEach(ghost=>ghost.remove());
     switchAnimation?.cancel();dragAnimation?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
-    dispose?.();backdrop.destroy();render=null;updateMesh=null;
+    dispose?.();backdrop.destroy();sound.destroy();render=null;updateMesh=null;
   },
 };
 }

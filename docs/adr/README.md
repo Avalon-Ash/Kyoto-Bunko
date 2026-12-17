@@ -103,3 +103,4 @@
 - [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作。
 - [0032 景點列表只有一個畫面、範圍判斷只有一處](0032-one-volume-surface-one-scope-predicate.md)：範圍只有區或全京都的一個標籤，判斷在 `src/lib/spot-scope.ts`；御秘帖結果與卡片標籤都開 `DetailView`，不另設蓋板；卷的範圍一格狀態、「歸、」回進入點。
 - [0033 卷從開啟它的捲軸或標籤展開](0033-volume-unrolls-from-what-opened-it.md) 記錄起點交接與展卷關鍵幀，以及首頁隨入場完成才卸載的規則。
+- [0034 文箱音效只有一張對位表，常開、減少動態時靜音](0034-bunko-sounds-one-cue-table.md)：哪個 SFX Kit 音在哪一刻播、怎麼對位只寫在 `sound.js` 的 `CUES`；音檔與素材帳在 `src/studies/toji/sfx/`；沒有開關，只在手的操作後響。
