@@ -91,7 +91,8 @@
 <!-- shared:folders 結束 -->
 
 <!-- shared:sfx 開始：由 C:\Git\_contracts\tools\sync-shared.mjs 產生，不要手改；正本 C:\Git\_contracts\shared\sfx.md -->
-- 音效來源：SFX Kit 1.0.0（CC0）。本機音源庫 `C:\Git\_ext\sfx-kit`，唯讀；讀不到該路徑的工作階段自行 clone 公開 repo `wyzowl/sfx-kit`。repo 只放用到的音檔（用全域 skill `sfx-kit` 的 `sfx-use` 轉 OGG），執行時不讀音源庫。
+- 音效來源：介面與提示音用 SFX Kit 1.0.0（CC0）。本機音源庫 `C:\Git\_ext\sfx-kit`，唯讀；讀不到該路徑的工作階段自行 clone 公開 repo `wyzowl/sfx-kit`。repo 只放用到的音檔（用全域 skill `sfx-kit` 的 `sfx-use` 轉 OGG），執行時不讀音源庫。
+- Kit 是影片與介面音效庫，沒有刀劍、弓弦、受擊、魔法、火、人聲；套件裡沒有同類音的事件就不換，不拿近似音湊。戰鬥類音包已下載在 `C:\Git\_asset_staging\audio_sfx\`（來源與授權見 FFT 的 `docs/ASSET_LEDGER.md` §1），用了照樣記帳。
 - 派工時把候選 id、`sync.at`、`under_voiceover_db` 寫進派工單。新增音檔要在素材帳記 id、kit 版本、來源 SHA-256、輸出檔名。
 <!-- shared:sfx 結束 -->
 
