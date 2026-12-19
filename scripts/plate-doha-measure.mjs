@@ -68,12 +68,12 @@ export function measureDoha(ward) {
   for (const p of parts) {
     const fine = lookOf(p.mat).fine;
     if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f, fine)), d: visible(f, fine), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
-    else if (p.kind === KIND.rock && p.mesh && /^rock-/.test(p.id)) rocks.push({id: p.id, area: p.fills.reduce((s, f) => s + area(f.d), 0), d: p.fills[0].d, centre: p.centre});
+    else if (p.kind === KIND.rock && /^rock-/.test(p.id)) rocks.push({id: p.id, area: p.fills.reduce((s, f) => s + area(f.d), 0), d: p.fills[0].d, centre: p.centre});
   }
   const clusters = [...new Set(pieces.map(p => p.cluster))];
   const taken = new Uint8Array(W * H), blankGrid = new Uint8Array(W * H);
   for (const q of pieces) fill(taken, q.d);
-  for (const p of parts) if (p.kind === KIND.rock && p.mesh && /^rock-/.test(p.id)) for (const f of p.fills) fill(taken, f.d);
+  for (const p of parts) if (p.kind === KIND.rock && /^rock-/.test(p.id)) for (const f of p.fills) fill(taken, f.d);
   // Everything else on the lid (halls, trees by their bounds, mist, water, inlay): not bare nashiji either.
   for (const p of parts) {
     if (PIECE_MATS.has(p.mat)) continue;
@@ -112,7 +112,9 @@ export function measureDoha(ward) {
       const near = cl => Math.min(...pieces.filter(q => q.cluster === cl).flatMap(q => q.d.map(v => Math.hypot(v[0] - r.centre[0], v[1] - r.centre[1]))));
       return clusters.every(o => near(c) <= near(o));
     }).length])),
-    largestPiece: +(Math.max(...pieces.map(q => q.area)) / LID * 100).toFixed(2),
+    // Of the shores: a far mountain is one picture as wide as its range.
+    largestPiece: +(Math.max(...pieces.filter(q => !q.far).map(q => q.area)) / LID * 100).toFixed(2),
+    farClusters: [...new Set(pieces.filter(q => q.far).map(q => q.cluster))],
     piecesAndRocksShare: +(takenCells / LID * 100).toFixed(1),
     bareShare: +(bare / LID * 100).toFixed(1),
     bareConnectedShare: +(biggest / Math.max(total, 1) * 100).toFixed(1),

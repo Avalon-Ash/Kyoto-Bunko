@@ -671,6 +671,9 @@ export const RELIEF_ATLAS_GLSL = `${RELIEF_PLANE_GLSL}
 // Sprinkled powder (maki-bokashi): c is how thick it lies; grain by grain where a grain is wider than a pixel, smooth beyond.
 const float K_RELIEF_GRAIN=1.6; // grains per plate unit
 const float K_RELIEF_FULL=.86; // the share of grains that lie where the powder is thickest: the ground always glints through
+// Light leaves a powder after several grains and loses some of the metal's colour on the way.
+const float K_RELIEF_PALE=.25;
+vec3 kyotoPowderPale(vec3 c){ return mix(c,vec3(max(c.r,max(c.g,c.b))),K_RELIEF_PALE); }
 float kyotoReliefPowder(vec2 rest){
   float c=kyotoReliefPlane(vReliefUv,1.).r;
   vec3 q=fract(vec3(floor(rest*K_RELIEF_GRAIN).xyx)*.1031); q+=dot(q,q.yzx+33.33);

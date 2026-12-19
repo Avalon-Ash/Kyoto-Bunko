@@ -20,16 +20,6 @@ function bankTuft(k, t, side, piece) {
   return relief('W_MINAMI', `stream-grass-${k}`, x - side * 2.5, z, {layer: 1, piece});
 }
 
-// The far range at the upper left, far to near. Why: the temple stands in the south of the city under a low line of hills; the lowest
-// reads as the far horizon, and the stream rises out of the foot of the near one.
-const RANGE = [
-  // 1 (blue-gold, the farthest) at the far left, beyond the hall's west end: a full arc with its peak toward the left
-  {ridge: [[-372, -122], [-358, -160], [-332, -186], [-296, -194], [-250, -184], [-206, -160], [-170, -128]], depth: 66, tone: 'blue'},
-  // 2 (gold) the tallest, right of the hall over the stream's head: the stream rises at its foot; the hall's roof lies in the saddle between 1 and 2
-  {ridge: [[0, -130], [16, -164], [44, -192], [84, -206], [122, -196], [152, -168], [170, -132]], depth: 66},
-  // 3 (gold) a small head in front of the first, at the lid's left edge
-  {ridge: [[-372, -100], [-358, -124], [-338, -142], [-312, -146], [-286, -136], [-266, -118], [-250, -100]], depth: 44},
-];
 /// The shores, far to near. Each outline is written round the piece as a few broad lobes (a big lobe 40-70 wide, a small one 15-25) with bays of different depths between.
 // The west is one group laid one over another (the hall's tongue; then the far pine's, the middle one, and the near arm that follows the water and holds the stone).
 const SHORES = [
@@ -61,7 +51,7 @@ const SHORES = [
   {p: [[46, 142], [45, 154], [41, 166], [38, 180], [37, 192], [44, 193], [48, 181], [51, 167], [54, 154], [55, 142]], tone: 'silver', seed: 50},
 ];
 /** The clusters, for the measuring and checking scripts. */
-const PIECES = {RANGE, SHORES};
+const PIECES = {SHORES};
 export {PIECES};
 
 export const minami = composition([
@@ -72,7 +62,7 @@ export const minami = composition([
   () => stream('stream', ...STREAM),
   () => shell('shell', [[14, -44, 4.2, 2], [-22, 34, 5, 5], [6, 96, 4.4, 8], [-12, 168, 5.6, 3]]),
   // Slot 1: mist and stones.
-  () => reliefMist('W_MINAMI', 'mist-hall', -286, -14),
+  () => reliefMist('W_MINAMI', 'mist-hall', -268, -14),
   () => reliefMist('W_MINAMI', 'mist-sky', 286, -160),
   () => reliefMist('W_MINAMI', 'mist-far', -60, -172),
   // The pieces that stand on the lid, far to near; their forms are reliefs/minami.json's.

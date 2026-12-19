@@ -19,13 +19,14 @@ for (const ward of dohaWards) test(`doha: ${ward} pieces keep the composition nu
   // Nakagyo is one shore of four long banks (plan §11.2): the cluster, piece-count, size and straight-run ranges are for the scattered wards.
   const shore = ward === 'W_NAKAGYO' || nineWards.has(ward);
   if (!shore) assert.ok(m.clusters >= 2 && m.clusters <= 4, `clusters ${m.clusters}`);
-  if (!shore) for (const [c, n] of Object.entries(m.piecesPerCluster)) assert.ok(n >= 3 && n <= 7, `${c}: ${n} pieces`);
+  if (!shore) for (const [c, n] of Object.entries(m.piecesPerCluster)) assert.ok(m.farClusters.includes(c) || n >= 3 && n <= 7, `${c}: ${n} pieces`);
   else if (!nineWards.has(ward)) assert.ok(m.pieces >= 2 && m.pieces <= 4, `shore pieces ${m.pieces}`);
   else if (flatWards[ward]) assert.ok(m.pieces >= flatWards[ward][0] && m.pieces <= flatWards[ward][1] && m.farHeads === 0, `shore pieces ${m.pieces}, mountain heads ${m.farHeads}`);
-  else assert.ok(m.pieces >= 6 && m.pieces <= 14 && m.farHeads >= 3, `mountain heads ${m.farHeads} and shore pieces ${m.pieces - m.farHeads}`);
+  else assert.ok(m.farHeads >= 1 && m.farHeads <= 2 && m.pieces - m.farHeads >= 4 && m.pieces - m.farHeads <= 11, `mountain heads ${m.farHeads} and shore pieces ${m.pieces - m.farHeads}`);
   for (const [c, n] of Object.entries(m.rocksPerCluster)) assert.ok(n <= 5, `${c}: ${n} rocks`);
   assert.equal(m.rocks, rockTotals[ward], `${ward} rock count`);
-  if (!shore) assert.ok(m.largestPiece <= 4, `largest piece ${m.largestPiece}%`);
+  if (!shore) assert.ok(m.largestPiece <= 4, // of the shores: a mountain is one picture (docs/adr/0035)
+    `largest piece ${m.largestPiece}%`);
   assert.ok(m.piecesAndRocksShare >= (ward === 'W_KAMIGYO' ? 0 : flatWards[ward] ? 12 : nineWards.has(ward) ? 15 : 20) && m.piecesAndRocksShare <= (flatWards[ward] ? 30 : 35), `taken ${m.piecesAndRocksShare}%`);
   assert.ok(m.bareShare >= 35 && m.bareConnectedShare >= 70, `bare ${m.bareShare}%, connected ${m.bareConnectedShare}%`);
   if (!shore) assert.ok(m.silverPieces >= 33.3, `silver ${m.silverPieces}% (far mountains excepted)`);
@@ -33,59 +34,22 @@ for (const ward of dohaWards) test(`doha: ${ward} pieces keep the composition nu
   const {parts} = preparePlate(PLATES[ward]());
   for (const id of ['palace-ground', 'inari-yama', 'ridge-far', 'bank-near', 'bank-gate']) assert.ok(!parts.some(p => p.id === id), `${ward} no longer has ${id}`);
 });
-test('doha: Inari-yama is one far mountain: no rocks on it, a low ridge, no cut gold, and a rock stands in the near land only', () => {
+test('Inari-yama is one far mountain: no rocks on it, and it lies flush', () => {
   const {parts} = preparePlate(PLATES.W_FUSHIMI());
-  const heads = parts.filter(p => p.mat === MAT.toyamaGold || p.mat === MAT.toyamaBlue).flatMap(p => p.fills);
-  assert.ok(heads.length >= 3 && heads.length <= 5 + 3, 'three to five heads on the mountain, and the far range');
-  for (const f of heads) { assert.ok(f.wedge && f.wedge.amp <= .2, 'a far mountain is raised only a little, at its ridge'); assert.ok(!f.kiri, 'and carries no cut gold'); }
-  for (const r of parts.filter(p => p.kind === KIND.rock && /^rock-/.test(p.id))) assert.ok(r.centre[1] > 20, `${r.id} is in the near land (z ${r.centre[1].toFixed(0)}), not on the mountain`);
+  const heads = parts.filter(p => p.mat === MAT.toyamaGold || p.mat === MAT.toyamaBlue);
+  assert.deepEqual(heads.map(p => p.id), ['range-far', 'inari']);
+  for (const h of heads) assert.ok(h.relief.powder && h.relief.rise === 0, `${h.id} is sprinkled powder, not a raised body`);
+  for (const r of parts.filter(p => p.kind === KIND.rock)) assert.ok(r.centre[1] > 20, `${r.id} is in the near land (z ${r.centre[1].toFixed(0)}), not on the mountain`);
 });
 
-test('scope fence: part counts per ward, and which parts of Fushimi and Higashiyama are explicit meshes', () => {
-  // Scope fence: part counts per ward. R5a/R5b added the attached scenes to every ward; patina P3b split the coral
-  // leaves, the fire of the 大, the silver petals and the dew of shell into parts of their own (one part per material).
-  const expectedCounts = {W_MINAMI: 57, W_UKYO: 29, W_NISHIKYO: 34, W_YAMASHINA: 39, W_FUSHIMI: 46, W_KITA: 32, W_KAMIGYO: 42, W_SAKYO: 37, W_NAKAGYO: 45, W_HIGASHIYAMA: 31, W_SHIMOGYO: 36};
+test('scope fence: part counts per ward, and everything that stands is a relief piece', () => {
+  // 2026-12-19 (docs/adr/0035): the drawn forms gave way to pictures' height maps; one picture is one part, or one per storey of a tower.
+  const expectedCounts = {W_MINAMI: 28, W_FUSHIMI: 28, W_HIGASHIYAMA: 19, W_KITA: 16, W_UKYO: 17, W_NISHIKYO: 18, W_SAKYO: 17, W_KAMIGYO: 21, W_SHIMOGYO: 17, W_NAKAGYO: 20, W_YAMASHINA: 20};
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], ward);
-    // W_MINAMI 55 -> 58 (2026-12-09, plan 2026-12-06-rocks-v4 §5.2): three tufts of grass at the rocks' feet.
-    // 58 -> 57 (2026-12-19): pine-a is a relief piece, its foliage one part instead of two.
-  assert.equal(parts.length, expectedCounts[ward], `${ward} part count`);
-  }
-
-  const fushimi = preparePlate(PLATES.W_FUSHIMI()).parts;
-  for (const p of fushimi) {
-    // Scope fence (p1, widened by p2): torii and the rōmon are explicit meshes; the rest of Fushimi is not migrated yet.
-    const isTorii = p.id === 'torii' || p.id === 'torii-lip' || p.id.startsWith('gate-');
-    if (isTorii || p.id.startsWith('romon-') || p.kind === KIND.rock) {
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} has mesh`);
-      assert.equal(p.thick, 0, `${p.id} thick is 0`);
-    } else if (/^(kitsune-(stone|body)|uguisu-)/.test(p.id)) {
-      // Scope fence widened by R2: the fox and the uguisu are low-relief meshes.
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} has mesh`);
-    } else if (/^torii-lantern-/.test(p.id) && !p.id.includes('-glow')) {
-      // Scope fence widened by R5a: the stone lantern at the great torii is a mesh (their glow chips stay ground).
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} has mesh`);
-    } else {
-      assert.equal(p.mesh, undefined, `${p.id} is not migrated`);
-    }
-  }
-  assert.equal(fushimi.find(p => p.id === 'torii-lip').motionWith, 'torii');
-
-  const higashiyama = preparePlate(PLATES.W_HIGASHIYAMA()).parts;
-  for (const p of higashiyama) {
-    // Scope fence (p1, widened by p2): the stage and the hondō on it are explicit meshes.
-    if (p.id === 'butai-frame' || p.id === 'butai-deck' || p.id.startsWith('hondo-') || p.kind === KIND.rock) {
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} has mesh`);
-      assert.equal(p.thick, 0, `${p.id} thick is 0`);
-    } else if (p.id.startsWith('uguisu-')) {
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} has mesh (R2)`);
-    } else {
-      assert.equal(p.mesh, undefined, `${p.id} is not migrated`);
-    }
-    if (p.group === 'butai' && p.id !== 'butai-frame') {
-      assert.equal(p.motionWith, 'butai-frame', `${p.id} follows butai-frame`);
-    }
+    assert.equal(parts.length, expectedCounts[ward], `${ward} part count`);
+    for (const p of parts) assert.equal(Boolean(p.relief), p.layer > 0, `${ward} ${p.id}: the ground is drawn, the rest is a relief piece`);
   }
 });
 

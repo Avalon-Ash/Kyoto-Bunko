@@ -5,7 +5,7 @@ import {dohaWards, nineWards} from './lib/plate-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.js';
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
-import {KIND, MAT, PLATE, roof, storey, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
+import {KIND, MAT, PLATE, hall, roof, storey, stampedPine, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
 import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../src/studies/toji/plate/box.js';
 import {similar} from './plate-doha-similar.mjs';
@@ -25,8 +25,12 @@ const inside = ([x, z], polygon) => {
 /** rock-<name>[-s] belongs to the group <name> (or to its other rock): laid against it on purpose, so the two may touch. */
 // A crag may also stand against something its name does not say (docs/plans/2026-11-16-doha.md §11.3: a rock lies against what it leans on; the rock is not moved off it to pass a test).
 const LEANS_ON = {'rock-torii-foot': ['pine-a'], 'rock-fox-seat': ['kitsune', 'pine-b']};
-const belongsTo = (a, b) => [[a, b], [b, a]].some(([r, g]) => /^rock-/.test(r) && (r.startsWith(`rock-${g}`) || LEANS_ON[r]?.includes(g) || (/^rock-/.test(g) && r.replace(/-s$/, '') === g.replace(/-s$/, ''))));
-test('P3b compositions keep their margins and both bird feet on a solid carrier', () => {
+// The six halls of the Ninomaru palace really join corner to corner in a staggered row.
+const ONE_PALACE = /^ninomaru-\d$/;
+const belongsTo = (a, b) => ONE_PALACE.test(a) && ONE_PALACE.test(b) || [[a, b], [b, a]].some(([r, g]) => /^rock-/.test(r) && (r.startsWith(`rock-${g}`) || LEANS_ON[r]?.includes(g) || (/^rock-/.test(g) && r.replace(/-s$/, '') === g.replace(/-s$/, ''))));
+/** What stands on the lid, and so needs room: not the ground, mist, sprinkled mountains or a flush inlay (fallen leaves, steps). */
+const stands = p => p.layer > 0 && p.kind !== KIND.mist && p.kind !== KIND.still && !p.relief?.powder;
+test('P3b compositions keep their margins', () => {
   for (const ward of p3bWards.filter(hasPlate)) {
     const {parts} = preparePlate(PLATES[ward]());
     for (const p of parts) {
@@ -36,14 +40,8 @@ test('P3b compositions keep their margins and both bird feet on a solid carrier'
         assert.ok(Math.abs(x) <= PLATE.halfW + bleed.x && Math.abs(z) <= PLATE.halfH + bleed.z, `${ward}: ${p.id} stays within the picture`);
       }
     }
-    for (const bird of parts.filter(p => p.kind === KIND.bird)) {
-      const carriers = parts.filter(p => p.group === bird.attach && (p.layer === 3 || p.id.includes('roof')));
-      for (const line of bird.lines.slice(-2)) {
-        assert.ok(carriers.some(p => p.fills.some(f => inside(line.d.at(-1), f.d))), `${ward}: ${bird.id} has a supported foot`);
-      }
-    }
     const groups = new Map();
-    for (const p of parts.filter(p => p.layer > 0 && p.kind !== KIND.mist)) {
+    for (const p of parts.filter(p => stands(p) && !/grass|reeds/.test(p.id))) { // undergrowth may grow close, as long as it does not touch
       const key = p.attach ?? p.group, a = groups.get(key), b = p.bounds;
       groups.set(key, a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b);
     }
@@ -123,7 +121,7 @@ test('every redrawn ward is a valid plate', () => {
     // if another solid's foot stood inside that patch, one would pass through the other whenever only one is awake.
     const solids = new Map();
     for (const p of parts) {
-      if (p.layer === 0 || p.kind === KIND.mist || p.relief?.powder) continue;
+      if (!stands(p)) continue;
       const key = p.attach ?? p.group, b = solids.get(key);
       solids.set(key, b ? [Math.min(b[0], p.bounds[0]), Math.min(b[1], p.bounds[1]), Math.max(b[2], p.bounds[2]), Math.max(b[3], p.bounds[3])] : [...p.bounds]);
     }
@@ -160,7 +158,7 @@ const run = (life, seconds, input, from = 0) => { let out; for (let t = 0; t < s
 
 test('parts lie low when no one is there and stand when the light comes', () => {
   const parts = plate(), life = createLife(parts);
-  const roof = parts.find(p => p.id === 'pagoda-roof-0'), far = parts.find(p => p.id === 'pine-a-trunk');
+  const roof = parts.find(p => p.id === 'pagoda-0'), far = parts.find(p => p.id === 'pine-a');
   const asleep = run(life, 3, {light: null, presence: 0});
   assert.ok(Math.abs(asleep.a[roof.index * 4 + 1] - STAND_REST) < .02, 'at rest the pagoda keeps only its resting lean');
   const dim = asleep.a[roof.index * 4 + 2];   // update() reuses its arrays
@@ -174,13 +172,13 @@ test('parts lie low when no one is there and stand when the light comes', () => 
 
 test('a tower wakes from the ground up', () => {
   const parts = plate(), life = createLife(parts);
-  const low = parts.find(p => p.id === 'pagoda-roof-0'), high = parts.find(p => p.id === 'pagoda-roof-4');
+  const low = parts.find(p => p.id === 'pagoda-0'), high = parts.find(p => p.id === 'pagoda-4');
   const out = run(life, .35, {light: [176, 40]});
-  assert.ok(out.a[low.index * 4 + 1] > out.a[high.index * 4 + 1] + .02, 'the lowest roof leads the highest');
+  assert.ok(out.a[low.index * 4 + 1] > out.a[high.index * 4 + 1] + .02, 'the lowest storey leads the highest');
 });
 
 test('a flat lid and reduced motion', () => {
-  const parts = plate(), life = createLife(parts), roof = parts.find(p => p.id === 'pagoda-roof-0'), leaf = parts.find(p => p.id === 'pine-a-leaf-0');
+  const parts = plate(), life = createLife(parts), roof = parts.find(p => p.id === 'pagoda-0'), leaf = parts.find(p => p.id === 'pine-a');
   const flat = run(life, 3, {light: roof.centre, lift: .025});
   assert.ok(flat.a[roof.index * 4 + 1] < .01, 'with the relief turned off nothing stands');
   const still = createLife(parts);
@@ -198,15 +196,15 @@ test('a flat lid and reduced motion', () => {
 
 test('dwelling on a part makes it answer once; the bird changes perch', () => {
   const parts = plate(), life = createLife(parts);
-  const lamp = parts.find(p => p.id === 'kondo-wall-lamp'), wall = parts.find(p => p.id === 'kondo-wall');
-  const maps = Array.from({length: LAYERS}, () => new Uint8Array(1)); maps[2][0] = wall.index;
-  const input = {light: wall.centre, maps, mapW: 1, mapH: 1};
+  const hall = parts.find(p => p.id === 'kondo');
+  const maps = Array.from({length: LAYERS}, () => new Uint8Array(1)); maps[2][0] = hall.index;
+  const input = {light: hall.centre, maps, mapW: 1, mapH: 1};
   let out = run(life, (DWELL_MS - 100) / 1000, input);
-  assert.equal(out.a[lamp.index * 4 + 3], 0, 'not yet');
+  assert.equal(out.a[hall.index * 4 + 3], 0, 'not yet');
   out = run(life, .3, input, DWELL_MS - 100);
-  assert.ok(out.a[lamp.index * 4 + 3] > .5, 'the hall lights its windows');
+  assert.ok(out.a[hall.index * 4 + 3] > .5, 'the hall glows');
   out = run(life, 6, input, DWELL_MS + 200);
-  assert.ok(out.a[lamp.index * 4 + 3] < .05, 'and the light fades; resting there does not ask again');
+  assert.ok(out.a[hall.index * 4 + 3] < .05, 'and the light fades; resting there does not ask again');
 
   const birds = parts.filter(p => p.kind === KIND.bird);
   out = run(life, 2, {light: null, presence: 0}, 10000);
@@ -284,30 +282,6 @@ test('vocab builders reject invalid counts, mismatched widths, and empty arrays'
   assert.throws(() => steppingStones('ss', []), /steppingStones.*points/);
 });
 
-test('all trees use finite limbs and bounded stamps, without inflated crown geometry', async () => {
-  const {stampOutline} = await import('../src/studies/toji/plate/stamps.js');
-  const {limbMesh,stampInstances} = await import('../src/studies/toji/plate/limbs.js');
-  for (const [ward,build] of Object.entries(PLATES)) {
-    const {parts,errors}=preparePlate(build()); assert.deepEqual(errors,[]);
-    const trees=parts.filter(p=>p.kind===KIND.pine&&!p.relief);
-    assert.ok(trees.length>0,ward);
-    for (const p of trees) {
-      assert.ok(Array.isArray(p.limbs)&&Array.isArray(p.stamps),p.id);
-      assert.equal(p.thick,0,'tree geometry cannot feed the pillow height');
-      for(const l of p.limbs) for(const point of l.points) {
-        assert.ok(point.every(Number.isFinite)); assert.ok(point[2]>0&&point[2]<=30);
-      }
-      for(const s of p.stamps) {
-        assert.ok(s.w>=1&&s.w<=160&&s.h>=1&&s.h<=160);
-        assert.ok(Object.values(MAT).includes(s.mat));
-        for(const [x,z] of stampOutline(s)) assert.ok(Math.abs(x)<=PLATE.halfW&&Math.abs(z)<=PLATE.halfH,ward+': '+p.id+' stamp stays on lid');
-      }
-    }
-    assert.ok(limbMesh(trees).every(Number.isFinite));assert.ok(stampInstances(trees).every(Number.isFinite));
-    assert.ok(parts.length<MAX_PARTS);
-  }
-});
-
 test('a relief piece stays on the lid and in its atlas, and packs its channel, height and material', async () => {
   const {reliefsByMaterial, reliefAtlasUrl} = await import('../src/studies/toji/plate/reliefs.js');
   let seen = 0;
@@ -339,25 +313,24 @@ test('a four-unit twig keeps its actual width and elliptical height without a bl
   assert.ok(Math.abs(Math.max(...ys)-2*LIMB_HEIGHT)<1e-6);assert.equal(Math.min(...ys),0);
 });
 
-test('both bird feet rest inside actual branches in all migrated wards', () => {
-  for(const [ward,build] of Object.entries(PLATES)) {
-    const {parts}=preparePlate(build());
-    for(const bird of parts.filter(p=>p.kind===KIND.bird&&p.treeRider)) {
-      const wood=parts.filter(p=>p.group===bird.attach&&p.perch&&p.order===0);
-      assert.ok(wood.length>0);
-      for(const line of bird.lines.slice(-2)) assert.ok(wood.some(p=>p.fills.some(f=>inside(line.d.at(-1),f.d))),ward+': '+bird.id+' foot is on wood, not a bounding box');
-    }
-    const life=createLife(parts),state=run(life,3,{light:[-200,130]});
-    for(const p of parts.filter(p=>p.treeRider||p.perch&&p.order>0)) {
-      const carrier=parts.find(t=>t.group===(p.attach??p.group)&&t.perch&&t.order===0);
-      assert.equal(state.a[p.index*4],state.a[carrier.index*4],'shared sway');
-      assert.equal(state.a[p.index*4+1],state.a[carrier.index*4+1],'shared hinge');
+test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', () => {
+  for (const [ward, build] of Object.entries(PLATES)) {
+    const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird);
+    const state = run(createLife(parts), 3, {light: [-200, 130]});
+    for (const bird of birds) {
+      const tree = parts.find(p => p.group === bird.attach && p.perch);
+      assert.ok(bird.treeRider && tree, `${ward}: ${bird.id} rides a tree`);
+      const [x, z] = tree.perch, [x0, z0, x1, z1] = bird.bounds;
+      assert.ok(x > x0 && x < x1 && Math.abs(z1 - z) < (z1 - z0) / 4, `${ward}: ${bird.id} has its foot on the perch`);
+      const [tx0, tz0, tx1, tz1] = tree.bounds;
+      assert.ok(x > tx0 && x < tx1 && z > tz0 && z < tz1, `${ward}: the perch is in the tree`);
+      for (const k of [0, 1]) assert.equal(state.a[bird.index * 4 + k], state.a[tree.index * 4 + k], `${ward}: ${bird.id} moves with its tree`);
     }
   }
 });
 
 test('preparePlate rejects malformed tree geometry before GPU upload', () => {
-  const tree=PLATES.W_MINAMI().find(p=>p.limbs?.length);
+  const tree=stampedPine('t',0,0,90,1).find(p=>p.limbs?.length);
   assert.match(preparePlate([{...tree,limbs:[{points:[[0,0,NaN],[0,2,1]]}]}]).errors.join(),/bad limb/);
   assert.match(preparePlate([{...tree,stamps:[{x:0,z:0,w:0,h:10,turn:0,offset:3,relief:.3,cell:2,mat:MAT.gold}]}]).errors.join(),/bad stamp/);
 });
@@ -530,78 +503,6 @@ test('preparePlate validates mesh/motionWith and preserves all 11 wards without 
 
 });
 
-test('life syncs butai rigidGroup motion while keeping materials independent, and packMeshes produces valid GPU data', async () => {
-  const {packMeshes} = await import('../src/studies/toji/plate/mesh-geometry.js');
-  const hParts = preparePlate(PLATES.W_HIGASHIYAMA()).parts;
-  const life = createLife(hParts);
-  const frame = hParts.find(p => p.id === 'butai-frame');
-  const followers = hParts.filter(p => p.group === 'butai' && p.id !== 'butai-frame');
-  assert.equal(followers.length, 5);
-
-  // Wake near one end of hondo so distances differ across members
-  const awake = run(life, 1.2, {light: [40, 10]});
-  for (const f of followers) {
-    assert.equal(awake.a[f.index * 4], awake.a[frame.index * 4], `${f.id} sway matches frame`);
-    assert.equal(awake.a[f.index * 4 + 1], awake.a[frame.index * 4 + 1], `${f.id} stand matches frame`);
-    assert.equal(awake.b[f.index * 4], awake.b[frame.index * 4], `${f.id} dx matches frame`);
-    assert.equal(awake.b[f.index * 4 + 1], awake.b[frame.index * 4 + 1], `${f.id} dz matches frame`);
-    assert.equal(awake.b[f.index * 4 + 2], awake.b[frame.index * 4 + 2], `${f.id} lift matches frame`);
-  }
-  const roof = hParts.find(p => p.id === 'hondo-roof');
-  const lamp = hParts.find(p => p.id === 'hondo-wall-lamp');
-  // At low light far from the group, each part keeps its own breathing phase in a.z (rise)
-  const dimOut = run(life, .5, {light: [-320, 180], presence: .2}, 1500);
-  assert.notEqual(dimOut.a[lamp.index * 4 + 2], dimOut.a[frame.index * 4 + 2], 'rise stays per-part');
-
-  // After act(), lift and glow behave properly without splitting the rigid group
-  assert.equal(life.act(roof.index, 2000), true);
-  const acted = run(life, .2, {light: [40, 10]}, 2000);
-  for (const f of followers) {
-    assert.equal(acted.b[f.index * 4 + 2], acted.b[frame.index * 4 + 2], `${f.id} lift stays synced after act`);
-    assert.ok(acted.a[f.index * 4 + 3] > 0, `${f.id} glow wakes on act`);
-  }
-
-  // Under still: true, all motion channels zero while wake still answers light
-  const stillLife = createLife(hParts);
-  const stillOut = stillLife.update(1 / 60, {time: 5000, light: lamp.centre, presence: 1, still: true, lift: 1});
-  for (const f of [frame, ...followers]) {
-    assert.equal(stillOut.a[f.index * 4], 0);
-    assert.equal(stillOut.a[f.index * 4 + 1], 0);
-    assert.equal(stillOut.b[f.index * 4], 0);
-    assert.equal(stillOut.b[f.index * 4 + 1], 0);
-    assert.equal(stillOut.b[f.index * 4 + 2], 0);
-  }
-  assert.ok(stillOut.a[lamp.index * 4 + 2] > .5);
-
-  // Verify packed mesh buffers for Fushimi & Higashiyama
-  for (const ward of ['W_FUSHIMI', 'W_HIGASHIYAMA']) {
-    const parts = preparePlate(PLATES[ward]()).parts;
-    const meshParts = parts.filter(p => p.mesh);
-    const buf = packMeshes(meshParts);
-    assert.ok(buf instanceof Float32Array && buf.length > 0 && buf.length % PART_VERTEX.stride === 0);
-    for (let i = 0; i < buf.length; i++) assert.ok(Number.isFinite(buf[i]));
-    let cursor = 0;
-    for (const p of meshParts) {
-      for (const chunk of p.mesh) {
-        const count = chunk.vertices.length / 8;
-        for (let k = 0; k < count; k++) {
-          const base = (cursor + k) * PART_VERTEX.stride;
-          assert.equal(buf[base + PART_VERTEX.owner], p.index);
-          assert.equal(buf[base + PART_VERTEX.owner + 1], Math.fround(p.foot));
-          assert.equal(buf[base + PART_VERTEX.owner + 2], Math.fround(p.anchor[0]));
-          assert.equal(buf[base + PART_VERTEX.owner + 3], Math.fround(p.anchor[1]));
-          assert.equal(buf[base + PART_VERTEX.style], Math.fround(p.hinge));
-          assert.equal(buf[base + PART_VERTEX.mat], chunk.mat);
-          assert.equal(buf[base + PART_VERTEX.flag], 0);
-          assert.equal(buf[base + PART_VERTEX.bias], Math.fround(p.bias));
-        }
-        cursor += count;
-      }
-    }
-    assert.equal(cursor, buf.length / PART_VERTEX.stride);
-  }
-});
-
 test('torii post ribbons and kakezukuri deck front band exist at true surface heights', async () => {
   const {torii} = await import('../src/studies/toji/plate/vocab.js');
   const yBounds = v => {
@@ -630,12 +531,6 @@ test('torii post ribbons and kakezukuri deck front band exist at true surface he
     }
   }
 
-  const fushimiGates = preparePlate(PLATES.W_FUSHIMI()).parts.filter(p => p.id === 'torii' || p.id.startsWith('gate-'));
-  assert.equal(fushimiGates.length, 6);
-  for (const g of fushimiGates) {
-    assert.equal(g.mesh.filter(c => c.mat === MAT.hyomonGold).length, 3, `${g.id} retains all 3 gold bands`);
-  }
-
   const [, deck] = kakezukuri('butai', -40, 252, -8, 104, {posts: 8, ties: 3});
   assertValidMeshChunks(deck.mesh);
   const silverBands = deck.mesh.filter(c => c.mat === MAT.hyomonSilver);
@@ -645,8 +540,6 @@ test('torii post ribbons and kakezukuri deck front band exist at true surface he
   assert.ok(Math.abs(sb.minZ - (-7.35)) < 1e-5 && Math.abs(sb.maxZ - (-6.65)) < 1e-5, 'deck front band z width .7 at zDeck+1');
   assert.ok(Math.abs(sb.minY - 10) < 1e-5 && Math.abs(sb.maxY - 10.15) < 1e-5, 'deck front band sits on y=10 with .15 thickness');
 
-  const hDeck = preparePlate(PLATES.W_HIGASHIYAMA()).parts.find(p => p.id === 'butai-deck');
-  assert.equal(hDeck.mesh.filter(c => c.mat === MAT.hyomonSilver).length, 1, 'W_HIGASHIYAMA butai-deck keeps front silver band');
 });
 
 // ---- p2: roofed buildings as explicit meshes -------------------------------------------------------------------
@@ -761,42 +654,6 @@ test('p2 openings are real holes: galleries, romon and sanmon show the ground; k
   }
 });
 
-test('p2 pagoda: five storeys that each move as one, nine separate rings, a long sorin inside the plate', () => {
-  const parts = preparePlate(PLATES.W_MINAMI()).parts, top = 128 - 17 - 4 * 40 - 25;
-  const walls = parts.filter(p => /^pagoda-wall-\d$/.test(p.id));
-  assert.equal(walls.length, 5);
-  assert.deepEqual(walls.map(p => p.order), [1, 2, 3, 4, 5]);
-  for (let i = 0; i < 5; i++) {
-    for (const id of [`pagoda-wall-${i}-lamp`, `pagoda-roof-${i}`, `pagoda-roof-${i}-lip`]) {
-      assert.equal(parts.find(p => p.id === id).motionWith, `pagoda-wall-${i}`, `${id} moves with its storey`);
-    }
-  }
-  const fin = parts.find(p => p.id === 'pagoda-finial');
-  assert.equal(fin.motionWith, 'pagoda-wall-4');
-  const rings = fin.fills.filter(f => f.d.length === 4 && Math.abs(f.d[2][1] - f.d[0][1] - 1.1) < 1e-6).map(f => f.d[0][1]).sort((a, b) => a - b);
-  assert.equal(rings.length, 9);
-  for (let i = 1; i < rings.length; i++) assert.ok(rings[i] - rings[i - 1] - 1.1 >= 4.8, 'rings keep a real gap');
-  let zMin = Infinity;
-  for (const c of fin.mesh) for (let i = 2; i < c.vertices.length; i += 8) zMin = Math.min(zMin, c.vertices[i]);
-  assert.ok(Math.abs(zMin - (top - 90)) < .01, 'tip at top - 90');
-  assert.ok(zMin > -PLATE.halfH, 'sorin stays on the plate');
-
-  const life = createLife(parts), byId = id => parts.find(p => p.id === id), light = byId('pagoda-wall-0').centre;
-  const seen = [];
-  let clock = 0;
-  for (const dt of [1 / 60, .15, .2, .35, .8, 1.5]) {
-    const out = run(life, dt, {light}, clock);
-    clock += dt * 1000;
-    for (let i = 0; i < 5; i++) {
-      const w = byId(`pagoda-wall-${i}`), r = byId(`pagoda-roof-${i}`);
-      assert.ok(Number.isFinite(out.a[w.index * 4 + 1]));
-      assert.equal(out.a[r.index * 4 + 1], out.a[w.index * 4 + 1], `storey ${i} roof stands with its wall`);
-    }
-    seen.push([0, 4].map(i => out.a[byId(`pagoda-wall-${i}`).index * 4 + 1]));
-  }
-  assert.ok(seen.some(([low, high]) => low > high + 1e-4), 'the lowest storey stands before the top one');
-});
-
 test('meshLantern builds accurate proportions, recessed window, 6-faceted cap, and rejects non-positive scale', async () => {
   const {meshLantern} = await import('../src/studies/toji/plate/lantern-mesh.js');
   const boundsOf = chunks => {
@@ -884,87 +741,6 @@ test('meshLantern builds accurate proportions, recessed window, 6-faceted cap, a
   assert.throws(() => meshLantern('bad', 0, 0, NaN), /scale/);
 });
 
-test('all three ward lanterns migrate to rigidGroup mesh while keeping part counts, motion sync, and deterministic glow', async () => {
-  const {lantern, rand} = await import('../src/studies/toji/plate/vocab.js');
-
-  /** @type {[keyof typeof PLATES, number, string[]][]} */
-  /** @type {[string, number, string[]][]} */
-  const wardLanterns = [
-    ['W_NISHIKYO', 34, ['shore-lantern']], // 34: R5b added the Katsura fence
-    ['W_YAMASHINA', 39, ['west-lantern', 'east-lantern']], // 39: R5b added the stair-foot grass, P3b the coral leaves; the nine-wards run replaced the ground and hill by two heads' parts and the banks
-  ];
-  for (const [ward, count, ids] of wardLanterns) {
-    const {parts, errors} = preparePlate(PLATES[ward]());
-    assert.deepEqual(errors, [], ward);
-    assert.equal(parts.length, count, `${ward} part count unchanged`);
-
-    const life = createLife(parts);
-    for (const id of ids) {
-      const stone = parts.find(p => p.id === `${id}-stone`);
-      const cap = parts.find(p => p.id === `${id}-cap`);
-      const light = parts.find(p => p.id === `${id}-light`);
-      const glow = parts.find(p => p.id === `${id}-glow-gold`);
-      assert.ok(stone && cap && light && glow, `${ward}: ${id} has all 4 parts`);
-      for (const p of [stone, cap, light]) {
-        assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${p.id} uses mesh`);
-        assert.equal(p.thick, 0);
-        assert.equal(p.bias, 0);
-        assert.equal(p.reach, .6);
-      }
-      assert.equal(stone.rigidGroup, true);
-      assert.equal(cap.motionWith, stone.id);
-      assert.equal(light.motionWith, stone.id);
-      assert.equal(glow.kind, KIND.still);
-      assert.equal(glow.layer, 0);
-      assert.equal(glow.mesh, undefined);
-
-      const awake = run(life, 1.2, {light: stone.centre});
-      for (const f of [cap, light]) {
-        assert.equal(awake.a[f.index * 4], awake.a[stone.index * 4], `${f.id} sway matches stone`);
-        assert.equal(awake.a[f.index * 4 + 1], awake.a[stone.index * 4 + 1], `${f.id} stand matches stone`);
-        assert.equal(awake.b[f.index * 4], awake.b[stone.index * 4], `${f.id} dx matches stone`);
-        assert.equal(awake.b[f.index * 4 + 1], awake.b[stone.index * 4 + 1], `${f.id} dz matches stone`);
-        assert.equal(awake.b[f.index * 4 + 2], awake.b[stone.index * 4 + 2], `${f.id} lift matches stone`);
-      }
-
-      assert.equal(life.act(stone.index, 2000), true);
-      const acted = run(life, .2, {light: stone.centre}, 2000);
-      for (const f of [cap, light]) {
-        assert.equal(acted.b[f.index * 4 + 2], acted.b[stone.index * 4 + 2], `${f.id} lift stays synced after act`);
-        assert.ok(acted.a[f.index * 4 + 3] > 0, `${f.id} glow wakes after act`);
-      }
-
-      const stillLife = createLife(parts);
-      const stillOut = stillLife.update(1 / 60, {time: 5000, light: light.centre, presence: 1, still: true, lift: 1});
-      for (const f of [stone, cap, light]) {
-        assert.equal(stillOut.a[f.index * 4], 0);
-        assert.equal(stillOut.a[f.index * 4 + 1], 0);
-        assert.equal(stillOut.b[f.index * 4], 0);
-        assert.equal(stillOut.b[f.index * 4 + 1], 0);
-        assert.equal(stillOut.b[f.index * 4 + 2], 0);
-      }
-      assert.ok(stillOut.a[light.index * 4 + 2] > .5, `${light.id} still wakes under light`);
-    }
-  }
-
-  // Deterministic scatter glow fills match original scatter(seed=5, count=16, cx=x, cz=z+20*s, rx=46*s, rz=16*s, size=2.8)
-  const sample = lantern('det-lantern', 246, 171, .9);
-  assert.deepEqual(sample.map(p => p.id), ['det-lantern-stone', 'det-lantern-cap', 'det-lantern-light', 'det-lantern-glow-gold']);
-  const glow = sample[3];
-  assert.equal(glow.fills.length, 16);
-  const r = rand(5);
-  const clamp = (v, m) => Math.max(-m, Math.min(m, v));
-  const expected = [];
-  for (let i = 0; i < 16; i++) {
-    const a = r() * 6.283, q = Math.pow(r(), .7), R = 2.8 * (.75 + r() * .6), m = R + 2;
-    const gx = clamp(246 + Math.cos(a) * (46 * .9) * q, PLATE.halfW - m);
-    const gz = clamp(171 + 20 * .9 + Math.sin(a) * (16 * .9) * q, PLATE.halfH - m);
-    const turn = r() * 6.283;
-    expected.push([0, 1, 2, 3].map(k => [gx + Math.cos(turn + k * 1.5708) * R, gz + Math.sin(turn + k * 1.5708) * R]));
-  }
-  assert.deepEqual(glow.fills.map(f => f.d), expected, 'glow fills match deterministic scatter output');
-});
-
 test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.5*s embedment and no top protrusion', async () => {
   const {meshLantern} = await import('../src/studies/toji/plate/lantern-mesh.js');
   const rayH = (chunks, px, py, cz, s) => {
@@ -1045,9 +821,8 @@ test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.
 
 // ---- three.js renderer (T0–T1): pure data checks. The WebGL side is checked by screenshots (.claude/dispatch/shot.mjs). ----
 import {existsSync, readFileSync} from 'node:fs';
-import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
-import {packMeshes, PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
-import {limbMesh, stampInstances, STAMP_INSTANCE} from '../src/studies/toji/plate/limbs.js';
+import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
+import {PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
 import {createThreeRenderer} from '../src/studies/toji/plate/three-renderer.js';
 
 test('three: every MAT has a material entry with sane physical parameters', () => {
@@ -1079,22 +854,6 @@ test('three: life state packs into one float texture, row 0 = a, row 1 = b', () 
   assert.equal(out[3 * 4 + 1], .5, 'part 3 stand sits at texel 3 of row 0');
   assert.equal(out[STATE_WIDTH * 4 + 3 * 4 + 2], 7, 'part 3 lift sits at texel 3 of row 1');
   assert.throws(() => packLifeState(new Float32Array(3), life.b));
-});
-
-test('three: part meshes regroup by material without losing a vertex', () => {
-  for (const ward of Object.keys(PLATES)) {
-    const {parts} = preparePlate(PLATES[ward]());
-    const total = packMeshes(parts.filter(p => p.mesh)).length / PART_VERTEX.stride, groups = meshesByMaterial(parts);
-    let n = 0;
-    for (const [mat, data] of groups) {
-      assert.ok(MATERIALS[mat], `${ward}: mesh material ${mat} is in the table`);
-      assert.equal(data.length % PART_VERTEX.stride, 0);
-      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'style.y carries the material');
-      n += data.length / PART_VERTEX.stride;
-    }
-    assert.equal(n, total, `${ward}: vertex count`);
-    assert.ok(total > 0, `${ward}: has meshes`);
-  }
 });
 
 test('three: renderer factory has the plate renderer entry point', () => {
@@ -1151,42 +910,6 @@ test('three: part motion shader reads groundY from soft/ident maps and renderer 
   assert.match(src, /import\(\s*'\.\/plate\/three-renderer\.js'\s*\)/);
 });
 
-test('three: tree limbs and stamps regroup by material without losing a vertex or stamp', () => {
-  for (const ward of Object.keys(PLATES)) {
-    const {parts} = preparePlate(PLATES[ward]());
-    const treeParts = parts.filter(p => p.limbs);
-    const totalLimbVerts = limbMesh(treeParts).length / PART_VERTEX.stride;
-    const limbGroups = limbsByMaterial(parts);
-    let limbVerts = 0;
-    for (const [mat, data] of limbGroups) {
-      assert.ok(MATERIALS[mat], `${ward}: limb material ${mat} is in the table`);
-      assert.equal(data.length % PART_VERTEX.stride, 0);
-      for (let i = 0; i < data.length; i += PART_VERTEX.stride) assert.equal(data[i + PART_VERTEX.mat], mat, 'limb style.y carries material');
-      limbVerts += data.length / PART_VERTEX.stride;
-    }
-    assert.equal(limbVerts, totalLimbVerts, `${ward}: limb vertex count`);
-    assert.ok(limbVerts > 0, `${ward}: has limbs`);
-
-    const totalStamps = stampInstances(treeParts).length / STAMP_INSTANCE.stride;
-    const stampGroups = stampsByMaterial(parts);
-    let stampCount = 0;
-    for (const [mat, s] of stampGroups) {
-      assert.ok(MATERIALS[mat], `${ward}: stamp material ${mat} is in the table`);
-      assert.equal(s.placement.length, s.count * 4);
-      assert.equal(s.stamp.length, s.count * 4);
-      assert.equal(s.owner.length, s.count * 4);
-      assert.equal(s.style.length, s.count * 4);
-      for (let i = 0; i < s.count; i++) {
-        assert.equal(s.style[i * 4 + 1], mat, 'stamp style.y carries material');
-        assert.ok(Number.isFinite(s.placement[i * 4]) && Number.isFinite(s.stamp[i * 4]));
-      }
-      stampCount += s.count;
-    }
-    assert.equal(stampCount, totalStamps, `${ward}: stamp instance count`);
-    assert.ok(stampCount > 0, `${ward}: has stamps`);
-  }
-});
-
 test('three: tree motion shaders rest each vertex on the ground under it, as parts do', () => {
   for (const glsl of [TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL]) {
     assert.ok(glsl.includes(GROUND_GLSL) && glsl.includes('groundY(q)') && glsl.includes('groundY(vec2(q.x,foot))'));
@@ -1194,11 +917,11 @@ test('three: tree motion shaders rest each vertex on the ground under it, as par
   }
 });
 
-test('R2: no part above layer 0 is left to be painted on the lid: each is a mesh, a tree, or mist', () => {
+test('no part above layer 0 is left to be painted on the lid: each is a relief piece', () => {
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], `${ward} preparePlate errors`);
-    const left = parts.filter(q => !q.mesh && !q.limbs && !q.stamps && !q.relief && q.layer > 0 && q.kind !== KIND.mist);
+    const left = parts.filter(q => !q.relief && q.layer > 0);
     assert.deepEqual(left.map(q => q.id), [], `${ward}: nothing is left for a placeholder`);
   }
 });
@@ -1220,62 +943,6 @@ test('D3 density field falls from 1 on a part to 0 beyond the falloff, smoothly 
   assert.ok(densityFromMask(new Float32Array(w * h), w, h, 60).every(v => v === 0), 'no parts, no density');
 });
 
-test('the near side of each Minami rock falls towards the viewer, with no raised lip', async () => {
-  const {ROCKS} = await import('../src/studies/toji/plate/minami.js');
-  for (const {id, lobes} of ROCKS) for (const {rise} of lobes) {
-    if (!rise) continue;
-    assert.ok(Math.sin(rise.fall * Math.PI / 180) > 0, id);
-    assert.equal(rise.lip ?? 0, 0, id);
-  }
-});
-
-test('traced rocks keep the same height under pale rims, inlays and powder', async () => {
-  const {rockField} = await import('../src/studies/toji/plate/rock-mesh.js');
-  const {ROCKS} = await import('../src/studies/toji/plate/kita.js');
-  const spec = ROCKS.find(r => r.lobes.some(l => l.paleRim));
-  const {x, z} = spec;
-  const original = rockField(x, z, spec);
-  const plain = rockField(x, z, {...spec, lobes: spec.lobes.map(l => ({
-    ...l, paleRim: false, stray: 0, kiri: [], hole: undefined,
-  }))});
-  assert.deepEqual(original.hs, plain.hs, 'the inlays and powder do not change the surface');
-  assert.notDeepEqual(original.edge, plain.edge);
-  assert.notDeepEqual(original.share, plain.share);
-  assert.ok(original.hs.some(h => h > 0) && original.hs.every(h => h >= 0));
-});
-
-test('Inari fox and pedestal rise together and the silver silhouette has no disconnected islands', () => {
-  const parts = PLATES.W_FUSHIMI();
-  const body = parts.find(p => p.id === 'kitsune-body'), stone = parts.find(p => p.id === 'kitsune-stone');
-  assert.equal(body.motionWith, stone.id);
-  const {vertices} = body.mesh.find(chunk => chunk.mat === MAT.kirigin);
-  // Each triangle links its three points. Walk the welded positions across the whole silver surface.
-  const links = new Map();
-  for (let i = 0; i < vertices.length; i += 24) {
-    const tri = [i, i + 8, i + 16].map(k => vertices.slice(k, k + 3).join(','));
-    for (const p of tri) {
-      if (!links.has(p)) links.set(p, new Set());
-      for (const q of tri) links.get(p).add(q);
-    }
-  }
-  const seen = new Set([links.keys().next().value]);
-  for (const p of seen) for (const q of links.get(p)) seen.add(q);
-  assert.equal(seen.size, links.size);
-});
-
-test('every ward draws lobed rocks with valid closed meshes', () => {
-  for (const [ward, build] of Object.entries(PLATES)) {
-    const {parts, errors} = preparePlate(build());
-    assert.deepEqual(errors, [], `${ward} preparePlate errors`);
-    // Each ward's ROCKS builds rock-<id> parts. The stone wall keeps its ishigaki id.
-    const rocks = parts.filter(p => p.id.startsWith('rock-'));
-    assert.ok(rocks.length >= 1, `${ward} has rocks`);
-    for (const r of rocks) {
-      assert.equal(r.kind, KIND.rock, `${ward}/${r.id} is a rock`);
-      assertValidMeshChunks(r.mesh);
-    }
-  }
-});
 
 import {blankStats} from '../src/studies/toji/plate/fillers.js';
 
@@ -1292,17 +959,7 @@ test('blankStats measures bare ground by distance to the nearest drawn texel', (
 });
 
 // ---- R2: creatures and small solids as low-relief meshes (creature-mesh.js) ----
-import {makePillow, surfaceOf, feetCentre} from '../src/studies/toji/plate/creature-mesh.js';
-import {placedMesh} from '../src/studies/toji/plate/three-pack.js';
-
-const meshBounds = chunks => {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y1 = -Infinity;
-  for (const c of chunks) for (let i = 0; i < c.vertices.length; i += 8) {
-    x0 = Math.min(x0, c.vertices[i]); x1 = Math.max(x1, c.vertices[i]); y1 = Math.max(y1, c.vertices[i + 1]);
-    z0 = Math.min(z0, c.vertices[i + 2]); z1 = Math.max(z1, c.vertices[i + 2]);
-  }
-  return {x0, x1, z0, z1, y1};
-};
+import {makePillow, surfaceOf} from '../src/studies/toji/plate/creature-mesh.js';
 
 test('R2: a pillow keeps its outline: it is raised from the polygon, zero at the edge, a plateau inside', () => {
   const pillow = makePillow([[0, 0], [20, 0], [20, 12], [0, 12]], {h: 6, round: 4});
@@ -1315,85 +972,13 @@ test('R2: a pillow keeps its outline: it is raised from the polygon, zero at the
   assert.ok(surfaceOf([pillow, higher])(7, 5) > pillow.height(7, 5), 'the higher boss shows where they overlap');
 });
 
-test('R2: fox, phoenix, uguisu, sand cone, bowl and moat wall are valid meshes that stay inside their own outline', () => {
-  const seen = new Set();
-  for (const [ward, build] of Object.entries(PLATES)) {
-    const {parts, errors} = preparePlate(build());
-    assert.deepEqual(errors, [], `${ward} preparePlate errors`);
-    for (const p of parts.filter(q => /^(kitsune-(stone|body)|ho-o|kogetsudai|moon-|uguisu-|ishigaki$)/.test(q.id))) {
-      seen.add(p.id.replace(/-\d$/, ''));
-      assert.ok(p.mesh?.length, `${ward}/${p.id} has a mesh`);
-      assertValidMeshChunks(p.mesh);
-      const m = meshBounds(placedMesh(p)), f = {x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity};
-      for (const s of [...p.fills, ...p.lines]) for (const [x, z] of s.d) { f.x0 = Math.min(f.x0, x); f.x1 = Math.max(f.x1, x); f.z0 = Math.min(f.z0, z); f.z1 = Math.max(f.z1, z); }
-      // Relief never leaves the outline the picture, the picking map and the bounds use (inlays sit inside it).
-      assert.ok(m.x0 >= f.x0 - .6 && m.x1 <= f.x1 + .6 && m.z0 >= f.z0 - .6 && m.z1 <= f.z1 + .6, `${ward}/${p.id} stays in its outline`);
-      assert.ok(m.x1 - m.x0 > (f.x1 - f.x0) * .9 || /reflection|light|ishigaki/.test(p.id), `${ward}/${p.id} fills its outline`);
-      assert.ok(m.y1 > .5 && m.y1 < 40, `${ward}/${p.id} stands off its plane a sane height (${m.y1})`);
-    }
-  }
-  for (const id of ['kitsune-stone', 'kitsune-body', 'ho-o', 'kogetsudai', 'moon-vessel', 'moon-reflection', 'moon-light', 'uguisu', 'ishigaki']) assert.ok(seen.has(id), `${id} exists in some ward`);
-});
-
-test('R2: a bird rider is built at its drawn perch and slid with its fills to the carrier twig; only birds carry the sink flag and a perch point in uv', () => {
-  for (const [ward, build] of Object.entries(PLATES)) {
-    const {parts} = preparePlate(build());
-    const birds = parts.filter(p => p.kind === KIND.bird);
-    assert.equal(birds.length, 2, `${ward}: one uguisu, two perches`);
-    for (const p of birds) {
-      assert.ok(p.feet0 && p.treeRider, `${ward}/${p.id} is a tree rider with its drawn feet recorded`);
-      const [cx, cz] = feetCentre(p.lines), placed = placedMesh(p), b = meshBounds(placed);
-      assert.ok(cx > b.x0 && cx < b.x1 && cz > b.z0 && cz < b.z1 + 4, `${ward}/${p.id}: the perch lies under the placed mesh`);
-      const uv = [placed[0].vertices[6], placed[0].vertices[7]];
-      assert.ok(Math.hypot(uv[0] - cx, uv[1] - cz) < 12, `${ward}/${p.id}: uv is the perch point (${uv})`);
-    }
-    let flagged = 0;
-    for (const data of meshesByMaterial(parts).values()) for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
-      assert.ok(data[i + PART_VERTEX.flag] === 0 || data[i + PART_VERTEX.flag] === 1);
-      if (data[i + PART_VERTEX.flag] === 1) flagged++;
-    }
-    const expected = birds.reduce((n, p) => n + p.mesh.reduce((m, c) => m + c.vertices.length / 8, 0), 0);
-    assert.equal(flagged, expected, `${ward}: only the uguisu vertices are flagged`);
-  }
-  assert.ok(PART_MOTION_GLSL.includes('aStyle.z>.5') && PART_MOTION_GLSL.includes('A.z'), 'the hinge shrinks a bird by its rise');
-});
-
-// R5a: attached scenes. Each is flat inlay (layer 0) that names the part it hangs on and keeps off every standing solid.
-test('attached scenes name an existing part and stay off the solids', async () => {
+// R5a: attached scenes are flat inlay (layer 0) that must name the part they hang on.
+test('an attached scene without a host is refused', async () => {
   const {grassTufts, farPagoda, daimonji, silverPlum} = await import('../src/studies/toji/plate/vocab.js');
   for (const make of [() => grassTufts('x', [[0, 0, 8, 3]], {}), () => farPagoda('x', 0, 0, 20, {}),
     () => daimonji('x', 0, 0, 30, {}), () => silverPlum('x', 0, 0, 1, {})]) {
     assert.throws(make, /"on" must name/, 'a scene without a host is refused');
   }
-  const inside = (pt, poly) => {
-    let c = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, zi] = poly[i], [xj, zj] = poly[j];
-      if ((zi > pt[1]) !== (zj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - zi) / (zj - zi) + xi) c = !c;
-    }
-    return c;
-  };
-  const wards = Object.keys(PLATES);
-  let seen = 0;
-  for (const ward of wards) {
-    const {parts} = preparePlate(PLATES[ward]());
-    const hosts = new Set(parts.flatMap(p => [p.id, p.group]));
-    const scenes = parts.filter(p => p.on);
-    if (!scenes.length) continue; // the wards that carry none
-    // Standing solids: drawn polygons of every part above the ground that is not mist.
-    const solids = parts.filter(p => p.layer > 0 && p.kind !== KIND.mist && p.fills.length);
-    for (const s of scenes) {
-      seen++;
-      assert.ok(hosts.has(s.on), `${ward}/${s.id} hangs on ${s.on}, which exists`);
-      assert.ok(s.layer === 0 || s.mesh, `${s.id} is inlay in the ground, or a mesh solid (a lantern)`);
-      assert.notEqual(s.on, s.id, `${s.id} does not hang on itself`);
-      if (s.layer > 0) continue; // solids (a lantern) are kept apart by the test above
-      for (const f of s.fills) for (const pt of f.d) for (const solid of solids) for (const sf of solid.fills) {
-        assert.ok(!inside(pt, sf.d), `${ward}/${s.id} lies under the solid ${solid.id} at ${pt.map(Math.round)}`);
-      }
-    }
-  }
-  assert.ok(seen >= 10, 'the five wards carry their scenes');
 });
 
 test('patina: materials move toward their aged values, and the contact field falls in a straight line', async () => {
@@ -1417,7 +1002,7 @@ test('patina: materials move toward their aged values, and the contact field fal
 
 test('roof faces are gold powder; gold leaf stays on small parts and carries a grain along its length', () => {
   assert.equal(MATERIALS[MAT.roofPowder].name, 'roofPowder');
-  const {parts} = preparePlate(PLATES.W_MINAMI());
+  const {parts} = preparePlate(hall('kondo', 0, 0, 80, 50));
   const roofMat = new Set(parts.filter(p => p.id === 'kondo-roof').flatMap(p => p.mesh.map(c => c.mat)));
   assert.ok(roofMat.has(MAT.roofPowder), 'the roof shell is powder');
   const slab = parts.find(p => p.id === 'kondo-roof').mesh.find(c => c.mat === MAT.roofPowder).vertices;
@@ -1485,8 +1070,6 @@ test('material table: the GLSL arrays hold the table exactly, and kinds are comp
   assert.equal(MAT_LOOK[0].mesh, null, 'the unlisted row has no mesh');
 });
 
-
-
 // Behaviour (docs/plans/2026-11-18-material-table.md, steps 4b and 4c): how a fill is painted is its part material's `fine`
 // column (mat.js); the fill carries only the geometry its kind needs (f.wedge, f.fade), and no flags that name the kind.
 test('material table: every fill is painted as its part material says (fine), in every ward', async () => {
@@ -1497,6 +1080,7 @@ test('material table: every fill is painted as its part material says (fine), in
     for (const p of preparePlate(PLATES[ward]()).parts) {
       const fine = lookOf(p.mat).fine;
       assert.ok(Object.values(FINE).includes(fine), `${ward} ${p.id}: fine is a FINE kind`);
+      if (p.relief) continue; // its form is the picture's (reliefs.js), not painted from its fill
       if (shaped.has(fine)) assert.ok(p.layer === 0 && !p.limbs && !p.mesh, `${ward} ${p.id}: a shaped powder is ground (layer 0, no mesh)`);
       for (const f of p.fills) {
         assert.equal(Boolean(f.wedge), wedged.has(fine), `${ward} ${p.id}: a fill has a wedge exactly when its material is a bank or a far head`);

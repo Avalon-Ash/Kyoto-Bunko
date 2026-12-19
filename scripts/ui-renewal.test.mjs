@@ -25,15 +25,17 @@ const inside = (poly, [x, y]) => {
 // The plate renderer (three.js and the still picture) draws the box and, standing on its lid, the meshes of each ward.
 // (Until 2026-11-16 this covered the old relief mesh, buildScene; until 2026-11-24 only the box's lid top, as the hull was fitted to
 // the old box. chain-2 V4 refitted it to the three.js box, so the whole box is checked now, all but its ground shadow.)
-test('silhouette encloses the whole box and every vertex of all eleven plate meshes', () => {
+test('silhouette encloses the whole box and every relief piece of all eleven plates', () => {
   const box = buildBox(), vertices = [];
   for (let i = 0; i < box.opaque; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
   for (const ward of Object.keys(PLATES)) {
-    for (const part of preparePlate(PLATES[ward]()).parts) for (const chunk of part.mesh ?? []) {
-      for (let i = 0; i < chunk.vertices.length; i += 8) vertices.push([ward, i / 8, chunk.vertices[i], chunk.vertices[i + 1], chunk.vertices[i + 2]]);
+    for (const {relief} of preparePlate(PLATES[ward]()).parts) {
+      if (!relief) continue;
+      const [x, z, rw, rh] = relief.rect, top = relief.rise + Math.max(...relief.layers.map(([, , lift]) => lift));
+      for (const px of [x, x + rw]) for (const pz of [z, z + rh]) for (const y of [0, top]) vertices.push([ward, vertices.length, px, y, pz]);
     }
   }
-  assert.ok(vertices.length > 100000, 'the check covers real geometry');
+  for (const ward of Object.keys(PLATES)) assert.ok(vertices.some(([owner]) => owner === ward), `${ward} has pieces to check`);
   for (const [w, h] of [[375, 640], [1440, 820]]) {
     const m = camera(w, h), keep = cabinetKeepout(m, w, h);
     for (const [ward, index, x, y, z] of vertices) {

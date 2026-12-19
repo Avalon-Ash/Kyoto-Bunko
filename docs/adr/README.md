@@ -100,7 +100,8 @@
 - [0028 蒔繪盤的房間只定義在 room.js，環境貼圖由公式畫出](0028-plate-room-one-source-environment-drawn-from-it.md)：房間正本在 `room.js`，`roomLightGlsl` 供蓋面與球面環境共用；單張日色貼圖加 `uRoomTint` 與每材質 `roomGain` 接縫；窗只留環境裡，蓋面 0 差異。
 - [0029 蓋的幾何與部件的姿勢數字只定義在 lid.js](0029-plate-lid-geometry-and-pose-one-source.md)：畫面與蓋頂範圍、穹、軟隆起與淡出、離地高度、站起區間、開蓋位移與傾斜樞紐只在 `lid.js`；GLSL 讀 `LID_GLSL` 的具名常數，開蓋與傾斜用文字樣板 `lidPoseGlsl` 展開，CPU 鏡像與盒繩讀同一張表。
 - [0030 部件的環境圖可在窗旁加黑旗](0030-plate-room-env-negative-flag.md)：0028 之外第二個偏離房間的旋鈕 `ROOM_ENV.flag`；部件金的環境反射可沿物件軸彎折（`brushBend`），不用 three 內建 anisotropy。
-- [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作。
+- [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作（已由 0035 取代）。
 - [0032 景點列表只有一個畫面、範圍判斷只有一處](0032-one-volume-surface-one-scope-predicate.md)：範圍只有區或全京都的一個標籤，判斷在 `src/lib/spot-scope.ts`；御秘帖結果與卡片標籤都開 `DetailView`，不另設蓋板；卷的範圍一格狀態、「歸、」回進入點。
 - [0033 卷從開啟它的捲軸或標籤展開](0033-volume-unrolls-from-what-opened-it.md) 記錄起點交接與展卷關鍵幀，以及首頁隨入場完成才卸載的規則。
 - [0034 文箱音效只有一張對位表，常開、減少動態時靜音](0034-bunko-sounds-one-cue-table.md)：哪個 SFX Kit 音在哪一刻播、怎麼對位只寫在 `sound.js` 的 `CUES`；音檔與素材帳在 `src/studies/toji/sfx/`；沒有開關，只在手的操作後響。
+- [0035 盤上的造形取自生成圖的高度與法線，材質與動作仍由盤面決定](0035-plate-forms-from-generated-relief-maps.md)：站著的東西都是 `reliefs.js` 的浮雕件，由 `build-reliefs.py` 烘成每區一張圖集；材質只讀 `mat.js`，山與霞是貼平的粉（取代 0031）。

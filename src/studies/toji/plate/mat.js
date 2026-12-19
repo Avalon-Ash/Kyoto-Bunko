@@ -77,10 +77,11 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *              CRISP_FACE); null otherwise.
  *   bare       a crisp body's colour where it carries no powder (its share of cut gold is 0): the bare lacquer; null otherwise.
  *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood (three-pack.js PART_POWDER_GLSL); null none.
+ *   scatter    a powder's grains face every way: the share of its light that does not mirror the room (it lowers metalness).
  *   wood       a tree's limbs in this material are 'silver' wood (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, lobe: null, bare: null, grain: null, wood: 'gold'};
+const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, lobe: null, bare: null, grain: null, wood: 'gold', scatter: 0};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
@@ -133,7 +134,7 @@ export const MAT_LOOK = Object.freeze({
   [MAT.water]: look({ch: 0, coat: 'waterEdge', density: true, tier: 'dense', recipe: 'ryusui', refColour: '#d6a64c'},
     {name: 'water', color: '#2c4256', paint: '#2a3d50', metalness: .6, roughness: .12, clearcoat: 1, clearcoatRoughness: .02, flake: 0}),
   [MAT.kasumi]: look({recipe: 'kasumi', refColour: '#e6be66'},
-    {name: 'kasumi', color: '#d9b25a', paint: '#caa24a', metalness: .9, roughness: .3, clearcoat: 0, clearcoatRoughness: 0, flake: .2}),
+    {name: 'kasumi', scatter: .6, color: '#d9b25a', paint: '#caa24a', metalness: .9, roughness: .3, clearcoat: 0, clearcoatRoughness: 0, flake: .2}),
   [MAT.lacquer]: look({recipe: 'lacquer', refColour: '#0b0807'},
     {name: 'lacquer', color: '#0b0807', paint: '#1a1310', metalness: 0, roughness: .12, clearcoat: 1, clearcoatRoughness: .03, flake: 0, shinnuri: true}),
   // T3: a paper window lit from inside is warm amber, not saturated orange.
@@ -145,7 +146,7 @@ export const MAT_LOOK = Object.freeze({
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the
   // unevenness come from the shader (PART_POWDER_GLSL), not from a normal map.
   [MAT.roofPowder]: look({},
-    {name: 'roofPowder', brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
+    {name: 'roofPowder', scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
   [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
@@ -157,9 +158,9 @@ export const MAT_LOOK = Object.freeze({
   [MAT.sandSilver]: look({ch: 0, coat: 'powder35', density: true, tone: 'silver', tier: 'dense', recipe: 'suhama', fine: 'powder', refColour: '#b4b4ae'},
     {name: 'sandSilver', color: '#a9a8a0', paint: '#9b9a93', metalness: .85, roughness: .35, clearcoat: .3, clearcoatRoughness: .1, flake: .3}),
   [MAT.toyamaGold]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#d9b865'},
-    {name: 'toyamaGold', color: '#d9b865', paint: '#cfa850', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
+    {name: 'toyamaGold', scatter: .6, color: '#d9b865', paint: '#cfa850', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   [MAT.toyamaBlue]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tone: 'blue', tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#cdbf86'},
-    {name: 'toyamaBlue', color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
+    {name: 'toyamaBlue', scatter: .6, color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
   // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},

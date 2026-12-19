@@ -478,7 +478,7 @@ vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlop
         .replace('#include <color_fragment>', `#include <color_fragment>
 ${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKey)));
 diffuseColor.rgb = kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit));` : ''}
-diffuseColor.rgb *= 1. - kyotoForm.b * .42;`)
+diffuseColor.rgb *= 1. - kyotoForm.b * .42;${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, .85, kyotoForm.b * .5);${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
@@ -533,7 +533,7 @@ roughnessFactor = mix(roughnessFactor, .85, kyotoForm.b * .5);${wood ? '\nroughn
   /** How much of the room a material mirrors (the roomGain column of mat.js; 1 when it has none): its own uniform, which ages with it. */
   const roomGainOf = m => m.userData.roomGain ??= {value: 1};
   const setLook = (m, spec, coated) => {
-    m.color.set(spec.color); m.metalness = spec.metalness; m.roughness = spec.roughness;
+    m.color.set(spec.color); m.metalness = spec.metalness * (1 - spec.scatter); m.roughness = spec.roughness;
     m.clearcoat = coated ? Math.max(spec.clearcoat, CLEARCOAT_FLOOR) : spec.clearcoat; m.clearcoatRoughness = spec.clearcoatRoughness;
     if (COAT_ON > 0 && spec.shine && !spec.glow) {
       m.clearcoat = Math.max(m.clearcoat, COAT.shine * COAT_ON);

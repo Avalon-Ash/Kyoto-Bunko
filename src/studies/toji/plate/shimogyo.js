@@ -1,6 +1,6 @@
 // Unequal twin roofs share a long baseline and a small connecting gallery, answered by a great fan-leaved tree.
 // The foreground between ginkgo and pine is an unpainted court; the back wall supplies a quiet horizontal limit.
-import {KIND, branchGinkgo as ginkgo, branchPine as pine, lantern} from './vocab.js';
+import {KIND} from './vocab.js';
 import {tongues} from './doha.js';
 import {relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
@@ -28,37 +28,6 @@ const BANK = [
   {p: [[188, 186], [192, 164], [206, 152], [228, 146], [250, 138], [262, 134], [278, 140], [292, 148], [300, 142], [312, 144], [322, 152], [334, 164], [342, 180], [340, 196], [330, 208], [316, 215],
     [296, 219], [274, 221], [256, 215], [240, 221], [220, 219], [204, 213], [192, 204], [188, 194]], tone: 'gold', seed: 83},
 ];
-// Rocks (docs/plans/2026-11-16-doha.md §15.1, §18.1): the crag, the same upright sharp cluster as Fushimi and Nakagyo. A cluster is one large
-// crag of three or four blocks (a ridge each: [dx, dz, height, radius]; a block listed later lies in front of the one before), one small crag
-// beside it, fine grain lines, flat pebbles at the foot, and on a few of them a small group of cut-gold squares. Everything is relative to
-// (x, z). on: what it stands against; why: the reason it is there.
-export const ROCKS = [
-  // 02-table-top.webp, trace-shimogyo-ginkgo-stone.py: rear blade, east blade, low stone, folded blade (far to near).
-  {id: 'ginkgo-stone', x: -104, z: 206, scale: 0.66, body: 'olive',
-    lobes: [
-      {edge: 'crisp', stray: .1, d: [[-2.3, -23.5], [0.5, -24.5], [5.6, -23.0], [9.9, -26.5], [12.8, -24.5], [17.5, -21.0], [21.8, -17.4], [26.2, -10.4], [29.1, -6.8], [27.3, -4.3], [30.5, -1.3], [26.5, 7.3], [24.0, 4.3], [21.1, 0.3], [13.9, -1.3], [7.8, -2.8], [3.1, -5.3], [-0.5, -7.8], [-3.4, -8.3]],
-        rise: {ridge: [[-0.5, -21], [10, -23], [20, -16]], h: 1.31, fall: 74}, paleRim: true},
-      {edge: 'crisp', mat: 'gold', stray: .3, fade: {x: [-4.9, 26.9], from: 1, to: .5}, d: [[-4.9, -10.4], [-2.0, -12.4], [6.3, -9.9], [9.6, -11.9], [12.8, -15.4], [17.5, -14.9], [21.1, -10.9], [24.0, -3.8], [25.1, 1.3], [26.9, 6.3], [25.5, 10.9], [25.8, 17.4], [22.6, 16.4], [19.3, 12.4], [16.4, 7.8], [12.1, 7.3], [7.0, 9.9], [4.5, 15.4], [0.9, 9.9], [-2.3, 5.3], [-4.9, -1.3]],
-        rise: {ridge: [[-2, -7], [7.5, -8.5], [18, -8]], h: 1.26, fall: 98}, paleRim: true},
-      {edge: 'crisp', stray: .12, d: [[-30.5, 11.4], [-28.3, 8.3], [-24.0, 8.8], [-19.3, 7.3], [-15.7, 5.3], [-11.7, 4.8], [-9.2, 0.3], [-7.8, -2.8], [-7.4, 4.3], [-4.9, 10.4], [-2.0, 13.9], [2.3, 17.4], [1.6, 20.0], [-2.3, 21.0], [-7.8, 20.5], [-11.7, 19.0], [-13.5, 16.9], [-17.1, 18.4], [-18.6, 23.5], [-22.2, 26.5], [-25.1, 25.0], [-27.6, 20.5], [-29.4, 19.5]],
-        rise: {ridge: [[-15, 7], [-9, 2.5], [-8, 6.5]], h: 0.92, fall: 111}, paleRim: true, hole: {at: [-26.2, 13.4], r: [1.4, 2.5], fill: 'ring', core: {r: [0.77, 1.38]}}},
-      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [1, 0], size: [8, 12]}], d: [[-9.2, 0.8], [-8.1, -11.9], [-5.6, -13.4], [-2.3, -10.4], [1.6, -8.8], [4.2, -5.8], [6.7, -1.3], [9.2, 1.8], [11.0, 5.3], [10.3, 8.3], [6.0, 5.8], [2.7, 3.3], [0.2, -0.3], [-2.7, -1.8], [-1.6, 4.3], [2.0, 10.4], [4.9, 15.9], [2.7, 18.4], [-1.6, 14.9], [-4.5, 11.9], [-7.0, 7.3]],
-        rise: {ridge: [[-6, -9], [-3, -7], [2.5, -4]], h: 1.45, fall: 79}, paleRim: true},
-    ],
-    on: 'the near edge of the bank, at the join of its left and middle pieces, beyond the fallen fans', why: 'the stone the fans drift to and lie against: the leaves of the ginkgo stop at it'},
-  // 01-lids-pair.webp, trace-shimogyo-east-stone.py: rear shoulder, right ledge, front toe (far to near).
-  {id: 'east-stone', x: 173, z: 178, scale: 1, body: 'olive',
-    lobes: [
-      {edge: 'crisp', stray: .5, fade: {x: [-30, 7.1], from: .2, to: 1}, d: [[-30.0, 2.6], [-29.7, -1.9], [-27.7, -4.5], [-25.2, -5.9], [-23.2, -8.9], [-20.0, -9.3], [-17.1, -10.8], [-12.6, -10.4], [-9.4, -8.9], [-5.2, -9.6], [-0.3, -8.2], [3.9, -7.0], [7.1, -3.7], [4.2, 0.0], [-1.3, 2.2], [-7.1, 3.0], [-12.6, 2.2], [-17.7, 3.0], [-22.9, 4.5], [-27.1, 3.3]],
-        rise: {ridge: [[-21, -7], [-13, -6], [-8, -7], [1, -4]], h: 1.45, fall: 109}},
-      {edge: 'crisp', mat: 'gold', stray: .35, fade: {x: [-9, 30], from: .6, to: 1}, d: [[-9.0, 2.2], [-6.8, -1.9], [-1.6, -4.1], [3.5, -4.8], [8.7, -4.5], [13.2, -5.2], [17.7, -7.8], [21.6, -8.9], [24.5, -7.4], [28.1, -3.0], [29.7, 1.1], [30.0, 5.2], [28.4, 6.3], [24.2, 4.5], [18.7, 3.0], [15.5, 2.2], [7.7, 4.1], [3.5, 5.9], [-2.9, 3.7], [-7.7, 4.1]],
-        rise: {ridge: [[6, -2.5], [16.5, -5], [22, -5]], h: 1.29, fall: 76}, paleRim: true},
-      {edge: 'crisp', mat: 'gold', stray: .5, kiri: [{at: [16, 5], size: [12, 3]}], d: [[4.2, 3.0], [8.1, 0.7], [12.6, 0.0], [16.5, -1.1], [20.0, 0.0], [23.9, 1.9], [27.7, 4.1], [28.7, 6.7], [26.1, 7.0], [21.9, 4.8], [18.4, 3.7], [21.6, 6.3], [23.9, 8.2], [21.9, 9.6], [18.1, 9.3], [14.2, 7.4], [16.1, 10.0], [13.5, 10.8], [8.4, 8.9], [7.4, 6.3], [3.5, 5.2]],
-        rise: {ridge: [[11, 3], [16, 1], [21, 3]], h: 1.02, fall: 104}, paleRim: true},
-    ],
-    on: 'the right end of the bank\'s middle piece, a way before the east pine', why: 'the stone that stands between the Goei-do\'s court and the pine: where the bank passes to the pine\'s ground'},
-];
-
 /** The clusters, for the measuring and checking scripts. */
 const PIECES = {BANK};
 export {PIECES};
@@ -78,8 +47,8 @@ export const shimogyo = composition([
   () => reliefInlay('W_SHIMOGYO', 'ginkgo-fall-east', -22, 212),
   () => relief('W_SHIMOGYO', 'great-ginkgo', -239, 199),
   () => relief('W_SHIMOGYO', 'east-pine', 314, 202),
-  () => relief('W_SHIMOGYO', 'rock-ginkgo-stone', -113, 224, {kind: KIND.rock, layer: 1}),
-  () => relief('W_SHIMOGYO', 'rock-east-stone', 185, 194, {kind: KIND.rock, layer: 1}),
+  () => relief('W_SHIMOGYO', 'rock-ginkgo-stone', -109, 224, {kind: KIND.rock, layer: 1}),
+  () => relief('W_SHIMOGYO', 'rock-east-stone', 180, 194, {kind: KIND.rock, layer: 1}),
   // The bird's two perches; preparePlate sets it on each tree's bare branch.
   () => reliefBird('W_SHIMOGYO', 'uguisu', [[-282, 145, 1, 'great-ginkgo'], [272, 161, -1, 'east-pine']]),
 ]);

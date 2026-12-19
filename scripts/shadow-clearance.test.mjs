@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
+import {preparePlate} from '../src/studies/toji/plate/parts.js';
+import {hall, pagoda} from '../src/studies/toji/plate/vocab.js';
 import {VERTEX_FLOATS, TRIANGLE_FLOATS, VERTEX_OFFSET} from '../src/studies/toji/plate/mesh-geometry.js';
 
 const {x: X, y: Y, z: Z, ny: NY} = VERTEX_OFFSET;
-const {parts} = preparePlate(PLATES.W_MINAMI());
+// The walls architecture-mesh.js builds: a hall and a pagoda, at the sizes Minami had.
+const buildings = {hall: () => hall('kondo', -150, -72, 104, 44), pagoda: () => pagoda('pagoda', 176, 128)};
+const {parts} = preparePlate(Object.values(buildings).flatMap(build => build()));
 const hallWall = parts.find(part => part.id === 'kondo-wall');
 const pagodaWalls = parts.filter(part => /^pagoda-wall-\d+$/.test(part.id));
 // meshStorey (architecture-mesh.js) puts the wall shell first in wall.mesh and the posts and beams after it.
 const shellAndTrim = wall => { const [body, ...trim] = wall.mesh; return {body, trim}; };
-/** Every storey wall on every plate: a wall is the part a `-lamp` part (its windows) moves with. */
-const storeyWalls = Object.entries(PLATES).flatMap(([ward, plate]) => {
-  const all = preparePlate(plate()).parts;
+/** Every storey wall of those buildings: a wall is the part a `-lamp` part (its windows) moves with. */
+const storeyWalls = Object.entries(buildings).flatMap(([ward, build]) => {
+  const all = preparePlate(build()).parts;
   return all.filter(wall => all.some(p => p.motionWith === wall.id && p.id.endsWith('-lamp'))).map(wall => ({ward, wall}));
 });
 
