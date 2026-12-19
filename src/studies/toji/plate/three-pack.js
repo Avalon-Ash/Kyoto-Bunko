@@ -533,9 +533,11 @@ ivec2 mIdent0(vec2 p){
 float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
-vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
+vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
-vec3 mLight(){return M_AMB*mAmbC*mOcc+(M_KEY*mDk*mKeyC+mPool()*mAtt*mDp*mPoolC)*mSh;}
+// The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
+vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
+vec3 mLight(){return mLightOf(1.,1.);}
 vec3 mSpec(float e){return (M_KEY*pow(max(dot(mN,mHk),0.),e)*mKeyC+mPool()*mAtt*pow(max(dot(mN,mHp),0.),e)*mPoolC)*mSh;}
 vec3 mAgedSilver(vec3 f0,vec2 p,float k){return f0*mix(vec3(1.),M_TARNISH,clamp(uAge*k*(.86+.26*smoothstep(.25,.8,mVnoise(p*.05+17.))),0.,1.));}
 vec3 mRoom(float rough){
@@ -660,7 +662,21 @@ const float M_NEW_CLEAR_A=.6, M_NEW_CLEAR_B=.78, M_AGE_CLEAR_A=2.2, M_AGE_CLEAR_
 // mNashiji or mMetal: a shader calls those many times (the lid's main body 8 and 21 times) with only colour, density and
 // rise changing, and D3D inlines every call, so the shared part written once is most of the lid's cold compile
 // (docs/plans/2026-11-18-material-table.md §8.17).
-struct MChip{float vis,shape,hx,tone,lo,hi;vec3 hue,gl;};
+struct MChip{float vis,shape,hx,lo,hi;vec3 hue,gl,light;};
+// Each chip lies at its own tilt and its own depth, and is lit by them. Tilt: up to M_CHIP_TILT/2 off level on each axis. A chip is
+// metal, so it scatters in a broad lobe (M_CHIP_LOBE, the exponent) round its own mirror direction: as the lamp moves, other
+// chips come up and the last ones go down. The light is shared out by facing over the mean facing of all chips, so a ground
+// keeps the brightness mLight gives it and the three tiers stand; M_CHIP_FLOOR is what a chip turned away still takes.
+// M_CHIP_LOBE_MEAN, _GAIN: the same lobe seen over every tilt at once (a gaussian lobe widened by the tilt's variance, TILT^2/12).
+// Depth: M_CHIP_SINK is the film's thickness between the shallowest and the deepest chip of one layer (COAT.sunk's amber).
+const float M_CHIP_TILT=.5, M_CHIP_LOBE=16., M_CHIP_FLOOR=.05, M_CHIP_SINK=2.2, M_LAYER_SINK=1.6, M_CHIP_TONE=.95;
+const float M_CHIP_LOBE_MEAN=1./(1./M_CHIP_LOBE+M_CHIP_TILT*M_CHIP_TILT/12.), M_CHIP_LOBE_GAIN=M_CHIP_LOBE_MEAN/M_CHIP_LOBE;
+const vec3 M_CHIP_FILM=-log(${glslVec3(COAT.sunk)});
+// What a chip mirrors crosses the film over it too: the deepest layer flashes red-orange, the shallow one bright gold. Each layer
+// lies M_LAYER_SINK of film under the one above it: the middle one step down, the deep one two (their bodies' hue carries it already, in mNashiji).
+const vec3 M_SINK_A=exp(-M_CHIP_FILM*M_LAYER_SINK*2.), M_SINK_B=exp(-M_CHIP_FILM*M_LAYER_SINK);
+float mFaceMean(vec3 h){return M_CHIP_LOBE_GAIN*pow(max(dot(mN,h),0.),M_CHIP_LOBE_MEAN)+M_CHIP_FLOOR;}
+float mFace(vec3 nf,vec3 h,float mean){return (pow(max(dot(nf,h),0.),M_CHIP_LOBE)+M_CHIP_FLOOR)/mean;}
 MChip mChipA,mChipB,mChipC; // mNashiji's three layers of chips
 float mMura;                // mNashiji's broad unevenness
 vec3 mMetA,mMetB,mMetC;     // mMetal's diffuse, room and specular terms
@@ -679,19 +695,20 @@ MChip mChipAt(vec2 p,float cell,float lo,float hi){
   k.shape=1.-smoothstep(-aa,aa,dist);
   k.hx=h.x;
   float hh=h.y;
-  k.hue=hh<.58?vec3(1.,.38,.09):hh<.78?vec3(1.,.54,.13):hh<.93?vec3(.92,.25,.07):vec3(1.,.70,.32);
-  k.tone=.62+.66*fract(hh*37.3);
-  vec3 nf=normalize(mN+vec3(r.x-.5,0.,r.y-.5)*.5);
-  k.gl=(M_KEY*.45*pow(max(dot(nf,mHk),0.),70.)*mKeyC+M_POOL*mAtt*pow(max(dot(nf,mHp),0.),70.)*mPoolC)*mSh;
+  vec3 film=exp(-M_CHIP_FILM*M_CHIP_SINK*(fract(hh*37.3)-.5));
+  k.hue=(hh<.58?vec3(1.,.38,.09):hh<.78?vec3(1.,.54,.13):hh<.93?vec3(.92,.25,.07):vec3(1.,.70,.32))*film;
+  vec3 nf=normalize(mN+vec3(r.x-.5,0.,r.y-.5)*M_CHIP_TILT);
+  k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));
+  k.gl=(M_KEY*.45*pow(max(dot(nf,mHk),0.),70.)*mKeyC+M_POOL*mAtt*pow(max(dot(nf,mHp),0.),70.)*mPoolC)*mSh*film;
   return k;
 }
 // The chip layer k where a share pres of its cells hold a chip: its coverage of the pixel; col is the chip's colour (lit),
 // glint the light it mirrors.
 float mChips(MChip k,float pres,float depth,vec3 hueMul,vec3 L,vec3 broad,out vec3 col,out vec3 glint){
   float cov=step(k.hx,pres)*k.shape;
-  vec3 chip=k.hue*hueMul*k.tone*depth*(.06+.90*L);
+  vec3 chip=k.hue*hueMul*M_CHIP_TONE*depth*(.06+.90*k.light);
   float avg=pres*2.7*(k.lo+k.hi)*(k.lo+k.hi)*.25*.8*.9;
-  col=mix(vec3(1.,.40,.10)*hueMul*.95*depth*(.06+.90*L),chip,k.vis);
+  col=mix(vec3(1.,.40,.10)*hueMul*M_CHIP_TONE*depth*(.06+.90*L),chip,k.vis);
   // Rolled-off highlights keep the amber and the fine lines legible under
   // the moving lamp. A chip under the film reflects less at greater depth.
   const float GLINT_KNEE=1.25;
@@ -712,7 +729,7 @@ vec3 mNashiji(float dens,vec3 tint){
   vec3 col=mix(mix(mix(lacq,c1,a),c2,b),c3,c);
   float sheen=mSheen*mix(1.,M_AGE_SHEEN,uAge);
   col*=(1.+M_SHEEN_GAIN*sheen)*(1.+(mMura-.5)*M_AGE_MURA*uAge);
-  vec3 glint=(g1*.62+g2*.95+g3*1.25)*tint*M_AMBER;
+  vec3 glint=(g1*.62*M_SINK_A+g2*.95*M_SINK_B+g3*1.25)*tint*M_AMBER;
   return col+glint*(1.+2.2*mBand*mix(1.,M_AGE_GLOSS,uAge)+1.2*sheen)+M_AGE_VEIL*uAge*(mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh)+mCoat()*.18;
 }
 vec3 mMetal(vec3 f0,float rise){
@@ -723,6 +740,7 @@ vec3 mMetal(vec3 f0,float rise){
 // The light on this pixel (mSetLight) and what its chips and metal are at p, the position every mNashiji and mMetal of the shader is at.
 void mSetLightAt(vec3 n,vec3 worldPos,vec2 p){
   mSetLight(n,worldPos);
+  mFaceK=mFaceMean(mHk);mFaceP=mFaceMean(mHp);
   // The chips' lay is warped a little so the cells they sit in never read as a lattice.
   vec2 w=p+(vec2(mVnoise(p*.37+3.1),mVnoise(p*.37+11.7))-.5)*2.2;
   mChipA=mChipAt(M_R1*w,2.8,.30,.41);mChipB=mChipAt(M_R2*w+13.7,2.5,.30,.41);mChipC=mChipAt(M_R3*w+41.3,3.3,.30,.41);
