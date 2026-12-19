@@ -5,8 +5,8 @@
 //   the shores   a scalloped tongue under the hall, one under each pine group on the west and one broad one under the pagoda
 //                on the east, each reaching to the water; a thin silver ribbon lies along the waterline on each side.
 import {relief, reliefBird, reliefHill, reliefMist} from './reliefs.js';
-import {KIND, stream, streamEdge, suyari, shell} from './vocab.js';
-import {mountain, tongues} from './doha.js';
+import {KIND, stream, streamEdge, shell} from './vocab.js';
+import {tongues} from './doha.js';
 import {composition} from './compose.js';
 
 // The stream's own points and widths, kept here so its banks can be found again for the grass.

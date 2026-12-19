@@ -3,9 +3,9 @@
 // The ground is suhama (doha.js): tongues of gold and silver, laid one beside and over another, each hall on its own. Every
 // outline is written here, point by point, round the piece (x, z from its centre `at`). Four clusters: the staircase of halls,
 // the forecourt of the gate, the east pine, the west pine. A few rocks, each against something: see ROCKS.
-import {hall, karamon, moatWall, branchPine as pine, bird, suyari} from './vocab.js';
+import {KIND, karamon, branchPine as pine} from './vocab.js';
 import {tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {relief, reliefBird, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 // The ground is one shore (岸) along the moat and the stone wall, laid as a gold bank over a thin silver ribbon over a front gold
@@ -76,15 +76,23 @@ const ROOMS = [[-248, -172, 62], [-161, -110, 64], [-74, -48, 66], [13, 14, 62],
 
 export const nakagyo = composition([
   () => tongues('shore', SHORE),
-  // The halls rise out of the mist: two bands across the staircase, one among the far halls, one among the near.
-  () => suyari('mist-court', -205, 15, -212, 11, 8),
-  () => suyari('mist-far', -358, 40, -118, 13, 3),
-  () => suyari('mist-near', -90, 358, 62, 13, 5),
-  () => moatWall('ishigaki', -333, 333, 201, 218, 232),
-  ...rockSteps(ROCKS),
-  () => ROOMS.flatMap(([x, z, w], i) => hall(`ninomaru-${i}`, x, z, w, 22, {wallH: 22, bays: 5})),
-  () => karamon('karamon', -172, 184, 69),
-  () => pine('west-pine', -305, 62, 99, 12, 2),
-  () => pine('east-pine', 282, -79, 112, -12, 6),
-  () => bird('uguisu', [[-284.56, 21.72, 1, 'west-pine', 10], [261.10, -125.00, -1, 'east-pine', 10]]),
+  // The pieces whose form is a picture's (reliefs/nakagyo.json), far to near: mountains and mist, then what stands.
+  () => reliefMist('W_NAKAGYO', 'mist-court', -95, -190),
+  () => reliefMist('W_NAKAGYO', 'mist-far', -294, -112),
+  () => reliefMist('W_NAKAGYO', 'mist-near', 264, 64),
+  () => relief('W_NAKAGYO', 'ninomaru-0', -248, -150, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NAKAGYO', 'ninomaru-1', -161, -88, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NAKAGYO', 'ninomaru-2', -74, -26, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NAKAGYO', 'ninomaru-3', 13, 36, {kind: KIND.tier, layer: 2, piece: 'ninomaru-0', scale: 0.96}),
+  () => relief('W_NAKAGYO', 'ninomaru-4', 100, 98, {kind: KIND.tier, layer: 2, piece: 'ninomaru-1', scale: 0.96}),
+  () => relief('W_NAKAGYO', 'ninomaru-5', 187, 160, {kind: KIND.tier, layer: 2, piece: 'ninomaru-2', scale: 0.96}),
+  () => relief('W_NAKAGYO', 'karamon', -172, 184, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NAKAGYO', 'ishigaki', -1, 219, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NAKAGYO', 'west-pine', -328, 62),
+  () => relief('W_NAKAGYO', 'east-pine', 306, -79),
+  () => relief('W_NAKAGYO', 'rock-east-pine', 260, -34, {kind: KIND.rock, layer: 1}),
+  () => relief('W_NAKAGYO', 'rock-west-pine', -278, 116, {kind: KIND.rock, layer: 1}),
+  () => relief('W_NAKAGYO', 'rock-karamon-foot', -76, 186, {kind: KIND.rock, layer: 1}),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_NAKAGYO', 'uguisu', [[-279, 24, 1, 'west-pine'], [257, -127, -1, 'east-pine']]),
 ]);

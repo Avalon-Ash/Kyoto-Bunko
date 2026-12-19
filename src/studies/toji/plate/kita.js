@@ -5,9 +5,9 @@
 //                  between the two left heads so that its roofs and phoenix are read against the lacquer, not against powder.
 //   the suhama     the pond's shore: thick on the north (the pavilion stands on it) and the west, a thin silver ribbon along the
 //                  north waterline, a thin gold tongue from the south-east that carries the island pine.
-import {MAT, blob, pond, phoenix, storey, roof, branchPine as pine, bird, suyari, grassTufts, BLADE} from './vocab.js';
-import {mountain, tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {KIND, MAT, blob, pond, storey, roof, branchPine as pine} from './vocab.js';
+import {tongues} from './doha.js';
+import {relief, reliefBird, reliefHill, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 // The outline pond() draws for 'kyoko' (same arguments): the reeds are set on its north-west bank.
@@ -124,18 +124,19 @@ function kinkaku() {
 }
 
 export const kita = composition([
-  () => mountain('kinugasa', KINUGASA),
   () => tongues('suhama', SHORE, {toward: [[-150, 68], [-5, 68], [140, 68]]}),
   () => pond('kyoko', ...POND, {reflection: {x: -85, z: 9, width: 78, height: 90}}),
-  // Reeds in bright silver sheet on the north-west bank, from the pavilion's west foot toward the shore stone. Why sheet: silver powder
-  // blades tarnish to the colour of the ground and were lost; the reeds are what say the pavilion stands at a water's edge.
-  () => grassTufts('kyoko-reeds', [reed(45, 24, 4, .14), reed(47, 38, 5, -.08), reed(49, 42, 5, .14), reed(51, 29, 3, .18)], {on: 'kyoko', seed: 5, blade: BLADE.reed}),
-  () => suyari('mist-west', -350, -196, -98, 10, 2),
-  () => suyari('mist-east', 232, 352, -84, 10, 7),
-  ...rockSteps(ROCKS),
-  () => kinkaku(),
-  () => phoenix('ho-o', -85, -168, 1.2, {group: 'kinkaku', order: 6}).map(p => ({...p, motionWith: 'kinkaku-wall-2'})),
-  () => pine('island-pine', 171, 97, 124, -15, 6),
-  () => pine('west-pine', -291, -28, 114, 12, 2),
-  () => bird('uguisu', [[148.36, 45.72, -1, 'island-pine', 10], [-270.03, -74.88, 1, 'west-pine', 10]]),
+  // The pieces whose form is a picture's (reliefs/kita.json), far to near: mountains and mist, then what stands.
+  () => reliefHill('W_KITA', 'kinugasa', 0, -78),
+  () => reliefMist('W_KITA', 'mist-west', -279, -150),
+  () => reliefMist('W_KITA', 'mist-east', 289, -72),
+  () => relief('W_KITA', 'kinkaku', -85, -19, {kind: KIND.tier, layer: 2}),
+  () => relief('W_KITA', 'ho-o', -85, -175, {kind: KIND.tier, layer: 2, group: 'kinkaku', order: 1, lift: 2, motionWith: 'kinkaku', base: [-85, -19]}),
+  () => relief('W_KITA', 'rock-shore-west', -238, 36, {kind: KIND.rock, layer: 1}),
+  () => relief('W_KITA', 'kyoko-reeds', -197, 38, {layer: 1}),
+  () => relief('W_KITA', 'rock-island', 195, 154, {kind: KIND.rock, layer: 1}),
+  () => relief('W_KITA', 'island-pine', 181, 97),
+  () => relief('W_KITA', 'west-pine', -304, -28),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_KITA', 'uguisu', [[-305, -74, 1, 'west-pine'], [172, 56, -1, 'island-pine']]),
 ]);

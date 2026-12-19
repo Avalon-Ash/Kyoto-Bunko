@@ -6,9 +6,9 @@
 //               north-east (under the new shoin, round the pond's east end and out to the far pine), south-west (stepping stones and
 //               the near pine), south-east (the lantern and the east stone). The pond's south edge between the two south pieces is open.
 //   behind the shoin  bare lacquer and the mist: nothing is laid there.
-import {pond, hall, moonDeck, moon, steppingStones, lantern, branchPine as pine, bird, suyari, bambooFence} from './vocab.js';
+import {KIND, pond, moonDeck, moon, steppingStones, lantern, branchPine as pine} from './vocab.js';
 import {tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {relief, reliefBird, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 /// The shores, far to near (a later piece lies over an earlier one). Each outline is written as a few broad lobes (a big lobe 40-70 wide,
@@ -54,20 +54,20 @@ export {PIECES};
 export const nishikyo = composition([
   () => tongues('shore', SHORES, {toward: [[-120, 69], [15, 69], [150, 69]]}),
   () => pond('garden-pond', 15, 69, 217, 71, 7),
-  // Katsura fence: a run of bamboo along the south-west shore's lower edge: this is an enclosed garden.
-  () => bambooFence('katsura-fence', [-205, 170], [-90, 159], {on: 'shore-gold'}),
-  () => suyari('mist-sky', -300, -72, -201, 13, 9),
-  // Behind the new shoin, between it and the far pine: the last roof of the line rises out of the mist.
-  () => suyari('mist-bank', 96, 320, -86, 12, 3),
-  ...rockSteps(ROCKS),
-  () => hall('old-shoin', -205, -99, 80, 33, {wallH: 27, group: 'old-shoin'}),
-  () => hall('middle-shoin', -18, -65, 75, 31, {wallH: 25}),
-  () => hall('new-shoin', 144, -29, 62, 29, {wallH: 24}),
   () => moon('pond-moon', -52, 50, 15),
   () => moonDeck('tsukimi', -176, -100, -32, 20),
   () => steppingStones('approach', [[-210, 114, 11], [-178, 129, 12], [-145, 140, 11], [-110, 146, 12], [-74, 148, 11]]),
-  () => lantern('shore-lantern', 246, 171, .9),
-  () => pine('near-pine', -291, 183, 99, 12, 2),
-  () => pine('far-pine', 286, -60, 112, -12, 6),
-  () => bird('uguisu', [[-270.56, 142.72, 1, 'near-pine', 10], [265.10, -106.00, -1, 'far-pine', 10]]),
+  // The pieces whose form is a picture's (reliefs/nishikyo.json), far to near: mountains and mist, then what stands.
+  () => reliefMist('W_NISHIKYO', 'mist-sky', -186, -176),
+  () => reliefMist('W_NISHIKYO', 'mist-bank', 146, -88),
+  () => relief('W_NISHIKYO', 'old-shoin', -205, -70, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NISHIKYO', 'middle-shoin', -18, -38, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NISHIKYO', 'new-shoin', 153, -4, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NISHIKYO', 'katsura-fence', -150, 186, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NISHIKYO', 'shore-lantern', 246, 171, {kind: KIND.tier, layer: 2}),
+  () => relief('W_NISHIKYO', 'rock-east-stone', 338, 206, {kind: KIND.rock, layer: 1}),
+  () => relief('W_NISHIKYO', 'near-pine', -307, 183),
+  () => relief('W_NISHIKYO', 'far-pine', 314, -60),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_NISHIKYO', 'uguisu', [[-275, 142, 1, 'near-pine'], [273, -104, -1, 'far-pine']]),
 ]);

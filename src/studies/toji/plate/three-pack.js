@@ -670,11 +670,12 @@ vec3 kyotoReliefPlane(vec2 at,float plane){return texture2D(uRelief,at+vec2(0.,p
 export const RELIEF_ATLAS_GLSL = `${RELIEF_PLANE_GLSL}
 // Sprinkled powder (maki-bokashi): c is how thick it lies; grain by grain where a grain is wider than a pixel, smooth beyond.
 const float K_RELIEF_GRAIN=1.6; // grains per plate unit
+const float K_RELIEF_FULL=.86; // the share of grains that lie where the powder is thickest: the ground always glints through
 float kyotoReliefPowder(vec2 rest){
   float c=kyotoReliefPlane(vReliefUv,1.).r;
   vec3 q=fract(vec3(floor(rest*K_RELIEF_GRAIN).xyx)*.1031); q+=dot(q,q.yzx+33.33);
-  float grain=smoothstep(-.12,.12,c-fract((q.x+q.y)*q.z)*.92);
-  return mix(grain,c,max(smoothstep(.35,1.1,length(fwidth(rest))*K_RELIEF_GRAIN),smoothstep(.6,.95,c)));
+  float grain=smoothstep(-.12,.12,c*K_RELIEF_FULL-fract((q.x+q.y)*q.z));
+  return mix(grain,c,smoothstep(.35,1.1,length(fwidth(rest))*K_RELIEF_GRAIN));
 }
 float kyotoReliefCover(){
   vec3 a=kyotoReliefPlane(vReliefUv,1.);

@@ -1,8 +1,8 @@
 // An axial ascent: stone treads lead through an open gate to the hall, held between two large maple crests.
 // The lower outer corners are empty ground; the mist cuts across the ridge rather than across the stair.
-import {hall, sanmon, stoneSteps, lantern, branchMaple as maple, fallenLeaves, bird, suyari, grassTufts} from './vocab.js';
+import {KIND, sanmon, lantern, branchMaple as maple} from './vocab.js';
 import {mountain, tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {relief, reliefBird, reliefHill, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 // The ground (doha.js) is drawn piece by piece, every outline written here as control points:
@@ -60,23 +60,25 @@ const PIECES = {MOUNTAIN, BANKS};
 export {PIECES};
 
 export const yamashina = composition([
-  // Layer 0: the mountain, the banks beside the stair, and the stair.
-  () => mountain('mountain', MOUNTAIN),
   () => tongues('bank', BANKS),
-  () => stoneSteps('climb', 20, 42, 211, 36, 73, 12),
-  // Gold grass where the slope meets the stair's two edges: the steps come up out of the earth.
-  () => grassTufts('climb-grass-west', [[-30, 90, 10, 4], [-45, 150, 10, 4], [-56, 200, 10, 4]], {on: 'climb', seed: 4}),
-  () => grassTufts('climb-grass-east', [[70, 90, 10, 4], [85, 150, 10, 4], [96, 200, 10, 4]], {on: 'climb', seed: 5}),
-  () => fallenLeaves('west-leaves', -236, 150, 92, 52, 16, 3),
-  () => fallenLeaves('east-leaves', 252, 132, 84, 50, 14, 8),
-  () => suyari('mist-west', -340, -163, -169, 13, 4),
-  () => suyari('mist-east', 167, 339, -117, 12, 9),
-  () => hall('honden', 20, -122, 112, 43, {wallH: 31}),
-  () => sanmon('sanmon', 20, 40, 73),
-  () => lantern('west-lantern', -114, 151, .9),
-  () => lantern('east-lantern', 154, 151, .9),
-  () => maple('west-maple', -252, 113, 135, 10, 2),
-  () => maple('east-maple', 274, 89, 111, -8, 9),
-  ...rockSteps(ROCKS),
-  () => bird('uguisu', [[-220.07, 46.60, 1, 'west-maple', 12], [302.47, 33.39, -1, 'east-maple', 12]]),
+  // The pieces whose form is a picture's (reliefs/yamashina.json), far to near: mountains and mist, then what stands.
+  () => reliefHill('W_YAMASHINA', 'mountain', -56, -92),
+  () => reliefMist('W_YAMASHINA', 'mist-west', -279, -184),
+  () => reliefMist('W_YAMASHINA', 'mist-east', 268, -100),
+  () => relief('W_YAMASHINA', 'honden', 20, -90, {kind: KIND.tier, layer: 2}),
+  () => relief('W_YAMASHINA', 'sanmon', 20, 40, {kind: KIND.tier, layer: 2}),
+  () => relief('W_YAMASHINA', 'west-lantern', -114, 151, {kind: KIND.tier, layer: 2}),
+  () => relief('W_YAMASHINA', 'east-lantern', 154, 151, {kind: KIND.tier, layer: 2, piece: 'west-lantern'}),
+  () => relief('W_YAMASHINA', 'climb-grass', -42, 98, {layer: 1}),
+  () => relief('W_YAMASHINA', 'climb-grass-west', -68, 198, {layer: 1, piece: 'climb-grass', scale: 1.1}),
+  () => relief('W_YAMASHINA', 'climb-grass-east', 108, 198, {layer: 1, piece: 'climb-grass'}),
+  () => reliefInlay('W_YAMASHINA', 'climb', 20, 211),
+  () => reliefInlay('W_YAMASHINA', 'west-leaves', -169, 206),
+  () => reliefInlay('W_YAMASHINA', 'east-leaves', 222, 196),
+  () => relief('W_YAMASHINA', 'west-maple', -294, 113),
+  () => relief('W_YAMASHINA', 'east-maple', 301, 89),
+  () => relief('W_YAMASHINA', 'rock-west-stone', -219, 211, {kind: KIND.rock, layer: 1}),
+  () => relief('W_YAMASHINA', 'rock-east-stone', 265, 198, {kind: KIND.rock, layer: 1}),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_YAMASHINA', 'uguisu', [[-202, 26, 1, 'west-maple'], [252, 12, -1, 'east-maple']]),
 ]);

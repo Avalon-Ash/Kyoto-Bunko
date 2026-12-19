@@ -1,8 +1,8 @@
 // Unequal twin roofs share a long baseline and a small connecting gallery, answered by a great fan-leaved tree.
 // The foreground between ginkgo and pine is an unpainted court; the back wall supplies a quiet horizontal limit.
-import {hall, corridor, branchGinkgo as ginkgo, fallenFans, branchPine as pine, bird, suyari, lantern} from './vocab.js';
+import {KIND, branchGinkgo as ginkgo, branchPine as pine, lantern} from './vocab.js';
 import {tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 // The ground (doha.js) is drawn piece by piece, every outline written here as control points. There is no mountain in this ward.
@@ -65,19 +65,21 @@ export {PIECES};
 
 export const shimogyo = composition([
   () => tongues('bank', BANK),
-  // The mist is behind the halls, between them and the back wall: the roofs rise out of it.
-  () => suyari('mist-west', -338, -171, -140, 12, 4),
-  () => suyari('mist-east', 122, 329, -156, 15, 8),
-  () => corridor('back-wall', -290, 290, -181, {open: false, height: 16}),
-  () => hall('amidado', -154, -65, 101, 43, {wallH: 26, group: 'twin-halls'}),
-  () => hall('goeido', 128, -80, 135, 59, {wallH: 41, bays: 9, group: 'twin-halls'}),
-  () => corridor('watari', -62, 32, -39, {height: 17, group: 'twin-halls'}),
-  // Stone lanterns before the Goei-do's steps, a pair: only the great hall has them, the smaller one beside it has none.
-  () => lantern('goeido-lantern-west', 88, 46, .8).map(p => ({...p, on: 'goeido-wall'})),
-  () => lantern('goeido-lantern-east', 168, 46, .8).map(p => ({...p, on: 'goeido-wall'})),
-  () => fallenFans('ginkgo-fall', -170, 190, 150, 32, 42, 6, {size: 12}),
-  () => ginkgo('great-ginkgo', -224, 198, 139),
-  () => pine('east-pine', 284, 201, 112, -12, 6),
-  ...rockSteps(ROCKS),
-  () => bird('uguisu', [[263.10, 155.00, -1, 'east-pine', 10], [-192.73, 129.80, 1, 'great-ginkgo', 21]]),
+  // The pieces whose form is a picture's (reliefs/shimogyo.json), far to near: mountains and mist, then what stands.
+  () => relief('W_SHIMOGYO', 'back-wall', 0, -181, {kind: KIND.tier, layer: 2}),
+  () => reliefMist('W_SHIMOGYO', 'mist-west', -284, -146),
+  () => reliefMist('W_SHIMOGYO', 'mist-east', 284, -150),
+  () => relief('W_SHIMOGYO', 'watari', -37, -39, {kind: KIND.tier, layer: 2, group: 'twin-halls'}),
+  () => relief('W_SHIMOGYO', 'amidado', -154, -39, {kind: KIND.tier, layer: 2, group: 'twin-halls', order: 1}),
+  () => relief('W_SHIMOGYO', 'goeido', 132, -38, {kind: KIND.tier, layer: 2, group: 'twin-halls', order: 2}),
+  () => relief('W_SHIMOGYO', 'goeido-lantern-west', 88, 48, {kind: KIND.tier, layer: 2}),
+  () => relief('W_SHIMOGYO', 'goeido-lantern-east', 168, 48, {kind: KIND.tier, layer: 2, piece: 'goeido-lantern-west'}),
+  () => reliefInlay('W_SHIMOGYO', 'ginkgo-fall', -200, 226),
+  () => reliefInlay('W_SHIMOGYO', 'ginkgo-fall-east', -22, 212),
+  () => relief('W_SHIMOGYO', 'great-ginkgo', -239, 199),
+  () => relief('W_SHIMOGYO', 'east-pine', 314, 202),
+  () => relief('W_SHIMOGYO', 'rock-ginkgo-stone', -113, 224, {kind: KIND.rock, layer: 1}),
+  () => relief('W_SHIMOGYO', 'rock-east-stone', 185, 194, {kind: KIND.rock, layer: 1}),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_SHIMOGYO', 'uguisu', [[-282, 145, 1, 'great-ginkgo'], [272, 161, -1, 'east-pine']]),
 ]);

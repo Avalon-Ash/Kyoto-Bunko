@@ -6,9 +6,9 @@
 //   Kameyama     two low pale heads at the far upper left, over the hall's west end.
 //   the shores   a long bank in front of the hall, a crescent along the pond's north (the stones), a tongue under each pine and the
 //                maple; a thin silver waterline laid over the north crescent.
-import {pond, hall, branchPine as pine, branchMaple as maple, fallenLeaves, bird, suyari} from './vocab.js';
-import {mountain, tongues} from './doha.js';
-import {rockSteps} from './rock-mesh.js';
+import {KIND, pond, branchPine as pine, branchMaple as maple} from './vocab.js';
+import {tongues} from './doha.js';
+import {relief, reliefBird, reliefHill, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 // Arashiyama, far to near. Why: the mountain is what the garden borrows; the farthest head is the paler, the tallest stands behind the pond.
@@ -85,18 +85,21 @@ const PIECES = {ARASHIYAMA, KAMEYAMA, SHORES};
 export {PIECES};
 
 export const ukyo = composition([
-  () => mountain('arashiyama', ARASHIYAMA),
-  () => mountain('kameyama', KAMEYAMA),
   () => tongues('shore', SHORES),
   () => pond('sogen', 143, 49, 160, 115, 5),
-  () => fallenLeaves('near-leaves', 238, 196, 96, 26, 14, 4),
-  () => suyari('mist-ridge', -350, -190, -122, 12, 4),
-  () => suyari('mist-pond', 130, 330, -112, 12, 8),
-  () => suyari('mist-near', -310, -115, 157, 14, 3),
-  ...rockSteps(ROCKS),
-  () => hall('hojo', -164, 48, 128, 54, {wallH: 34, bays: 9}),
-  () => pine('west-pine', -289, -61, 104, 12, 2),
-  () => pine('ridge-pine', 263, -67, 98, -12, 6),
-  () => maple('near-maple', 272, 214, 104, -8, 9),
-  () => bird('uguisu', [[-268.38, -103.48, 1, 'west-pine', 10], [298.77, 161.54, -1, 'near-maple', 12]]),
+  // The pieces whose form is a picture's (reliefs/ukyo.json), far to near: mountains and mist, then what stands.
+  () => reliefHill('W_UKYO', 'kameyama', -234, -106),
+  () => reliefHill('W_UKYO', 'arashiyama', 150, -92),
+  () => reliefMist('W_UKYO', 'mist-ridge', -279, -178),
+  () => reliefMist('W_UKYO', 'mist-pond', 130, -88),
+  () => reliefMist('W_UKYO', 'mist-near', -250, 170),
+  () => relief('W_UKYO', 'hojo', -164, 82, {kind: KIND.tier, layer: 2}),
+  () => relief('W_UKYO', 'rock-dragon-stone', 67, -28, {kind: KIND.rock, layer: 1}),
+  () => relief('W_UKYO', 'rock-shore-stone', 143, -34, {kind: KIND.rock, layer: 1}),
+  () => reliefInlay('W_UKYO', 'near-leaves', 214, 224),
+  () => relief('W_UKYO', 'west-pine', -299, -61),
+  () => relief('W_UKYO', 'ridge-pine', 253, -67),
+  () => relief('W_UKYO', 'near-maple', 291, 214),
+  // The bird's two perches; preparePlate sets it on each tree's bare branch.
+  () => reliefBird('W_UKYO', 'uguisu', [[-267, -100, 1, 'west-pine'], [258, 162, -1, 'near-maple']]),
 ]);

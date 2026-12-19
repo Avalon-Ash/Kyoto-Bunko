@@ -18,7 +18,9 @@ from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent / 'src/studies/toji/plate/reliefs'
 DENSITY = 3.5         # texels per plate unit: about one per device pixel at the closest zoom
-ATLAS_W = 2048
+POWDER_DENSITY = .5   # powder has no edge to keep sharp
+ATLAS_W, ATLAS_MAX = 2048, 4096  # the largest side every phone we serve can hold
+TILE_MAX_H = 880      # texels: leaves room in ATLAS_MAX for a second shelf under the tallest piece
 CLASSES = ('gold', 'silver', 'dark', 'red')
 PAD = 8               # empty texels round a tile, so mipmaps do not bleed into the next
 GROUND = .05          # heights at or below this are the flat ground
@@ -27,10 +29,12 @@ RED_SAT, RED_GREEN = .6, .42  # a red: this saturated, with green at most this s
 DARK = .24            # brightness below which a surface is lacquer
 FLECK = .012          # gold narrower than this share of the height is a stain of the picture, not foliage
 HUE_SIGMA = 9         # source pixels over which the colour is judged; a building's fine members ask for less (hue)
+PERCH_CLEAR = 1.5     # plate units of open ground above a branch for a bird to stand on it
 MIN_AREA = .002       # outlines smaller than this share of the tile are left out of the picking map
 OUTLINE_W = 72        # cells across the outline grid
 DETAIL_SIGMA = .8     # texels: finer than this the metal only glitters
 MESH_SIGMA = 5        # texels of smoothing before the height moves the mesh: half a cell of it (CELL in reliefs.js), or its corners spike
+SEAM_SIGMA = .9
 SLOPE_SIGMA = 1.6     # texels of smoothing before the 8-bit height is differentiated
 
 
@@ -93,13 +97,29 @@ def outlines(cover):
         half = len(loop) // 2
         pts = simplify(loop[:half + 1], .8)[:-1] + simplify(loop[half:] + loop[:1], .8)[:-1]
         if len(pts) >= 3:
-            loops.append([[round(float((x - 1) / gw), 4), round(float((y - 1) / gh), 4)] for x, y in pts])
+            loops.append([[round(float((x - 1) / gw), 3), round(float((y - 1) / gh), 3)] for x, y in pts])
     return loops
 
 
 def load(path, size=None):
     im = Image.open(path).convert('RGB')
     return np.asarray(im.resize(size, Image.LANCZOS) if size and im.size != size else im, np.float32) / 255
+
+
+def alone(cover, edge):
+    """The cover without its neighbours on the sheet: whatever runs out of the cut belongs to another piece."""
+    h, w = cover.shape
+    gw, gh = 240, max(8, round(240 * h / w))
+    grid = np.asarray(Image.fromarray((cover * 255).astype(np.uint8)).resize((gw, gh), Image.BOX)) > edge * 255 * .3
+    out = np.zeros_like(grid)
+    todo = [(y, x) for y in range(gh) for x in range(gw) if grid[y, x] and (y in (0, gh - 1) or x in (0, gw - 1))]
+    while todo:
+        y, x = todo.pop()
+        if 0 <= y < gh and 0 <= x < gw and grid[y, x] and not out[y, x]:
+            out[y, x] = True
+            todo += [(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)]
+    out = np.asarray(Image.fromarray((spread(out.astype(np.float32), 1, np.maximum) * 255).astype(np.uint8)).resize((w, h), Image.NEAREST))
+    return np.where(out > 0, 0, cover)
 
 
 def classify(color, cover, allowed, sigma):
@@ -138,6 +158,8 @@ def piece(folder, name, spec, sheets):
     else:
         cover = np.clip((height - GROUND) / GROUND, 0, 1)
     edge = .08 if powder else .5
+    if not powder:
+        cover = alone(cover, edge)
     ys = np.nonzero((cover > edge).sum(1) > 4)[0]
     if spec.get('line', not powder):
         # A drawn base line is thinner than any real part of a piece: an opening removes it from the strip it lies in.
@@ -146,6 +168,10 @@ def piece(folder, name, spec, sheets):
     ys, xs = np.nonzero((cover > edge).sum(1) > 4)[0], np.nonzero((cover > edge).sum(0) > 4)[0]
     y0, y1, x0, x1 = ys[0], ys[-1] + 1, xs[0], xs[-1] + 1
     cls = [cover, cover * 0, cover * 0, cover * 0] if powder else classify(color, cover, spec['mats'], spec.get('hue', HUE_SIGMA))
+    if 'base' in spec:  # a building's silver is its stone base; a pale glint higher up is gold
+        top = y0 + round(spec['base'] * (y1 - y0))
+        cls[0][:top] += cls[1][:top]
+        cls[1][:top] = 0
     if 'close' in spec:
         # Foliage is one gold cloud with needles raised on it, as Hatsune's is: close the gaps between its needles.
         r, k = round(spec['close'] * (y1 - y0)), round(FLECK * (y1 - y0))
@@ -153,23 +179,24 @@ def piece(folder, name, spec, sheets):
         leaf = spread(spread(leaf, r, np.maximum), r, np.minimum)
         other = next(i for i in (1, 2) if CLASSES[i] in spec['mats'])
         cls[0], cls[other] = leaf, cover * (1 - np.clip(leaf * 2 - 1, 0, 1))
-    th = round(spec['h'] * DENSITY)
-    tw = round(th * (x1 - x0) / (y1 - y0))
+    wide = spec.get('w', spec['h'] * (x1 - x0) / (y1 - y0) / spec.get('stretch', 1))
+    density = min(DENSITY * (POWDER_DENSITY if powder else 1), (ATLAS_W - 2 * PAD) / wide, TILE_MAX_H / spec['h'])
+    th, tw = round(spec['h'] * density), round(wide * density)
 
     def fit(a):
         im = Image.fromarray(np.asarray(a[y0:y1, x0:x1], np.float32), 'F')
         return np.asarray(im.resize((tw, th), Image.BOX if tw < x1 - x0 else Image.BICUBIC))
     H = fit(height)
     # Two sources for the slope: the height map gives the body its round, the normal map its bark and needles.
-    k = spec['rise'] * DENSITY
+    k = spec['rise'] * density
     dz, dx = np.gradient(blur(H, SLOPE_SIGMA))
     nx, ny, nz = (blur(fit(normal[:, :, i] * 2 - 1), DETAIL_SIGMA) for i in range(3))
     nz, detail = np.maximum(nz, .25), spec.get('detail', .55)
     covers = [fit(c) for c in cls]
     solid = np.clip(sum(covers) * (4 if powder else 2) - (0 if powder else 1), 0, 1)
-    # Neighbouring materials run a texel under each other, so no gap opens along a seam.
+    # Neighbouring materials run under each other by about half a texel, so no gap opens along a seam and it stays smooth.
     if not powder:
-        covers = [np.minimum(spread(c, 1, np.maximum), np.clip(sum(covers), 0, 1)) if CLASSES[i] in spec['mats'] else c * 0 for i, c in enumerate(covers)]
+        covers = [np.minimum(np.clip(blur(c, SEAM_SIGMA) * 1.6, 0, 1), np.clip(sum(covers), 0, 1)) if CLASSES[i] in spec['mats'] else c * 0 for i, c in enumerate(covers)]
     sx, sz = (-dx * k + nx / nz * detail) * solid, (-dz * k - ny / nz * detail) * solid
     n = np.sqrt(sx * sx + sz * sz + 1)
     groove = np.clip((blur(H, 5) - H) * 9, 0, 1) * solid
@@ -188,9 +215,13 @@ def piece(folder, name, spec, sheets):
         band[:round(a * th)] = band[round(b * th):] = 0
         meta['fills'].append(outlines(band))
     if 'perch' in spec:
-        u = (spec['perch'][0] * sw - cut[1].start - x0) / (x1 - x0)
-        v = (spec['perch'][1] * sh - cut[0].start - y0) / (y1 - y0)
-        meta['perch'] = [round(u, 4), round(v, 4), round(float(low[round(v * th), round(u * tw)]), 3)]
+        # The nearest bare top edge of a branch to the point asked for.
+        wood, up = covers[1], round(PERCH_CLEAR * density)
+        bare = np.zeros_like(wood, bool)
+        bare[up:] = (wood[up:] > .8) & (sum(covers)[:-up] < .2)
+        zs, xs = np.nonzero(bare)
+        i = np.argmin((xs / tw - spec['perch'][0]) ** 2 * spec['h'] ** 2 * (tw / th) ** 2 + (zs / th - spec['perch'][1]) ** 2 * spec['h'] ** 2)
+        meta['perch'] = [round(float(xs[i] / tw), 4), round(float(zs[i] / th), 4), round(float(low[zs[i], xs[i]]), 3)]
     return {'planes': planes, 'meta': meta}
 
 
@@ -208,6 +239,7 @@ def main(ward, folder):
         x, shelf = x + w + 2 * PAD, max(shelf, h)
     H = y + shelf + PAD
     W = ATLAS_W if y > PAD else x + -x % 4
+    assert 3 * H <= ATLAS_MAX, f'{ward}: atlas {3 * H} tall'
     atlas = np.zeros((3 * H, W, 3), np.float32)
     atlas[:H, :, :2] = .5
     tiles = {}

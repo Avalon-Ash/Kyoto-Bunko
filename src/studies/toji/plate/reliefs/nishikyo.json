@@ -1,0 +1,14 @@
+{
+  "mist-sky": {"sheet": "m-ground", "box": [0.35, 0.64, 0.655, 0.79], "h": 40, "rise": 0.5, "powder": true, "detail": 0.15, "mats": {"gold": "kasumi"}},
+  "mist-bank": {"sheet": "m-ground", "box": [0.35, 0.64, 0.655, 0.79], "h": 22, "rise": 0.5, "powder": true, "detail": 0.15, "mats": {"gold": "kasumi"}, "mirror": true},
+  "old-shoin": {"sheet": "ni-main", "box": [0.038, 0.131, 0.332, 0.44], "h": 84, "rise": 9, "line": false, "hue": 1.5, "base": 0.7, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer", "red": "lamp"}},
+  "middle-shoin": {"sheet": "ni-main", "box": [0.365, 0.131, 0.635, 0.44], "h": 80, "rise": 9, "line": false, "hue": 1.5, "base": 0.7, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer", "red": "lamp"}},
+  "new-shoin": {"sheet": "ni-main", "box": [0.665, 0.105, 0.965, 0.44], "h": 72, "rise": 9, "line": false, "hue": 1.5, "base": 0.7, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer", "red": "lamp"}},
+  "katsura-fence": {"sheet": "fallen", "box": [0.379, 0.618, 0.656, 0.869], "h": 28, "rise": 3, "line": false, "mats": {"gold": "gold"}},
+  "shore-lantern": {"sheet": "ni-main", "box": [0.576, 0.628, 0.721, 0.906], "h": 62, "rise": 7, "line": false, "hue": 1.5, "mats": {"gold": "hyomonGold", "silver": "silver", "red": "lamp"}},
+  "rock-east-stone": {"sheet": "ni-main", "box": [0.765, 0.681, 0.941, 0.911], "h": 34, "rise": 6.8, "hue": 3, "mats": {"dark": "rockLobeOlive", "gold": "kirikane"}},
+  "near-pine": {"sheet": "ni-main", "box": [0.053, 0.565, 0.256, 0.906], "h": 96, "rise": 6.2, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.6, 0.52]},
+  "far-pine": {"sheet": "ni-main", "box": [0.274, 0.534, 0.541, 0.911], "h": 100, "rise": 6.5, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.44, 0.58]},
+  "uguisu": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
+  "uguisu-left": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}, "mirror": true}
+}
