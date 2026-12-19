@@ -4,6 +4,7 @@
 import {KIND, MAT, PLATE} from './vocab.js';
 import {stepSpring, stepDamped} from './spring.js';
 import {validateMesh} from './mesh-geometry.js';
+import {perchRelief} from './reliefs.js';
 import {minami, PIECES as minamiPieces} from './minami.js';
 import {fushimi, PIECES as fushimiPieces} from './fushimi.js';
 import {higashiyama, PIECES as higashiyamaPieces} from './higashiyama.js';
@@ -47,6 +48,7 @@ export function preparePlate(parts) {
   parts = parts.map(p => {
     const carrier = p.attach && parts.find(t => t.group === p.attach && t.perch);
     if (!carrier || p.kind !== KIND.bird) return p;
+    if (p.relief) return {...perchRelief(p, carrier.perch), anchor: [...carrier.anchor], treeRider: true};
     const feet = p.lines.slice(-2).map(l => l.d.at(-1));
     const centre = [(feet[0][0]+feet[1][0])/2, (feet[0][1]+feet[1][1])/2];
     const shift = [carrier.perch[0]-centre[0], carrier.perch[1]-centre[1]];

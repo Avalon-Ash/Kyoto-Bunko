@@ -6,7 +6,8 @@ import {lookOf, FINE} from './mat.js';
 import {taskSlice} from './ward-build.js';
 
 /** What a part's fine.g holds, and so how its fills are painted: its material's `fine` column (mat.js MAT_LOOK). */
-const fineOf = p => lookOf(p.mat).fine;
+// A relief piece brings its own form (reliefs.js): to the ground it is only an outline.
+const fineOf = p => p.relief ? FINE.mask : lookOf(p.mat).fine;
 
 const trace = (ctx, d, close) => {
   ctx.beginPath();

@@ -1,6 +1,6 @@
 // Relief pieces: things on the lid whose form comes from a picture's height and normal maps (docs/adr/0035), not from code.
-// scripts/build-reliefs.py bakes a ward's atlas; here a piece becomes parts, one per material, and parts become a grid the
-// shader raises by the atlas's height. Material, light and motion are the plate's own (mat.js, three-pack.js).
+// scripts/build-reliefs.py bakes a ward's atlas; here a piece becomes a part, and parts become grids the shader raises by the
+// atlas's height. Material, light and motion are the plate's own (mat.js, three-pack.js).
 import {MAT, KIND, basePart} from './vocab.js';
 import {appendPartVertex} from './mesh-geometry.js';
 import minami from './reliefs/minami.js';
@@ -9,43 +9,69 @@ import minami from './reliefs/minami.js';
 const ATLASES = Object.freeze({W_MINAMI: {name: 'minami', pieces: minami}});
 export const reliefAtlasUrl = ward => ATLASES[ward] && new URL(`./reliefs/${ATLASES[ward].name}.avif`, import.meta.url).href;
 
-/** Grid cells up a piece; across it follows the piece's aspect. */
-const ROWS = 48;
-/** How far the first material lies above the second where they meet, so the two never share a surface. */
-const OVERLAP_LIFT = .5;
+/** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py). */
+const CLASSES = ['gold', 'silver', 'dark', 'red'];
+/** Plate units to a grid cell, and the fewest cells up a piece. */
+const CELL = 3, MIN_ROWS = 6;
+/** Materials of one piece overlap by a hair where they meet: each lies this much above the next, so no two share a surface. */
+const LIFT_STEP = .15;
+/** Mist lies over the foot of a hall: higher than a lying building's relief. */
+const MIST_LIFT = 9;
 
 /**
- * A pine standing at (x, z), h high: gold foliage over silver wood. Same ids, kind and hinge as a stamped tree (trees.js), so
- * it wakes, sways and carries the bird the same way.
+ * A baked piece standing with its foot at (x, z), as parts: one, or one per band for a tower (bands, from the ground up, each rising
+ * on its own). piece: its name in the atlas when that is not the id; attach: the group it stands with.
+ * @param {string} ward @param {string} id @param {number} x @param {number} z
+ * @param {{kind?: number, layer?: number, piece?: string, group?: string, attach?: string, order?: number, lift?: number}} [opts]
  */
-export function reliefPine(ward, id, x, z, h) {
-  const piece = ATLASES[ward].pieces[id], w = h * piece.aspect, left = x - piece.foot * w, top = z - h;
-  const at = ([u, v]) => [left + u * w, top + v * h];
-  const perch = [...at(piece.perch), h * piece.height * .5];
-  const part = (suffix, order, mat, channel) => ({
-    ...basePart(`${id}-${suffix}`, KIND.pine, 3, mat, [x, z], {group: id, reach: 1, order}), perch,
-    relief: {rect: [left, top, w, h], tile: piece.tile, height: h * piece.height, channel, lift: channel ? 0 : OVERLAP_LIFT},
-    fills: piece.fills[channel].map(d => ({d: d.map(at), soft: 0, crisp: 0})),
-  });
-  return [part('trunk', 0, MAT.silver, 1), part('leaf-0', 1, MAT.gold, 0)];
+export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0} = {}) {
+  const {h, aspect, foot, rise, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = ATLASES[ward].pieces[piece];
+  const w = h * aspect, left = x - foot * w, top = z - h, cuts = [0, ...bands, 1], storeys = fills.length;
+  const layers = CLASSES.flatMap((name, channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (CLASSES.length - channel) * LIFT_STEP]] : []));
+  const at = ([a, b]) => [left + a * w, top + b * h];
+  return fills.map((outlines, i) => {
+    const [a, b] = [cuts[i], cuts[i + 1]], storey = storeys - 1 - i;
+    return {
+      ...basePart(storeys > 1 ? `${id}-${storey}` : id, kind, layer, layers[0][0], [x, z], {group, attach, reach: 1, order: order + storey}),
+      ...(perch && {perch: [...at(perch), perch[2] * rise]}),
+      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], rise, layers, powder},
+      fills: outlines.map(d => ({d: d.map(at), soft: 0, crisp: 0})),
+    };
+  }).reverse();
+}
+
+/** Mountains and mist: gold powder sprinkled thinner and thinner (maki-bokashi), lying in the lid. Mist floats over what it crosses. */
+export const reliefHill = (ward, id, x, z) => relief(ward, id, x, z, {kind: KIND.hill, layer: 1});
+export const reliefMist = (ward, id, x, z) => relief(ward, id, x, z, {kind: KIND.mist, layer: 1, lift: MIST_LIFT});
+
+/** A bird facing right, and the same bird facing left (the piece `<id>-left`), each on its perch: [x, z, 1 or -1, the tree it sits in]. */
+export const reliefBird = (ward, id, perches) => perches.flatMap(([x, z, flip, attach], order) =>
+  relief(ward, `${id}-${order}`, x, z, {kind: KIND.bird, layer: 1, piece: flip < 0 ? `${id}-left` : id, group: id, attach, order}));
+
+/** A bird's part moved onto its perch [x, z, height] in the tree that carries it. */
+export function perchRelief(p, [x, z, height]) {
+  const dx = x - p.anchor[0], dz = z - p.anchor[1], {rect: [left, top, w, h], layers} = p.relief;
+  return {...p,
+    relief: {...p.relief, rect: [left + dx, top + dz, w, h], layers: layers.map(([mat, channel, lift]) => [mat, channel, lift + height])},
+    fills: p.fills.map(f => ({...f, d: f.d.map(([a, b]) => [a + dx, b + dz])}))};
 }
 
 /**
  * Relief parts as grids, grouped by material: Map(mat → Float32Array in the PART_VERTEX layout). position is the rest point (y 0),
- * normal carries (height, lift, 0), uv the atlas point, and flag the channel of the atlas that covers this material.
+ * normal carries (rise, lift, 1 for a bird, which sinks into the lacquer when it is at its other perch), uv the atlas point, and flag
+ * the channel of the atlas that covers this material. powder picks the sprinkled pieces (mountains, mist) or the solid ones.
  */
-export function reliefsByMaterial(parts) {
+export function reliefsByMaterial(parts, powder = false) {
   const out = new Map();
-  for (const p of parts) {
-    if (!p.relief) continue;
-    const {rect: [x, z, w, h], tile: [u, v, du, dv], height, lift, channel} = p.relief;
-    const cols = Math.max(1, Math.round(ROWS * w / h)), owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, p.mat, channel, 0];
-    const list = out.get(p.mat) ?? [];
-    const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, 0, z + h * j / ROWS, height, lift, 0, u + du * i / cols, v + dv * j / ROWS], 0, owner, style);
-    for (let j = 0; j < ROWS; j++) for (let i = 0; i < cols; i++) {
+  for (const p of parts) for (const [mat, channel, lift] of p.relief?.powder === powder ? p.relief.layers : []) {
+    const {rect: [x, z, w, h], tile: [u, v, du, dv], rise} = p.relief;
+    const rows = Math.max(MIN_ROWS, Math.round(h / CELL)), cols = Math.max(MIN_ROWS, Math.round(w / CELL));
+    const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, mat, channel, 0], list = out.get(mat) ?? [];
+    const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, 0, z + h * j / rows, rise, lift, p.kind === KIND.bird ? 1 : 0, u + du * i / cols, v + dv * j / rows], 0, owner, style);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) vertex(i + a, j + b);
     }
-    out.set(p.mat, list);
+    out.set(mat, list);
   }
   return new Map([...out].sort(([a], [b]) => a - b).map(([mat, list]) => [mat, new Float32Array(list)]));
 }

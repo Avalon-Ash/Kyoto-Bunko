@@ -123,7 +123,7 @@ test('every redrawn ward is a valid plate', () => {
     // if another solid's foot stood inside that patch, one would pass through the other whenever only one is awake.
     const solids = new Map();
     for (const p of parts) {
-      if (p.layer === 0 || p.kind === KIND.mist) continue;
+      if (p.layer === 0 || p.kind === KIND.mist || p.relief?.powder) continue;
       const key = p.attach ?? p.group, b = solids.get(key);
       solids.set(key, b ? [Math.min(b[0], p.bounds[0]), Math.min(b[1], p.bounds[1]), Math.max(b[2], p.bounds[2]), Math.max(b[3], p.bounds[3])] : [...p.bounds]);
     }
@@ -317,13 +317,14 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
     if (reliefs.length) assert.ok(existsSync(new URL(reliefAtlasUrl(ward))), `${ward} has its atlas`);
     for (const {id, relief: {rect: [x, z, w, h], tile: [u, v, du, dv]}} of reliefs) {
       assert.ok(Math.abs(x) <= PLATE.halfW && x + w <= PLATE.halfW && Math.abs(z) <= PLATE.halfH && z + h <= PLATE.halfH, `${id} on the lid`);
-      assert.ok(u >= 0 && u + du <= 1 && v >= 0 && v + dv <= .5, `${id}: its tile lies in the upper half`);
+      assert.ok(u >= 0 && u + du <= 1 && v >= 0 && v + dv <= 1 / 3 + 1e-6, `${id}: its tile lies in the first of the three planes`);
     }
-    for (const [mat, data] of reliefsByMaterial(parts)) {
+    for (const powder of [false, true]) for (const [mat, data] of reliefsByMaterial(parts, powder)) {
       assert.ok(MATERIALS[mat] && data.length % (PART_VERTEX.stride * 3) === 0 && data.every(Number.isFinite));
       for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
         const p = parts[data[i + PART_VERTEX.owner] - 1].relief;
-        assert.ok(data[i + PART_VERTEX.mat] === mat && data[i + PART_VERTEX.flag] === p.channel && Math.abs(data[i + PART_VERTEX.normal] - p.height) < 1e-5);
+        assert.ok(p.powder === powder && Math.abs(data[i + PART_VERTEX.normal] - p.rise) < 1e-5);
+        assert.ok(p.layers.some(([m, channel]) => m === mat && data[i + PART_VERTEX.mat] === mat && data[i + PART_VERTEX.flag] === channel));
       }
     }
   }

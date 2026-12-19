@@ -458,10 +458,10 @@ normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`
     return material;
   };
   /** A relief piece: its form is the atlas's; wood (spec.wood) is shaded as the drawn trees' limbs are, the rest as their foliage. */
-  const patchReliefMaterial = (material, spec) => {
+  const patchReliefMaterial = (material, spec, powder = false) => {
     const wood = spec.wood === 'silver';
     tag(material, spec, MATERIAL_KIND.relief);
-    material.customProgramCacheKey = () => `kyoto-relief-${wood ? 'wood' : 'plain'}${COAT_ON > 0 ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
       shader.vertexShader = shader.vertexShader
@@ -471,7 +471,7 @@ normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.a *= kyotoReliefCover();
+diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
 vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
 vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);`)
@@ -702,6 +702,7 @@ void main() {`)
   const limbMaterial = materialCache((m, spec) => patchLimbMaterial(m, spec));
   const stampMaterial = materialCache((m, spec) => patchStampMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
   const reliefMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
+  const powderMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec, true), {transparent: true, depthWrite: false});
   const IDENTITY = new THREE.Matrix4();
 
   const MAX_CACHED = 3; // Maximum number of ward plate entries kept in cache (active + two neighbours)
@@ -891,6 +892,7 @@ void main() {`)
       const treeVertices = addInterleaved(limbsByMaterial(parts), limbMaterial, limbDepth);
       yield 'tree-limbs';
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
+      addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null);
       const relief = loadReliefAtlas(ward);
       if (relief) textures.push(relief.texture);
       yield 'relief-meshes';
@@ -916,7 +918,7 @@ void main() {`)
       yield 'tree-stamps';
 
       const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture};
-      const mistParts = parts.filter(p => p.kind === KIND.mist);
+      const mistParts = parts.filter(p => p.kind === KIND.mist && !p.relief);
       if (mistParts.length) {
         yield* paintLayer(ctx, w, h, mistParts.map(p => ({...p, layer: 1})), 1);
         yield 'paint-mist';

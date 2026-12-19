@@ -660,25 +660,35 @@ void kyotoLimb(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal, out
 }`;
 
 /**
- * A relief piece (reliefs.js): a grid raised by the height in its ward's atlas, moved as a tree is. The atlas holds the normals in its
- * upper half and, the same layout below, the covers and the height (scripts/build-reliefs.py).
+ * A relief piece (reliefs.js): a grid raised by the height in its ward's atlas, moved as a tree is. The atlas is three planes of one
+ * layout, one under another (scripts/build-reliefs.py): normals and groove; cover of gold, silver and dark; height and cover of red.
  */
-export const RELIEF_ATLAS_GLSL = `
+const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
-varying vec2 vReliefUv; varying float vReliefChannel;
-const vec2 RELIEF_LOWER=vec2(0.,.5);
+varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake;
+vec3 kyotoReliefPlane(vec2 at,float plane){return texture2D(uRelief,at+vec2(0.,plane/3.)).rgb;}`;
+export const RELIEF_ATLAS_GLSL = `${RELIEF_PLANE_GLSL}
+// Sprinkled powder (maki-bokashi): c is how thick it lies; grain by grain where a grain is wider than a pixel, smooth beyond.
+const float K_RELIEF_GRAIN=1.6; // grains per plate unit
+float kyotoReliefPowder(vec2 rest){
+  float c=kyotoReliefPlane(vReliefUv,1.).r;
+  vec3 q=fract(vec3(floor(rest*K_RELIEF_GRAIN).xyx)*.1031); q+=dot(q,q.yzx+33.33);
+  float grain=smoothstep(-.12,.12,c-fract((q.x+q.y)*q.z)*.92);
+  return mix(grain,c,max(smoothstep(.35,1.1,length(fwidth(rest))*K_RELIEF_GRAIN),smoothstep(.6,.95,c)));
+}
 float kyotoReliefCover(){
-  vec4 m=texture2D(uRelief,vReliefUv+RELIEF_LOWER);
-  float c=mix(m.r,m.g,step(.5,vReliefChannel));
+  vec3 a=kyotoReliefPlane(vReliefUv,1.);
+  float c=(vReliefChannel<.5?a.r:vReliefChannel<1.5?a.g:vReliefChannel<2.5?a.b:kyotoReliefPlane(vReliefUv,2.).g)*vReliefWake;
   return clamp((c-.5)/max(fwidth(c),.02)+.5,0.,1.);
 }`;
 export const RELIEF_MOTION_GLSL = `
 attribute vec4 aOwner; attribute vec4 aStyle;
-uniform sampler2D uRelief;
-varying vec2 vReliefUv; varying float vReliefChannel;
+${RELIEF_PLANE_GLSL}
 ${TREE_MOTION_CORE_GLSL}
-void kyotoRelief(vec3 aPos, vec3 aSize, vec2 aUv, out vec3 outPos, out vec3 outNormal, out vec3 outTanX, out vec3 outTanZ){
-  float height=texture2D(uRelief,aUv+vec2(0.,.5)).b*aSize.x+aSize.y;
+void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outNormal, out vec3 outTanX, out vec3 outTanZ){
+  // aForm = (rise, lift, sinks): a bird is at one perch at a time and sinks into the lacquer at the other.
+  vReliefWake=aForm.z>.5?smoothstep(.04,.22,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).z):1.;
+  float height=(kyotoReliefPlane(aUv,2.).r*aForm.x+aForm.y)*vReliefWake;
   kyotoTreeTransform(aPos.xz, height, vec3(0.,1.,0.), vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
   vReliefUv=aUv; vReliefChannel=aStyle.z;
 }`;
