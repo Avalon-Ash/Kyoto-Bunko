@@ -51,6 +51,18 @@ interface DetailViewProps {
   onEntryComplete: () => void;
 }
 
+/**
+ * A scrap of the volume's paper, foil and roller, painted under the page from the start and never seen. The first time a browser
+ * paints each kind of gradient, blend and mask it builds a GPU pipeline for it (about 0.4 s in all, in the GPU process), and
+ * that froze the first unroll. Here it happens while the cabinet is still loading. It wears the volume's own classes, so it follows them.
+ */
+export const VolumePaintWarmup = () => <div className="volume-paint-warmup" aria-hidden="true">
+  <div className="volume-hasso" />
+  <header className="detail-header" />
+  <div className="detail-content"><div className="spot-grid"><VolumeFoil edge="head" /></div></div>
+  <ScrollRoller />
+</div>;
+
 export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onPreferencesChange, onEntryComplete }) => {
   const {
     lang, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,

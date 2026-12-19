@@ -238,7 +238,7 @@
 
 /* Detail: scroll the filters natively and reserve a bottom navigation row. */
 /* One left/right gutter for every row of a volume (header rows, cards, view switch); wider from 701px. */
-.detail-view {
+.detail-view, .volume-paint-warmup {
   --volume-safe-top:env(safe-area-inset-top);
   --roller-diameter:17; /* Painted height in px. Keep map attribution above the overhang. */
   --volume-end-space:6; /* px of layout space per end, moved from the former upper roller to the hasso. */
@@ -251,6 +251,9 @@
   padding-block-start:var(--volume-safe-top);
   background:linear-gradient(var(--entry-paper) var(--volume-safe-top),var(--volume-paper) var(--volume-safe-top));
 }
+/* VolumePaintWarmup: painted, but under the shell's own background. Wide enough for a cluster of foil; visibility or opacity 0 would skip the paint. */
+.volume-paint-warmup { position:absolute; inset:0 auto auto 0; z-index:-1; width:320px; height:160px; contain:strict; pointer-events:none; }
+.volume-paint-warmup>.detail-header { height:24px; }
 .detail-header, .detail-content {
   background-color:var(--sheet-color);
   background-image:linear-gradient(90deg,var(--volume-edge-tone) var(--volume-edge),transparent var(--volume-edge) calc(100% - var(--volume-edge)),var(--volume-edge-tone) calc(100% - var(--volume-edge))),var(--volume-paper-clouds);

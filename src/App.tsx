@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useKyotoEngine } from './hooks/useKyotoEngine';
 import { HomeView } from './components/HomeView';
-import { DetailView } from './components/DetailView';
+import { DetailView, VolumePaintWarmup } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
 import { DEFAULT_CABINET } from './studies/toji/collection';
 
@@ -36,6 +36,7 @@ export default function App() {
     <MotionConfig reducedMotion={preferences.paused ? 'always' : 'user'}>
       <div className="kyoto-app" data-theme={theme} data-reduced-motion={preferences.paused} lang={lang}>
         <div className="app-shell">
+          <VolumePaintWarmup />
           {(!reading || !pages.homeCovered) && (
             <HomeView key={pages.visit} engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
               cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences} inactive={reading} />
