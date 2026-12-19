@@ -662,42 +662,69 @@ const float M_NEW_CLEAR_A=.6, M_NEW_CLEAR_B=.78, M_AGE_CLEAR_A=2.2, M_AGE_CLEAR_
 // mNashiji or mMetal: a shader calls those many times (the lid's main body 8 and 21 times) with only colour, density and
 // rise changing, and D3D inlines every call, so the shared part written once is most of the lid's cold compile
 // (docs/plans/2026-11-18-material-table.md §8.17).
-struct MChip{float vis,shape,hx,lo,hi;vec3 hue,gl,light;};
+struct MChip{float vis,shape,hx,area;vec3 hue,gl,light;}; // area: the share of a cell its chip covers, on average
 // Each chip lies at its own tilt and its own depth, and is lit by them. Tilt: up to M_CHIP_TILT/2 off level on each axis. A chip is
 // metal, so it scatters in a broad lobe (M_CHIP_LOBE, the exponent) round its own mirror direction: as the lamp moves, other
 // chips come up and the last ones go down. The light is shared out by facing over the mean facing of all chips, so a ground
 // keeps the brightness mLight gives it and the three tiers stand; M_CHIP_FLOOR is what a chip turned away still takes.
-// M_CHIP_LOBE_MEAN, _GAIN: the same lobe seen over every tilt at once (a gaussian lobe widened by the tilt's variance, TILT^2/12).
+// M_CHIP_LOBE_MEAN, _GAIN: the same lobe seen over every tilt at once (a gaussian lobe widened by the tilt's variance, M_CHIP_VAR).
 // Depth: M_CHIP_SINK is the film's thickness between the shallowest and the deepest chip of one layer (COAT.sunk's amber).
-const float M_CHIP_TILT=.5, M_CHIP_LOBE=16., M_CHIP_FLOOR=.05, M_CHIP_SINK=2.2, M_LAYER_SINK=1.6, M_CHIP_TONE=.95;
-const float M_CHIP_LOBE_MEAN=1./(1./M_CHIP_LOBE+M_CHIP_TILT*M_CHIP_TILT/12.), M_CHIP_LOBE_GAIN=M_CHIP_LOBE_MEAN/M_CHIP_LOBE;
+const float M_CHIP_TILT=.5, M_CHIP_LOBE=16., M_CHIP_FLOOR=.14, M_CHIP_SINK=2.2, M_LAYER_SINK=1.6, M_CHIP_TONE=.95;
+// Form (docs/plans/2026-12-19-nashiji-grain.md): nashiji powder is filings beaten flat, so no two are alike. Half-length M_CHIP_LO to
+// M_CHIP_HI of a cell (past .41 a corner would leave its cell); M_SLIVER of them are narrow; the outline is torn by M_CHIP_TEAR.
+// A chip is thin: it curls along its length by up to M_CHIP_CURL/2 and M_CRUMPLED of them are creased by M_CHIP_CREASE, so one chip has a
+// bright side and a dark one. It lies aslant, one end deeper than the other: M_CHIP_SLANT is the film its slope crosses in one unit.
+const float M_CHIP_LO=.26, M_CHIP_HI=.42, M_SLIVER=.16, M_CHIP_TEAR=.13, M_CHIP_CURL=.6, M_CRUMPLED=.4, M_CHIP_CREASE=.22, M_CHIP_SLANT=5.;
+// Round grain (marufun: filings ground, not beaten): M_GRAIN_SHARE of the pieces, about M_GRAIN_R units in radius, domed by M_GRAIN_DOME, a
+// clearer gold than the chips (its ground face breaks the lacquer).
+const float M_GRAIN_SHARE=.25, M_GRAIN_R=.95, M_GRAIN_DOME=.75;
+const float M_CHIP_AREA=2.43*(M_CHIP_LO*M_CHIP_LO+M_CHIP_LO*M_CHIP_HI+M_CHIP_HI*M_CHIP_HI)/3.*mix(.79,.33,M_SLIVER); // 2.43: a five-sided piece with unit axes
+const float M_CHIP_VAR=(M_CHIP_TILT*M_CHIP_TILT+M_CHIP_CURL*M_CHIP_CURL*.12)/12.+M_CRUMPLED*M_CHIP_CREASE*M_CHIP_CREASE*.5; // the tilt's variance on one axis
+const float M_CHIP_LOBE_MEAN=1./(1./M_CHIP_LOBE+M_CHIP_VAR), M_CHIP_LOBE_GAIN=M_CHIP_LOBE_MEAN/M_CHIP_LOBE;
 const vec3 M_CHIP_FILM=-log(${glslVec3(COAT.sunk)});
 // What a chip mirrors crosses the film over it too: the deepest layer flashes red-orange, the shallow one bright gold. Each layer
 // lies M_LAYER_SINK of film under the one above it: the middle one step down, the deep one two (their bodies' hue carries it already, in mNashiji).
 const vec3 M_SINK_A=exp(-M_CHIP_FILM*M_LAYER_SINK*2.), M_SINK_B=exp(-M_CHIP_FILM*M_LAYER_SINK);
 float mFaceMean(vec3 h){return M_CHIP_LOBE_GAIN*pow(max(dot(mN,h),0.),M_CHIP_LOBE_MEAN)+M_CHIP_FLOOR;}
 float mFace(vec3 nf,vec3 h,float mean){return (pow(max(dot(nf,h),0.),M_CHIP_LOBE)+M_CHIP_FLOOR)/mean;}
+// Three sizes of powder, sifted: fine lies deep, coarse lies shallow. Plate units a cell, one chip each; under about 1.6 a 1440-wide
+// screen shows only their mean (vis).
+const float M_CELL_A=2., M_CELL_B=3., M_CELL_C=4.5;
+// How far the lay of the chips is warped, in units. The noise is .37 a unit and climbs 1.5 at most, so from 1/(.37*1.5)=1.8 up the warp
+// folds over itself and leaves bare holes with crescents beside them.
+const float M_CHIP_WARP=1.1;
 MChip mChipA,mChipB,mChipC; // mNashiji's three layers of chips
 float mMura;                // mNashiji's broad unevenness
 vec3 mMetA,mMetB,mMetC;     // mMetal's diffuse, room and specular terms
-// One layer of chips: one in each cell, a convex piece of five random sides, longer than wide, at its own angle, inside
-// its cell. hl, hw are its half-length and half-width as a share of the cell (lo to hi). mChipAt: the chip at p.
-MChip mChipAt(vec2 p,float cell,float lo,float hi){
-  MChip k;k.lo=lo;k.hi=hi;
+// One layer of chips: one in each cell, a torn piece of five random sides at its own angle, inside its cell. hl, hw are its half-length
+// and half-width as a share of the cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose
+// cells are turned and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
+MChip mChipAt(vec2 w,mat2 turn,float shift,float cell){
+  vec2 p=turn*w+shift;
+  MChip k;
+  float gl=min(M_GRAIN_R/cell,M_CHIP_HI);
+  k.area=mix(M_CHIP_AREA,2.86*gl*gl,M_GRAIN_SHARE); // 2.86: a grain .91 as wide as long
   k.vis=smoothstep(1.3,3.2,cell/max(uPx,.05));
-  vec2 g=p/cell,id=floor(g),r=mHash2(id),a=mHash2(id+3.7),b=mHash2(id+9.1),o1=mHash2(id+31.1),o2=mHash2(id+41.3),h=mHash2(id+7.31);
-  float hl=mix(lo,hi,a.x),hw=hl*mix(.62,.95,a.y);
+  vec2 g=p/cell,id=floor(g),r=mHash2(id),a=mHash2(id+3.7),b=mHash2(id+9.1),o1=mHash2(id+31.1),o2=mHash2(id+41.3),h=mHash2(id+7.31),f=mHash2(id+17.9);
+  float hl=mix(M_CHIP_LO,M_CHIP_HI,a.x),hw=hl*(f.x<M_SLIVER?mix(.24,.42,a.y):mix(.58,1.,a.y));
+  bool grain=o2.y<M_GRAIN_SHARE;
+  if(grain){hl=min(M_GRAIN_R*mix(.75,1.2,a.x)/cell,M_CHIP_HI);hw=hl*mix(.82,1.,a.y);}
   vec2 d=fract(g)-.5-(r-.5)*max(1.-2.48*hl,0.);
   float ang=b.x*6.283,ca=cos(ang),sa=sin(ang);
-  vec2 q=vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)/vec2(hl,hw);
-  float dist=max(max(max(dot(q,M_PN[0])-(.72+.28*b.y),dot(q,M_PN[1])-(.72+.28*o1.x)),max(dot(q,M_PN[2])-(.72+.28*o1.y),dot(q,M_PN[3])-(.72+.28*o2.x))),dot(q,M_PN[4])-(.72+.28*o2.y));
+  vec2 q=vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)/vec2(hl,hw),e=q+M_CHIP_TEAR*sin(q.yx*vec2(5.1,6.7)+h*6.283);
+  float dist=max(max(max(dot(e,M_PN[0])-(.72+.28*b.y),dot(e,M_PN[1])-(.72+.28*o1.x)),max(dot(e,M_PN[2])-(.72+.28*o1.y),dot(e,M_PN[3])-(.72+.28*o2.x))),dot(e,M_PN[4])-(.72+.28*o2.y));
+  if(grain)dist=length(q)-1.;
   float aa=max(uPx,.05)*.75/(cell*hw);
   k.shape=1.-smoothstep(-aa,aa,dist);
   k.hx=h.x;
   float hh=h.y;
-  vec3 film=exp(-M_CHIP_FILM*M_CHIP_SINK*(fract(hh*37.3)-.5));
+  vec2 lie=(r-.5)*M_CHIP_TILT,bend=vec2(ca,-sa)*q.x*(f.y-.5)*M_CHIP_CURL+step(o1.x,M_CRUMPLED)*M_CHIP_CREASE*sin(q*vec2(4.3,3.7)+o2*6.283);
+  if(grain)bend=vec2(ca*q.x+sa*q.y,ca*q.y-sa*q.x)*M_GRAIN_DOME-lie;
+  vec3 film=exp(-M_CHIP_FILM*max(M_CHIP_SINK*(fract(hh*37.3)-.5)+M_CHIP_SLANT*dot(lie,d*cell),-.5*M_CHIP_SINK)); // no end rises above the shallowest chip
   k.hue=(hh<.58?vec3(1.,.38,.09):hh<.78?vec3(1.,.54,.13):hh<.93?vec3(.92,.25,.07):vec3(1.,.70,.32))*film;
-  vec3 nf=normalize(mN+vec3(r.x-.5,0.,r.y-.5)*M_CHIP_TILT);
+  if(grain)k.hue=vec3(1.,.62,.20);
+  vec2 tip=(lie+bend)*turn;
+  vec3 nf=normalize(mN+vec3(tip.x,0.,tip.y));
   k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));
   k.gl=(M_KEY*.45*pow(max(dot(nf,mHk),0.),70.)*mKeyC+M_POOL*mAtt*pow(max(dot(nf,mHp),0.),70.)*mPoolC)*mSh*film;
   return k;
@@ -707,7 +734,7 @@ MChip mChipAt(vec2 p,float cell,float lo,float hi){
 float mChips(MChip k,float pres,float depth,vec3 hueMul,vec3 L,vec3 broad,out vec3 col,out vec3 glint){
   float cov=step(k.hx,pres)*k.shape;
   vec3 chip=k.hue*hueMul*M_CHIP_TONE*depth*(.06+.90*k.light);
-  float avg=pres*2.7*(k.lo+k.hi)*(k.lo+k.hi)*.25*.8*.9;
+  float avg=pres*k.area;
   col=mix(vec3(1.,.40,.10)*hueMul*M_CHIP_TONE*depth*(.06+.90*L),chip,k.vis);
   // Rolled-off highlights keep the amber and the fine lines legible under
   // the moving lamp. A chip under the film reflects less at greater depth.
@@ -742,8 +769,8 @@ void mSetLightAt(vec3 n,vec3 worldPos,vec2 p){
   mSetLight(n,worldPos);
   mFaceK=mFaceMean(mHk);mFaceP=mFaceMean(mHp);
   // The chips' lay is warped a little so the cells they sit in never read as a lattice.
-  vec2 w=p+(vec2(mVnoise(p*.37+3.1),mVnoise(p*.37+11.7))-.5)*2.2;
-  mChipA=mChipAt(M_R1*w,2.8,.30,.41);mChipB=mChipAt(M_R2*w+13.7,2.5,.30,.41);mChipC=mChipAt(M_R3*w+41.3,3.3,.30,.41);
+  vec2 w=p+(vec2(mVnoise(p*.37+3.1),mVnoise(p*.37+11.7))-.5)*M_CHIP_WARP;
+  mChipA=mChipAt(w,M_R1,0.,M_CELL_A);mChipB=mChipAt(w,M_R2,13.7,M_CELL_B);mChipC=mChipAt(w,M_R3,41.3,M_CELL_C);
   mMura=mVnoise(p*.011+3.);
   vec3 g;mFlake(p,.5,.4,.9,0.,.35,g);
   mMetA=.04+.30*mLight();mMetB=mRoom(.7);mMetC=mSpec(34.)*.8+mSpec(9.)*.10+g*.5;
