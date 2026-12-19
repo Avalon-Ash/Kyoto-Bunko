@@ -24,8 +24,9 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  */
 /**
  * The middle handscroll in the open box, on screen (client px): its axis from the paper's left end to its right end, and the
- * half width of its outline across the axis. The volume unrolls from here (docs/adr/0033).
- * @typedef {{axis: [[number, number], [number, number]], halfWidth: number}} RollOnScreen
+ * half width of its outline across the axis. The volume unrolls from here (docs/adr/0033). picture: the roll as the box just drew
+ * it, cut out and turned level, centred on the axis's middle; its style size is its size on screen.
+ * @typedef {{axis: [[number, number], [number, number]], halfWidth: number, picture: HTMLCanvasElement}} RollOnScreen
  */
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
@@ -334,7 +335,40 @@ function rollOnScreen(){
   // The outline's half width: the furthest the rim gets from the axis line, across it.
   const rim=SCROLLS.paper.flatMap(x=>[[x,y+radius,z],[x,y-radius,z],[x,y,z+radius],[x,y,z-radius]]).map(screen);
   const halfWidth=Math.max(...rim.map(([px,py])=>Math.abs((px-ax)*(by-ay)-(py-ay)*(bx-ax))/len));
-  return {axis,halfWidth};
+  return {axis,halfWidth,picture:rollPicture(screen,axis,r)};
+}
+/**
+ * Cuts the middle roll out of the box's own picture, so what leaves the box is the thing that lay in it, in the same light.
+ * @param {(p: number[]) => [number, number]} screen plate point to client px
+ * @param {[[number, number], [number, number]]} axis
+ * @param {DOMRect} r the box canvas on screen
+ */
+function rollPicture(screen,axis,r){
+  const {y,radius,cordLift,rod,rodRadius,paper}=SCROLLS,z=SCROLLS.rolls[MIDDLE_ROLL];
+  const turns=Array.from({length:32},(_,i)=>i/32*2*Math.PI);
+  // A cylinder's outline on screen is the hull of its two end circles: the furthest rim point in each direction.
+  const outline=(ends,radius)=>{
+    const rim=ends.flatMap(x=>turns.map(a=>screen([x,y+radius*Math.cos(a),z+radius*Math.sin(a)])));
+    return turns.map(a=>rim.reduce((far,p)=>(p[0]-far[0])*Math.cos(a)+(p[1]-far[1])*Math.sin(a)>0?p:far));
+  };
+  const shapes=[outline(paper,radius+cordLift),outline(rod,rodRadius)];
+  const [a,b]=axis[0][0]<axis[1][0]?axis:[axis[1],axis[0]],cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  const along=shapes.flat().map(([px,py])=>Math.abs((px-cx)*Math.cos(angle)+(py-cy)*Math.sin(angle)));
+  const across=shapes.flat().map(([px,py])=>Math.abs((py-cy)*Math.cos(angle)-(px-cx)*Math.sin(angle)));
+  const width=2*Math.ceil(Math.max(...along)+1),height=2*Math.ceil(Math.max(...across)+1),density=canvas.width/r.width;
+  const picture=document.createElement('canvas');
+  picture.width=Math.round(width*density);picture.height=Math.round(height*density);
+  picture.style.width=`${width}px`;picture.style.height=`${height}px`;
+  const ctx=picture.getContext('2d');
+  if(ctx){
+    ctx.scale(density,density);ctx.translate(width/2,height/2);ctx.rotate(-angle);ctx.translate(-cx,-cy);
+    ctx.beginPath();
+    for(const shape of shapes){shape.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py));ctx.closePath();}
+    ctx.clip();
+    // The drawing buffer is only readable in the task that drew it.
+    render(performance.now(),false);ctx.drawImage(canvas,r.left,r.top,r.width,r.height);
+  }
+  return picture;
 }
 let rollTaken=false;
 function enterReading(){

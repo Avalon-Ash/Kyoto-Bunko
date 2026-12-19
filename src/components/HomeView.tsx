@@ -64,7 +64,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
             <h3><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h3>
             <div className="index-tags">{Object.values(TAG_REGISTRY).filter(tag => tag.group === group).map(tag => (
               <button key={tag.id} type="button" data-tag-id={tag.id}
-                onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()), source: 'tag' }); openTag(tag.id); }}>
+                onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()) }); openTag(tag.id); }}>
                 <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? '—'}</small>
               </button>
             ))}</div>

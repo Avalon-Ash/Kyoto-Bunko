@@ -42,8 +42,8 @@
   clip-path:path(evenodd,"M14 5C9 0 3 0 3 4S7 9 12 7C9 10 4 12 0 11L0 13C7 14 12 11 15 8C19 12 24 14 28 13L27 11C23 12 19 9 17 7C22 8 26 6 25 3S20 0 14 5ZM11 5C7 7 5 6 5 4S9 3 11 5ZM17 5C20 3 23 2 23 4S20 6 17 5Z");
   transform:translateX(-50%) rotate(-7deg);
 }
-/* The thin origin band includes the tail's overhang, so the veil sits over it and below the hasso. */
-.volume-entry-paper { position:absolute; inset:0; z-index:7; opacity:0; background:var(--volume-box-paper); pointer-events:none; }
+/* The roll in flight from the box: its own picture, over the volume it opens into (unroll.ts moves it). */
+.volume-roll { position:absolute; left:0; top:0; z-index:3; pointer-events:none; filter:drop-shadow(0 3px 3px var(--entry-shadow)); }
 
 /* The tail roller overlaps the sheet and the switch row while reserving the same space as the hasso. */
 .scroll-roller {

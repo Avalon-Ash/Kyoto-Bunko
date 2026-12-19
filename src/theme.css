@@ -53,7 +53,6 @@
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"] {
   --volume-paper:#1b2535;
-  --volume-box-paper:#d8cbad; /* Lit ivory on the cabinet roll before the night volume takes on its indigo. */
   --volume-cover:#141e2e;
   --volume-cover-rule:#d7b36a;
   --volume-card-rule:color-mix(in srgb, var(--volume-cover-rule) 38%, var(--volume-paper));

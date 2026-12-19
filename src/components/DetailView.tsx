@@ -64,7 +64,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const [viewMode, setViewMode] = useState<'card' | 'map'>('card');
   const scrollRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null), hassoRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
-  const coverWordsRef = useRef<HTMLDivElement>(null), ivoryRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
+  const coverWordsRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
   // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
   const entryRef = useRef<{ key: string; from: UnrollOrigin | null; first: boolean; settled: boolean } | null>(null);
   React.useLayoutEffect(() => {
@@ -77,15 +77,19 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
 
     const [view, hasso, tail] = [viewRef.current, hassoRef.current, tailRef.current];
     const animations: Animation[] = [];
+    const roll = entry.from?.picture;
     // A scope change within this view has no home beneath it to reveal through the clip.
     if (entry.first && !reduceMotion && view && typeof view.animate === 'function') {
-      const frames = entry.from && hasso && tail && unrollKeyframes(entry.from.quad,
+      const frames = entry.from && hasso && tail && unrollKeyframes(entry.from,
         view.getBoundingClientRect(), hasso.getBoundingClientRect(), tail.getBoundingClientRect());
       if (frames && hasso && tail && window.CSS?.supports('clip-path', frames.clip[0].clipPath)) {
         animations.push(view.animate(frames.clip, UNROLL_MS));
         animations.push(hasso.animate(frames.head, UNROLL_MS), tail.animate(frames.tail, UNROLL_MS));
-        const ivory = ivoryRef.current;
-        if (ivory && entry.from?.source === 'box') animations.push(ivory.animate(frames.ivory, UNROLL_MS));
+        if (roll) {
+          roll.className = 'volume-roll';
+          view.after(roll); // beside the volume: inside, the clip would cut the roll's round ends
+          animations.push(roll.animate(frames.roll, UNROLL_MS));
+        }
         for (const words of [coverWordsRef.current, scrollRef.current, switchRef.current]) {
           if (words) animations.push(words.animate(frames.words, UNROLL_MS));
         }
@@ -98,6 +102,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     const complete = () => {
       if (disposed) return;
       entry.settled = true;
+      roll?.remove();
       onEntryComplete();
     };
     if (animations.length) {
@@ -109,6 +114,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     return () => {
       disposed = true;
       animations.forEach(animation => animation.cancel());
+      roll?.remove();
     };
   }, [isPresent, onEntryComplete, volumeKey, reduceMotion]);
 
@@ -210,7 +216,6 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <VolumeFoil edge="head" />
         </main>}
     </div>
-    {preferences.night && <div ref={ivoryRef} className="volume-entry-paper" aria-hidden="true" />}
     <ScrollRoller ref={tailRef} />
     <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>
