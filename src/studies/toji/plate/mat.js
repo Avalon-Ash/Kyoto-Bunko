@@ -11,10 +11,10 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   // Toyama (far mountain) maki-e: a flat fine powder, brightest at the ridge and thinning to nothing down the slope; gold or a paler, cooler blue-gold.
   toyamaGold: 23, toyamaBlue: 24,
   hyomonAokin: 29,
-  // The lobed rocks (rock-mesh.js): togidashi lacquer bodies with fine cut gold in them (olive, gold, silver), and the granular gold in
+  // The lobed rocks (drawn until 2026-12-19, docs/adr/0035; the rows stay): togidashi lacquer bodies with fine cut gold in them (olive, gold, silver), and the granular gold in
   // the floor of an inlay.
   rockLobeOlive: 30, rockLobeGold: 31, rockLobeSilver: 32, rockLobeFloor: 33,
-  // The traced (crisp) lobed rocks, after the Hatsune furnishings (rock-mesh.js EDGE.crisp; Maki's definition of 2026-12-10): their
+  // The traced (crisp) lobed rocks, after the Hatsune furnishings (Maki's definition of 2026-12-10): their
   // own bodies (olive, gold, silver: the powder; where a body has none, its bare lacquer shows), the dark ring of an inlay and its
   // pale core. The Minami rocks keep 30-33.
   rockCrispOlive: 34, rockCrispGold: 35, rockCrispSilver: 36, rockCrispRing: 37, rockCrispCore: 38};
@@ -68,22 +68,21 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *              inlaid shell and coral; 'none' not lacquered (the paper). Not the ground's `coat`: shell and coral take none on the lid
  *              and a faint one as raised pieces (docs/plans/2026-11-18-material-table.md §6 item 3; to unify is the user's decision).
  *   shine      its clearcoat is raised to the shared coat's shine (three-pack.js COAT.shine). Not the paper or the cords.
+ *   shinnuri, rock, lobe, bare, grain: how the drawn meshes of walls, rocks and roofs were shaded. Nothing reads them since the
+ *              pieces come from pictures (docs/adr/0035); the rows keep them as the record of the material studies.
  *   shinnuri   black lacquer polished to a dark mirror (walls, plinths).
  *   rock       'gold': the body of a cut-foil mound (the stone wall), with gold foil; null otherwise. The silver kind went
- *              with rock() (2026-11-24); three-renderer.js has no silver branch, and a fence test keeps the column gold or null.
- *   lobe       a lobed rock (rock-mesh.js; its uv carries the distance to the outline and the share of cut gold, rock-common.js
- *              LOBE_FACE): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
- *              granular gold of an inlay's floor, 'crisp' a traced rock's body (three-pack.js PART_CRISP_GLSL: rock-common.js
- *              CRISP_FACE); null otherwise.
+ *              with rock() (2026-11-24); a fence test keeps the column gold or null.
+ *   lobe       a lobed rock (its uv carried the distance to the outline and the share of cut gold): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
+ *              granular gold of an inlay's floor, 'crisp' a traced rock's body; null otherwise.
  *   bare       a crisp body's colour where it carries no powder (its share of cut gold is 0): the bare lacquer; null otherwise.
- *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood (three-pack.js PART_POWDER_GLSL); null none.
+ *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood; null none.
  *   scatter    a powder's grains face every way: the share of its light that does not mirror the room (it lowers metalness).
- *   wood       a tree's limbs in this material are 'silver' wood (Hatsune: silver wood under gold foliage) or 'gold'.
+ *   wood       what is drawn as wood in this material is 'silver' (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
 const MESH_DEFAULT = {coat: 'top', shine: true, shinnuri: false, rock: null, lobe: null, bare: null, grain: null, wood: 'gold', scatter: 0};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
-export const hasLeafGrain = mesh => mesh?.grain === 'leaf';
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
 const LOOK_DEFAULT = {sheetSilver: 0, sheetLipSlope: 0, edgeRoughScale: 1, ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
 const look = (over = {}, mesh = null) => Object.freeze({...LOOK_DEFAULT, ...over, mesh: mesh && meshLook(mesh)});

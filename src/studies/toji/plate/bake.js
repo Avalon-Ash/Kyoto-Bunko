@@ -15,22 +15,6 @@ const trace = (ctx, d, close) => {
   for (let i = 1; i < d.length; i++) ctx.lineTo(d[i][0], d[i][1]);
   if (close) ctx.closePath();
 };
-// Each suyari fill is a capsule. Keep its rounded ends in the powder field
-// (G) as well as the coverage mask (A). The denser band wins at a crossing.
-function paintMist(ctx, points) {
-  const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
-  const top = Math.min(...zs), height = Math.max(...zs) - top, radius = height / 2;
-  const layers = Math.ceil(radius * ctx.getTransform().d);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighten';
-  trace(ctx, [[Math.min(...xs) + radius, top + radius], [Math.max(...xs) - radius, top + radius]], false);
-  for (let i = 0; i < layers; i++) {
-    ctx.strokeStyle = 'rgb(255,' + Math.round(255 * (i + .5) / layers) + ',0)';
-    ctx.lineWidth = height * (1 - i / layers);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
 const toUnits = (ctx, w, h) => ctx.setTransform(w / (PLATE.halfW * 2), 0, 0, h / (PLATE.halfH * 2), w / 2, h / 2);
 
 /**
@@ -179,19 +163,18 @@ export function* paintLayer(ctx, w, h, parts, layer) {
   toUnits(ctx, w, h);
   ctx.lineCap = ctx.lineJoin = 'round';
   // Far mountains are painted together, far to near, whichever part (gold or blue-gold) each head belongs to: a nearer head hides the one behind.
-  const fars = layer === 0 ? parts.filter(p => p.layer === 0 && !p.limbs && !p.mesh && fineOf(p) === FINE.ridge).flatMap(p => p.fills) : [];
+  const fars = layer === 0 ? parts.filter(p => p.layer === 0 && fineOf(p) === FINE.ridge).flatMap(p => p.fills) : [];
   const clusters = [...new Set(fars.map(f => f.wedge.cluster))];
   fars.sort((a, b) => clusters.indexOf(a.wedge.cluster) - clusters.indexOf(b.wedge.cluster) || a.wedge.seq - b.wedge.seq);
   let farDone = false;
   for (const p of parts) {
-    if (p.layer !== layer || p.limbs || p.mesh) continue;
+    if (p.layer !== layer) continue;
     ctx.globalCompositeOperation = 'source-over';
     const fine = layer === 0 ? fineOf(p) : FINE.mask; // the shaped powders are the ground's own (layer 0)
     // Fading tongues: clear what lies under the whole cluster first, then lay each one's powder; where two overlap the thicker shows.
     if (fine === FINE.powder && p.fills.some(f => f.fade)) { ctx.fillStyle = '#000'; for (const f of p.fills) if (f.fade) { trace(ctx, f.d, true); ctx.fill(); } }
     for (const f of p.fills) {
       if (slice.due()) { yield 'paint-layer'; slice.restart(); }
-      if (p.kind === KIND.mist) { paintMist(ctx, f.d); continue; }
       if (fine === FINE.ridge) {
         if (!farDone) {
           for (const g of fars) {
@@ -338,12 +321,6 @@ export function bakeDensityField(doc, parts, w, h, falloff) {
     if (weight <= 0) continue;
     const g = Math.round(weight * 255), grey = `rgb(${g},${g},${g})`;
     ctx.fillStyle = ctx.strokeStyle = grey;
-    if (!p.fills.length && !p.lines.length) {
-      // A tree is limbs and stamps, not polygons: its bounds stand in for it.
-      const [x0, z0, x1, z1] = p.bounds;
-      ctx.beginPath(); ctx.ellipse((x0 + x1) / 2, (z0 + z1) / 2, Math.max((x1 - x0) / 2, 1), Math.max((z1 - z0) / 2, 1), 0, 0, 6.2832); ctx.fill();
-      continue;
-    }
     const fine = fineOf(p);
     for (const f of p.fills) {
       if (fine === FINE.wedge || fine === FINE.ridge) {

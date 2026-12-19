@@ -85,6 +85,6 @@ test('room: every material lit by three.js goes through the tint seam, with its 
   assert.match(shader.fragmentShader, /iblIrradiance \*= uRoomTint \* uRoomGain/);
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: 'void main(){}'}, tint, gain), /lights_fragment_maps/);
   const renderer = read('three-renderer.js');
-  assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (pieces, limbs, stamps, box) and the cords');
+  assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
 });

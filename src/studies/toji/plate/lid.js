@@ -1,6 +1,6 @@
 // The lid of the box: the painted field, the dome of the lid top, the soft swell the hills raise, how the pieces rest on
 // it, and how the lid opens and the box leans. The one place these numbers are written (docs/adr/0029): the JS bakes and
-// meshes, the GLSL (three-pack.js LID_GLSL), the CPU mirror of the vertex motion (export-glb.js poseKit) and the cords all
+// meshes, the GLSL (three-pack.js LID_GLSL), the CPU mirror of the ground (export-glb.js poseKit) and the cords all
 // read this table. Imports nothing, so node:test and the shooting scripts can read it.
 
 export const LID = {

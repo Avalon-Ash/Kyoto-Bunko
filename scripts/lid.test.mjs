@@ -87,7 +87,7 @@ test('lid: the fence catches equivalent spellings and lets other numbers and com
 
 test('lid: every vertex chunk that moves with the lid uses the one pose template', async () => {
   const pack = await import('../src/studies/toji/plate/three-pack.js');
-  const chunks = ['PART_MOTION_GLSL', 'TREE_LIMB_MOTION_GLSL', 'TREE_STAMP_MOTION_GLSL', 'BOX_MOTION_GLSL', 'BOX_GROUND_GLSL', 'BOX_GROUND_DEPTH_GLSL', 'MAKIE_MIST_VERT_GLSL'];
+  const chunks = ['RELIEF_MOTION_GLSL', 'BOX_MOTION_GLSL', 'BOX_GROUND_GLSL', 'BOX_GROUND_DEPTH_GLSL'];
   for (const name of chunks) {
     assert.ok(pack[name], name);
     assert.match(pack[name], /uOpening\*LID_OPEN_LIFT/, `${name}: opens by LID_OPEN_LIFT`);

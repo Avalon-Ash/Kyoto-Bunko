@@ -5,7 +5,7 @@ import {dohaWards, nineWards} from './lib/plate-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.js';
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
-import {KIND, MAT, PLATE, hall, roof, storey, stampedPine, kakezukuri, stoneSteps, stream, shell, steppingStones, corridor, romon, sanmon, karamon} from '../src/studies/toji/plate/vocab.js';
+import {KIND, MAT, PLATE, stream, shell, steppingStones} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
 import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../src/studies/toji/plate/box.js';
 import {similar} from './plate-doha-similar.mjs';
@@ -272,11 +272,7 @@ test('preparePlate reports zero-area fills while ignoring pure line work', () =>
   assert.deepEqual(preparePlate([{...base, lines: [{d: [[0, 0], [10, 0]], w: 1, amp: 1}]}]).errors, []);
 });
 
-test('vocab builders reject invalid counts, mismatched widths, and empty arrays', () => {
-  assert.throws(() => roof('r', 0, 0, 40, 20, {tiles: 0}), /roof.*tiles/);
-  assert.throws(() => storey('s', 0, -20, 0, 40, {bays: 0}), /storey.*bays/);
-  assert.throws(() => kakezukuri('k', -40, 40, -30, 0, {posts: 1}), /kakezukuri.*posts/);
-  assert.throws(() => stoneSteps('st', 0, -20, 20, 10, 20, 0), /stoneSteps.*count/);
+test('vocab builders reject mismatched widths and empty arrays', () => {
   assert.throws(() => stream('w', [[0, 0], [20, 10]], [5]), /stream.*widths/);
   assert.throws(() => shell('sh', []), /shell.*spots/);
   assert.throws(() => steppingStones('ss', []), /steppingStones.*points/);
@@ -305,14 +301,6 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
   assert.ok(seen > 0);
 });
 
-test('a four-unit twig keeps its actual width and elliptical height without a blur map', async () => {
-  const {limbMesh,LIMB_HEIGHT}=await import('../src/studies/toji/plate/limbs.js');
-  const mesh=limbMesh([{index:1,foot:0,anchor:[0,0],hinge:1.1,mat:MAT.gold,limbs:[{points:[[0,0,2],[0,-20,2]]}]}]);
-  const xs=[],ys=[];for(let i=0;i<mesh.length;i+=PART_VERTEX.stride){xs.push(mesh[i+PART_VERTEX.position]);ys.push(mesh[i+PART_VERTEX.position+1]);}
-  assert.equal(Math.max(...xs)-Math.min(...xs),4);
-  assert.ok(Math.abs(Math.max(...ys)-2*LIMB_HEIGHT)<1e-6);assert.equal(Math.min(...ys),0);
-});
-
 test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', () => {
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird);
@@ -329,170 +317,8 @@ test('each bird sits on its tree: its foot at the bare branch the picture names,
   }
 });
 
-test('preparePlate rejects malformed tree geometry before GPU upload', () => {
-  const tree=stampedPine('t',0,0,90,1).find(p=>p.limbs?.length);
-  assert.match(preparePlate([{...tree,limbs:[{points:[[0,0,NaN],[0,2,1]]}]}]).errors.join(),/bad limb/);
-  assert.match(preparePlate([{...tree,stamps:[{x:0,z:0,w:0,h:10,turn:0,offset:3,relief:.3,cell:2,mat:MAT.gold}]}]).errors.join(),/bad stamp/);
-});
-
-const triInXZ = ([px, pz], a, b, c) => {
-  const s1 = (b[0] - a[0]) * (pz - a[2]) - (b[2] - a[2]) * (px - a[0]);
-  const s2 = (c[0] - b[0]) * (pz - b[2]) - (c[2] - b[2]) * (px - b[0]);
-  const s3 = (a[0] - c[0]) * (pz - c[2]) - (a[2] - c[2]) * (px - c[0]);
-  return (s1 >= -1e-6 && s2 >= -1e-6 && s3 >= -1e-6) || (s1 <= 1e-6 && s2 <= 1e-6 && s3 <= 1e-6);
-};
-
-const topTrianglesXZ = (meshChunks, pt) => {
-  for (const chunk of meshChunks) {
-    const v = chunk.vertices;
-    for (let i = 0; i < v.length; i += 24) {
-      if (v[i + 4] > .5 && v[i + 12] > .5 && v[i + 20] > .5) {
-        if (triInXZ(pt, [v[i], v[i + 1], v[i + 2]], [v[i + 8], v[i + 9], v[i + 10]], [v[i + 16], v[i + 17], v[i + 18]])) return true;
-      }
-    }
-  }
-  return false;
-};
-
-const assertValidMeshChunks = chunks => {
-  assert.ok(Array.isArray(chunks) && chunks.length > 0);
-  for (const c of chunks) {
-    assert.ok(Object.values(MAT).includes(c.mat));
-    assert.ok(Array.isArray(c.vertices) && c.vertices.length > 0 && c.vertices.length % 24 === 0);
-    const v = c.vertices;
-    for (let i = 0; i < v.length; i += 24) {
-      for (let k = 0; k < 24; k++) assert.ok(Number.isFinite(v[i + k]));
-      const abx = v[i + 8] - v[i], aby = v[i + 9] - v[i + 1], abz = v[i + 10] - v[i + 2];
-      const acx = v[i + 16] - v[i], acy = v[i + 17] - v[i + 1], acz = v[i + 18] - v[i + 2];
-      const area = .5 * Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx);
-      assert.ok(area > 1e-8, `non-degenerate triangle area (${area})`);
-      for (const off of [3, 11, 19]) {
-        const len = Math.hypot(v[i + off], v[i + off + 1], v[i + off + 2]);
-        assert.ok(Math.abs(len - 1) < 1e-4, `unit normal length (${len})`);
-      }
-    }
-  }
-};
-
-test('explicit mesh geometry builders produce closed non-degenerate meshes and reject bad input', async () => {
-  const {extrudeConvex, sweepHalfTube, ribbonMesh} = await import('../src/studies/toji/plate/mesh-geometry.js');
-
-  const bar = extrudeConvex([[0, 0], [2, 0], [2, 10], [0, 10]], 0, 6, MAT.gold);
-  assertValidMeshChunks([bar]);
-  const xs = [], ys = [], zs = [];
-  for (let i = 0; i < bar.vertices.length; i += 8) {
-    xs.push(bar.vertices[i]); ys.push(bar.vertices[i + 1]); zs.push(bar.vertices[i + 2]);
-  }
-  assert.ok(Math.abs(Math.min(...xs) - 0) < 1e-5 && Math.abs(Math.max(...xs) - 2) < 1e-5);
-  assert.ok(Math.abs(Math.min(...ys) - 0) < 1e-5 && Math.abs(Math.max(...ys) - 6) < 1e-5);
-  assert.ok(Math.abs(Math.min(...zs) - 0) < 1e-5 && Math.abs(Math.max(...zs) - 10) < 1e-5);
-  let hasTop = false, hasBottom = false, hasSide = false;
-  for (let i = 0; i < bar.vertices.length; i += 8) {
-    const ny = bar.vertices[i + 4];
-    if (ny > .99) hasTop = true;
-    else if (ny < -.99) hasBottom = true;
-    else if (Math.abs(ny) < 1e-5) hasSide = true;
-  }
-  assert.ok(hasTop && hasBottom && hasSide, 'extrudeConvex has top, bottom, and side faces');
-
-  const tube = sweepHalfTube([[0, 0, 1], [0, -20, 1]], {heightRatio: .6, baseY: 0, mat: MAT.gold, sides: 12});
-  assertValidMeshChunks([tube]);
-  const txs = [], tys = [];
-  let hasTubeBottom = false, hasTubeCaps = 0;
-  for (let i = 0; i < tube.vertices.length; i += 8) {
-    txs.push(tube.vertices[i]); tys.push(tube.vertices[i + 1]);
-    if (tube.vertices[i + 4] < -.99) hasTubeBottom = true;
-    if (Math.abs(tube.vertices[i + 5]) > .99) hasTubeCaps++;
-  }
-  assert.ok(Math.abs(Math.max(...txs) - Math.min(...txs) - 2) < 1e-5);
-  assert.ok(Math.abs(Math.min(...tys) - 0) < 1e-5 && Math.abs(Math.max(...tys) - .6) < 1e-5);
-  assert.ok(hasTubeBottom && hasTubeCaps >= 72, 'sweepHalfTube has flat bottom and both end caps');
-
-  const rib = ribbonMesh([[0, 2, 0], [10, 2, 0], [10, 2, 10]], 2, .5, MAT.hyomonGold);
-  assertValidMeshChunks([rib]);
-  const rxs = [], rys = [], rzs = [];
-  for (let i = 0; i < rib.vertices.length; i += 8) {
-    rxs.push(rib.vertices[i]); rys.push(rib.vertices[i + 1]); rzs.push(rib.vertices[i + 2]);
-  }
-  assert.ok(Math.max(...rxs) <= 11 + 1e-5 && Math.min(...rzs) >= -1 - 1e-5, 'bevel join avoids miter spike');
-  assert.ok(Math.abs(Math.min(...rys) - 2) < 1e-5 && Math.abs(Math.max(...rys) - 2.5) < 1e-5);
-
-  assert.throws(() => extrudeConvex([], 0, 2, MAT.gold));
-  assert.throws(() => extrudeConvex([[0, 0], [NaN, 0], [1, 1]], 0, 2, MAT.gold));
-  assert.throws(() => extrudeConvex([[0, 0], [2, 0], [2, 2], [0, 2]], 4, 2, MAT.gold));
-  assert.throws(() => extrudeConvex([[0, 0], [2, 0], [2, 2], [0, 2]], 2, 2, MAT.gold));
-  assert.throws(() => extrudeConvex([[0, 0], [4, 0], [1, 1], [0, 4]], 0, 2, MAT.gold));
-  assert.throws(() => sweepHalfTube([[0, 0, 1]], {mat: MAT.gold}));
-  assert.throws(() => sweepHalfTube([[0, 0, 0], [0, -10, 1]], {mat: MAT.gold}));
-  assert.throws(() => sweepHalfTube([[0, 0, 1], [0, 0, 1]], {mat: MAT.gold}));
-  assert.throws(() => sweepHalfTube([[0, 0, 1], [0, -10, NaN]], {mat: MAT.gold}));
-  assert.throws(() => ribbonMesh([[0, 0, 0]], 1, .2, MAT.gold));
-  assert.throws(() => ribbonMesh([[0, 0, 0], [5, 0, 0]], 0, .2, MAT.gold));
-  assert.throws(() => ribbonMesh([[0, 0, 0], [0, 1, 0]], 1, .2, MAT.gold));
-});
-
-test('torii and kakezukuri keep true open apertures, real beam/post coverage, and valid meshes', async () => {
-  const {torii} = await import('../src/studies/toji/plate/vocab.js');
-  for (const s of [1.22, .74, .44]) {
-    const parts = torii('t', 0, 0, s, {cap: s === 1.22});
-    assert.equal(parts.length, s === 1.22 ? 2 : 1);
-    const gate = parts[0];
-    assert.equal(gate.thick, 0);
-    assertValidMeshChunks(gate.mesh);
-    if (parts[1]) {
-      assert.equal(parts[1].thick, 0);
-      assert.equal(parts[1].motionWith, 't');
-      assertValidMeshChunks(parts[1].mesh);
-    }
-    /** @type {[number, number]} */
-    const lowerHole = [0, -26 * s];
-    assert.equal(gate.fills.some(f => inside(lowerHole, f.d)), false, `torii s=${s} lower hole not in fills`);
-    assert.equal(topTrianglesXZ(gate.mesh, lowerHole), false, `torii s=${s} lower hole has no top triangles`);
-    /** @type {[number, number][]} */
-    const upperHoles = s >= 1 ? [[-16 * s, -74 * s], [16 * s, -74 * s]] : [[0, -74 * s]];
-    for (const uh of upperHoles) {
-      assert.equal(gate.fills.some(f => inside(uh, f.d)), false, `torii s=${s} upper hole not in fills`);
-      assert.equal(topTrianglesXZ(gate.mesh, uh), false, `torii s=${s} upper hole has no top triangles`);
-    }
-    /** @type {[number, number]} */
-    const nukiMid = [0, -56.5 * s];
-    assert.equal(gate.fills.some(f => inside(nukiMid, f.d)), true, `torii s=${s} nuki midpoint in fills`);
-    assert.equal(topTrianglesXZ(gate.mesh, nukiMid), true, `torii s=${s} nuki midpoint in mesh`);
-    for (const side of [-1, 1]) {
-      /** @type {[number, number]} */
-      const postMid = [side * 34 * s, -45 * s];
-      assert.equal(gate.fills.some(f => inside(postMid, f.d)), true, `torii s=${s} post ${side} in fills`);
-    }
-  }
-
-  const [frame, deck] = kakezukuri('butai', -40, 252, -8, 104, {posts: 8, ties: 3});
-  assert.equal(frame.thick, 0);
-  assert.equal(deck.thick, 0);
-  assert.equal(frame.rigidGroup, true);
-  assertValidMeshChunks(frame.mesh);
-  assertValidMeshChunks(deck.mesh);
-  for (const x of [-36, 248]) {
-    assert.equal(frame.fills.some(f => inside([x, 48], f.d)), true, `outer post at x=${x} in fills`);
-    assert.equal(topTrianglesXZ(frame.mesh, [x, 48]), true, `outer post at x=${x} in mesh`);
-  }
-  const holeX = (-36 + (-40 + 4 + (292 - 8) / 7)) / 2;
-  for (const z of [10, 37, 64, 90]) {
-    assert.equal(frame.fills.some(f => inside([holeX, z], f.d)), false, `frame hole (${holeX},${z}) not in fills`);
-    assert.equal(topTrianglesXZ(frame.mesh, [holeX, z]), false, `frame hole (${holeX},${z}) has no top triangles`);
-  }
-  /** @type {[number, number]} */
-  const railHole = [-40 - 9 + .9 + 6.5, -8 - 3 - 5];
-  assert.equal(deck.fills.some(f => inside(railHole, f.d)), false, 'railing hole not in fills');
-  assert.equal(topTrianglesXZ(deck.mesh, railHole), false, 'railing hole has no top triangles');
-});
-
-test('preparePlate validates mesh/motionWith and preserves all 11 wards without migrating non-targets', () => {
+test('preparePlate validates motionWith and rigid groups', () => {
   const basePart = {id: 'a', kind: KIND.tier, group: 'g', order: 0, layer: 2, mat: MAT.gold, reach: 1, thick: 0, bias: 0, anchor: [0, 0], fills: [{d: [[0, 0], [2, 0], [2, 2]], soft: 0, crisp: 1}], lines: []};
-  assert.match(preparePlate([{...basePart, mesh: []}]).errors.join(), /bad mesh/);
-  assert.match(preparePlate([{...basePart, mesh: [{mat: 999, vertices: new Array(24).fill(0)}]}]).errors.join(), /bad mesh chunk/);
-  assert.match(preparePlate([{...basePart, mesh: [{mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, NaN, 0, 1, 0, 1, 0, 0, 0]}]}]).errors.join(), /non-finite mesh/);
-  assert.match(preparePlate([{...basePart, mesh: [{mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0]}]}]).errors.join(), /degenerate mesh/);
-  assert.match(preparePlate([{...basePart, mesh: [{mat: MAT.gold, vertices: [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0]}]}]).errors.join(), /bad mesh normal/);
 
   assert.match(preparePlate([{...basePart, motionWith: 'missing'}]).errors.join(), /motionWith unknown/);
   assert.match(preparePlate([{...basePart, motionWith: 'a'}]).errors.join(), /motionWith self/);
@@ -500,328 +326,11 @@ test('preparePlate validates mesh/motionWith and preserves all 11 wards without 
   assert.match(preparePlate([{...basePart, motionWith: 'b'}, {...basePart, id: 'b', motionWith: 'a'}]).errors.join(), /motionWith cycle/);
   assert.match(preparePlate([basePart, {...basePart, id: 'b', kind: KIND.bird}, {...basePart, id: 'c', motionWith: 'b'}]).errors.join(), /motionWith bird/);
   assert.match(preparePlate([{...basePart, rigidGroup: true}, {...basePart, id: 'b', rigidGroup: true}]).errors.join(), /multiple rigidGroup/);
-
-});
-
-test('torii post ribbons and kakezukuri deck front band exist at true surface heights', async () => {
-  const {torii} = await import('../src/studies/toji/plate/vocab.js');
-  const yBounds = v => {
-    let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (let i = 0; i < v.length; i += 8) {
-      minX = Math.min(minX, v[i]); maxX = Math.max(maxX, v[i]);
-      minY = Math.min(minY, v[i + 1]); maxY = Math.max(maxY, v[i + 1]);
-      minZ = Math.min(minZ, v[i + 2]); maxZ = Math.max(maxZ, v[i + 2]);
-    }
-    return {minX, maxX, minY, maxY, minZ, maxZ};
-  };
-
-  for (const s of [1.22, .74, .44]) {
-    const [gate] = torii('t', 0, 0, s);
-    assertValidMeshChunks(gate.mesh);
-    const ribbons = gate.mesh.filter(c => c.mat === MAT.hyomonGold);
-    assert.equal(ribbons.length, 3, `torii s=${s} has kasagi + 2 post gold ribbons`);
-    const postRibbons = ribbons.filter(c => yBounds(c.vertices).maxZ > -60 * s);
-    assert.equal(postRibbons.length, 2, `torii s=${s} has both post ribbons`);
-    for (const pr of postRibbons) {
-      const b = yBounds(pr.vertices);
-      assert.ok(Math.abs(b.minZ - (-52 * s)) < .05 * s && Math.abs(b.maxZ - (-9 * s)) < .05 * s, `s=${s} post ribbon z range`);
-      // Tapered semi-elliptical post drops from h=9 (~3.64*s) to h=52 (~3.29*s), plus .15*s ribbon thickness.
-      assert.ok(b.maxY - b.minY > .35 * s, `s=${s} post ribbon follows curved/tapered surface rather than fixed y`);
-      assert.ok(b.minY > 3.1 * s && b.maxY < 4.0 * s, `s=${s} post ribbon sits on post surface`);
-    }
-  }
-
-  const [, deck] = kakezukuri('butai', -40, 252, -8, 104, {posts: 8, ties: 3});
-  assertValidMeshChunks(deck.mesh);
-  const silverBands = deck.mesh.filter(c => c.mat === MAT.hyomonSilver);
-  assert.equal(silverBands.length, 1, 'butai-deck has front hyomonSilver band');
-  const sb = yBounds(silverBands[0].vertices);
-  assert.ok(Math.abs(sb.minX - (-48)) < 1e-5 && Math.abs(sb.maxX - 260) < 1e-5, 'deck front band x span');
-  assert.ok(Math.abs(sb.minZ - (-7.35)) < 1e-5 && Math.abs(sb.maxZ - (-6.65)) < 1e-5, 'deck front band z width .7 at zDeck+1');
-  assert.ok(Math.abs(sb.minY - 10) < 1e-5 && Math.abs(sb.maxY - 10.15) < 1e-5, 'deck front band sits on y=10 with .15 thickness');
-
-});
-
-// ---- p2: roofed buildings as explicit meshes -------------------------------------------------------------------
-const inPoly = (d, x, z) => {
-  let inside = false;
-  for (let i = 0, j = d.length - 1; i < d.length; j = i++) {
-    const [xi, zi] = d[i], [xj, zj] = d[j];
-    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-};
-const meshCovers = (v, x, z) => {
-  for (let i = 0; i < v.length; i += 24) {
-    const ax = v[i], az = v[i + 2], bx = v[i + 8], bz = v[i + 10], cx = v[i + 16], cz = v[i + 18];
-    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-    if (Math.abs(d) < 1e-9) continue;
-    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
-    if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) return true;
-  }
-  return false;
-};
-const covers = (parts, x, z) => parts.some(p => p.fills.some(f => inPoly(f.d, x, z)) || (p.mesh || []).some(c => meshCovers(c.vertices, x, z)));
-
-test('p2 roofs are shells on the original outline: real thickness, upturned wings, tile bands on the surface, mountY', async () => {
-  const {roofSurface} = await import('../src/studies/toji/plate/architecture-mesh.js');
-  for (const [halfW, mat] of [[58, MAT.gold], [153, MAT.lacquer]]) {
-    const k = halfW < 75 ? .8 : 1, rise = halfW * .4, ridgeHalf = halfW * .3, upturn = halfW * .09, tiles = 9;
-    const [p, lip] = roof('t', 0, 0, halfW, rise, {ridgeHalf, upturn, mat, tiles});
-    const S = roofSurface(0, 0, halfW, rise, ridgeHalf, upturn).at;
-    assert.equal(p.thick, 0);
-    assert.equal(lip.thick, 0);
-    assert.equal(lip.motionWith, 't');
-    assert.equal(p.mountY, 14 * k);
-    const ys = [];
-    for (let i = 1; i < p.mesh[0].vertices.length; i += 8) ys.push(p.mesh[0].vertices[i]);
-    assert.ok(Math.abs(Math.max(...ys) - 16.61 * k) < .15, `${halfW}: crown of the slope stands proud`);
-    assert.ok(Math.abs(Math.min(...ys) - 8.2 * k) < .05, `${halfW}: underside is 2.8 below the eave`);
-    assert.ok(S(-1, 1)[2] < S(0, 1)[2] - halfW * .05 && S(1, 1)[2] < S(0, 1)[2] - halfW * .05, `${halfW}: both wings turn up`);
-    assert.ok(S(0, 0)[2] < S(0, 1)[2] - rise * .9, `${halfW}: ridge above eave`);
-
-    const bands = p.mesh.slice(1, tiles + 2);
-    assert.equal(bands.length, tiles + 1);
-    for (const b of bands) assert.equal(b.mat, mat === MAT.gold ? MAT.hyomonGold : MAT.gold);
-    const nearest = (x, y, z) => {
-      let best = Infinity, bu = 0, bt = 0, du = 1 / 20, dt = 1 / 20;
-      for (let u = -1; u <= 1 + 1e-9; u += du) for (let t = 0; t <= 1 + 1e-9; t += dt) {
-        const q = S(u, t), d = Math.hypot(q[0] - x, q[1] - y, q[2] - z);
-        if (d < best) { best = d; bu = u; bt = t; }
-      }
-      for (let level = 0; level < 5; level++) {
-        du /= 4; dt /= 4;
-        const [cu, ct] = [bu, bt];
-        for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
-          const u = Math.max(-1, Math.min(1, cu + i * du)), t = Math.max(0, Math.min(1, ct + j * dt));
-          const q = S(u, t), d = Math.hypot(q[0] - x, q[1] - y, q[2] - z);
-          if (d < best) { best = d; bu = u; bt = t; }
-        }
-      }
-      return best;
-    };
-    let low = 0, total = 0, reachEave = false;
-    const eaveMid = S(-1 + 2 * 4 / tiles, 1);
-    for (const b of bands) {
-      const v = b.vertices;
-      for (let i = 0; i < v.length; i += 8 * 5) {
-        const d = nearest(v[i], v[i + 1], v[i + 2]);
-        assert.ok(d >= .05 && d <= .31, `${halfW}: tile band vertex ${d.toFixed(3)} from the roof`);
-        if (d <= .18) low++;
-        total++;
-      }
-      for (let i = 0; i < v.length; i += 8) if (Math.hypot(v[i] - eaveMid[0], v[i + 2] - eaveMid[2]) < 1.2) reachEave = true;
-    }
-    assert.ok(low > total * .3 && low < total * .7, `${halfW}: band undersides sit .12 off the surface, tops .24`);
-    assert.ok(reachEave, `${halfW}: the middle tile band runs all the way to the eave`);
-  }
-});
-
-test('p2 openings are real holes: galleries, romon and sanmon show the ground; karamon leaves stay closed', () => {
-  const open = corridor('c', -110, 110, 100, {height: 26});
-  const pw = 3.2, bayX = (-110 + pw / 2 + (-110 + pw / 2 + (220 - pw) / 10)) / 2;
-  assert.equal(open.length, 3);
-  assert.ok(!covers(open, bayX, 87), 'open gallery bay is empty');
-  assert.ok(covers(open, -110 + pw / 2, 87), 'gallery post is solid');
-  assert.ok(covers(open, 0, 75 + 1.2), 'head beam is solid');
-  assert.ok(covers(corridor('w', -110, 110, 100, {height: 26, open: false}), bayX, 87), 'closed gallery stays a wall');
-  assert.equal(open[0].rigidGroup, undefined);
-  assert.equal(corridor('r', -110, 110, 100, {rigidGroup: true})[0].rigidGroup, true);
-  assert.equal(open[1].motionWith, 'c-body');
-
-  const r = romon('r', 0, 40, 62);
-  assert.deepEqual(r.map(p => p.id), ['r-lower', 'r-lower-lamp', 'r-upper', 'r-upper-lamp', 'r-balcony', 'r-roof', 'r-roof-lip']);
-  assert.ok(!covers(r, 0, 27), 'romon middle bay is open');
-  assert.ok(covers(r, 16.12, 27), 'romon post is solid');
-  assert.equal(r[0].rigidGroup, true);
-
-  const s = sanmon('s', 0, 40, 73);
-  assert.ok(!covers(s, 0, 20), 'sanmon passage is open');
-  assert.ok(covers(s, 73 * .65, 20), 'sanmon post is solid');
-
-  const k = karamon('k', 0, 100, 66);
-  assert.deepEqual(k.map(p => p.id), ['k-doors', 'k-frame', 'k-gable']);
-  assert.ok(covers([k[0]], 17, 75), 'karamon leaves are closed');
-  assert.equal(k[0].mesh.filter(c => c.mat === MAT.hyomonGold).length, 12, 'twelve flat studs');
-
-  const building = /^(kondo|pagoda|romon|hondo|kinkaku|hojo|old-shoin|middle-shoin|new-shoin|ginkaku|togudo|shishinden|west-gallery|east-gallery|south-west|jomei-mon|south-east|back-wall|amidado|goeido|watari|ninomaru-\d|karamon|honden|sanmon)-/;
-  for (const [ward, build] of Object.entries(PLATES)) {
-    for (const p of build()) {
-      if (!building.test(p.id) || !/-(wall|lamp|roof|lip|body|balcony|finial|posts|frame|doors|gable|lower|upper|base|eave|crown)(-\d+)?$/.test(p.id)) continue;
-      assert.ok(Array.isArray(p.mesh) && p.mesh.length > 0, `${ward} ${p.id} is a mesh`);
-      assert.equal(p.thick, 0, `${ward} ${p.id} thick is 0`);
-    }
-  }
-});
-
-test('meshLantern builds accurate proportions, recessed window, 6-faceted cap, and rejects non-positive scale', async () => {
-  const {meshLantern} = await import('../src/studies/toji/plate/lantern-mesh.js');
-  const boundsOf = chunks => {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const c of chunks) {
-      const v = c.vertices;
-      for (let i = 0; i < v.length; i += 8) {
-        minX = Math.min(minX, v[i]); maxX = Math.max(maxX, v[i]);
-        minY = Math.min(minY, v[i + 1]); maxY = Math.max(maxY, v[i + 1]);
-        minZ = Math.min(minZ, v[i + 2]); maxZ = Math.max(maxZ, v[i + 2]);
-      }
-    }
-    return {minX, maxX, minY, maxY, minZ, maxZ};
-  };
-
-  for (const s of [.9, 1]) {
-    const cx = 100, cz = 150;
-    const [stone, cap, opening] = meshLantern('lan', cx, cz, s);
-    for (const p of [stone, cap, opening]) {
-      assert.equal(p.thick, 0);
-      assert.equal(p.bias, 0);
-      assert.equal(p.reach, .6);
-      assertValidMeshChunks(p.mesh);
-    }
-    assert.equal(stone.rigidGroup, true);
-    assert.equal(cap.motionWith, 'lan-stone');
-    assert.equal(opening.motionWith, 'lan-stone');
-
-    const allBounds = boundsOf([...stone.mesh, ...cap.mesh, ...opening.mesh]);
-    assert.ok(Math.abs((allBounds.maxZ - allBounds.minZ) - 76 * s) < .1, `s=${s} total height is 76*s`);
-    const capBounds = boundsOf(cap.mesh);
-    assert.ok(Math.abs((capBounds.maxX - capBounds.minX) - 70 * s) < 1e-4, `s=${s} cap width is 70*s`);
-
-    // Shaft width <= 6.8*s and narrowest top section exists without clipping
-    const shaftChunk = stone.mesh[3];
-    const shaftBounds = boundsOf([shaftChunk]);
-    assert.ok(shaftBounds.maxX - shaftBounds.minX <= 6.8 * s + 1e-4, `s=${s} shaft width <= 6.8*s`);
-    const topRingXs = [];
-    for (let i = 0; i < shaftChunk.vertices.length; i += 8) {
-      if (Math.abs(shaftChunk.vertices[i + 2] - (cz - 31 * s)) < 1e-3) topRingXs.push(shaftChunk.vertices[i]);
-    }
-    assert.ok(topRingXs.length > 0 && Math.max(...topRingXs) - Math.min(...topRingXs) >= 5.5 * s, `s=${s} narrowest shaft ring >= 5.5*s`);
-    assert.equal(topTrianglesXZ([shaftChunk], [cx, cz - 28 * s]), true, `s=${s} narrowest exposed shaft at h=28 exists`);
-
-    // Recessed window: frame front y=8*s, window front y=3*s (recess >= 4*s), window inside frame aperture
-    const frameMesh = stone.mesh.filter(c => c.mat === MAT.nashijiLight);
-    let frameMaxY = -Infinity;
-    for (const chunk of frameMesh) {
-      const v = chunk.vertices;
-      for (let i = 0; i < v.length; i += 8) {
-        const h = (cz - v[i + 2]) / s;
-        if (h >= 33 - 1e-4 && h <= 49 + 1e-4) frameMaxY = Math.max(frameMaxY, v[i + 1]);
-      }
-    }
-    const winBounds = boundsOf(opening.mesh);
-    assert.ok(frameMaxY - winBounds.maxY >= 4 * s - 1e-5, `s=${s} window recessed >= 4*s behind frame front`);
-    assert.ok(winBounds.minX >= cx - 11.5 * s && winBounds.maxX <= cx + 11.5 * s, `s=${s} window x inside frame`);
-    assert.ok(winBounds.minZ >= cz - 47 * s && winBounds.maxZ <= cz - 35 * s, `s=${s} window z inside frame`);
-    assert.equal(topTrianglesXZ(frameMesh, [cx, cz - 41 * s]), false, `s=${s} stone frame leaves window aperture open`);
-
-    const lacquerBack = stone.mesh.filter(c => c.mat === MAT.lacquer);
-    assert.equal(lacquerBack.length, 1, `s=${s} stone has lacquer backing plate`);
-    assert.ok(Math.abs(boundsOf(lacquerBack).maxY - 2.7 * s) < 1e-4, `s=${s} lacquer backing at y=2.7*s`);
-
-    // Hexagonal cap: outer corners (|a| > 34) sit >= 4*s higher than lowest eave (h=48) and normals vary across facets
-    const capTopNormals = new Set();
-    let outerCornerH = -Infinity, lowestEaveH = Infinity;
-    const hexV = cap.mesh[0].vertices;
-    for (let i = 0; i < hexV.length; i += 24) {
-      const nKey = `${hexV[i + 3].toFixed(3)},${hexV[i + 4].toFixed(3)},${hexV[i + 5].toFixed(3)}`;
-      capTopNormals.add(nKey);
-      for (let k = 0; k < 24; k += 8) {
-        const vx = hexV[i + k], vy = hexV[i + k + 1], vz = hexV[i + k + 2];
-        const a = (vx - cx) / s, h = (cz - vz) / s;
-        if (Math.abs(a) > 34.5 && vy > 6.9 * s && vy < 7.1 * s) outerCornerH = Math.max(outerCornerH, h);
-        if (Math.abs(Math.abs(a) - 17.5) < .2 && h > 47) lowestEaveH = Math.min(lowestEaveH, h);
-      }
-    }
-    assert.ok(outerCornerH - lowestEaveH >= 4 - 1e-4, `s=${s} outer cap corner >= 4*s above lowest eave`);
-    assert.ok(capTopNormals.size >= 6, `s=${s} cap facets have distinct cross-product normals`);
-  }
-
-  assert.throws(() => meshLantern('bad', 0, 0, 0), /scale/);
-  assert.throws(() => meshLantern('bad', 0, 0, -1), /scale/);
-  assert.throws(() => meshLantern('bad', 0, 0, NaN), /scale/);
-});
-
-test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.5*s embedment and no top protrusion', async () => {
-  const {meshLantern} = await import('../src/studies/toji/plate/lantern-mesh.js');
-  const rayH = (chunks, px, py, cz, s) => {
-    let minH = Infinity, maxH = -Infinity, count = 0;
-    for (const chunk of chunks) {
-      const v = chunk.vertices;
-      for (let i = 0; i < v.length; i += 24) {
-        const ax = v[i], ay = v[i + 1], az = v[i + 2];
-        const bx = v[i + 8], by = v[i + 9], bz = v[i + 10];
-        const cx = v[i + 16], cy = v[i + 17], czV = v[i + 18];
-        const denom = (by - ay) * (cx - ax) - (bx - ax) * (cy - ay);
-        if (Math.abs(denom) <= 1e-10) continue;
-        const u = ((by - py) * (cx - px) - (bx - px) * (cy - py)) / denom;
-        const w = ((cy - py) * (ax - px) - (cx - px) * (ay - py)) / denom;
-        const t = 1 - u - w;
-        if (u >= -1e-6 && w >= -1e-6 && t >= -1e-6) {
-          const zHit = u * az + w * bz + t * czV;
-          const h = (cz - zHit) / s;
-          minH = Math.min(minH, h);
-          maxH = Math.max(maxH, h);
-          count++;
-        }
-      }
-    }
-    return {minH, maxH, count};
-  };
-
-  for (const s of [.9, 1]) {
-    const cx = 100, cz = 150;
-    const [stone, cap] = meshLantern('join', cx, cz, s);
-    assertValidMeshChunks(stone.mesh);
-    assertValidMeshChunks(cap.mesh);
-
-    const capShell = [cap.mesh[0]];
-    const upperFrame = [stone.mesh[7]];
-    const support = [stone.mesh[11]];
-
-    // Back side y=1.1*s: upper frame must not exist where capBottomH + 0.4 < 47, and no stone triangle pierces cap top
-    for (const a of [-12, -5, 0, 5, 12]) {
-      const px = cx + a * s, py = 1.1 * s;
-      const capHit = rayH(capShell, px, py, cz, s);
-      const stoneHit = rayH(stone.mesh, px, py, cz, s);
-      const frameHit = rayH(upperFrame, px, py, cz, s);
-      assert.ok(capHit.count > 0, `s=${s} cap covers (${a}, 1.1)`);
-      assert.equal(frameHit.count, 0, `s=${s} upper frame trimmed away at y=1.1, a=${a}`);
-      assert.ok(stoneHit.maxH <= capHit.maxH - 1.5, `s=${s} stone stays below cap top at y=1.1, a=${a}`);
-      assert.ok(stoneHit.maxH <= capHit.minH + .4 + 1e-4, `s=${s} stone embedment <= 0.4*s at y=1.1, a=${a}`);
-    }
-
-    // Transition slope y=1.5*s: upper frame embeds 0.3..0.5*s into cap bottom without piercing cap top
-    for (const a of [-10, 0, 10]) {
-      const px = cx + a * s, py = 1.5 * s;
-      const capHit = rayH(capShell, px, py, cz, s);
-      const frameHit = rayH(upperFrame, px, py, cz, s);
-      assert.ok(frameHit.count > 0, `s=${s} upper frame present at y=1.5, a=${a}`);
-      const embed = frameHit.maxH - capHit.minH;
-      assert.ok(embed >= .3 - 1e-4 && embed <= .5 + 1e-4, `s=${s} upper frame embeds 0.3..0.5*s at y=1.5 (got ${embed})`);
-      assert.ok(frameHit.maxH < capHit.maxH - 1.5, `s=${s} upper frame stays below cap top at y=1.5`);
-    }
-
-    // Central hidden support across y=2.5..8*s, a=-11..11: 0.3..0.5*s embedment into both upper frame and cap bottom
-    for (const y of [2.5, 3, 4.5, 7, 8]) {
-      for (const a of [-11, -5, 0, 5, 11]) {
-        const px = cx + a * s, py = y * s;
-        const capHit = rayH(capShell, px, py, cz, s);
-        const frameHit = rayH(upperFrame, px, py, cz, s);
-        const supHit = rayH(support, px, py, cz, s);
-        assert.ok(supHit.count > 0 && frameHit.count > 0 && capHit.count > 0, `s=${s} continuous stack at (${a}, ${y})`);
-        const botEmbed = frameHit.maxH - supHit.minH;
-        const topEmbed = supHit.maxH - capHit.minH;
-        assert.ok(botEmbed >= .3 - 1e-4 && botEmbed <= .5 + 1e-4, `s=${s} support bottom embeds 0.3..0.5*s at (${a},${y}) (got ${botEmbed})`);
-        assert.ok(topEmbed >= .3 - 1e-4 && topEmbed <= .5 + 1e-4, `s=${s} support top embeds 0.3..0.5*s at (${a},${y}) (got ${topEmbed})`);
-        assert.ok(supHit.maxH < capHit.maxH - 1.5, `s=${s} support stays below cap top at (${a},${y})`);
-      }
-    }
-  }
 });
 
 // ---- three.js renderer (T0–T1): pure data checks. The WebGL side is checked by screenshots (.claude/dispatch/shot.mjs). ----
 import {existsSync, readFileSync} from 'node:fs';
-import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
+import {MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, RELIEF_MOTION_GLSL, packLifeState, sliceBox, bakeSoftLayer} from '../src/studies/toji/plate/three-pack.js';
 import {PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
 import {createThreeRenderer} from '../src/studies/toji/plate/three-renderer.js';
 
@@ -885,33 +394,17 @@ test('bake: bakeSoftField is bit for bit three-pack bakeSoftLayer (the faster on
   }
 });
 
-test('three: mistGeometryData produces finite subdivided quads for every ward with mist', () => {
-  for (const ward of Object.keys(PLATES)) {
-    const {parts} = preparePlate(PLATES[ward]());
-    const mist = parts.filter(p => p.kind === KIND.mist);
-    const {position, owner, count} = mistGeometryData(mist);
-    assert.equal(position.length, count * 3);
-    assert.equal(owner.length, count * 4);
-    if (!mist.length) { assert.equal(count, 0); continue; }
-    assert.ok(count > 0, `${ward}: mist emits triangles`);
-    for (let i = 0; i < position.length; i++) assert.ok(Number.isFinite(position[i]));
-    for (let i = 0; i < owner.length; i += 4) {
-      const idx = owner[i] - 1;
-      assert.ok(idx >= 0 && idx < parts.length && parts[idx].kind === KIND.mist, `${ward}: owner ${owner[i]} maps to mist`);
-    }
-  }
-});
-
-test('three: part motion shader reads groundY from soft/ident maps and renderer lazy-imports three', () => {
-  assert.ok(PART_MOTION_GLSL.includes(GROUND_GLSL));
+test('three: the relief motion shader reads groundY from soft/ident maps and renderer lazy-imports three', () => {
+  assert.ok(RELIEF_MOTION_GLSL.includes(GROUND_GLSL));
   assert.ok(GROUND_GLSL.includes('uSoft0') && GROUND_GLSL.includes('uIdent0') && GROUND_GLSL.includes('groundY'));
   const src = readFileSync(new URL('../src/studies/toji/renderer.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /^\s*import\s+[^;]*three-renderer\.js/m);
   assert.match(src, /import\(\s*'\.\/plate\/three-renderer\.js'\s*\)/);
 });
 
-test('three: tree motion shaders rest each vertex on the ground under it, as parts do', () => {
-  for (const glsl of [TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL]) {
+test('three: the relief motion shader rests each vertex on the ground under it', () => {
+  {
+    const glsl = RELIEF_MOTION_GLSL;
     assert.ok(glsl.includes(GROUND_GLSL) && glsl.includes('groundY(q)') && glsl.includes('groundY(vec2(q.x,foot))'));
     assert.ok(!glsl.includes('groundY(anchor)'), 'a tree is no longer one flat plane at its anchor height');
   }
@@ -958,28 +451,6 @@ test('blankStats measures bare ground by distance to the nearest drawn texel', (
   assert.deepEqual(blankStats(drawn, w, h, 1), {ratio: 0, radius: 0});
 });
 
-// ---- R2: creatures and small solids as low-relief meshes (creature-mesh.js) ----
-import {makePillow, surfaceOf} from '../src/studies/toji/plate/creature-mesh.js';
-
-test('R2: a pillow keeps its outline: it is raised from the polygon, zero at the edge, a plateau inside', () => {
-  const pillow = makePillow([[0, 0], [20, 0], [20, 12], [0, 12]], {h: 6, round: 4});
-  assert.equal(pillow.height(-1, 5), 0, 'nothing outside the outline');
-  assert.ok(pillow.height(.01, 6) < .2, 'the edge is level with the plane');
-  assert.ok(pillow.height(10, 6) > 5, 'the middle stands near h');
-  const xs = pillow.mesh.pts.map(q => q[0]), zs = pillow.mesh.pts.map(q => q[1]);
-  assert.ok(Math.min(...xs) === 0 && Math.max(...xs) === 20 && Math.min(...zs) === 0 && Math.max(...zs) === 12, 'mesh points never leave the polygon');
-  const higher = makePillow([[5, 3], [9, 3], [9, 7], [5, 7]], {h: 9, round: 1});
-  assert.ok(surfaceOf([pillow, higher])(7, 5) > pillow.height(7, 5), 'the higher boss shows where they overlap');
-});
-
-// R5a: attached scenes are flat inlay (layer 0) that must name the part they hang on.
-test('an attached scene without a host is refused', async () => {
-  const {grassTufts, farPagoda, daimonji, silverPlum} = await import('../src/studies/toji/plate/vocab.js');
-  for (const make of [() => grassTufts('x', [[0, 0, 8, 3]], {}), () => farPagoda('x', 0, 0, 20, {}),
-    () => daimonji('x', 0, 0, 30, {}), () => silverPlum('x', 0, 0, 1, {})]) {
-    assert.throws(make, /"on" must name/, 'a scene without a host is refused');
-  }
-});
 
 test('patina: materials move toward their aged values, and the contact field falls in a straight line', async () => {
   const {MATERIALS, agedSpec} = await import('../src/studies/toji/plate/three-pack.js');
@@ -998,21 +469,6 @@ test('patina: materials move toward their aged values, and the contact field fal
   assert.equal(f[4 * w + 32], 255);
   assert.ok(Math.abs((f[4 * w + 33] - f[4 * w + 34]) - (f[4 * w + 36] - f[4 * w + 37])) <= 1, 'straight fall');
   assert.equal(f[4 * w + 32 + 12], 0, 'nothing beyond the falloff');
-});
-
-test('roof faces are gold powder; gold leaf stays on small parts and carries a grain along its length', () => {
-  assert.equal(MATERIALS[MAT.roofPowder].name, 'roofPowder');
-  const {parts} = preparePlate(hall('kondo', 0, 0, 80, 50));
-  const roofMat = new Set(parts.filter(p => p.id === 'kondo-roof').flatMap(p => p.mesh.map(c => c.mat)));
-  assert.ok(roofMat.has(MAT.roofPowder), 'the roof shell is powder');
-  const slab = parts.find(p => p.id === 'kondo-roof').mesh.find(c => c.mat === MAT.roofPowder).vertices;
-  for (let i = 0; i < slab.length; i += 8) assert.ok(slab[i + 6] >= -1 && slab[i + 6] <= 1 && slab[i + 7] >= 0 && slab[i + 7] <= 1, 'roof uv is (across, t)');
-  const beam = {mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 40, 0, 0, 0, 1, 0, 0, 0, 40, 0, 6, 0, 1, 0, 0, 0]};
-  const g = grainUv(beam).vertices;
-  assert.ok(g[14] === GRAIN_UV_OFFSET && g[15] === 40 && g[22] === GRAIN_UV_OFFSET + beam.vertices[18], 'a long gold chunk is flagged for grain');
-  const stub = {mat: MAT.gold, vertices: [0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 2, 0, 1, 0, 0, 0]};
-  assert.equal(grainUv(stub), stub, 'a short gold chunk keeps its uv');
-  assert.ok(meshesByMaterial(parts).has(MAT.roofPowder));
 });
 
 test('doha: no piece or rock of a pilot ward is a copy of another (plate-doha-similar.mjs)', async () => {
@@ -1081,7 +537,7 @@ test('material table: every fill is painted as its part material says (fine), in
       const fine = lookOf(p.mat).fine;
       assert.ok(Object.values(FINE).includes(fine), `${ward} ${p.id}: fine is a FINE kind`);
       if (p.relief) continue; // its form is the picture's (reliefs.js), not painted from its fill
-      if (shaped.has(fine)) assert.ok(p.layer === 0 && !p.limbs && !p.mesh, `${ward} ${p.id}: a shaped powder is ground (layer 0, no mesh)`);
+      if (shaped.has(fine)) assert.ok(p.layer === 0, `${ward} ${p.id}: a shaped powder is ground (layer 0)`);
       for (const f of p.fills) {
         assert.equal(Boolean(f.wedge), wedged.has(fine), `${ward} ${p.id}: a fill has a wedge exactly when its material is a bank or a far head`);
         assert.ok(!('tongue' in f) && !('far' in (f.wedge ?? {})), `${ward} ${p.id}: no kind flags on the fill (the material says it)`);

@@ -19,7 +19,7 @@ export function studyUrl(query) {
 export const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
 // Three debugging ports so the three Chrome lifecycles never interfere with each other:
-// - SHARED_DEBUG_PORT (9377): shared persistent Chrome used by plate-shot.mjs and plate-clip.mjs,
+// - SHARED_DEBUG_PORT (9377): shared persistent Chrome used by plate-shot.mjs,
 //   with its profile in node_modules/.cache/chrome-profile; kept running after each script exits.
 // - FALLBACK_DEBUG_PORT (9378): ephemeral Chrome spawned per run by plate-fallback-shots.mjs,
 //   with a temporary profile and killed on exit.

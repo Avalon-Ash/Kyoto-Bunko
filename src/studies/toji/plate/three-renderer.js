@@ -1,14 +1,10 @@
 // The makie plate drawn with three.js (docs/MAKIE_THREE_PLAN.md): {setWard, prefetch, draw, poke, active, dispose}.
 // The only drawing pipeline since 2026-11-16; where it cannot run, ../renderer.js shows the still picture (static-plate.js).
 //
-// T0–T2 scope: box and lid, layer 0 ground relief (groundY from baked soft/ident maps) and makie ground/water shaders,
-// floating semi-transparent mist (KIND.mist), every part that is already a mesh (p1–p3 buildings, torii, stage, lanterns),
-// trees (T2: half-tube limbs with procedural bark + instanced foliage stamps with 2D array texture & alphaTest),
-// their motion (createLife → DataTexture → onBeforeCompile hinge), and a DirectionalLight shadow map.
-// The creatures and small solids (rocks, fox, phoenix, uguisu, sand cone and bowl, the moat wall) are low-relief meshes
-// (creature-mesh.js, rock-mesh.js) like everything else: no part is painted on the lid any more except layer 0 and the mist.
+// What it draws: the box and the lid, whose ground (layer 0) is a makie shader over baked relief maps, and everything standing on or
+// lying over it as relief pieces (reliefs.js, docs/adr/0035), moved by createLife → DataTexture → onBeforeCompile, with one shadow map.
 import * as THREE from 'three';
-import {PLATE, MAT, KIND, rand} from './vocab.js';
+import {PLATE, MAT, rand} from './vocab.js';
 import {PLATES, LAYERS, hasPlate, preparePlate, createLife, partAt} from './parts.js';
 import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField} from './bake.js';
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
@@ -16,19 +12,17 @@ import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
 import {PART_VERTEX} from './mesh-geometry.js';
-import {bakeStamps} from './stamps.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {hasLeafGrain, MESH_COAT} from './mat.js';
+import {MESH_COAT} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
-  meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
-  mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, PART_LOBE_GLSL, PART_CRISP_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3, linearOf,
-  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_VERT_GLSL, MAKIE_MIST_FRAG_GLSL,
+  sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, DENSITY, COAT, COAT_GLSL,
+  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl} from './reliefs.js';
@@ -46,7 +40,7 @@ const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
 /** Material kinds emitted by the renderer's dev mask hook. */
-export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', relief: 'relief', box: 'box', cord: 'cord'});
+export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
@@ -73,20 +67,6 @@ export function bakeFlakeNormal(doc, size = 256) {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(1 / 16, 1 / 16);
-  return texture;
-}
-
-/** Procedural 8-layer stamp atlas (R = thin relief, G = coverage, B = incised veins/needles) uploaded as a DataArrayTexture. */
-function bakeStampTexture(doc, maxAniso) {
-  const {size, layers} = bakeStamps(doc);
-  const data = new Uint8Array(size * size * 4 * layers.length);
-  layers.forEach((pixels, i) => data.set(pixels, i * size * size * 4));
-  const texture = new THREE.DataArrayTexture(data, size, size, layers.length);
-  texture.format = THREE.RGBAFormat; texture.type = THREE.UnsignedByteType;
-  texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = true; texture.anisotropy = maxAniso;
-  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
   return texture;
 }
 
@@ -184,13 +164,11 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const ageValue = ageFromSearch(typeof location !== 'undefined' ? location.search : '');
   const neutralDens = own(new THREE.DataTexture(new Uint8Array([128]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType)); neutralDens.unpackAlignment = 1; neutralDens.needsUpdate = true;
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const stampTex = own(bakeStampTexture(doc, maxAniso));
-  yield 'stamp-texture';
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
-    uMistFine: {value: dummyRgba}, uMistIdent: {value: dummyRg}, uStamps: {value: stampTex}, uRelief: {value: dummyRgba},
+    uRelief: {value: dummyRgba},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, 70, 0)},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
@@ -202,7 +180,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // docs/plans/2026-11-18-material-table.md 8.12).
   if (import.meta.env.DEV) window.__kyotoRenderer = renderer;
   // Dev only: paints the materials a measurement names magenta and gives them back (scripts/plate-shot.mjs PLATE_MASK,
-  // scripts/plate-room-stats.mjs). want = {names: [material names] or null for any, kinds: [part|limb|stamp|box|cord]}; null restores.
+  // scripts/plate-room-stats.mjs). want = {names: [material names] or null for any, kinds: [relief|box|cord]}; null restores.
   if (import.meta.env.DEV) {
     const masked = new Map();
     window.__kyotoPlateMask = want => {
@@ -218,10 +196,6 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
       return masked.size;
     };
   }
-  // scripts/plate-clip.mjs reads the settled pose of the ward on screen and measures interpenetration (clip-probe.js).
-  if (import.meta.env.DEV) window.__kyotoPlatePose = () => ({ward: plate.ward, parts: plate.parts, soft: plate.soft, ident: plate.ident, mw: plate.mw, mh: plate.mh, a: Float32Array.from(life.a), b: Float32Array.from(life.b)});
-  if (import.meta.env.DEV) window.__kyotoPlateProbe = opts => import('./clip-probe.js').then(m => m.probeClip(window.__kyotoPlatePose(), opts));
-
   const flake = own(bakeFlakeNormal(doc));
   yield 'flake-normal';
   const NORMAL_FIX = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
@@ -247,217 +221,26 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
-  /** Faces are lit by their own normals whichever way they wind. */
-  const patchMaterial = (material, spec, glsl, call) => {
-    const isPart = call === 'kyotoMotion';
-    tag(material, spec, isPart ? MATERIAL_KIND.part : MATERIAL_KIND.box);
-    // The columns are the material's own (mat.js meshLook): this function reads them and decides nothing per material.
-    // Among 3D part meshes only materials with a `rock` column (mura: the stone wall) take the rock-foil branch. Its foil is gold:
-    // the silver rock and its body (muraSilver) went with rock() (2026-11-24, chain-2 F4).
-    const isRock = isPart && Boolean(spec.rock);
-    const isLacq = isPart && spec.shinnuri;
-    // A lobed rock (rock-mesh.js): its uv is the face's (PART_LOBE_GLSL), its pattern runs on the rest position.
-    const isLobe = isPart && Boolean(spec.lobe), isFloor = spec.lobe === 'floor', isCrisp = spec.lobe === 'crisp';
-    const isCoat = COAT_ON > 0 && spec.coat !== 'none';
-    const coatClass = MESH_COAT[spec.coat];
-    const isPowder = isPart && spec.grain === 'powder', isLeaf = isPart && hasLeafGrain(spec), isGrain = isPowder || isLeaf;
-    material.customProgramCacheKey = () => `kyoto-${call}-${spec.glow ? 1 : 0}${isPart ? '-l2w' : ''}${isRock ? '-rock-kiri-v6' : ''}${isLacq ? '-shinnuri' : ''}${isPowder ? '-powder-v1' : ''}${isLeaf ? '-leaf-v1' : ''}${isLobe ? `-lobe-${spec.lobe}${isCrisp ? spec.bare : ''}-v1` : ''}${isCoat ? '-coat-v1' : ''}`;
+  /** A piece of the box, lit by its own normals whichever way its faces wind. Its look is its material's own columns (mat.js meshLook). */
+  const patchBoxMaterial = (material, spec) => {
+    tag(material, spec, MATERIAL_KIND.box);
+    const isCoat = COAT_ON > 0 && spec.coat !== 'none', coatClass = MESH_COAT[spec.coat];
+    material.customProgramCacheKey = () => `kyoto-kyotoBox-${spec.glow ? 1 : 0}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${isRock ? 'varying vec2 vRockUv;\n' : ''}${isGrain ? 'varying vec2 vKyotoUv; varying vec3 vKyotoRest;\n' : ''}${isLobe ? 'varying vec2 vLobeUv, vLobeXZ;\n' : ''}${glsl}`)
-        .replace('#include <beginnormal_vertex>', `vec3 kyotoP; vec3 objectNormal; ${call}(position, normal, kyotoP, objectNormal);`)
-        .replace('#include <begin_vertex>', `vec3 transformed = kyotoP;${isRock ? ' vRockUv = uv;' : ''}${isGrain ? ' vKyotoUv = uv; vKyotoRest = position;' : ''}${isLobe ? ' vLobeUv = uv; vLobeXZ = position.xz;' : ''}`);
+        .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoBox(position, normal, kyotoP, objectNormal);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}${isPart ? `\n${PART_LIGHT_GLSL}` : ''}${isGrain ? `\n${PART_POWDER_GLSL}` : ''}${isRock ? `\nuniform float uPx;\nvarying vec2 vRockUv;\n\n${PART_KIRIKANE_GLSL}` : ''}${isLobe ? `\n${PART_KIRIKANE_GLSL}\n${PART_LOBE_GLSL}` : ''}${isCrisp ? `\n${PART_CRISP_GLSL}\nconst vec3 K_CRISP_BARE=${glslCompactVec3(linearOf(spec.bare), ',')};` : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (isRock) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>
-vec2 kyotoRockXZ = vRockUv;
-vec3 kyotoRockNW = inverseTransformDirection(normalize(vNormal), viewMatrix);
-float kyotoRockNL = dot(kyotoRockNW, normalize(uKey));
-float kyotoRockLit = smoothstep(K_ROCK_LIT_LO, K_ROCK_LIT_HI, kyotoRockNL);
-// Foil grows with the light it faces, thins toward the foot, and swells along the outline.
-float kyotoRockRim = pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), K_ROCK_RIM_EXP);
-float kyotoRockAmt = smoothstep(K_ROCK_AMT_LO, K_ROCK_AMT_HI, kyotoRockNL) * mix(K_ROCK_LOW_AMT, 1., smoothstep(1.5, 12., vLift)) + kyotoRockRim * K_ROCK_RIM_AMT;
-vec2 kyotoRockTilt; float kyotoRockTone;
-float kyotoRockKiri = kyotoRockKiriPattern(kyotoRockXZ, kyotoRockAmt, uPx, kyotoRockTilt, kyotoRockTone);
-vec3 kyotoRockFoil = mix(K_ROCK_FOIL_OXID, kyotoKiriGold(), smoothstep(.15, .6, kyotoRockAmt));
-// Old foil is uneven: some squares have dulled.
-kyotoRockFoil *= mix(.9 + .2 * kyotoRockTone, .74 + .42 * kyotoRockTone, uAge);
-diffuseColor.rgb = mix(kyotoAgedSilver(K_ROCK_BODY_SHADE, 1.), K_ROCK_BODY_GOLD, kyotoRockLit);
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoRockFoil, kyotoRockKiri * K_ROCK_KIRI_COVER);
-// The mound rises out of the lid: at its foot it is still the ground's own tone, with no edge between them.
-diffuseColor.rgb = mix(diffuseColor.rgb, K_ROCK_FOOT, (1. - smoothstep(0., K_ROCK_FOOT_H, vLift)) * K_ROCK_FOOT_AMT * uAge);`)
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(K_OXID_ROUGH, roughnessFactor, kyotoRockLit);
-roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoRockKiri);`);
-      }
-      if (isLobe) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>
-vec2 kyotoLobeTilt;
-${isFloor ? `// An inlay's floor: grains of gold close together over a deeper gold ground.
-float kyotoLobeKiri = kyotoLobeFlecks(vLobeXZ, K_LOBE_GRAIN, K_GRAIN_SZ, K_GRAIN_SZ_SPREAD, K_GRAIN_FILL, K_GRAIN_DRAW_LO, K_GRAIN_DRAW_HI, K_LOBE_GRAIN_AMT, uPx, kyotoLobeTilt);
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_LOBE_GRAIN_COVER);` : `// Both rock styles use the same polished shoulder, scattered powder and groups of cut gold.
-${isCrisp ? `float kyotoEdge = kyotoCrispD();
-float kyotoCrispC = kyotoCrispPale() * kyotoCrispCream(kyotoEdge, uPx);
-diffuseColor.rgb = mix(K_CRISP_BARE, diffuseColor.rgb, smoothstep(0., K_CRISP_FULL, vLobeUv.y));` : 'float kyotoEdge = vLobeUv.x;'}
-float kyotoLobeAmt = kyotoLobeAmount(kyotoEdge);
-float kyotoLobeKiri = kyotoLobeRows(vLobeXZ, kyotoLobeAmt, uPx, kyotoLobeTilt);
-diffuseColor.rgb *= 1. + K_LOBE_LIP_LIFT * kyotoLobeLip(kyotoEdge);
-diffuseColor.rgb = mix(diffuseColor.rgb, K_LOBE_INK, kyotoLobeLine(uPx, kyotoEdge));
-${isCrisp ? 'diffuseColor.rgb = mix(diffuseColor.rgb, K_CRISP_CREAM, kyotoCrispC);' : ''}
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeDust(kyotoLobeAmt, uPx, kyotoEdge));
-diffuseColor.rgb = mix(diffuseColor.rgb, kyotoKiriGold(), kyotoLobeKiri * K_ROCK_KIRI_COVER);`}`)
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoLobeKiri);${isCrisp ? `
-roughnessFactor = mix(roughnessFactor, K_CRISP_PALE_ROUGH, kyotoCrispC);` : ''}`)
-          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor = mix(metalnessFactor, 1., kyotoLobeKiri);`);
-      }
-      if (isPowder) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>
-float kyotoPowFine = kyotoPowderFine();
-// Powder lies thicker in some places than others (more so as the box ages), and no two grains are the same brightness.
-diffuseColor.rgb *= 1. + (kyotoPowderDensity() - .5) * 2. * K_POW_UNEVEN * mix(.45, 1., uAge);
-diffuseColor.rgb *= 1. + (kyotoHash3(floor(vKyotoRest * K_POW_FREQ)).z - .5) * .4 * kyotoPowFine;`)
-          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal = normalize(normal + (kyotoHash3(floor(vKyotoRest * K_POW_FREQ)) - .5) * 2. * K_POW_TILT * kyotoPowFine * mix(1.15, 1., uAge));`);
-      }
-      if (isLeaf) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>
-float kyotoWoodH = kyotoWood(), kyotoLeafFn = kyotoLeafFine();
-// Foil is never dead flat: it sags a little over the wood, and the grain shows through, more as it wears thin.
-diffuseColor.rgb *= 1. + (kyotoWoodH - .5) * K_LEAF_TONE * kyotoLeafFn * mix(.5, 1., uAge);
-diffuseColor.rgb *= 1. + (kyotoVnoise(vKyotoRest.xz * .23 + vKyotoRest.y * .1) - .5) * .06 * kyotoLeafOn();`)
-          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  vec2 kyotoDH = vec2(dFdx(kyotoWoodH), dFdy(kyotoWoodH)) * K_LEAF_BUMP * kyotoLeafFn * mix(.5, 1., uAge);
-  vec3 kyotoSx = dFdx(-vViewPosition), kyotoSy = dFdy(-vViewPosition);
-  vec3 kyotoR1 = cross(kyotoSy, normal), kyotoR2 = cross(normal, kyotoSx);
-  float kyotoDet = dot(kyotoSx, kyotoR1);
-  normal = normalize(abs(kyotoDet) * normal - sign(kyotoDet) * (kyotoDH.x * kyotoR1 + kyotoDH.y * kyotoR2));
-}`);
-      }
-      if (isPart) {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
-{
-  // L1: contact darkness, strongest at the foot, gone by K_CONTACT_H plate units up.
-  float kyotoContact=mix(mix(K_CONTACT_MIN,K_AGE_CONTACT_MIN,uAge),1.,smoothstep(0.,K_CONTACT_H,vLift));
-  reflectedLight.indirectDiffuse*=kyotoContact;
-  reflectedLight.indirectSpecular*=kyotoContact;
-  reflectedLight.directDiffuse*=mix(1.,kyotoContact,.5);
-  // L2: the gold ground below lights faces that turn away from the sky (the plate's up follows the box's tilt).
-  vec3 kyotoUp=normalize(uTilt*vec3(0.,1.,0.));
-  vec3 kyotoNW=inverseTransformDirection(normal,viewMatrix);
-  float kyotoDown=.5-.5*dot(kyotoNW,kyotoUp); // hemisphere: walls see half the ground, eaves all of it
-  vec3 kyotoBounce=K_BOUNCE_C*K_BOUNCE*mix(1.,K_AGE_BOUNCE,uAge)*kyotoDown*mix(1.,.45,uNight)*kyotoContact;
-  reflectedLight.indirectDiffuse+=material.diffuseContribution*kyotoBounce;
-  reflectedLight.indirectSpecular+=material.specularColorBlended*kyotoBounce;
-  // The window and the room the pieces mirror come from the environment map (room-env.js): none is added here.
-  vec3 kyotoR=reflect(-normalize(uView),kyotoNW);${isLacq ? `
-  // Shin-nuri: the black body shows the gold ground below it, more so at grazing angles.
-  float kyotoFres=.04+.96*pow(1.-clamp(dot(kyotoNW,normalize(uView)),0.,1.),5.);
-  float kyotoBelow=smoothstep(.75,.2,dot(kyotoNW,kyotoUp)); // walls and undersides face the gold ground; tops face the room
-  vec3 kyotoMirror=K_BOUNCE_C*K_LACQ_GROUND*kyotoBelow;
-  reflectedLight.indirectSpecular+=kyotoMirror*mix(K_LACQ_MIN,1.,kyotoFres)*K_LACQ_MIRROR*mix(1.,.45,uNight)*kyotoContact;` : ''}${isRock ? `
-  float kyotoRockGlint=kyotoKiriGlint(kyotoNW,kyotoRockTilt,kyotoRockKiri,normalize(uKey),normalize(uView),uNight);
-  reflectedLight.directSpecular*=mix(vec3(1.),K_KIRI_NIGHT_SPEC_TINT,uNight*kyotoRockKiri);
-  reflectedLight.directSpecular+=kyotoRockFoil*kyotoRockGlint*kyotoContact;` : ''}${isLobe ? `
-  reflectedLight.directSpecular+=kyotoKiriGold()*kyotoKiriGlint(kyotoNW,kyotoLobeTilt,kyotoLobeKiri,normalize(uKey),normalize(uView),uNight)*kyotoContact;` : ''}${isPowder ? `
-  // Powder: a broad soft sheen, and toward the eave (uv.y is t, 1 at the eave) the face is lit less: the powder is thinner there.
-  float kyotoLobe=pow(max(dot(kyotoR,normalize(uKey)),0.),K_POW_LOBE_EXP);
-  reflectedLight.directSpecular+=material.specularColorBlended*kyotoLobe*K_POW_LOBE*mix(1.,.35,uNight)*kyotoContact;
-  float kyotoEaveLit=1.-K_POW_EAVE*smoothstep(.42,1.,vKyotoUv.y);
-  reflectedLight.directDiffuse*=kyotoEaveLit; reflectedLight.indirectDiffuse*=kyotoEaveLit;
-  reflectedLight.directSpecular*=kyotoEaveLit; reflectedLight.indirectSpecular*=kyotoEaveLit;` : ''}${isCoat ? coatApply('vLift', coatClass) : ''}
-}`);
-      }
-      if (!isPart && isCoat) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass)}`);
+      if (isCoat) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass)}`);
     };
     return material;
   };
-  const patchLimbMaterial = (material, spec) => {
-    // Wood is silver where the foliage is gold (Hatsune); a tree that flowers in silver keeps gold wood.
-    const silver = spec.wood === 'silver', foil = silver ? 'kyotoAgedSilver(K_ROCK_FOIL_SILVER, .35)' : 'kyotoKiriGold()';
-    tag(material, spec, MATERIAL_KIND.limb);
-    material.customProgramCacheKey = () => `kyoto-limb-${spec.glow ? 1 : 0}-${silver ? 's' : 'g'}-kiri-v3${COAT_ON > 0 ? '-coat-v1' : ''}`;
-    material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${TREE_LIMB_MOTION_GLSL}\nvarying vec2 vTreeUv;\nvarying float vBark;\nvarying vec3 vTreeTanX, vTreeTanZ;`)
-        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoLimb(position, normal, kyotoP, objectNormal, kyotoTx, kyotoTz);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vTreeUv = uv; vBark = aStyle.z; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow;\nvarying vec2 vTreeUv;\nvarying float vBark;\nvarying vec3 vTreeTanX, vTreeTanZ;${COAT_ON > 0 ? `\nvarying float vLift;\n${COAT_GLSL}` : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-float kyotoGrain = sin(vTreeUv.x * 2.5 + .5 * sin(vTreeUv.y * .31));
-float kyotoRow = floor(vTreeUv.y / 6.5);
-float kyotoCu = fract(vTreeUv.x / 5. + mod(kyotoRow, 2.) * .5) - .5;
-float kyotoCv = fract(vTreeUv.y / 6.5) - .5;
-float kyotoSeam = abs(length(vec2(kyotoCu * 1.7, kyotoCv)) - .48) * 5.;
-float kyotoBark = vBark > .5 ? 1. - smoothstep(.18, .6, kyotoSeam) : smoothstep(.62, .93, kyotoGrain);
-vec3 kyotoTrunkNW = inverseTransformDirection(normalize(vNormal), viewMatrix);
-float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(kyotoTrunkNW, normalize(uKey)));
-vec2 kyotoTrunkTilt;
-float kyotoTrunkKiri = kyotoKiriPattern(vTreeUv, K_TRUNK_KIRI_CELL, kyotoTrunkLit, uPx, kyotoTrunkTilt) * (1. - kyotoBark * K_TRUNK_BARK_MASK);
-diffuseColor.rgb = ${silver ? 'kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit))' : 'mix(diffuseColor.rgb, K_M_OXID * K_TRUNK_OXID_SCALE, (1. - kyotoTrunkLit) * K_TRUNK_OXID_STRENGTH)'};
-diffuseColor.rgb *= 1. - kyotoBark * .45;
-diffuseColor.rgb = mix(diffuseColor.rgb, ${foil}, kyotoTrunkKiri * K_TRUNK_KIRI_COVER);`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, .85, kyotoBark * .5);
-roughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, (1. - kyotoTrunkLit) * (1. - kyotoTrunkKiri) * ${silver ? '1.' : 'K_TRUNK_OXID_STRENGTH'});
-roughnessFactor = mix(roughnessFactor, mix(K_KIRI_ROUGH, K_KIRI_ROUGH_NIGHT, uNight), kyotoTrunkKiri);`)
-        .replace('#include <normal_fragment_begin>', NORMAL_FIX)
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - kyotoGrain * .13 * vTreeTanX - cos(vTreeUv.y * .9) * .06 * vTreeTanZ);')
-        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-{
-  vec3 kyotoTrunkN = inverseTransformDirection(normal, viewMatrix);
-  float kyotoTrunkGlint = kyotoKiriGlint(kyotoTrunkN, kyotoTrunkTilt, kyotoTrunkKiri, normalize(uKey), normalize(uView), uNight);
-  reflectedLight.directSpecular *= mix(vec3(1.), K_KIRI_NIGHT_SPEC_TINT, uNight * kyotoTrunkKiri);
-  reflectedLight.directSpecular += ${foil} * kyotoTrunkGlint;
-}${COAT_ON > 0 ? coatApply('vLift', 1) : ''}`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-    };
-    return material;
-  };
-  const patchStampMaterial = (material, spec) => {
-    tag(material, spec, MATERIAL_KIND.stamp);
-    material.customProgramCacheKey = () => `kyoto-stamp-${spec.glow ? 1 : 0}${COAT_ON > 0 ? '-coat-v1' : ''}`;
-    material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${TREE_STAMP_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ;`)
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_NORMALMAP\nvNormalMapUv = (normalMapTransform * vec3(uv * aStamp.xy, 1.0)).xy;\n#endif')
-        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoStamp(uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uStamps;\nvarying float vGlow;\nvarying vec4 vTree;\nvarying vec2 vTreeScale;\nvarying vec3 vTreeTanX, vTreeTanZ;\nuniform float uGlowBase, uGlowGain;\nvarying float vLift;\n' + (COAT_ON > 0 ? COAT_GLSL : ''))
-        .replace('#include <map_fragment>', `#include <map_fragment>
-vec4 kyotoInk = texture(uStamps, vTree.xyz);
-diffuseColor.a *= kyotoInk.g;
-float kyotoLine = kyotoInk.b / max(kyotoInk.g, 0.01);
-diffuseColor.rgb *= 1. - kyotoLine * .42;`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .85, kyotoLine * .5);')
-        .replace('#include <normal_fragment_begin>', NORMAL_FIX)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-vec2 kyotoE = 1. / vec2(textureSize(uStamps, 0).xy);
-vec2 kyotoGrad = vec2(
-  texture(uStamps, vTree.xyz + vec3(kyotoE.x, 0., 0.)).r - texture(uStamps, vTree.xyz - vec3(kyotoE.x, 0., 0.)).r,
-  texture(uStamps, vTree.xyz + vec3(0., kyotoE.y, 0.)).r - texture(uStamps, vTree.xyz - vec3(0., kyotoE.y, 0.)).r
-) * vTree.w / (2. * kyotoE * vTreeScale);
-normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (COAT_ON > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply('vLift', 1)}`);
-    };
-    return material;
-  };
-  /** A relief piece: its form is the atlas's; wood (spec.wood) is shaded as the drawn trees' limbs are, the rest as their foliage. */
+  /** A relief piece: its form is the atlas's; wood (spec.wood) darkens where it turns from the light, the rest keeps its colour. */
   const patchReliefMaterial = (material, spec, powder = false) => {
     const wood = spec.wood === 'silver';
     tag(material, spec, MATERIAL_KIND.relief);
@@ -499,21 +282,8 @@ roughnessFactor = mix(roughnessFactor, .85, kyotoForm.b * .5);${wood ? '\nroughn
     };
     return own(material);
   };
-  const partDepth = patchDepth('kyotoMotion', PART_MOTION_GLSL, 'vec3 kyotoP; vec3 kyotoN; kyotoMotion(position, normal, kyotoP, kyotoN); vec3 transformed = kyotoP;');
   const boxDepth = patchDepth('kyotoBox', BOX_MOTION_GLSL, 'vec3 kyotoP; vec3 kyotoN; kyotoBox(position, normal, kyotoP, kyotoN); vec3 transformed = kyotoP;');
   const groundDepth = patchDepth('kyotoGround', BOX_GROUND_DEPTH_GLSL, 'vec3 kyotoP; vec3 kyotoN; kyotoGround(position, normal, kyotoP, kyotoN); vec3 transformed = kyotoP;');
-  const limbDepth = patchDepth('kyotoLimb', TREE_LIMB_MOTION_GLSL, 'vec3 kyotoP, kyotoN, kyotoTx, kyotoTz; kyotoLimb(position, normal, kyotoP, kyotoN, kyotoTx, kyotoTz); vec3 transformed = kyotoP;');
-  const stampDepth = patchDepth(
-    'kyotoStamp',
-    TREE_STAMP_MOTION_GLSL,
-    'vec3 kyotoP, kyotoN, kyotoTx, kyotoTz; kyotoStamp(uv, kyotoP, kyotoN, kyotoTx, kyotoTz); vec3 transformed = kyotoP;',
-    shader => {
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uStamps;\nvarying vec4 vTree;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat kyotoCover = texture(uStamps, vTree.xyz).g;\ndiffuseColor.a = clamp((kyotoCover - .5) / max(fwidth(kyotoCover), .02) + .5, 0., 1.);');
-    },
-  );
-
   const reliefDepth = patchDepth(
     'kyotoRelief',
     RELIEF_MOTION_GLSL,
@@ -605,17 +375,6 @@ void main() {`)
       shader.fragmentShader += '\n#error KYOTO_TEST_SHADER_FAILURE\n';
     }
   };
-  const mistMaterial = own(new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    uniforms: {...shared},
-    vertexShader: MAKIE_MIST_VERT_GLSL,
-    fragmentShader: COAT_DEFINE + MAKIE_MIST_FRAG_GLSL,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    side: THREE.DoubleSide,
-  }));
-  Object.assign(mistMaterial.uniforms, shared);
   const [lidTop] = [...sliceBox(box.data, 0, box.lidTop).values()];
   boxGroup.add(mesh(buffers(lidTop.position, lidTop.normal, lidTop.uv, lidTop.part), groundMaterial, groundDepth));
   let boxVertices = box.lidTop;
@@ -623,7 +382,7 @@ void main() {`)
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
     const spec = BOX_MATERIALS[id];
     // The fixed red ties travel with their rolls. The hanging cords are drawn separately below.
-    const boxMaterial = patchMaterial(physical(spec), spec, BOX_MOTION_GLSL, 'kyotoBox');
+    const boxMaterial = patchBoxMaterial(physical(spec), spec);
     if (spec.nashijiSide) {
       // The walls share the lid's nashiji shader (three-pack BOX_SIDE_*), on top of the box hinge patch.
       const hinge = boxMaterial.onBeforeCompile;
@@ -698,12 +457,8 @@ void main() {`)
       return cache.get(mat);
     };
   };
-  const partMaterial = materialCache((m, spec) => patchMaterial(m, spec, PART_MOTION_GLSL, 'kyotoMotion'));
-  const limbMaterial = materialCache((m, spec) => patchLimbMaterial(m, spec));
-  const stampMaterial = materialCache((m, spec) => patchStampMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
   const reliefMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
   const powderMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec, true), {transparent: true, depthWrite: false});
-  const IDENTITY = new THREE.Matrix4();
 
   const MAX_CACHED = 3; // Maximum number of ward plate entries kept in cache (active + two neighbours)
   let plate = null, life = null, lastTime = 0, wardGroup = null, current = null;
@@ -873,7 +628,6 @@ void main() {`)
       };
 
       const addInterleaved = (byMat, getMaterial, depth) => {
-        let vertices = 0;
         for (const [mat, data] of byMat) {
           const {stride, position, normal, uv, owner, style} = PART_VERTEX;
           const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, stride);
@@ -883,68 +637,15 @@ void main() {`)
           g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
           g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
           group.add(mesh(g, getMaterial(mat), depth));
-          vertices += data.length / stride;
         }
-        return vertices;
       };
-      const meshVertices = addInterleaved(meshesByMaterial(parts), partMaterial, partDepth);
-      yield 'part-meshes';
-      const treeVertices = addInterleaved(limbsByMaterial(parts), limbMaterial, limbDepth);
-      yield 'tree-limbs';
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
       addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null);
       const relief = loadReliefAtlas(ward);
       if (relief) textures.push(relief.texture);
       yield 'relief-meshes';
 
-      let treeStamps = 0;
-      for (const [mat, s] of stampsByMaterial(parts)) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, 0, -.5, .5, 0, -.5, .5, 0, .5, -.5, 0, .5]), 3));
-        g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
-        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
-        g.setIndex([0, 1, 2, 0, 2, 3]);
-        g.setAttribute('aPlacement', new THREE.InstancedBufferAttribute(s.placement, 4));
-        g.setAttribute('aStamp', new THREE.InstancedBufferAttribute(s.stamp, 4));
-        g.setAttribute('aOwner', new THREE.InstancedBufferAttribute(s.owner, 4));
-        g.setAttribute('aStyle', new THREE.InstancedBufferAttribute(s.style, 4));
-        const im = new THREE.InstancedMesh(g, stampMaterial(mat), s.count);
-        for (let i = 0; i < s.count; i++) im.setMatrixAt(i, IDENTITY);
-        im.instanceMatrix.needsUpdate = true;
-        im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.customDepthMaterial = stampDepth;
-        group.add(im);
-        treeStamps += s.count;
-      }
-      yield 'tree-stamps';
-
       const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture};
-      const mistParts = parts.filter(p => p.kind === KIND.mist && !p.relief);
-      if (mistParts.length) {
-        yield* paintLayer(ctx, w, h, mistParts.map(p => ({...p, layer: 1})), 1);
-        yield 'paint-mist';
-        const mistFineImg = new Uint8Array(ctx.getImageData(0, 0, w, h).data.buffer);
-        const mistFineTex = new THREE.DataTexture(mistFineImg, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
-        mistFineTex.minFilter = THREE.LinearMipmapLinearFilter; mistFineTex.magFilter = THREE.LinearFilter;
-        mistFineTex.generateMipmaps = true; mistFineTex.anisotropy = maxAniso; mistFineTex.unpackAlignment = 1; mistFineTex.needsUpdate = true;
-        textures.push(mistFineTex);
-        yield 'mist-fine-texture';
-
-        const {packed: mistPacked} = yield* identMaps(doc, mistParts.map(p => ({...p, layer: 0})), mw, mh, 1, 0);
-        const mistIdentTex = new THREE.DataTexture(mistPacked[0], mw, mh, THREE.RGFormat, THREE.UnsignedByteType);
-        mistIdentTex.minFilter = mistIdentTex.magFilter = THREE.NearestFilter; mistIdentTex.unpackAlignment = 1; mistIdentTex.needsUpdate = true;
-
-        textures.push(mistIdentTex);
-        uniforms.uMistFine = mistFineTex;
-        uniforms.uMistIdent = mistIdentTex;
-
-        const {position, owner} = mistGeometryData(mistParts);
-        const mg = new THREE.BufferGeometry();
-        mg.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        mg.setAttribute('aOwner', new THREE.BufferAttribute(owner, 4));
-        const mistMesh = new THREE.Mesh(mg, mistMaterial);
-        mistMesh.frustumCulled = false; mistMesh.castShadow = false; mistMesh.receiveShadow = false; mistMesh.renderOrder = 5;
-        group.add(mistMesh);
-      }
       scratch.width = scratch.height = 1;
       yield 'finish-ward';
 
@@ -956,7 +657,7 @@ void main() {`)
         uniforms,
         reliefReady: relief?.ready,
         densMean,
-        stats: {meshVertices, treeVertices, treeStamps, boxVertices, parts: parts.length, blank: blankText},
+        stats: {boxVertices, parts: parts.length, blank: blankText},
         plate: {parts, maps, mw, mh, ward, soft, ident: packed[0]},
       };
     } finally {
@@ -978,8 +679,8 @@ void main() {`)
 
   function freePlate() {
     if (wardGroup) scene.remove(wardGroup);
-    shared.uFine0.value = shared.uMistFine.value = shared.uRelief.value = dummyRgba;
-    shared.uIdent0.value = shared.uMistIdent.value = dummyRg;
+    shared.uFine0.value = shared.uRelief.value = dummyRgba;
+    shared.uIdent0.value = dummyRg;
     shared.uSoft0.value = dummySoft; shared.uDens.value = neutralDens; shared.uContact.value = dummyRgba; shared.uDensMean.value = .5;
     wardGroup = null; plate = null; life = null; current = null;
   }
@@ -993,8 +694,6 @@ void main() {`)
     shared.uDens.value = entry.uniforms.uDens;
     shared.uContact.value = entry.uniforms.uContact;
     shared.uDensMean.value = entry.densMean;
-    shared.uMistFine.value = entry.uniforms.uMistFine ?? dummyRgba;
-    shared.uMistIdent.value = entry.uniforms.uMistIdent ?? dummyRg;
     shared.uRelief.value = entry.uniforms.uRelief ?? dummyRgba;
     scene.add(entry.group);
     wardGroup = entry.group;
@@ -1009,8 +708,7 @@ void main() {`)
     if (compiled && entry.reliefReady) void reliefsReady(entry).then(ok => { if (ok && entry === current) onReady?.(); });
     compileScene();
     canvas.dataset.ward = entry.ward; // data-renderer turns 'three' at the first frame drawn (draw)
-    canvas.dataset.meshVertices = String(entry.stats.meshVertices); canvas.dataset.parts = String(entry.stats.parts);
-    canvas.dataset.treeVertices = String(entry.stats.treeVertices); canvas.dataset.treeStamps = String(entry.stats.treeStamps);
+    canvas.dataset.parts = String(entry.stats.parts);
     canvas.dataset.boxVertices = String(entry.stats.boxVertices); canvas.dataset.blank = '';
     canvas.dataset.bakeMs = (performance.now() - started).toFixed(0);
     canvas.dataset.prefetched = String(prefetched);

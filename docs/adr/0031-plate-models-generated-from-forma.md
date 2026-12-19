@@ -23,5 +23,5 @@
 ## 證據
 
 - `docs/agent-runs/2026-12-04-b10-astra-s3.md`
-- `src/studies/toji/plate/models/phoenix.forma`、`scripts/build-plate-models.mjs`
-- `src/studies/toji/plate/creature-mesh.js`、`src/studies/toji/plate/kita.js`
+- `src/studies/toji/plate/kita.js`
+- phoenix.forma、build-plate-models.mjs、creature-mesh.js 在 2026-12-19 隨舊造形模組刪除，最後版本在 commit 9995e38

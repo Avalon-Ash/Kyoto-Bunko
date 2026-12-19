@@ -6,7 +6,7 @@
 - **12-19 盤面換型（使用者看過新舊對照後同意合併與 push）**：使用者判定材質對、型錯，要求用 Nano Banana 3 出圖轉高度與法線，全面換掉程式捏的型。十一區的樹、岩、建築、鳥居、狐狸、鳳凰、鶯、燈籠、山、霞、落葉、石階都換了，材質與動作沿用。做法見 [ADR 0035](adr/0035-plate-forms-from-generated-relief-maps.md)，來源圖與提示詞見 `src/studies/toji/plate/reliefs/README.md`。
   - 速度（RTX 4070，build 版新舊交錯各 3 輪，文箱就緒中位數，新／舊）：桌機冷啟動 9.73／10.12 秒、熱 0.67／0.76 秒；375px、CPU 4 倍冷 10.59／11.35 秒、熱 1.63／2.01 秒。換函最長停頓與閒置幀時間相同。降速只作用在 CPU，不代表手機 GPU；沒有實機。
   - 隨換型拿掉的：左京銀沙灘旁沙堆上的月缽、狐狸的寶珠、燈籠旁的散落金片。建築是浮雕，側面比以前薄。
-  - 舊造形模組（`architecture-mesh.js`、`rock-mesh.js`、`creature-mesh.js`、`lantern-mesh.js`、`trees.js`、`limbs.js`、`stamps.js`、`models/`）已沒有區在用，先留著方便退回；使用者已接受新外觀，可以刪（TODO 第 7 項）。
+  - 舊造形模組已刪（分支 `remove-old-forms`，還沒合併、沒 push）：九個造形模組、鳳凰原稿與產生腳本、穿插量測，以及渲染器的網格、樹枝、戳印、舊霞四條路。十一區部件雜湊不變；日夜與手機共 23 張停格圖，和刪除前最多差 1 個色階（同一份程式重拍也有這個雜訊）。舊版在 commit `9995e38`。
 - **12-15 換班時**：沒有進行中的工作、沒有工作樹與分支（只有 `main`）、沒有開著的伺服器。本機 `main` 有沒有比遠端多用 `git status -sb` 查。下一件有開始條件的事是 [`TODO.md`](TODO.md) 第 6 項（展卷銜接美術輪，12/19 Codex 週池重設後交 Astra；派工前用 `quota` 查額度）。還沒定做法的只有下面「每次開瀏覽器後的第一次展卷」那個停頓。動蒔繪盤材質或升 three 前，載入全域 skill `realtime-rendering` 看 `references/surface-detail.md`（12-15 `_art_study` 線通知；`onBeforeCompile` 的快取鍵已對過，沒有漏）。
 - **12-14 四包長鏈（已回 `main`）**：
   - 收尾：19 條已在 `main` 的本機分支刪除；`.agent/`（11 月底的舊交接）、`.codex/`（Codex 設定）加進 `.gitignore`，來歷不明先留。

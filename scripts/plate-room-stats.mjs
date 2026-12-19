@@ -24,9 +24,9 @@ import {MATERIAL_KIND} from '../src/studies/toji/plate/three-renderer.js';
  * room is everything lit by three.js and so by the environment map (the lid itself is not: it computes its own light).
  */
 export const MASK_GROUPS = {
-  gold: {names: ['gold', 'hyomonGold', 'kirikane', 'roofPowder'], kinds: [MATERIAL_KIND.part]},
-  silver: {names: ['silver', 'kirigin', 'hyomonSilver'], kinds: [MATERIAL_KIND.part]},
-  parts: {names: null, kinds: [MATERIAL_KIND.part, MATERIAL_KIND.limb, MATERIAL_KIND.stamp]},
+  gold: {names: ['gold', 'hyomonGold', 'kirikane', 'roofPowder'], kinds: [MATERIAL_KIND.relief]},
+  silver: {names: ['silver', 'kirigin', 'hyomonSilver'], kinds: [MATERIAL_KIND.relief]},
+  parts: {names: null, kinds: [MATERIAL_KIND.relief]},
   room: {names: null, kinds: Object.values(MATERIAL_KIND)},
 };
 const kinds = new Set(Object.values(MATERIAL_KIND));

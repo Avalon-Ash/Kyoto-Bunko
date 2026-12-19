@@ -125,7 +125,7 @@ test('material table: the renderer shader choices read the mesh columns and give
     assert.equal(s.coat !== 'none', was.coat(n), `${n}: coated`);
     if (s.coat !== 'none') assert.equal(MESH_COAT[s.coat], was.cls(n), `${n}: coat class`);
     assert.equal(s.shine, was.shine(n), `${n}: takes the coat's shine`);
-    if (!isPart) continue; // the rest only apply to a part's mesh (isPart in patchMaterial) or a tree's limbs
+    if (!isPart) continue; // the rest only apply to what stands on the lid
     assert.equal(s.shinnuri, was.lacq(n), `${n}: shin-nuri`);
     assert.equal(s.grain === 'powder', was.powder(n), `${n}: roof powder`);
     assert.equal(s.grain === 'leaf', was.leaf(n), `${n}: gold leaf`);

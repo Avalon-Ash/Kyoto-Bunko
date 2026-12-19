@@ -31,5 +31,6 @@
 - `docs/plans/2026-11-16-doha.md`（§1、§3–§4）
 - `docs/plans/2026-11-16-nine-wards.md`（§1）
 - `docs/plans/2026-11-16-clip.md`（§2–§4）
-- `src/studies/toji/plate/doha.js`、`src/studies/toji/plate/fillers.js`、`src/studies/toji/plate/bake.js`、`scripts/plate-clip.mjs`、`scripts/plate.test.mjs`
+- `src/studies/toji/plate/doha.js`、`src/studies/toji/plate/fillers.js`、`src/studies/toji/plate/bake.js`、`scripts/plate.test.mjs`
 
+- plate-clip.mjs（穿插量測）在 2026-12-19 隨舊造形模組刪除，最後版本在 commit 9995e38

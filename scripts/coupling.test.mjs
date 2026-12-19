@@ -107,7 +107,7 @@ const vertexCopies = [
   numeric('\\bv\\s*\\*\\s*(?:BOX_)?STRIDE\\s*,\\s*mat\\s*=\\s*data\\[i\\s*\\+\\s*', literal(BOX_VERTEX.mat)),
 ];
 fence(8, [toji + 'plate/mesh-geometry.js', pack, renderer, toji + 'plate/box.js', toji + 'plate/cord.js',
-  toji + 'plate/clip-probe.js', toji + 'plate/export-glb.js', toji + 'plate/limbs.js', 'scripts/plate.test.mjs'],
+  toji + 'plate/export-glb.js', toji + 'plate/reliefs.js', 'scripts/plate.test.mjs'],
 src => vertexCopies.some(detect => detect(src)),
 ['new THREE.InterleavedBuffer(data, 0x' + PART_VERTEX.stride.toString(16) + ')',
   'v.subarray(' + PART_VERTEX.owner.toExponential() + ', ' + PART_VERTEX.style + ')',
@@ -117,20 +117,7 @@ src => vertexCopies.some(detect => detect(src)),
 ['new THREE.InterleavedBuffer(data, PART_VERTEX.stride)', 'const n = strands.length / BOX_VERTEX.stride',
   'const radius = width / ' + PART_VERTEX.stride, 'v.subarray(owner, style)']);
 
-const {GRAIN_UV_OFFSET, GRAIN_UV_THRESHOLD} = await import('../src/studies/toji/plate/three-pack.js');
-const grainCopies = [
-  src => /\bchunk\.mat\s*[!=]=+\s*MAT\.gold\b|\bMAT\.gold\s*[!=]=+\s*chunk\.mat\b/.test(src),
-  numeric('out\\[[^\\]]+\\]\\s*=\\s*', literal(GRAIN_UV_OFFSET), '\\s*\\+'),
-  numeric('vKyotoUv\\.x\\s*-\\s*', literal(GRAIN_UV_OFFSET)),
-  numeric('step\\(\\s*', literal(GRAIN_UV_THRESHOLD), '\\s*,\\s*vKyotoUv\\.x\\b'),
-];
-fence(7, [pack], src => grainCopies.some(detect => detect(src)),
-  ['if (chunk.mat !== MAT.gold) return chunk;', 'out[i + u] = ' + GRAIN_UV_OFFSET.toExponential() + ' + across',
-    'vKyotoUv.x - ' + GRAIN_UV_OFFSET + '.', 'step(' + GRAIN_UV_THRESHOLD + '.0, vKyotoUv.x)'],
-  ['hasLeafGrain(lookOf(chunk.mat).mesh)', 'out[i + u] = GRAIN_UV_OFFSET + across',
-    'step(' + GRAIN_UV_THRESHOLD.toExponential() + ', vKyotoUv.y)']);
-
-const {COAT, COAT_GLSL, DENSITY, MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_FRAG_GLSL} =
+const {COAT, COAT_GLSL, DENSITY, MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL} =
   await import('../src/studies/toji/plate/three-pack.js');
 const edgeValues = [...COAT.edgeWidth, ...Object.values(COAT.edgeNoise)];
 const edgeExpression = (width, extra, base, amp, frequency, phase) => [
@@ -167,7 +154,7 @@ test('coupling #6: each coat and density literal round-trips to its source value
     for (const [i, v] of rgb.entries()) assert.equal(Number(values[i]), v, name + '[' + i + ']');
   }
   const width = new RegExp(edgeExpression(...edgeValues.map(() => '(' + number + ')')).join(''));
-  for (const [name, src] of Object.entries({ground: MAKIE_GROUND_FRAG_GLSL, mist: MAKIE_MIST_FRAG_GLSL})) {
+  for (const [name, src] of Object.entries({ground: MAKIE_GROUND_FRAG_GLSL})) {
     const match = src.match(width);
     assert.ok(match, name + ' inlines the coat edge');
     for (const [i, v] of edgeValues.entries()) assert.equal(Number(match[i + 1]), v, name + ' edge component ' + i);
