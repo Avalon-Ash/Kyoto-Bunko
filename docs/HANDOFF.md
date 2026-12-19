@@ -1,8 +1,12 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-15（字型預熱與展卷新節奏已回 `main`；12-14 收尾、歲時記複查、長幀歸因、銜接重評）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
+更新：2026-12-19（盤面換型在分支 `relief-forms`；12-15 字型預熱與展卷新節奏已回 `main`；12-14 收尾、歲時記複查、長幀歸因、銜接重評）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)、[本輪紀錄](agent-runs/2026-12-13-cabinet.md)。
 
 ## 現在的狀態
+- **12-19 盤面換型（分支 `relief-forms`，還沒合併、沒 push）**：使用者判定材質對、型錯，要求用 Nano Banana 3 出圖轉高度與法線，全面換掉程式捏的型。十一區的樹、岩、建築、鳥居、狐狸、鳳凰、鶯、燈籠、山、霞、落葉、石階都換了，材質與動作沿用。做法見 [ADR 0035](adr/0035-plate-forms-from-generated-relief-maps.md)，來源圖與提示詞見 `src/studies/toji/plate/reliefs/README.md`。
+  - 速度（RTX 4070，build 版交錯量）：桌機熱快取載入 579／632ms，舊版 699／737ms；375px、CPU 4 倍 1642ms，舊版 2020ms；換函與閒置相同。手機只量一輪，沒有實機。
+  - 隨換型拿掉的：左京銀沙灘旁沙堆上的月缽、狐狸的寶珠、燈籠旁的散落金片。建築是浮雕，側面比以前薄。
+  - 舊造形模組（`architecture-mesh.js`、`rock-mesh.js`、`creature-mesh.js`、`lantern-mesh.js`、`trees.js`、`limbs.js`、`stamps.js`、`models/`）已沒有區在用，先留著方便退回；使用者接受後刪（TODO）。
 - **12-15 換班時**：沒有進行中的工作、沒有工作樹與分支（只有 `main`）、沒有開著的伺服器。本機 `main` 有沒有比遠端多用 `git status -sb` 查。下一件有開始條件的事是 [`TODO.md`](TODO.md) 第 6 項（展卷銜接美術輪，12/19 Codex 週池重設後交 Astra；派工前用 `quota` 查額度）。還沒定做法的只有下面「每次開瀏覽器後的第一次展卷」那個停頓。動蒔繪盤材質或升 three 前，載入全域 skill `realtime-rendering` 看 `references/surface-detail.md`（12-15 `_art_study` 線通知；`onBeforeCompile` 的快取鍵已對過，沒有漏）。
 - **12-14 四包長鏈（已回 `main`）**：
   - 收尾：19 條已在 `main` 的本機分支刪除；`.agent/`（11 月底的舊交接）、`.codex/`（Codex 設定）加進 `.gitignore`，來歷不明先留。
@@ -36,7 +40,9 @@
 - 資料 733 筆。11-16 之後上線的畫面沒有人在手機實機看過。
 
 ## 要使用者回答的
-（目前沒有。12-15 使用者看對照圖後決定：展卷新節奏留著、字型預熱留著，已合併並 push。）
+盤面換型（`relief-forms`）要不要合併進 `main`、要不要 push。
+
+（12-15 使用者看對照圖後決定：展卷新節奏留著、字型預熱留著，已合併並 push。）
 
 
 ## 怎麼開工
