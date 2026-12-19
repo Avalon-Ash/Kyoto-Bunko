@@ -4,6 +4,7 @@
 //   the range    three low heads at the far upper left, behind the hall (the hall's roof lies against the lacquer below the crest).
 //   the shores   a scalloped tongue under the hall, one under each pine group on the west and one broad one under the pagoda
 //                on the east, each reaching to the water; a thin silver ribbon lies along the waterline on each side.
+import {reliefPine} from './reliefs.js';
 import {stream, streamEdge, suyari, pagoda, hall, stampedPine as pine, bird, shell, grassTufts, silverPlum} from './vocab.js';
 import {mountain, tongues} from './doha.js';
 import {rockSteps} from './rock-mesh.js';
@@ -159,7 +160,7 @@ export const minami = composition([
   // Slot 2: the hall, the pagoda and the trunks. These stand up from the lid.
   () => hall('kondo', -150, -72, 104, 44),
   () => pagoda('pagoda', 176, 128),
-  () => pine('pine-a', -288, 172, 150, 26, 2),
+  () => reliefPine('W_MINAMI', 'pine-a', -280, 172, 145),
   () => pine('pine-b', -134, 190, 104, -18, 7),
   () => pine('pine-c', 300, 150, 96, -14, 5),
   // Slot 3 holds the foliage pads (from pine). The bird's two perches ride on their pines but are painted in

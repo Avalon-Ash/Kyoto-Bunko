@@ -27,10 +27,11 @@ import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox,
   mistGeometryData, PART_MOTION_GLSL, PART_LIGHT_GLSL, PART_POWDER_GLSL, PART_KIRIKANE_GLSL, PART_LOBE_GLSL, PART_CRISP_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3, linearOf,
+  TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, DENSITY, COAT, COAT_GLSL, glslCompactVec3, linearOf,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_MIST_VERT_GLSL, MAKIE_MIST_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
+import {reliefsByMaterial, reliefAtlasUrl} from './reliefs.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime} from './room.js';
@@ -45,7 +46,7 @@ const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
 /** Material kinds emitted by the renderer's dev mask hook. */
-export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', box: 'box', cord: 'cord'});
+export const MATERIAL_KIND = Object.freeze({part: 'part', limb: 'limb', stamp: 'stamp', relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
@@ -189,7 +190,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
-    uMistFine: {value: dummyRgba}, uMistIdent: {value: dummyRg}, uStamps: {value: stampTex},
+    uMistFine: {value: dummyRgba}, uMistIdent: {value: dummyRg}, uStamps: {value: stampTex}, uRelief: {value: dummyRgba},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, 70, 0)},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
@@ -456,6 +457,37 @@ normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`
     };
     return material;
   };
+  /** A relief piece: its form is the atlas's; wood (spec.wood) is shaded as the drawn trees' limbs are, the rest as their foliage. */
+  const patchReliefMaterial = (material, spec) => {
+    const wood = spec.wood === 'silver';
+    tag(material, spec, MATERIAL_KIND.relief);
+    material.customProgramCacheKey = () => `kyoto-relief-${wood ? 'wood' : 'plain'}${COAT_ON > 0 ? '-coat-v1' : ''}`;
+    material.onBeforeCompile = shader => {
+      bindGlow(shader, spec, material);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
+        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.a *= kyotoReliefCover();
+vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
+vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
+vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKey)));
+diffuseColor.rgb = kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit));` : ''}
+diffuseColor.rgb *= 1. - kyotoForm.b * .42;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, .85, kyotoForm.b * .5);${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
+        .replace('#include <normal_fragment_begin>', NORMAL_FIX)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
+      if (COAT_ON > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply('vLift', 1)}`);
+    };
+    return material;
+  };
   const patchDepth = (key, glsl, beginVertex, fragHook) => {
     const material = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide, ...(fragHook ? {alphaTest: .5} : {})});
     material.customProgramCacheKey = () => `kyoto-depth-${key}`;
@@ -479,6 +511,17 @@ normal = normalize(normal - kyotoGrad.x * vTreeTanX - kyotoGrad.y * vTreeTanZ);`
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uStamps;\nvarying vec4 vTree;')
         .replace('#include <map_fragment>', '#include <map_fragment>\nfloat kyotoCover = texture(uStamps, vTree.xyz).g;\ndiffuseColor.a = clamp((kyotoCover - .5) / max(fwidth(kyotoCover), .02) + .5, 0., 1.);');
+    },
+  );
+
+  const reliefDepth = patchDepth(
+    'kyotoRelief',
+    RELIEF_MOTION_GLSL,
+    'vec3 kyotoP, kyotoN, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, kyotoN, kyotoTx, kyotoTz); vec3 transformed = kyotoP;',
+    shader => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${RELIEF_ATLAS_GLSL}`)
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = kyotoReliefCover();');
     },
   );
 
@@ -658,6 +701,7 @@ void main() {`)
   const partMaterial = materialCache((m, spec) => patchMaterial(m, spec, PART_MOTION_GLSL, 'kyotoMotion'));
   const limbMaterial = materialCache((m, spec) => patchLimbMaterial(m, spec));
   const stampMaterial = materialCache((m, spec) => patchStampMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
+  const reliefMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
   const IDENTITY = new THREE.Matrix4();
 
   const MAX_CACHED = 3; // Maximum number of ward plate entries kept in cache (active + two neighbours)
@@ -684,11 +728,17 @@ void main() {`)
       return false;
     }
   }
+  /** Resolves once the plate on show has its relief atlas; a failure there shows the still picture (ADR 0022). */
+  async function reliefsReady(entry) {
+    try { await entry.reliefReady; return true; }
+    catch (error) { if (entry !== current) return true; reportFailure(error); return false; } // another ward is on show by now
+  }
   function compileScene() {
     if (compiled || compiling) return;
     compiling = true;
     const group = wardGroup;
-    void compilePrograms(scene, null).then(ok => {
+    void Promise.all([compilePrograms(scene, null), reliefsReady(current)]).then(([programs, reliefs]) => {
+      const ok = programs && reliefs;
       compiling = false;
       // An unfinished replacement will compile its own scene when it activates.
       if (!ok || disposed || failed || foreground) return;
@@ -736,6 +786,19 @@ void main() {`)
 
   /** Incrementally builds a ward's textures, meshes, and stats, yielding after each heavy step and within the heavy ones once a
    * slice is due (ward-build.js): the same steps whether it is the first plate, a prefetch or a switch (ADR 0027). */
+  /** A ward's relief atlas (reliefs.js): the texture is blank, and its pieces unseen, until the picture has come. null without one. */
+  function loadReliefAtlas(ward) {
+    const url = reliefAtlasUrl(ward);
+    if (!url) return null;
+    const texture = new THREE.Texture();
+    texture.flipY = false; texture.anisotropy = maxAniso;
+    const ready = fetch(url).then(response => { if (!response.ok) throw new Error(`Relief atlas ${url}: ${response.status}`); return response.blob(); })
+      .then(blob => createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}))
+      .then(image => { texture.image = image; texture.needsUpdate = true; });
+    ready.catch(() => {}); // whoever waits for the ward handles it (compileScene, warmEntry, activate)
+    return {texture, ready};
+  }
+
   function* buildWard(ward) {
     const group = new THREE.Group();
     const textures = [];
@@ -827,6 +890,10 @@ void main() {`)
       yield 'part-meshes';
       const treeVertices = addInterleaved(limbsByMaterial(parts), limbMaterial, limbDepth);
       yield 'tree-limbs';
+      addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
+      const relief = loadReliefAtlas(ward);
+      if (relief) textures.push(relief.texture);
+      yield 'relief-meshes';
 
       let treeStamps = 0;
       for (const [mat, s] of stampsByMaterial(parts)) {
@@ -848,7 +915,7 @@ void main() {`)
       }
       yield 'tree-stamps';
 
-      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex};
+      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture};
       const mistParts = parts.filter(p => p.kind === KIND.mist);
       if (mistParts.length) {
         yield* paintLayer(ctx, w, h, mistParts.map(p => ({...p, layer: 1})), 1);
@@ -885,6 +952,7 @@ void main() {`)
         group,
         textures,
         uniforms,
+        reliefReady: relief?.ready,
         densMean,
         stats: {meshVertices, treeVertices, treeStamps, boxVertices, parts: parts.length, blank: blankText},
         plate: {parts, maps, mw, mh, ward, soft, ident: packed[0]},
@@ -908,7 +976,7 @@ void main() {`)
 
   function freePlate() {
     if (wardGroup) scene.remove(wardGroup);
-    shared.uFine0.value = shared.uMistFine.value = dummyRgba;
+    shared.uFine0.value = shared.uMistFine.value = shared.uRelief.value = dummyRgba;
     shared.uIdent0.value = shared.uMistIdent.value = dummyRg;
     shared.uSoft0.value = dummySoft; shared.uDens.value = neutralDens; shared.uContact.value = dummyRgba; shared.uDensMean.value = .5;
     wardGroup = null; plate = null; life = null; current = null;
@@ -925,6 +993,7 @@ void main() {`)
     shared.uDensMean.value = entry.densMean;
     shared.uMistFine.value = entry.uniforms.uMistFine ?? dummyRgba;
     shared.uMistIdent.value = entry.uniforms.uMistIdent ?? dummyRg;
+    shared.uRelief.value = entry.uniforms.uRelief ?? dummyRgba;
     scene.add(entry.group);
     wardGroup = entry.group;
   }
@@ -935,6 +1004,7 @@ void main() {`)
     current = entry;
     plate = {...entry.plate, frames: 0};
     life = createLife(entry.plate.parts);
+    if (compiled && entry.reliefReady) void reliefsReady(entry).then(ok => { if (ok && entry === current) onReady?.(); });
     compileScene();
     canvas.dataset.ward = entry.ward; // data-renderer turns 'three' at the first frame drawn (draw)
     canvas.dataset.meshVertices = String(entry.stats.meshVertices); canvas.dataset.parts = String(entry.stats.parts);
@@ -1005,11 +1075,11 @@ void main() {`)
     if (!slot.entry || slot.warmed) return;
     slot.warmed = true;
     for (const tex of slot.entry.textures) renderer.initTexture(tex);
-    void compilePrograms(slot.entry.group, scene).then(ok => {
+    void Promise.all([compilePrograms(slot.entry.group, scene), slot.entry.reliefReady]).then(([ok]) => {
       if (!ok || disposed || failed || !slot.entry) return;
       slot.compiled = true;
       onReady?.(); // its picture can be drawn now (drawNeighbour)
-    });
+    }, () => { if (slot.entry !== current) dropSlot(slot.entry.ward, slot); }); // its atlas did not come: built again if it is opened
   }
 
   /**

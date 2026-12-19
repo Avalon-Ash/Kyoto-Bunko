@@ -659,6 +659,30 @@ void kyotoLimb(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal, out
   kyotoTreeTransform(aPos.xz, aPos.y, aNormal, vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
 }`;
 
+/**
+ * A relief piece (reliefs.js): a grid raised by the height in its ward's atlas, moved as a tree is. The atlas holds the normals in its
+ * upper half and, the same layout below, the covers and the height (scripts/build-reliefs.py).
+ */
+export const RELIEF_ATLAS_GLSL = `
+uniform sampler2D uRelief;
+varying vec2 vReliefUv; varying float vReliefChannel;
+const vec2 RELIEF_LOWER=vec2(0.,.5);
+float kyotoReliefCover(){
+  vec4 m=texture2D(uRelief,vReliefUv+RELIEF_LOWER);
+  float c=mix(m.r,m.g,step(.5,vReliefChannel));
+  return clamp((c-.5)/max(fwidth(c),.02)+.5,0.,1.);
+}`;
+export const RELIEF_MOTION_GLSL = `
+attribute vec4 aOwner; attribute vec4 aStyle;
+uniform sampler2D uRelief;
+varying vec2 vReliefUv; varying float vReliefChannel;
+${TREE_MOTION_CORE_GLSL}
+void kyotoRelief(vec3 aPos, vec3 aSize, vec2 aUv, out vec3 outPos, out vec3 outNormal, out vec3 outTanX, out vec3 outTanZ){
+  float height=texture2D(uRelief,aUv+vec2(0.,.5)).b*aSize.x+aSize.y;
+  kyotoTreeTransform(aPos.xz, height, vec3(0.,1.,0.), vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
+  vReliefUv=aUv; vReliefChannel=aStyle.z;
+}`;
+
 /** Instanced tree stamp hinge/sway transform. */
 export const TREE_STAMP_MOTION_GLSL = `
 attribute vec4 aPlacement, aStamp, aOwner, aStyle;

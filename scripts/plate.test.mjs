@@ -180,7 +180,7 @@ test('a tower wakes from the ground up', () => {
 });
 
 test('a flat lid and reduced motion', () => {
-  const parts = plate(), life = createLife(parts), roof = parts.find(p => p.id === 'pagoda-roof-0'), leaf = parts.find(p => p.id === 'pine-a-leaf-1');
+  const parts = plate(), life = createLife(parts), roof = parts.find(p => p.id === 'pagoda-roof-0'), leaf = parts.find(p => p.id === 'pine-a-leaf-0');
   const flat = run(life, 3, {light: roof.centre, lift: .025});
   assert.ok(flat.a[roof.index * 4 + 1] < .01, 'with the relief turned off nothing stands');
   const still = createLife(parts);
@@ -289,7 +289,7 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
   const {limbMesh,stampInstances} = await import('../src/studies/toji/plate/limbs.js');
   for (const [ward,build] of Object.entries(PLATES)) {
     const {parts,errors}=preparePlate(build()); assert.deepEqual(errors,[]);
-    const trees=parts.filter(p=>p.kind===KIND.pine);
+    const trees=parts.filter(p=>p.kind===KIND.pine&&!p.relief);
     assert.ok(trees.length>0,ward);
     for (const p of trees) {
       assert.ok(Array.isArray(p.limbs)&&Array.isArray(p.stamps),p.id);
@@ -308,6 +308,28 @@ test('all trees use finite limbs and bounded stamps, without inflated crown geom
   }
 });
 
+test('a relief piece stays on the lid and in its atlas, and packs its channel, height and material', async () => {
+  const {reliefsByMaterial, reliefAtlasUrl} = await import('../src/studies/toji/plate/reliefs.js');
+  let seen = 0;
+  for (const [ward, build] of Object.entries(PLATES)) {
+    const {parts} = preparePlate(build()), reliefs = parts.filter(p => p.relief);
+    seen += reliefs.length;
+    if (reliefs.length) assert.ok(existsSync(new URL(reliefAtlasUrl(ward))), `${ward} has its atlas`);
+    for (const {id, relief: {rect: [x, z, w, h], tile: [u, v, du, dv]}} of reliefs) {
+      assert.ok(Math.abs(x) <= PLATE.halfW && x + w <= PLATE.halfW && Math.abs(z) <= PLATE.halfH && z + h <= PLATE.halfH, `${id} on the lid`);
+      assert.ok(u >= 0 && u + du <= 1 && v >= 0 && v + dv <= .5, `${id}: its tile lies in the upper half`);
+    }
+    for (const [mat, data] of reliefsByMaterial(parts)) {
+      assert.ok(MATERIALS[mat] && data.length % (PART_VERTEX.stride * 3) === 0 && data.every(Number.isFinite));
+      for (let i = 0; i < data.length; i += PART_VERTEX.stride) {
+        const p = parts[data[i + PART_VERTEX.owner] - 1].relief;
+        assert.ok(data[i + PART_VERTEX.mat] === mat && data[i + PART_VERTEX.flag] === p.channel && Math.abs(data[i + PART_VERTEX.normal] - p.height) < 1e-5);
+      }
+    }
+  }
+  assert.ok(seen > 0);
+});
+
 test('a four-unit twig keeps its actual width and elliptical height without a blur map', async () => {
   const {limbMesh,LIMB_HEIGHT}=await import('../src/studies/toji/plate/limbs.js');
   const mesh=limbMesh([{index:1,foot:0,anchor:[0,0],hinge:1.1,mat:MAT.gold,limbs:[{points:[[0,0,2],[0,-20,2]]}]}]);
@@ -320,13 +342,13 @@ test('both bird feet rest inside actual branches in all migrated wards', () => {
   for(const [ward,build] of Object.entries(PLATES)) {
     const {parts}=preparePlate(build());
     for(const bird of parts.filter(p=>p.kind===KIND.bird&&p.treeRider)) {
-      const wood=parts.filter(p=>p.group===bird.attach&&p.limbs?.length);
+      const wood=parts.filter(p=>p.group===bird.attach&&p.perch&&p.order===0);
       assert.ok(wood.length>0);
       for(const line of bird.lines.slice(-2)) assert.ok(wood.some(p=>p.fills.some(f=>inside(line.d.at(-1),f.d))),ward+': '+bird.id+' foot is on wood, not a bounding box');
     }
     const life=createLife(parts),state=run(life,3,{light:[-200,130]});
-    for(const p of parts.filter(p=>p.treeRider||p.limbs&&p.order>0)) {
-      const carrier=parts.find(t=>t.group===(p.attach??p.group)&&t.limbs?.length);
+    for(const p of parts.filter(p=>p.treeRider||p.perch&&p.order>0)) {
+      const carrier=parts.find(t=>t.group===(p.attach??p.group)&&t.perch&&t.order===0);
       assert.equal(state.a[p.index*4],state.a[carrier.index*4],'shared sway');
       assert.equal(state.a[p.index*4+1],state.a[carrier.index*4+1],'shared hinge');
     }
@@ -1021,7 +1043,7 @@ test('meshLantern upper frame and hidden cap support join hexCapMesh with 0.3-0.
 });
 
 // ---- three.js renderer (T0–T1): pure data checks. The WebGL side is checked by screenshots (.claude/dispatch/shot.mjs). ----
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {grainUv, GRAIN_UV_OFFSET, MATERIALS, BOX_MATERIALS, STATE_WIDTH, STATE_HEIGHT, GROUND_GLSL, PART_MOTION_GLSL, TREE_LIMB_MOTION_GLSL, TREE_STAMP_MOTION_GLSL, packLifeState, meshesByMaterial, limbsByMaterial, stampsByMaterial, sliceBox, bakeSoftLayer, mistGeometryData} from '../src/studies/toji/plate/three-pack.js';
 import {packMeshes, PART_VERTEX} from '../src/studies/toji/plate/mesh-geometry.js';
 import {limbMesh, stampInstances, STAMP_INSTANCE} from '../src/studies/toji/plate/limbs.js';
@@ -1175,7 +1197,7 @@ test('R2: no part above layer 0 is left to be painted on the lid: each is a mesh
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], `${ward} preparePlate errors`);
-    const left = parts.filter(q => !q.mesh && !q.limbs && !q.stamps && q.layer > 0 && q.kind !== KIND.mist);
+    const left = parts.filter(q => !q.mesh && !q.limbs && !q.stamps && !q.relief && q.layer > 0 && q.kind !== KIND.mist);
     assert.deepEqual(left.map(q => q.id), [], `${ward}: nothing is left for a placeholder`);
   }
 });

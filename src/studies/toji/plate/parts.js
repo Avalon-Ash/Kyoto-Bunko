@@ -45,7 +45,7 @@ export function preparePlate(parts) {
   // A bird supplied with an old perch follows the new carrier's actual exposed twig.
   // Translate all its geometry together; its two feet stay 3.96 units apart.
   parts = parts.map(p => {
-    const carrier = p.attach && parts.find(t => t.group === p.attach && t.limbs);
+    const carrier = p.attach && parts.find(t => t.group === p.attach && t.perch);
     if (!carrier || p.kind !== KIND.bird) return p;
     const feet = p.lines.slice(-2).map(l => l.d.at(-1));
     const centre = [(feet[0][0]+feet[1][0])/2, (feet[0][1]+feet[1][1])/2];
@@ -275,13 +275,13 @@ export function createLife(parts) {
       b[i] = s.dx.x; b[i + 1] = s.dz.x; b[i + 2] = Math.max(0, s.lift.x); b[i + 3] = p.groupIndex ?? 0;
     }
     // A tree is one rigid picture: its stamps, limbs and rider use exactly the same hinge and sway.
-    for (const p of parts) if (p.limbs && p.order > 0) {
-      const carrier = parts.find(t => t.group === p.group && t.limbs?.length);
+    for (const p of parts) if (p.perch && p.order > 0) {
+      const carrier = parts.find(t => t.group === p.group && t.perch && t.order === 0);
       const i=p.index*4,c=carrier.index*4;
       a[i]=a[c]; a[i+1]=a[c+1]; b[i]=b[c]; b[i+1]=b[c+1];
     }
     for (const p of parts) if (p.treeRider) {
-      const carrier = parts.find(t => t.group === p.attach && t.limbs);
+      const carrier = parts.find(t => t.group === p.attach && t.perch);
       const i=p.index*4, c=carrier.index*4;
       a[i]=a[c]; a[i+1]=a[c+1]; b[i]=b[c]; b[i+1]=b[c+1];
     }
