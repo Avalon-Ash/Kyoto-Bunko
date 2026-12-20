@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMapLabels, escapeMapLabel } from './map-labels';
+import { placeMapLabels, escapeMapLabel, type LabelItem, type LabelPlacement, type Box } from './map-labels';
 
 test('coincident landmarks and cluster get distinct, non-overlapping boxes on mobile', () => {
   const items = ['temple','garden','cluster'].map((id,i)=>({id,x:170,y:250,width:150,height:i===2?70:44,anchorY:22}));
@@ -41,4 +41,17 @@ test('partially visible labels with offscreen anchors participate in collision a
   assert.equal(result.off.crowded, false);
   assert.equal(result.on.crowded, false);
   assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+});
+
+const boxOf = (item: LabelItem, p: LabelPlacement): Box => {
+  const left = item.x + p.dx - item.width / 2, top = item.y + p.dy - item.anchorY;
+  return { left, top, right: left + item.width, bottom: top + item.height };
+};
+const apart = (a: Box, b: Box) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+
+test('reserved boxes are avoided', () => {
+  const item = { id: 'a', x: 100, y: 100, width: 88, height: 44, anchorY: 22 };
+  const reserved = { left: 50, top: 70, right: 150, bottom: 130 };
+  const placed = placeMapLabels([item], 540, 820, [reserved]).a;
+  assert.ok(apart(boxOf(item, placed), reserved));
 });

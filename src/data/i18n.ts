@@ -60,6 +60,7 @@ export const UI_DICT: Record<string, I18nText> = {
   reservation: { zh: "需預約", ja: "要予約" },
   nearby_trip: { zh: '京都周邊', ja: '京都からの小旅行' },
   nearby_map_note: { zh: '含京都周邊景點，依實際所在地標示', ja: '京都周辺のスポットを実際の所在地に表示' },
+  map_merged_label: { zh: '{name}等 {n} 組', ja: '{name}など {n} 組' },
   map_zoom_in: { zh: "放大地圖", ja: "地図を拡大" },
   map_zoom_out: { zh: "縮小地圖", ja: "地図を縮小" },
   map_fit: { zh: "顯示全區", ja: "全域を表示" },
