@@ -1,6 +1,6 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-20（換班）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-12～12-20 各輪的經過與數字在[封存的上一份](archive/2026-12-20-HANDOFF.md)，要查才讀。
+更新：2026-12-21。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-12～12-20 各輪的經過與數字在[封存的上一份](archive/2026-12-20-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
 - **沒有進行中的工作**：沒有未合併的分支、工作樹、開著的伺服器或開著的 PR。最新 commit 用 `git log -3 main origin/main` 查，部署用 `gh run list --workflow deploy.yml --limit 3` 查；push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ 。
@@ -9,7 +9,7 @@
 ### 最近做完的（都已上線，使用者看過圖後同意）
 | 日期 | 做了什麼 | 細節 |
 |---|---|---|
-| 12-20 | issue 2 的地圖 P0：群聚排不下才合併成合計印，點了放大拆開；標記離錨點不超過 70px（**在分支 `fix/issue2-map-crowding`，等使用者同意合併與 push**） | [ADR 0037](adr/0037-crowded-map-clusters-merge-in-screen-space.md) |
+| 12-21 | issue 2 的地圖 P0：群聚排不下才合併成合計印，點了放大拆開；標記離錨點不超過 70px | [ADR 0037](adr/0037-crowded-map-clusters-merge-in-screen-space.md) |
 | 12-20 | 梨子地的金粉有大小與形狀：細中大三種片，加約四分之一小圓粒 | [研究與結果](plans/2026-12-19-nashiji-grain.md) |
 | 12-19 | 金粉依自己的傾角與深度受光，閃光被上面的漆染色（漆膜加厚一倍） | `three-pack.js` 的 `M_CHIP_*`、`M_LAYER_SINK` |
 | 12-19 | 第一次展卷不再停約 0.45 秒：載入時先在頁面底下畫一小塊卷面 | `DetailView.tsx` 的 `VolumePaintWarmup`；藏它不能用 `visibility` 或 `opacity:0` |
