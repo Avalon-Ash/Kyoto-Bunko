@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMapLabels, escapeMapLabel } from './map-labels';
+import { placeMapLabels, escapeMapLabel, mapLabelWidth, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, MAP_CLUSTER_COMPACT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
 
 test('coincident landmarks and cluster get distinct, non-overlapping boxes on mobile', () => {
   const items = ['temple','garden','cluster'].map((id,i)=>({id,x:170,y:250,width:150,height:i===2?70:44,anchorY:22}));
@@ -41,4 +41,38 @@ test('partially visible labels with offscreen anchors participate in collision a
   assert.equal(result.off.crowded, false);
   assert.equal(result.on.crowded, false);
   assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+});
+
+// Approximate screen anchors read off a 540x820 "all Kyoto, hidden" map screenshot (+-10px);
+// they reproduce the crowding, they are not geographic data.
+const CROWDED_LANDMARKS: [string, number, number][] = [['大悲山 峰定寺',351,120],['真如堂',346,496],['崇道神社',361,424],['常照皇寺',193,186]];
+const CROWDED_CLUSTERS: [string, number, number][] = [['伏見・桃山',305,668],['二条城・堀川',220,580],['向日・長岡京',182,690],['桂・洛西',170,600],['鞍馬・貴船',405,340],['山科・醍醐',389,634],['花背・久多',347,165],['祇園・清水寺',330,560],['烏丸・河原町',258,478],['東山・知恩院',337,543],['鷹峯・衣笠',182,522],['向日神社',209,706],['高雄・周山',175,415],['御所・西陣',277,494],['岡崎・平安神宮',305,504],['嵯峨野・嵐山',98,478],['大原・八瀬',505,375],['京北・周山街道',135,266],['楊谷寺 (柳谷觀音)',160,760],['東寺・九条',250,620]];
+const crowdedItems = (): LabelItem[] => [
+  ...CROWDED_LANDMARKS.map(([id,x,y]) => ({ id, x, y, width: mapLabelWidth(id), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y })),
+  ...CROWDED_CLUSTERS.map(([id,x,y]) => ({ id, x, y, width: mapLabelWidth(id), height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y, compact: MAP_CLUSTER_COMPACT })),
+];
+const boxOf = (item: LabelItem, p: LabelPlacement) => {
+  const size = p.compact && item.compact ? item.compact : item;
+  const left = item.x + p.dx - size.width / 2, top = item.y + p.dy - size.anchorY;
+  return { left, top, right: left + size.width, bottom: top + size.height };
+};
+const apart = (a: Box, b: Box) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+/** Allowed |dx|+|dy| for a cluster seal: four seal heights (old layout reached 362), so it still reads as belonging to its anchor. */
+const MAX_SEAL_SHIFT = MAP_CLUSTER_COMPACT.height * 4;
+
+test('crowded all-Kyoto map keeps every cluster seal near its anchor without overlap', () => {
+  const items = crowdedItems(), result = placeMapLabels(items, 540, 820);
+  const boxes = items.map(i => boxOf(i, result[i.id]));
+  boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i < j) assert.ok(apart(a, b), `${items[i].id} overlaps ${items[j].id}`); }));
+  for (const [id] of CROWDED_CLUSTERS) {
+    const { dx, dy } = result[id];
+    assert.ok(Math.abs(dx) + Math.abs(dy) <= MAX_SEAL_SHIFT, `${id} moved ${Math.abs(dx) + Math.abs(dy)}px`);
+  }
+});
+
+test('reserved boxes are avoided', () => {
+  const item = { id: 'a', x: 100, y: 100, width: 88, height: 44, anchorY: 22 };
+  const reserved = { left: 50, top: 70, right: 150, bottom: 130 };
+  const placed = placeMapLabels([item], 540, 820, [reserved]).a;
+  assert.ok(apart(boxOf(item, placed), reserved));
 });

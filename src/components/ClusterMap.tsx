@@ -26,7 +26,7 @@ import { scopeKey } from '../lib/spot-scope';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, Polyline, CircleMarker } from 'react-leaflet';
 import L from 'leaflet';
 import { createOutsideMask } from '../lib/map-geometry';
-import { placeMapLabels, mapLabelWidth, escapeMapLabel } from '../lib/map-labels';
+import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, MAP_CLUSTER_COMPACT, type Box } from '../lib/map-labels';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
 import 'leaflet/dist/leaflet.css';
@@ -72,11 +72,11 @@ function MapControls({center,bounds,reduced,t}: {center:[number,number];bounds:L
   </div>;
 }
 
-const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number) => {
-  const width = mapLabelWidth(label);
+const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number, compact: boolean) => {
+  const width = compact ? MAP_CLUSTER_COMPACT.width : mapLabelWidth(label);
   return L.divIcon({
-    html: `<div class="map-cluster ${selected ? 'is-selected' : ''}"><span class="map-cluster-seal">${toChineseNumerals(count)}</span><span class="map-marker-caption">${escapeMapLabel(label)}</span></div>`,
-    className: 'map-cluster-icon', iconSize: [width, 70], iconAnchor: [width / 2 - dx, 22 - dy],
+    html: `<div class="map-cluster ${selected ? 'is-selected' : ''} ${compact ? 'is-compact' : ''}" title="${escapeMapLabel(label)}"><span class="map-cluster-seal">${toChineseNumerals(count)}</span><span class="map-marker-caption">${escapeMapLabel(label)}</span></div>`,
+    className: 'map-cluster-icon', iconSize: [width, compact ? MAP_CLUSTER_COMPACT.height : MAP_CLUSTER_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
   });
 };
 
@@ -84,7 +84,7 @@ const createLandmarkIcon = (label: string, theme: 'light' | 'dark', dx: number, 
   const width = mapLabelWidth(label);
   return L.divIcon({
     html: `<div class="map-landmark ${theme === 'dark' ? 'is-night' : ''}" title="${escapeMapLabel(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,2L5,6V7H19V6L12,2M8,8V12H16V8H8M4,13V14H20V13H4M6,15V19H18V15H6M3,20V22H21V20H3Z" /></svg><span>${escapeMapLabel(label)}</span></div>`,
-    className: 'map-landmark-icon', iconSize: [width, 44], iconAnchor: [width / 2 - dx, 22 - dy],
+    className: 'map-landmark-icon', iconSize: [width, MAP_LANDMARK_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
   });
 };
 
@@ -95,18 +95,26 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
   theme: 'light' | 'dark'; onSelect: (key: string) => void;
 }) {
   const [, setRevision] = useState(0);
+  // The note is a sibling of the map element and mounts after the first render: lay out again once it exists.
+  useEffect(() => setRevision(v => v + 1), []);
   const map = useMapEvents({
     zoomend: () => setRevision(v => v + 1), moveend: () => setRevision(v => v + 1), resize: () => setRevision(v => v + 1),
   });
   const entries = [
-    ...landmarks.map(spot => ({ id: `landmark-${spot.id}`, pos: spot.pos, label: spot.name, height: 44 })),
-    ...clusters.map(cluster => ({ id: `cluster-${cluster.key}`, pos: cluster.pos, label: cluster.label, height: 70 })),
+    ...landmarks.map(spot => ({ id: `landmark-${spot.id}`, pos: spot.pos, label: spot.name, height: MAP_LANDMARK_HEIGHT, compactable: false })),
+    ...clusters.map(cluster => ({ id: `cluster-${cluster.key}`, pos: cluster.pos, label: cluster.label, height: MAP_CLUSTER_HEIGHT, compactable: true })),
   ];
   const size = map.getSize();
+  // Overlays drawn on top of the map: markers must not hide under them.
+  const container = map.getContainer(), origin = container.getBoundingClientRect();
+  const reserved: Box[] = Array.from(container.parentElement?.querySelectorAll('.nearby-map-note, .map-controls, .leaflet-control-attribution') ?? []).map(el => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
+  });
   const placements = placeMapLabels(entries.map(entry => {
     const point = map.latLngToContainerPoint(entry.pos);
-    return { id: entry.id, x: point.x, y: point.y, width: mapLabelWidth(entry.label), height: entry.height, anchorY: 22 };
-  }), size.x, size.y);
+    return { id: entry.id, x: point.x, y: point.y, width: mapLabelWidth(entry.label), height: entry.height, anchorY: MAP_ANCHOR_Y, ...(entry.compactable && { compact: MAP_CLUSTER_COMPACT }) };
+  }), size.x, size.y, reserved);
   return <>
     {entries.map(entry => {
       const { dx, dy } = placements[entry.id];
@@ -123,9 +131,9 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
       return <Marker key={`landmark-${spot.id}`} position={spot.pos} icon={createLandmarkIcon(spot.name, theme, dx, dy)} interactive={false} keyboard={false} />;
     })}
     {clusters.map(cluster => {
-      const { dx, dy } = placements[`cluster-${cluster.key}`];
+      const { dx, dy, compact } = placements[`cluster-${cluster.key}`];
       return <Marker key={cluster.key} position={cluster.pos} title={`${cluster.label} (${cluster.spots.length})`}
-        icon={createClusterIcon(cluster.spots.length, cluster.label, selected === cluster.key, dx, dy)}
+        icon={createClusterIcon(cluster.spots.length, cluster.label, selected === cluster.key, dx, dy, !!compact)}
         eventHandlers={{
           click: () => onSelect(cluster.key),
           keydown: event => {
