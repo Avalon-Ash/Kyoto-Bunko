@@ -26,7 +26,8 @@ import { scopeKey } from '../lib/spot-scope';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, Polyline, CircleMarker } from 'react-leaflet';
 import L from 'leaflet';
 import { createOutsideMask } from '../lib/map-geometry';
-import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, MAP_CLUSTER_COMPACT, type Box } from '../lib/map-labels';
+import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, type Box } from '../lib/map-labels';
+import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
 import 'leaflet/dist/leaflet.css';
@@ -72,11 +73,11 @@ function MapControls({center,bounds,reduced,t}: {center:[number,number];bounds:L
   </div>;
 }
 
-const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number, compact: boolean) => {
-  const width = compact ? MAP_CLUSTER_COMPACT.width : mapLabelWidth(label);
+const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number) => {
+  const width = mapLabelWidth(label);
   return L.divIcon({
-    html: `<div class="map-cluster ${selected ? 'is-selected' : ''} ${compact ? 'is-compact' : ''}" title="${escapeMapLabel(label)}"><span class="map-cluster-seal">${toChineseNumerals(count)}</span><span class="map-marker-caption">${escapeMapLabel(label)}</span></div>`,
-    className: 'map-cluster-icon', iconSize: [width, compact ? MAP_CLUSTER_COMPACT.height : MAP_CLUSTER_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
+    html: `<div class="map-cluster ${selected ? 'is-selected' : ''}"><span class="map-cluster-seal">${toChineseNumerals(count)}</span><span class="map-marker-caption">${escapeMapLabel(label)}</span></div>`,
+    className: 'map-cluster-icon', iconSize: [width, MAP_CLUSTER_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
   });
 };
 
@@ -90,9 +91,9 @@ const createLandmarkIcon = (label: string, theme: 'light' | 'dark', dx: number, 
 
 type MapCluster = { key: string; label: string; pos: [number, number]; spots: { id: string }[] };
 type MapLandmark = { id: string; name: string; pos: [number, number] };
-function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
+function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect }: {
   clusters: MapCluster[]; landmarks: MapLandmark[]; selected: string | null;
-  theme: 'light' | 'dark'; onSelect: (key: string) => void;
+  theme: 'light' | 'dark'; reduced: boolean; t: (key: string) => string; onSelect: (key: string) => void;
 }) {
   const [, setRevision] = useState(0);
   // The note is a sibling of the map element and mounts after the first render: lay out again once it exists.
@@ -100,10 +101,6 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
   const map = useMapEvents({
     zoomend: () => setRevision(v => v + 1), moveend: () => setRevision(v => v + 1), resize: () => setRevision(v => v + 1),
   });
-  const entries = [
-    ...landmarks.map(spot => ({ id: `landmark-${spot.id}`, pos: spot.pos, label: spot.name, height: MAP_LANDMARK_HEIGHT, compactable: false })),
-    ...clusters.map(cluster => ({ id: `cluster-${cluster.key}`, pos: cluster.pos, label: cluster.label, height: MAP_CLUSTER_HEIGHT, compactable: true })),
-  ];
   const size = map.getSize();
   // Overlays drawn on top of the map: markers must not hide under them.
   const container = map.getContainer(), origin = container.getBoundingClientRect();
@@ -111,14 +108,37 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
     const r = el.getBoundingClientRect();
     return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
   });
-  const placements = placeMapLabels(entries.map(entry => {
-    const point = map.latLngToContainerPoint(entry.pos);
-    return { id: entry.id, x: point.x, y: point.y, width: mapLabelWidth(entry.label), height: entry.height, anchorY: MAP_ANCHOR_Y, ...(entry.compactable && { compact: MAP_CLUSTER_COMPACT }) };
-  }), size.x, size.y, reserved);
+  const landmarkItems = landmarks.map(spot => {
+    const point = map.latLngToContainerPoint(spot.pos);
+    return { id: `landmark-${spot.id}`, x: point.x, y: point.y, width: mapLabelWidth(spot.name), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y };
+  });
+  // Clusters first: landmarks are decoration and yield to them.
+  const layout = (gs: MergedGroup[]) => placeMapLabels([
+    ...gs.map(g => ({ id: `cluster-${g.key}`, x: g.x, y: g.y, width: mapLabelWidth(g.label), height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y })),
+    ...landmarkItems,
+  ], size.x, size.y, reserved);
+  // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
+  const clusterByKey = new Map(clusters.map(cluster => [cluster.key, cluster]));
+  const groups = mergeCrowdedClusters(clusters.map(cluster => {
+    const point = map.latLngToContainerPoint(cluster.pos);
+    return { key: cluster.key, x: point.x, y: point.y, count: cluster.spots.length, label: cluster.label };
+  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)),
+    gs => { const placed = layout(gs); return Object.fromEntries(gs.map(g => [g.key, placed[`cluster-${g.key}`]])); })
+    .map(group => ({ ...group, pos: group.keys.length === 1 ? clusterByKey.get(group.key)!.pos : (() => { const p = map.containerPointToLatLng([group.x, group.y]); return [p.lat, p.lng] as [number, number]; })() }));
+  const zoomToGroup = (keys: string[]) => {
+    const bounds = L.latLngBounds(keys.map(key => clusterByKey.get(key)!.pos));
+    const zoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom() + 1, map.getBoundsZoom(bounds, false, L.point(40, 40))));
+    map.setView(bounds.getCenter(), zoom, { animate: !reduced });
+  };
+  const entries = [
+    ...groups.map(group => ({ id: `cluster-${group.key}`, pos: group.pos })),
+    ...landmarks.map(spot => ({ id: `landmark-${spot.id}`, pos: spot.pos })),
+  ];
+  const placements = layout(groups);
   return <>
     {entries.map(entry => {
-      const { dx, dy } = placements[entry.id];
-      if (Math.abs(dx) + Math.abs(dy) < 2) return null;
+      const { dx, dy, crowded } = placements[entry.id];
+      if (crowded || Math.abs(dx) + Math.abs(dy) < 2) return null;
       const anchor = map.latLngToContainerPoint(entry.pos);
       const target = map.containerPointToLatLng([anchor.x + dx, anchor.y + dy]);
       return <React.Fragment key={`leader-${entry.id}`}>
@@ -127,20 +147,23 @@ function MapMarkers({ clusters, landmarks, selected, theme, onSelect }: {
       </React.Fragment>;
     })}
     {landmarks.map(spot => {
-      const { dx, dy } = placements[`landmark-${spot.id}`];
+      const { dx, dy, crowded } = placements[`landmark-${spot.id}`];
+      // No free spot near its anchor at this zoom: leave the landmark out rather than print it over a cluster.
+      if (crowded) return null;
       return <Marker key={`landmark-${spot.id}`} position={spot.pos} icon={createLandmarkIcon(spot.name, theme, dx, dy)} interactive={false} keyboard={false} />;
     })}
-    {clusters.map(cluster => {
-      const { dx, dy, compact } = placements[`cluster-${cluster.key}`];
-      return <Marker key={cluster.key} position={cluster.pos} title={`${cluster.label} (${cluster.spots.length})`}
-        icon={createClusterIcon(cluster.spots.length, cluster.label, selected === cluster.key, dx, dy, !!compact)}
+    {groups.map(group => {
+      const { dx, dy } = placements[`cluster-${group.key}`];
+      const activate = () => group.keys.length > 1 ? zoomToGroup(group.keys) : onSelect(group.key);
+      return <Marker key={group.keys.join('|')} position={group.pos} title={`${group.label} (${group.count})`}
+        icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy)}
         eventHandlers={{
-          click: () => onSelect(cluster.key),
+          click: activate,
           keydown: event => {
             const key = event.originalEvent.key;
             if (key === 'Enter' || key === ' ') {
               event.originalEvent.preventDefault();
-              onSelect(cluster.key);
+              activate();
             }
           },
         }} />;
@@ -265,7 +288,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
           </>}
 
           <MapMarkers clusters={clusters} landmarks={landmarks} selected={selectedClusterKey}
-            theme={mapTheme} onSelect={selectCluster} />
+            theme={mapTheme} reduced={reducedMotion} t={t} onSelect={selectCluster} />
         </MapContainer>
 
         {nearbyClusters.length > 0 && <div className="nearby-map-note" role="note">{t('nearby_map_note')}</div>}
