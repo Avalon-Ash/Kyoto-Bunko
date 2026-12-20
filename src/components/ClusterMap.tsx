@@ -26,7 +26,7 @@ import { scopeKey } from '../lib/spot-scope';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, Polyline, CircleMarker } from 'react-leaflet';
 import L from 'leaflet';
 import { createOutsideMask } from '../lib/map-geometry';
-import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, type Box } from '../lib/map-labels';
+import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_LANDMARK_MAX_SHIFT, MAP_CLUSTER_HEIGHT, type Box } from '../lib/map-labels';
 import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
@@ -96,6 +96,15 @@ function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect
   theme: 'light' | 'dark'; reduced: boolean; t: (key: string) => string; onSelect: (key: string) => void;
 }) {
   const [, setRevision] = useState(0);
+  const markerByCluster = useRef(new Map<string, L.Marker>());
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    // Only when focus was dropped (the activated marker was replaced), never taken from another control.
+    const frame = requestAnimationFrame(() => {
+      if (refocus.current && document.activeElement === document.body) markerByCluster.current.get(refocus.current)?.getElement()?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   // The note is a sibling of the map element and mounts after the first render: lay out again once it exists.
   useEffect(() => setRevision(v => v + 1), []);
   const map = useMapEvents({
@@ -110,7 +119,7 @@ function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect
   });
   const landmarkItems = landmarks.map(spot => {
     const point = map.latLngToContainerPoint(spot.pos);
-    return { id: `landmark-${spot.id}`, x: point.x, y: point.y, width: mapLabelWidth(spot.name), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y };
+    return { id: `landmark-${spot.id}`, x: point.x, y: point.y, width: mapLabelWidth(spot.name), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y, maxShift: MAP_LANDMARK_MAX_SHIFT };
   });
   // Clusters first: landmarks are decoration and yield to them.
   const layout = (gs: MergedGroup[]) => placeMapLabels([
@@ -154,8 +163,14 @@ function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect
     })}
     {groups.map(group => {
       const { dx, dy } = placements[`cluster-${group.key}`];
-      const activate = () => group.keys.length > 1 ? zoomToGroup(group.keys) : onSelect(group.key);
-      return <Marker key={group.keys.join('|')} position={group.pos} title={`${group.label} (${group.count})`}
+      const activate = () => {
+        if (group.keys.length === 1) return onSelect(group.key);
+        // Zooming replaces this marker: hand focus to whichever marker holds its biggest member afterwards.
+        refocus.current = group.key;
+        zoomToGroup(group.keys);
+      };
+      // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
+      return <Marker key={group.keys.join('|')} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={group.pos} title={`${group.label} (${group.count})`}
         icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy)}
         eventHandlers={{
           click: activate,

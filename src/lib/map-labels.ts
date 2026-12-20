@@ -5,8 +5,10 @@ export const MAP_LANDMARK_HEIGHT = 44;
 export const MAP_CLUSTER_HEIGHT = 70; // seal + caption
 /** Crowded clusters are merged (map-merge.ts) so that no marker has to sit farther than this from its anchor. Depends on MAP_CLUSTER_HEIGHT. */
 export const MAP_FULL_MAX_SHIFT = MAP_CLUSTER_HEIGHT;
-// A marker that finds no free spot this close stays by its anchor and overlaps: flying across the map misplaces it.
-const SEARCH_MAX = MAP_FULL_MAX_SHIFT, SEARCH_STEP = SEARCH_MAX / 3;
+/** A landmark label may sit this far out: it names one surveyed point and a leader line ties it back, so it gives way widely. */
+export const MAP_LANDMARK_MAX_SHIFT = 4 * MAP_FULL_MAX_SHIFT;
+// A marker that finds no free spot within its limit stays by its anchor and is reported crowded.
+const SEARCH_MAX = MAP_LANDMARK_MAX_SHIFT, SEARCH_STEP = MAP_FULL_MAX_SHIFT / 3;
 
 export interface LabelItem {
   id: string;
@@ -15,6 +17,8 @@ export interface LabelItem {
   width: number;
   height: number;
   anchorY: number;
+  /** Farthest walk |dx|+|dy| from the anchor; MAP_FULL_MAX_SHIFT when omitted. */
+  maxShift?: number;
 }
 export interface LabelPlacement { dx: number; dy: number; crowded: boolean }
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -22,7 +26,7 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 export const MAP_LABEL_GAP = 7;
 const overlaps = (a: Box, b: Box) => a.left < b.right + MAP_LABEL_GAP && a.right + MAP_LABEL_GAP > b.left && a.top < b.bottom + MAP_LABEL_GAP && a.bottom + MAP_LABEL_GAP > b.top;
 
-// Candidate offsets: every grid cell whose walk |dx|+|dy| is within MAP_FULL_MAX_SHIFT, nearest first.
+// Candidate offsets: every grid cell whose walk |dx|+|dy| is within the widest limit, nearest first.
 const OFFSETS: [number, number][] = [];
 for (let x = -SEARCH_MAX; x <= SEARCH_MAX; x += SEARCH_STEP) for (let y = -SEARCH_MAX; y <= SEARCH_MAX; y += SEARCH_STEP) {
   if (Math.abs(x) + Math.abs(y) <= SEARCH_MAX + 1e-9) OFFSETS.push([x, y]);
@@ -41,7 +45,9 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
       continue;
     }
     let best: { box: Box; dx: number; dy: number; conflicts: number } | undefined;
+    const maxShift = (item.maxShift ?? MAP_FULL_MAX_SHIFT) + 1e-9;
     for (const [dx, dy] of OFFSETS) {
+      if (Math.abs(dx) + Math.abs(dy) > maxShift) break;
       const left = Math.max(6, Math.min(width - item.width - 6, item.x + dx - item.width / 2));
       const top = Math.max(6, Math.min(height - item.height - 6, item.y + dy - item.anchorY));
       const box = { left, top, right: left + item.width, bottom: top + item.height };
@@ -50,7 +56,8 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
       if (conflicts === 0) break;
     }
     if (best) {
-      occupied.push(best.box);
+      // A crowded item is merged away or left undrawn by the caller: it must not block the items after it.
+      if (best.conflicts === 0) occupied.push(best.box);
       result[item.id] = { dx: best.dx, dy: best.dy, crowded: best.conflicts > 0 };
     }
   }
