@@ -85,6 +85,20 @@ export const UI_DICT: Record<string, I18nText> = {
   bunko_canvas_home: { zh: "{name}文庫：撫過盒面移光，左右拖動或方向鍵換函；點蓋、Enter 或空白鍵展卷；雙擊、雙指或 +／− 縮放", ja: "{name}の文庫：漆面をなぞると光が移る。左右のドラッグ・矢印キーで函を選択。蓋を押すか Enter・スペースキーで巻を開く。ダブルタップ・二本指・+／− で拡大縮小" },
   bunko_canvas_study: { zh: "{name}文庫：點擊或 Enter 開盒；方向鍵移光，空白鍵演示；雙指或 +／− 放大", ja: "{name}の文庫：クリック・Enter で蓋を開く。矢印キーで光を移動、スペースキーで実演。二本指か +／− で拡大" },
   lang_switch_label: { zh: "切換日文", ja: "繁体字中国語に切り替え" },
+  saved_title: { zh: "栞", ja: "栞" },
+  saved_kicker: { zh: "旅途手抄", ja: "旅の控え" },
+  saved_tool_label: { zh: "栞（已收藏 {n} 處）", ja: "栞（保存 {n} 件）" },
+  saved_empty: { zh: "此卷猶空。於各卷點選卡片收藏，即可整序成行、一鍵展圖啟程。", ja: "まだ栞に収めた名所はありません。各巻のカードから保存すると、順を整えてルートを開けます。" },
+  save_add_spot: { zh: "收藏「{name}」至栞", ja: "「{name}」を栞に保存" },
+  save_remove_spot: { zh: "從栞取消收藏「{name}」", ja: "「{name}」を栞から外す" },
+  saved_move_up: { zh: "上移", ja: "上へ" },
+  saved_move_down: { zh: "下移", ja: "下へ" },
+  saved_move_up_spot: { zh: "將「{name}」移至前一順位", ja: "「{name}」を一つ上へ移動" },
+  saved_move_down_spot: { zh: "將「{name}」移至後一順位", ja: "「{name}」を一つ下へ移動" },
+  saved_order_label: { zh: "第 {n} 站", ja: "{n} 番目" },
+  saved_open_route: { zh: "開路線（Google Maps）", ja: "ルートを開く（Google Maps）" },
+  saved_route_min: { zh: "至少收藏 {min} 處即可開啟多站路線。", ja: "{min} 件以上保存すると複数地点のルートを開けます。" },
+  saved_route_truncated: { zh: "Google 地圖單次路線上限為前 {max} 站，本次將帶入前 {max} 站（共 {total} 處）。", ja: "Google マップの経路は最大 {max} 地点までです。先頭 {max} 件を開きます（全 {total} 件）。" },
 };
 
 /** Pure lookup shared by the engine's `t` and components that only receive `lang`. */

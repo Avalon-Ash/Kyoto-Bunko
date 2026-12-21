@@ -187,8 +187,9 @@ function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect
 }
 
 export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused }) => {
-  const { lang, scope, filteredSpots, t } = engine;
+  const { lang, scope, filteredSpots, savedIds = [], toggleSaved, t } = engine;
   const volumeKey = scopeKey(scope);
+  const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = systemReducedMotion || paused;
   const [selectedClusterKey, setSelectedClusterKey] = useState<string | null>(null);
@@ -309,7 +310,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
         {nearbyClusters.length > 0 && <div className="nearby-map-note" role="note">{t('nearby_map_note')}</div>}
         {clusters.length === 0 && (
           <div className="map-empty-layer">
-            <div className="map-empty ui-muted">{t('empty_msg')}</div>
+            <div className="map-empty ui-muted">{scope?.kind === 'saved' && scope.ids.length === 0 ? t('saved_empty') : t('empty_msg')}</div>
           </div>
         )}
       </div>
@@ -337,7 +338,8 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
             </div>
             
             <div className="map-sheet-body">
-              {selectedSpots.map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} />)}
+              {selectedSpots.map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t}
+                saved={savedSet.has(spot.id)} onToggleSave={toggleSaved} />)}
             </div>
           </motion.div>
         )}

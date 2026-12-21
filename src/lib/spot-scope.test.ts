@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WARD_KEYS } from '../data/wards';
 import { TYPES } from '../data/types';
 import { TAG_REGISTRY } from '../data/tags';
-import { ALL_TYPES, countTypes, filterSpots, inScope, tagsInScope, wardsToLoad, type ScopedSpot, type SpotScope } from './spot-scope';
+import { ALL_TYPES, countTypes, filterSpots, inScope, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type ScopedSpot, type SpotScope } from './spot-scope';
 import { WARD_KEY_LIST } from './ward-keys';
 import type { WardKey } from '../types';
 
@@ -65,4 +65,22 @@ test('a spot without tags is in its ward and in no tag volume', () => {
   const spot = { wardId: ward, typeId: typeTabs[1] };
   assert.ok(inScope(spot, { kind: 'ward', id: ward }));
   assert.ok(!inScope(spot, { kind: 'tag', id: Object.keys(TAG_REGISTRY)[0] }));
+  assert.ok(!inScope(spot, { kind: 'saved', ids: ['HG-001'] }));
+});
+
+test('a saved volume holds only its saved IDs, loads no wards when empty, and preserves saved order', () => {
+  const empty: SpotScope = { kind: 'saved', ids: [] };
+  assert.deepEqual(wardsToLoad(empty), []);
+  assert.equal(scopeKey(empty), 'saved');
+  assert.deepEqual(filterSpots(all, empty, ALL_TYPES, null), []);
+
+  const pick = [all[20], all[3], all[10]];
+  const savedOrder = pick.map(spot => spot.id);
+  const scope: SpotScope = { kind: 'saved', ids: savedOrder };
+  assert.deepEqual(wardsToLoad(scope), WARD_KEY_LIST);
+  assert.equal(scopeKey(scope), 'saved');
+  const matched = filterSpots(all, scope, ALL_TYPES, null);
+  assert.equal(matched.length, pick.length);
+  assert.deepEqual(ids(orderSavedSpots(matched, savedOrder)), savedOrder);
+  assert.equal(countTypes(all, scope)[ALL_TYPES], pick.length);
 });

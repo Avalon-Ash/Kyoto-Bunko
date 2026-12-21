@@ -3,8 +3,8 @@
  * @module SpotCard
  *
  * 本元件負責單一 FlatSpot 的視覺渲染，採用「京都漆藝」風格設計。
- * 同時內建「Query Assembly System」，負責將 spot.jaName 組裝為
- * Google Maps Search URL。
+ * 單點導航連結由 `src/lib/google-maps.ts` 的 `buildGoogleMapsUrl` 組裝並由本檔再匯出
+ * （與收藏卷多站路線共用同一套查詢片段規則，ADR 0005、0038）。
  *
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * Query Assembly System — 組裝流程
@@ -34,13 +34,17 @@
  */
 import React, { useCallback, useEffect, useRef } from 'react';
 import { animate } from 'motion/react';
+import { ArrowDown, ArrowUp, Bookmark } from 'lucide-react';
 import { cardPose, createFrameGate, movedPastSlop, wantsPress, wantsTilt } from '../lib/card-fx';
+import { buildGoogleMapsUrl } from '../lib/google-maps';
 import { MakieIcon } from './MakieIcon';
 import { typeMotifs } from '../lib/makie-icons';
 import { FlatSpot, Lang } from '../types';
 import { WARD_NAMES, AREA_NAMES, TYPE_NAMES } from '../data/index';
 import { TAG_REGISTRY } from '../data/tags';
 import { getSpotLocation } from '../data/municipalities';
+
+export { buildGoogleMapsUrl };
 
 interface SpotCardProps {
   spot: FlatSpot;
@@ -51,43 +55,14 @@ interface SpotCardProps {
   scopeTag?: string;
   /** Opens one of the card's tags across Kyoto; without it (the map panel) tags are plain labels. */
   onOpenTag?: (tagId: string, spotId: string) => void;
-}
-
-const MAPS_SEARCH = 'https://www.google.com/maps/search/?api=1&query=';
-const STANDALONE_NAMES = ['先斗町公園', '嵐山', '祇園', '哲学の道', '鴨川'];
-
-/**
- * Query Assembly System：由 spot.jaName 組裝 Google Maps Search URL。
- * 地圖叢集面板（ClusterMap）等其他入口必須共用本函式，禁止自行拼接查詢字串。
- */
-export function buildGoogleMapsUrl(spot: Pick<FlatSpot, 'jaName' | 'wardId' | 'municipalityId'>): string {
-  const wardJa = WARD_NAMES[spot.wardId]?.ja ?? '';
-  const location = getSpotLocation(spot);
-
-  let queryName = spot.jaName || '';
-
-  // 移除括號內的補充說明，例如 "(けいおん!聖地)"、"(禅林寺)"，避免干擾 Google Maps 精準搜尋
-  queryName = queryName.replace(/[\(（].*?[\)）]/g, '').trim();
-
-  // 特例處理：先斗町在 Google Maps 搜尋經常失效，替換為具體的「先斗町公園」作為錨點
-  if (queryName === '先斗町') {
-    queryName = '先斗町公園';
-  }
-
-  // Query Assembly System — 預設組裝規則與例外策略
-  // 依固有名詞特徵判斷查詢策略：若為特定廣域名稱或街道，排除行政區以避免 Google Maps 搜尋失敗
-  const isStandalone = STANDALONE_NAMES.some(name => queryName.includes(name));
-
-  // 1. JA locale 的 spot.name
-  // 2. 行政區日文名稱 (若為 isStandalone 則排除)
-  // 3. "京都"
-  const queryParts = location.isNearby
-    ? [queryName, location.city.ja, location.prefecture.ja]
-    : isStandalone ? [queryName, '京都'] : [queryName, wardJa, '京都'];
-
-  const finalQuery = queryParts.filter(Boolean).map(p => encodeURIComponent(p.trim())).join('+');
-
-  return MAPS_SEARCH + finalQuery;
+  /** Whether this spot is in the reader's saved itinerary ("栞"). */
+  saved?: boolean;
+  /** Toggles this spot in the saved itinerary. */
+  onToggleSave?: (spotId: string) => void;
+  /** 0-based itinerary position when displayed in the unfiltered saved volume. */
+  orderIndex?: number;
+  orderTotal?: number;
+  onMove?: (spotId: string, delta: -1 | 1) => void;
 }
 
 /** The app's own reduced-motion switch (data attribute on the app root) or the system setting. */
@@ -175,7 +150,9 @@ function useCardFx() {
   return { onPointerEnter, onPointerLeave, onPointerMove, onPointerDown, onPointerUp, onPointerCancel: onPointerUp };
 }
 
-export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag, scopeTag, onOpenTag }: SpotCardProps) {
+export const SpotCard = React.memo(function SpotCard({
+  spot, lang, t, activeTag, scopeTag, onOpenTag, saved = false, onToggleSave, orderIndex, orderTotal, onMove,
+}: SpotCardProps) {
   const location = getSpotLocation(spot);
   const area = location.isNearby ? t('nearby_trip') : t(spot.areaId, AREA_NAMES);
   const ward = location.isNearby ? `${location.prefecture[lang]} · ${location.city[lang]}` : t(spot.wardId, WARD_NAMES);
@@ -183,9 +160,29 @@ export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag,
     ? spot.tagIds.map(id => ({ id, label: TAG_REGISTRY[id]?.label[lang] ?? id }))
     : spot.tags.split(',').filter(Boolean).map(label => ({ id: label, label: label.trim() }));
   const fx = useCardFx();
-  return <article className="spot-entry" aria-label={spot.name} data-spot-id={spot.id} {...fx}>
-    <div className="spot-meta"><span>{area} · {ward}</span><small>{spot.id}</small></div>
+  const hasOrder = orderIndex !== undefined && orderTotal !== undefined && onMove !== undefined;
+  const saveLabel = (saved ? t('save_remove_spot') : t('save_add_spot')).replace('{name}', spot.name);
+  return <article className="spot-entry" aria-label={spot.name} data-spot-id={spot.id}
+    data-saved={saved ? 'true' : 'false'} data-saved-order={hasOrder ? orderIndex + 1 : undefined} {...fx}>
+    <div className="spot-meta">
+      <span className="spot-place">
+        {hasOrder && <span className="spot-order-badge">{t('saved_order_label').replace('{n}', String(orderIndex + 1))}</span>}
+        <span>{area} · {ward}</span>
+      </span>
+      <small>{spot.id}</small>
+    </div>
     <h3><MakieIcon motif={typeMotifs[spot.typeId] ?? 'all'} /><span>{spot.name}</span></h3>
+    <div className="spot-actions">
+      {onToggleSave && (
+        <button type="button" className="spot-save-button" aria-pressed={saved} aria-label={saveLabel} title={saveLabel}
+          data-saved={saved ? 'true' : 'false'} onClick={() => onToggleSave(spot.id)}>
+          <Bookmark size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>
+      )}
+      <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer">
+        <MakieIcon motif="map" /><span className="nav-label">{t('btn_map')}</span><span aria-hidden="true">↗</span>
+      </a>
+    </div>
     <p className="spot-description">{spot.desc}</p>
     <div className="spot-tags">
       <span className="spot-kind">{t(spot.typeId, TYPE_NAMES)}</span>
@@ -195,8 +192,17 @@ export const SpotCard = React.memo(function SpotCard({ spot, lang, t, activeTag,
             aria-label={`${tag.label}・${t('scope_all_kyoto')}`} onClick={() => onOpenTag(tag.id, spot.id)}>{tag.label}</button>
         : <span key={tag.id} data-active={activeTag === tag.id || tag.id === scopeTag}>{tag.label}</span>)}
     </div>
-    <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer">
-      <MakieIcon motif="map" /><span className="nav-label">{t('btn_map')}</span><span aria-hidden="true">↗</span>
-    </a>
+    {hasOrder && (
+      <div className="spot-order-controls">
+        <button type="button" className="ui-button spot-move-button" data-move="up" disabled={orderIndex === 0}
+          aria-label={t('saved_move_up_spot').replace('{name}', spot.name)} onClick={() => onMove(spot.id, -1)}>
+          <ArrowUp size={15} aria-hidden="true" /><span>{t('saved_move_up')}</span>
+        </button>
+        <button type="button" className="ui-button spot-move-button" data-move="down" disabled={orderIndex === orderTotal - 1}
+          aria-label={t('saved_move_down_spot').replace('{name}', spot.name)} onClick={() => onMove(spot.id, 1)}>
+          <ArrowDown size={15} aria-hidden="true" /><span>{t('saved_move_down')}</span>
+        </button>
+      </div>
+    )}
   </article>;
 });
