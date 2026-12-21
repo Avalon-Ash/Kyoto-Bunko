@@ -9,6 +9,7 @@
 ### 最近做完的（都已上線，使用者看過圖後同意）
 | 日期 | 做了什麼 | 細節 |
 |---|---|---|
+| 12-21 | README 八張截圖與 OG 圖重拍（`scripts/readme-shots.mjs` 現在八張都拍）；落後的文件對齊現況（三語 README、`PRODUCT_STATE.md`、`DEVELOPMENT.md`、`DECISIONS.md`、`AGENT_EXECUTION_PLAN.md`、ADR 索引） | 盤點由 Helium 做、主席抽查 |
 | 12-21 | issue 2 的地圖 P0：群聚排不下才合併成合計印，點了放大拆開；標記離錨點不超過 70px | [ADR 0037](adr/0037-crowded-map-clusters-merge-in-screen-space.md) |
 | 12-20 | 梨子地的金粉有大小與形狀：細中大三種片，加約四分之一小圓粒 | [研究與結果](plans/2026-12-19-nashiji-grain.md) |
 | 12-19 | 金粉依自己的傾角與深度受光，閃光被上面的漆染色（漆膜加厚一倍） | `three-pack.js` 的 `M_CHIP_*`、`M_LAYER_SINK` |
@@ -27,10 +28,11 @@
 - 11-16 之後的畫面沒有人在手機實機看過；沒量 Safari、Firefox。新盤面沒有第二家審過圖。
 - 左京「大」字偏小、草叢偏小、建築窗格偏碎、西京燈籠與窗板交界有鋸齒：使用者看過後接受，沒要求修。
 - 開蓋到展卷的連續感，盲評 R6 仍是 2 分（滿分 5）。試過的做法與評語在封存檔。
-- README 截圖與 OG 分享圖還是舊的盤面顏色。
+- 12-21 文件更新：效能數字（冷編譯、冷快取秒數）沒重測，只標了基準日期；`docs/` 根目錄 11 月的規劃文件沒盤點（見下面要回答的）。
 
 ## 要使用者回答的
-- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 剩下的 P1、P2（收藏行程、分享網址、清單遮擋、換函縮放）要不要做、先做哪一項。兩個 P0 在 12-20～21 處理完（地圖見 ADR 0037；篩選列全黑重現不了，使用者決定先關）。
+- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 剩下的 P1、P2：使用者 12-21 選了做「收藏行程」與「清單遮擋」，「分享網址」「換函縮放」這輪不做。兩項的做法還沒談，下一步是先提做法給使用者看再動手。兩個 P0 在 12-20～21 處理完（地圖見 ADR 0037；篩選列全黑重現不了，使用者決定先關）。
+- `docs/` 根目錄 11 月的 `MAKIE_*.md`、`PLAN.md`、`SEASONAL_PLAN.md`、`UI_RENEWAL_*.md` 在 12-21 的文件更新沒有盤點：要更新還是封存（`AGENTS.md` §1 還點名讀 `PLAN.md`）。
 
 ## 怎麼開工
 ```powershell

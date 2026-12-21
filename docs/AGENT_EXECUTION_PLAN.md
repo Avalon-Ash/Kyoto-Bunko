@@ -1,10 +1,10 @@
 # 京都專案子代理派工與強度計畫
 
-> **目前狀態以 [交接入口](HANDOFF.md) 為準**（2026-11-11 更新）。2026-11-04～11-06 各輪（T4.1～T4-M5）都由主代理單獨完成核心渲染與驗收，未外派寫入；細節見 `agent-runs/`。原本逐輪追加在頂端的狀態橫幅已移除，原文留在 Git 歷史。驗收指令包含 `npm test`（= `node --test --test-concurrency=1 "scripts/*.test.mjs"` 加 `tsx --test "src/lib/*.test.ts"`，目前 67＋6 項全過；CI 也跑 `npm test`）。
+> **目前狀態以 [交接入口](HANDOFF.md) 為準**（2026-11-11 更新）。2026-11-04～11-06 各輪（T4.1～T4-M5）都由主代理單獨完成核心渲染與驗收，未外派寫入；細節見 `agent-runs/`。原本逐輪追加在頂端的狀態橫幅已移除，原文留在 Git 歷史。驗收指令包含 `npm test`（呼叫 `scripts/run-tests.mjs`，依序執行 `node --test --test-concurrency=1 "scripts/*.test.mjs"` 與 `tsx --test "src/lib/*.test.ts"`；11-11 舊基準為 67＋6 項，目前確切總數未重跑；CI 也跑 `npm test`）。
 >
 > **派工以使用者全域合約為準**（2026-11-14 重訂，各模型擅長見 `~/.claude/skills/agy-call/MODELS.md`）：主代理做架構、整合、研究與視覺；Astra 或 Fable 5.2 可派整包設計＋實作；拆得開的包由高階模型拆工、散給 Gemini Helium 蜂群。下方舊表的「Codex 只派美術判讀」「Flash 為實作主力」已失效。
 
-> **2026-11-16**：使用者升級 Claude Max 5x。主席是 Fable 5.2（開案、派工、終審、整合），實作與資料查核派 Sonnet 5.5 子代理；目前的拆包與派工在 [`plans/2026-11-16-roadmap.md`](plans/2026-11-16-roadmap.md)。下方各表是 Phase 0–3 的歷史。
+> **2026-11-16（歷史）**：當時使用者升級 Claude Max 5x，主席是 Fable 5.2（開案、派工、終審、整合），實作與資料查核派 Sonnet 5.5 子代理；當時的拆包在 [`plans/2026-11-16-roadmap.md`](plans/2026-11-16-roadmap.md)（已轉指 [`plans/2026-11-22-health-and-backlog.md`](plans/2026-11-22-health-and-backlog.md)）。現行分工與派工順位以 [`../AGENTS.md`](../AGENTS.md) §3（Fable 主席只當主席、開案／終審／顧問走 API、實作與讀檔摘要依額度派 Helium xhigh 蜂群／Neon medium／Claude 子代理）與 [`HANDOFF.md`](HANDOFF.md)／[`TODO.md`](TODO.md) 為準。下方各表是 Phase 0–3 的歷史。
 
 入口合約：`../AGENTS.md`；功能與驗收清單：`PLAN.md`。
 
@@ -32,7 +32,7 @@
 
 - （2026-11-13 補註：蒔繪浮雕盤工作線上，使用者當天兩次指名用 `gpt-6-astra`／high 做八區實作與驗收，理由是 Codex 額度較多；做法與教訓在 `MAKIE_PLATE_HANDOFF.md` §8.7。下一條的一般原則不變，是否再用以使用者當次指示為準。）
 - （2026-11-22：Codex 6.2 上線，實作改 `gpt-6.2-sol`；researcher、reviewer、specialist 當時留 `gpt-6.1-sol`；使用者 2026-12-04 改成一律 6.2 世代，不再派 6.1。上面補註的 Astra 現在是 `gpt-6.2-astra`。）
-- **2026-12-13 起**：美術、建模、UI/UX 定調整包先派 Codex `gpt-6.3-astra`（使用者指定；見 `AGENTS.md` §3），額度見底才主代理自己做。xhigh、max、ultra 仍要先提交問題、已嘗試方法與升級理由。
+- **2026-12-13 起**：現行順位見 `AGENTS.md` §3 分層表：建模定調（造形、雕件）第一順位為 **agy Neon high**（Codex `gpt-6.3-astra` 第二）；最難的美術定調（蒔繪材質、打光、畫面調子）與 UI/UX 定調整包第一順位為 Codex `gpt-6.3-astra`，額度見底才照表降順位或主代理自己做。xhigh、max、ultra 仍要先提交問題、已嘗試方法與升級理由。
 - 高強度不能補足無來源資料；來源不足標為阻塞，不以更換模型推測答案。
 - 名冊與席位上限已於 2026-12-13 取消（新憲法）；開幾個幫手看工作與額度。機械任務只有幾行時主代理直接完成。禁止子代理遞迴派工。
 - 這是本專案成本與風險配置，並非對不同模型能力或用量的官方保證。

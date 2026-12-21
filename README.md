@@ -53,7 +53,7 @@ Every place opens in Google Maps with one tap.
 
 ## Features
 
-- **Eleven maki-e boxes.** Each lid is a hand-composed relief: raised forms for the shapes you'd recognise, and flat inlays of cut gold, silver and mother-of-pearl for the details. Light follows your finger or cursor, and pieces stand up as the light passes.
+- **Eleven maki-e boxes.** Each lid is a hand-arranged composition: raised forms are relief pieces baked from generated height and normal maps, with flat inlays of cut gold, silver and mother-of-pearl for the details. Light follows your finger or cursor, and pieces stand up as the light passes.
 - **Moonlight and daylight themes**, a language switch, and a reduced-motion mode that lays every piece flat while keeping the light.
 - **733 places** in seven types: transport hubs, temples and shrines, shops and tea houses, modern sites, landscapes, food, and anime and game locations. Food listings are checked against Tabelog whenever they're added or changed.
 - **Mobile first.** One-finger brushing, swipes between boxes, pinch to zoom, plus full keyboard control (arrows, Enter, `+`/`−`).
