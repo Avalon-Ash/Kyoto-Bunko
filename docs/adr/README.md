@@ -81,7 +81,7 @@
 - [0009 禁止新增大型繪圖依賴並以原生 WebGL2 繪製蒔繪盤](0009-no-large-graphics-deps-custom-webgl2.md)：原規則禁止引入 3D 繪圖依賴並以自寫 WebGL2 繪製蒔繪盤（已由 0010 取代）。
 - [0010 蒔繪盤改用 three.js 單一管線與靜態圖降級](0010-makie-plate-threejs-and-static-fallback.md)：僅 `plate/` 例外改用 three.js 單一管線（刪除舊 WebGL2 管線）並以預渲染 webp 降級，其餘頁面仍不加大型繪圖依賴。
 - [0011 蒔繪盤技法分層、透漆包漿與三層亮度結構](0011-makie-technique-stack-and-coat-layers.md)：透漆包漿於材質內依沉漆／研出／漆上三類計算，大面積採刑部地／平目地並嚴守三層亮度順序與禁混暗色規則。
-- [0012 蒔繪盤地形採手寫疊坡組件、依附小景與逐點貼地](0012-makie-doha-terrain-and-attached-scenes.md)：拆除 `hill()`／`gardenGround()` 改由 `doha.js` 手寫控制點構成，小景須帶 `on` 依附主體，部件躺平時逐點貼地零穿插。
+- [0012 蒔繪盤地形採手寫疊坡組件、依附小景與逐點貼地](0012-makie-doha-terrain-and-attached-scenes.md)：拆除 `hill()`／`gardenGround()` 改由 `doha.js` 手寫控制點構成，小景須帶 `on` 依附主體，部件躺平時逐點貼地零穿插（部分由 0035 修訂）。
 - [0013 禁止架構耦合與蒔繪盤材質表單一事實來源](0013-no-coupling-ssot-and-material-table.md)：採 ECS＋SSOT 原則，材質性質集中於無 import 的 `mat.js`（`MAT_LOOK`、`DOHA_TONE`、`ROCK_LOOK`），地著色器以常數陣列讀表並保留主體分支避免冷編譯逾時（已由 0017 取代）。
 - [0014 測試區分行為測試與範圍圍欄並採統一驗收管線](0014-behavior-tests-and-scope-fences.md)：區分不可改弱的行為測試與可階段更新的範圍圍欄，整合一律跑 lint、validate、test、build 四閘門。
 - [0015 主代理整合、Git 權限邊界與定調工作歸屬](0015-agent-authority-and-git-integration-boundary.md)：子代理不執行 Git 操作且限於派工單範圍，主代理負責整合與前後相依的定調視覺工作，架構決策記錄於 `docs/adr/`。
@@ -102,7 +102,7 @@
 - [0030 部件的環境圖可在窗旁加黑旗](0030-plate-room-env-negative-flag.md)：0028 之外第二個偏離房間的旋鈕 `ROOM_ENV.flag`；部件金的環境反射可沿物件軸彎折（`brushBend`），不用 three 內建 anisotropy。
 - [0031 金閣鳳凰由 Forma 原稿離線產生盤面網格](0031-plate-models-generated-from-forma.md)：建置時轉換 OBJ，網頁沿用盤面的材質與部件動作（已由 0035 取代）。
 - [0032 景點列表只有一個畫面、範圍判斷只有一處](0032-one-volume-surface-one-scope-predicate.md)：範圍只有區或全京都的一個標籤，判斷在 `src/lib/spot-scope.ts`；御秘帖結果與卡片標籤都開 `DetailView`，不另設蓋板；卷的範圍一格狀態、「歸、」回進入點。
-- [0033 卷從開啟它的捲軸或標籤展開](0033-volume-unrolls-from-what-opened-it.md) 記錄起點交接與展卷關鍵幀，以及首頁隨入場完成才卸載的規則。
+- [0033 卷從開啟它的捲軸或標籤展開](0033-volume-unrolls-from-what-opened-it.md)：記錄起點交接與展卷關鍵幀，以及首頁隨入場完成才卸載的規則（部分由 0036 修訂）。
 - [0034 文箱音效只有一張對位表，常開、減少動態時靜音](0034-bunko-sounds-one-cue-table.md)：哪個 SFX Kit 音在哪一刻播、怎麼對位只寫在 `sound.js` 的 `CUES`；音檔與素材帳在 `src/studies/toji/sfx/`；沒有開關，只在手的操作後響。
 - [0035 盤上的造形取自生成圖的高度與法線，材質與動作仍由盤面決定](0035-plate-forms-from-generated-relief-maps.md)：站著的東西都是 `reliefs.js` 的浮雕件，由 `build-reliefs.py` 烘成每區一張圖集；材質只讀 `mat.js`，山與霞是貼平的粉（取代 0031）。
 - [0036 從盒裡飛出的卷用盒子自己畫的那一支](0036-the-roll-leaves-the-box-in-its-own-picture.md)：開卷時剪下文箱畫面裡的中卷，由 `unroll.ts` 轉平、放大、讓給尾軸；修訂 0033 的紙帶與夜間象牙色紙層。

@@ -1,9 +1,10 @@
-// Reshoots the README pictures of the home page and the OG image from the live app (three.js on the shared headless Chrome).
+// Reshoots all README pictures (home cabinet views and ward volume list/map views) and the OG source from the live app
+// (three.js and Leaflet on the shared headless Chrome).
 // Usage: node scripts/readme-shots.mjs [outDir]   (the dev server must be on 127.0.0.1:3000)
 // Writes PNGs and shots.json (the list scripts/readme-shots.py converts) to outDir (default .shots/readme). Converting to
 // WebP / JPEG and copying into docs/images and public/ is done by readme-shots.py so this script needs no image library.
-// Only pictures that show the cabinet are here: the volume list, its map and the phone volume do not show the plate.
-// A shot whose ward, theme, language or renderer is not what it asked for is not written, and the script exits 1.
+// A shot whose ward, view mode, map tiles/markers, theme, language or renderer is not what it asked for is not written,
+// and the script exits 1.
 import {writeFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, wardId} from './lib/plate-env.mjs';
@@ -15,11 +16,18 @@ export const README_SHOTS = [
   {name: 'home-day', ward: 'kita', night: false, lang: 'zh', size: [1440, 900, 1], light: [.40, .45]},
   {name: 'lid', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.45, .70], open: true},
   {name: 'mobile-home', ward: 'sakyo', night: true, lang: 'zh', size: [390, 844, 2], light: [.40, .55]},
+  {name: 'volume', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], volume: 'card'},
+  {name: 'volume-map', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], volume: 'map'},
+  {name: 'mobile-volume', ward: 'sakyo', night: true, lang: 'zh', size: [390, 844, 2], volume: 'card'},
 ];
 /** The page opens in the night theme and Chinese (App.tsx, useKyotoEngine.ts) and keeps neither between visits. */
 const DEFAULT_NIGHT = true, DEFAULT_LANG = 'zh';
 /** BunkoTools.tsx: the theme button first, the language button third. */
 const THEME_BUTTON = `.bunko-tools button:nth-child(1)`, LANG_BUTTON = `.bunko-tools button:nth-child(3)`;
+/** DetailView.tsx: the view-switch list button first, the map button second. */
+const VOLUME_LIST_BUTTON = `.view-switch button:nth-child(1)`, VOLUME_MAP_BUTTON = `.view-switch button:nth-child(2)`;
+/** study.js syncCabinet: "#cabinet-context" is "<wardName> · NN / 11" (wardName comes from WARD_NAMES). */
+const CABINET_CONTEXT_SEP = ' · ';
 /** Below this width the page is emulated as a phone. */
 const MOBILE_BELOW_PX = 700;
 /** The lid picture shows the scrolls under the rising lid with the lid still in frame: #scene data-opening (0..1), read
@@ -34,6 +42,14 @@ const MAX_WARD_STEPS = 12;
 const LIGHT_APPROACH_PX = [-30, -20];
 const READY_POLLS = 150, POLL_MS = 200, SWITCH_POLLS = 40, SWITCH_POLL_MS = 150;
 const TOGGLE_MS = 300, AFTER_SWITCH_MS = 400, APPROACH_MS = 120, SETTLE_MS = 1500;
+/** Lid opening + UNROLL_MS (780 ms in src/lib/unroll.ts) + ward spot load, polled at POLL_MS intervals. */
+const VOLUME_POLLS = 80;
+/** Lets fonts and final card layout settle after DetailView's unroll completes and cards finish batch-mounting. */
+const VOLUME_SETTLE_MS = 400;
+/** Lazy ClusterMap chunk + Leaflet fitBounds zoom + OpenStreetMap tile fetches, polled at POLL_MS intervals. */
+const MAP_POLLS = 100;
+/** Covers Leaflet's 200 ms .leaflet-tile opacity fade-in and any late fitBounds tile requests before re-checking tiles. */
+const MAP_SETTLE_MS = 600;
 
 const outDir = process.argv[2] ?? '.shots/readme';
 mkdirSync(outDir, {recursive: true});
@@ -68,6 +84,7 @@ async function attempt(shot) {
     await sleep(AFTER_SWITCH_MS);
   }
   await evalJs(`window.scrollTo(0,0)`);
+  if (shot.volume) return attemptVolume(shot, want);
   const r = await evalJs(`(()=>{const c=${scene}.getBoundingClientRect();return [c.x,c.y,c.width,c.height];})()`);
   const x = r[0] + r[2] * shot.light[0], y = r[1] + r[3] * shot.light[1];
   await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + LIGHT_APPROACH_PX[0], y: y + LIGHT_APPROACH_PX[1]});
@@ -91,6 +108,79 @@ async function attempt(shot) {
       `opening ${state.opening}`,
   ].filter(Boolean);
   return {png, state, problems};
+}
+
+const mapReadyExpr = `(() => {
+  const container = document.querySelector('.cluster-map .leaflet-container');
+  if (!container || container.classList.contains('leaflet-zoom-anim')) return false;
+  if (!document.querySelector('.cluster-map .ward-boundary-line')) return false;
+  if (document.querySelectorAll('.cluster-map .map-cluster').length === 0) return false;
+  const tiles = [...document.querySelectorAll('.cluster-map img.leaflet-tile')];
+  return tiles.length > 0 && tiles.every(img => img.complete && img.naturalWidth > 0 && img.classList.contains('leaflet-tile-loaded'));
+})()`;
+
+async function attemptVolume(shot, want) {
+  const cabinetWard = await evalJs(`${scene}?.dataset.ward`);
+  const contextText = await evalJs(`document.querySelector('#cabinet-context')?.textContent ?? ''`);
+  const expectedTitle = String(contextText).split(CABINET_CONTEXT_SEP)[0].trim();
+  await evalJs(`${scene}.focus({preventScroll:true})`);
+  await key('Enter', 'Enter', 13);
+  // Wait for lid open, UNROLL_MS (App.tsx unmounts .kyoto-home onEntryComplete), and all card batches (.volume-note).
+  for (let i = 0; i < VOLUME_POLLS; i++) {
+    const ready = await evalJs(`Boolean(document.querySelector('.detail-view') && !document.querySelector('.kyoto-home') &&
+      document.querySelectorAll('.detail-view .spot-entry').length > 0 && document.querySelector('.detail-view .volume-note'))`);
+    if (ready) break;
+    await sleep(POLL_MS);
+  }
+  await sleep(VOLUME_SETTLE_MS);
+  if (shot.volume === 'map') {
+    await evalJs(`document.querySelector('${VOLUME_MAP_BUTTON}')?.click()`);
+    for (let i = 0; i < MAP_POLLS; i++) {
+      if (await evalJs(mapReadyExpr)) {
+        await sleep(MAP_SETTLE_MS);
+        if (await evalJs(mapReadyExpr)) break;
+      }
+      await sleep(POLL_MS);
+    }
+  }
+  const png = await send('Page.captureScreenshot', {format: 'png'});
+  const state = await evalJs(`({
+    inVolume: Boolean(document.querySelector('.detail-view')),
+    homeCovered: !document.querySelector('.kyoto-home'),
+    title: document.querySelector('.detail-view .detail-heading h2')?.textContent?.trim() ?? '',
+    listPressed: document.querySelector('${VOLUME_LIST_BUTTON}')?.getAttribute('aria-pressed'),
+    mapPressed: document.querySelector('${VOLUME_MAP_BUTTON}')?.getAttribute('aria-pressed'),
+    isMap: Boolean(document.querySelector('.detail-view .detail-content.is-map')),
+    cards: document.querySelectorAll('.detail-view .spot-entry').length,
+    clusters: document.querySelectorAll('.cluster-map .map-cluster').length,
+    boundary: Boolean(document.querySelector('.cluster-map .ward-boundary-line')),
+    tiles: (() => {
+      const imgs = [...document.querySelectorAll('.cluster-map img.leaflet-tile')];
+      return {total: imgs.length, loaded: imgs.filter(img => img.complete && img.naturalWidth > 0 && img.classList.contains('leaflet-tile-loaded')).length};
+    })(),
+    theme: document.documentElement.dataset.theme,
+    lang: document.querySelector('.kyoto-app')?.getAttribute('lang'),
+  })`);
+  const problems = [
+    cabinetWard !== want && `cabinetWard ${cabinetWard}`,
+    !state.inVolume && 'not in volume',
+    !state.homeCovered && 'home still mounted',
+    (!expectedTitle || state.title !== expectedTitle) && `title ${state.title} != ${expectedTitle}`,
+    state.theme !== (shot.night ? 'dark' : 'light') && `theme ${state.theme}`,
+    !String(state.lang).startsWith(shot.lang) && `lang ${state.lang}`,
+    ...(shot.volume === 'map' ? [
+      state.mapPressed !== 'true' && `mapPressed ${state.mapPressed}`,
+      !state.isMap && 'not map',
+      !(state.clusters > 0) && `clusters ${state.clusters}`,
+      !state.boundary && 'missing boundary',
+      !(state.tiles.total > 0 && state.tiles.loaded === state.tiles.total) && `tiles ${state.tiles.loaded}/${state.tiles.total}`,
+    ] : [
+      state.listPressed !== 'true' && `listPressed ${state.listPressed}`,
+      state.isMap && 'unexpected map',
+      !(state.cards > 0) && `cards ${state.cards}`,
+    ]),
+  ].filter(Boolean);
+  return {png, state: {cabinetWard, expectedTitle, ...state}, problems};
 }
 
 for (const shot of README_SHOTS) {

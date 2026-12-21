@@ -1,19 +1,19 @@
 # Kyoto Bunko 京洛文庫 — 開發文件
 
-> [十一區文庫首頁](http://127.0.0.1:3000/)已整合：預設月光，單指盒面移光（撫摩），長拖沿隱形軌道跟手換函（死區 14px、位移達 26% 放手換函，無 TAB 或按鈕換函，鍵盤左右鍵換函保留），雙指捏合／滾輪放大；點蓋／Enter／空白鍵開蓋直入 DetailView（該行政區之卷，無文字搜尋）；閒置循環移光，主動操作時暫停。題字採 Shippori Mincho B1、繁中內文採 Noto Serif TC。文箱核心與展示頁解耦，保留[獨立展示](http://127.0.0.1:3000/toji-study/index.html)作材質與深度對照，兩入口共用文箱渲染與真實資料。[最新狀態與驗收](HANDOFF.md)。
+> [十一區文庫首頁](http://127.0.0.1:3000/)已整合：預設月光，單指盒面移光（撫摩），長拖沿隱形軌道跟手換函（死區 14px、位移達 26% 放手換函，無 TAB 換函，保留左右換函箭頭按鈕與鍵盤左右鍵換函），雙指捏合／滾輪放大；點蓋／Enter／空白鍵開蓋直入 DetailView（該行政區之卷，無文字搜尋）；閒置循環移光，主動操作時暫停。題字採 Shippori Mincho B1、繁中內文採 Noto Serif TC。文箱核心與展示頁解耦，保留[獨立展示](http://127.0.0.1:3000/toji-study/index.html)作材質與深度對照，兩入口共用文箱渲染與真實資料。[最新狀態與驗收](HANDOFF.md)。
 
 目前進度、提交記錄與新對話接續步驟：[交接入口](HANDOFF.md)。
 
 ### 類 MMORPG 任務地圖概念的京都觀光入口網站
 
-「Kyoto Bunko 京洛文庫」是一個將京都觀光資訊「遊戲化」的實驗專案。我們將京都市的各個行政區視為 RPG 遊戲中的「分區地圖 (Zones)」，將景點視為「任務 (Quests)」。透過類型分類（交通要津・寺社・商肆・食處・自然・近代設施・ACG 聖地）與自由文字標籤系統，使用者可依喜好快速篩選、搜尋景點，並一鍵跳轉 Google Maps 定位。
+「Kyoto Bunko 京洛文庫」是一個將京都觀光資訊「遊戲化」的實驗專案。我們將京都市的各個行政區視為 RPG 遊戲中的「分區地圖 (Zones)」，將景點視為「任務 (Quests)」。透過類型分類（交通要津・寺社・商肆・食處・自然・近代設施・ACG 聖地）與登記制標籤系統，使用者可依喜好快速篩選景點，並一鍵跳轉 Google Maps 定位。
 
 ---
 
 ## 三大核心檢索模式
 
-本應用提供三種互斥的檢索模式，透過頂部導航列（`HomeView.tsx`）切換，
-各模式共用同一批 `filteredSpots` 狀態，由 `useKyotoEngine` 統一管理。
+本應用提供三種互斥的檢索模式（京洛文庫／御秘帖／歲時記，`src/lib/nav-modes.ts`），透過頂部導航列（`HomeView.tsx`）切換，
+京洛文庫與御秘帖共用同一批 `filteredSpots` 狀態，由 `useKyotoEngine` 統一管理；歲時記則讀取 `src/data/events/`。
 
 ---
 
@@ -24,20 +24,20 @@
 **渲染元件**：`BunkoEntrance.tsx` → `mountBunko()`
 
 十一行政區各有一函，以代表地標、山水及古地名構成固定視角的簡化幾何浮雕。
-單指在盒面上一律移光（撫摩）；盒子沿隱形軌道跟手（死區 14px、跟隨比例 0.6），盒子中心位移達畫布寬 26%（上限 200px）後放手才換函；無 TAB 或按鈕換函，鍵盤左右方向鍵換函保留；首頁畫布 `touch-action:none`；雙指捏合、滾輪、`+`／`−`／`0` 放大（上限 3 倍）保留。
+單指在盒面上一律移光（撫摩）；盒子沿隱形軌道跟手（死區 14px、跟隨比例 0.6），盒子中心位移達畫布寬 26%（上限 200px）後放手才換函；無 TAB 換函，保留左右換函箭頭按鈕與鍵盤左右方向鍵換函；首頁畫布 `touch-action:none`；雙指捏合、滾輪、`+`／`−`／`0` 放大（上限 3 倍）保留。
 點蓋／Enter／空白鍵開蓋後，直接進入 `DetailView`（該行政區的卷）：類型 TAB → 標籤 chip → 卡片（`SpotCard`），底部切換列表／地圖，沒有文字搜尋。原本的書卷對話框（`library.ts`）已刪除。
 
 **規則與禁則：**
 - 每個景點必須歸屬唯一的 `wardId`，合法值由 `WARD_NAMES` 定義，不在文庫控制器複製景點資料。
 - `App` 保留執行期間的選區與日夜；語言共用 `useKyotoEngine`，重新整理預設月光。首頁閒置播放、主動操作讓出控制、1.8 秒後恢復；背景、讀卷、拖動及系統減少動態時停播。
-- 首頁不顯示測試工具與換函按鈕；獨立展示（`/toji-study/index.html`）由 `study-chrome.js` 提供外殼（`mountStudy`）與對照控制，展示頁沒有書卷，開蓋後再按一次合蓋。字體由既有 Google Fonts 方式載入，無新 npm 依賴。
+- 首頁不顯示測試工具；保留左右換函箭頭按鈕；獨立展示（`/toji-study/index.html`）由 `study-chrome.js` 提供外殼（`mountStudy`）與對照控制，展示頁沒有書卷，開蓋後再按一次合蓋。字體由既有 Google Fonts 方式載入，無新 npm 依賴。
 - 文箱核心與展示頁拆開：`study.js` 的 `mountBunko(root, options)` 僅管文箱核心（畫布、移光、縮放、換函、開蓋）；舞台 markup 僅由 `template.ts`（`BUNKO_STAGE`）匯出；舞台樣式由 `bunko.css`（主站與展示頁共用），展示頁專用樣式在 `study.css`；原本的書卷對話框 `library.ts` 已刪除。卸載必須釋放事件、觀察器、RAF 及 GPU 資源。
-- 首頁文箱的蓋面是蒔繪浮雕盤（WebGL2，2026-11-13 起十一區），是寫意的蒔繪構圖，不是精確建築復原／導航圖；蓋面以 three.js 繪製（`plate/three-renderer.js`，動態載入）；沒有 WebGL2、three.js 載入或啟動失敗、WebGL 內容遺失的裝置顯示該區預渲染的靜態圖（`plate/static/<區>.<day|night>.webp`，由 `scripts/plate-fallback-shots.mjs` 從 three 畫面擷取；盤面改了要重跑），盒面不動、不能移光，換函、開蓋與鍵盤照常；網址加 `?plate=static` 可手動看降級畫面。使用者已選定一區一函方向；早期 GPU 蒔繪原型（`MapCanvas.tsx`、`makie-renderer.ts` 與兩張原型圖）已於 2026-11-09 刪除，需要時從 Git 歷史取回。不恢復蒔繪／區界切換。
+- 首頁文箱的蓋面是蒔繪浮雕盤（WebGL2，2026-11-13 起十一區），是寫意的蒔繪構圖，不是精確建築復原／導航圖；蓋面以 three.js 繪製（`plate/three-renderer.js`，動態載入）；站立造形為由生成圖高度與法線圖集烘成的浮雕件（`plate/reliefs.js`＋`scripts/build-reliefs.py`，ADR 0035）；文箱音效常開、減少動態時靜音（`sound.js`＋`sfx/`，ADR 0034）；沒有 WebGL2、three.js 載入或啟動失敗、WebGL 內容遺失的裝置顯示該區預渲染的靜態圖（`plate/static/<區>.<day|night>.webp`，由 `scripts/plate-fallback-shots.mjs` 從 three 畫面擷取；盤面改了要重跑），盒面不動、不能移光，換函、開蓋與鍵盤照常；網址加 `?plate=static` 可手動看降級畫面。使用者已選定一區一函方向；早期 GPU 蒔繪原型（`MapCanvas.tsx`、`makie-renderer.ts` 與兩張原型圖）已於 2026-11-09 刪除，需要時從 Git 歷史取回。不恢復蒔繪／區界切換。
 - 實際行政區邊界及鄰近區域仍由詳細地圖呈現。景點統計動態計算，修改資料後自動反映。
 
 ---
 
-### 地區（Area）
+### 地區資料欄位（Area，非獨立模式）
 
 名所目録（依 19 個散策區域開卷）已於 2026-12-12 移除（ADR 0032）；`areaId` 仍是資料欄位，只在卡片上顯示。
 
@@ -93,6 +93,16 @@
 
 ---
 
+### 歲時記（Seasonal Mode）
+
+**入口**：`mode === 'seasonal'`  
+**資料來源**：`src/data/events/`（主檔、年度場次、中日 locale）  
+**渲染元件**：`SeasonalView.tsx`
+
+2027 年京都十一區＋大津的年中行事精選 51 項，可依全年、四季或日期區間瀏覽。資料結構、狀態規則與錄入規範見下方「3. 季節子系統」與「§6 歲時記」（ADR 0023、0024）。
+
+---
+
 ## UX 設計原則
 
 本應用的 UI 層遵循「**漸進揭露（Progressive Disclosure）**」原則：
@@ -101,8 +111,8 @@
 
 ### 真實地圖引擎與空間映射 (Spatial Mapping Engine)
 
-應用採用了整合 CartoDB/OpenStreetMap 的 Leaflet 真實地圖庫，提供更直覺的地理導航體驗：
-- **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與重要景點經緯度。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。
+應用採用了整合 OpenStreetMap 的 Leaflet 真實地圖庫，提供更直覺的地理導航體驗：
+- **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與重要景點經緯度。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。群聚排不下時於螢幕空間合併成合計印（`src/lib/map-merge.ts`，ADR 0037），位移上限 `MAP_FULL_MAX_SHIFT`（70px），點擊或 Enter／空白鍵放大拆開；地標讓位（排不下時於該縮放級隱藏），縮放按鈕、周邊說明與 OSM 署名則列入保留區避讓。
 - **世界遺產與國寶標記 (Landmark Icons) 優先級**：各行政區內名勝古蹟（如金閣寺、清水寺、各種世界遺產、國寶建築等）**必須**定義絕對中心點於 `SPOT_POSITIONS`。當景點屬於此清單時，地圖會渲染獨立的「地標圖示加名稱 (Icon + Name)」 SVG 標記，而非一般的群集點，藉此彰顯其重要地位。
 - **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；標籤卷（全京都）不畫區界也不套遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
 - **日夜視界切換**：兩者皆使用 OSM 標準圖磚，日輪以 `.map-tiles-day` 呈現和紙暖色，夜巡以 `.map-tiles-night` 轉為暗色；濾鏡不作用在金線與標記。
@@ -166,7 +176,7 @@
   - **Kyoto Engine (`useKyotoEngine.ts`)**: 應用的「大腦」。負責管理過濾邏輯（Filtering）、語系狀態、以及計數器更新。
 
 ### 3. 季節子系統 (Seasonal Architecture)
-首頁第四個檢索模式「歲時記」（2026-11-25）：2027 年京都十一區＋大津的年中行事精選 51 項，可依季節瀏覽或查日期區間。資料在 `src/data/events/`（主檔、年度場次、中日 locale 分開，ADR 0023），日期語意與狀態規則見 ADR 0024，查詢是 `src/lib/seasonal-query.ts` 的純函式，畫面是 `src/components/SeasonalView.tsx`。開案書：`docs/plans/2026-11-25-seasonal.md`。
+首頁第三個檢索模式「歲時記」（2026-11-25）：2027 年京都十一區＋大津的年中行事精選 51 項，可依季節瀏覽或查日期區間。資料在 `src/data/events/`（主檔、年度場次、中日 locale 分開，ADR 0023），日期語意與狀態規則見 ADR 0024，查詢是 `src/lib/seasonal-query.ts` 的純函式，畫面是 `src/components/SeasonalView.tsx`。開案書：`docs/plans/2026-11-25-seasonal.md`。
 
 ### 🗺 Query Assembly System — 地圖搜尋規則
 
@@ -191,16 +201,16 @@
 ![Lucide React](https://img.shields.io/badge/Lucide_React-f56565?style=for-the-badge&logo=lucide&logoColor=white)
 
 - `lucide-react`：UI 圖示庫（ChevronLeft, GripHorizontal, Filter 等）
-- `@google/genai`：Google AI SDK（預留依賴，目前未啟用）
-- `express` + `dotenv`：本地開發伺服器輔助依賴
+- `three`：蒔繪盤 WebGL2 渲染（依 `AGENTS.md` §2 屬例外大型繪圖依賴）
+- `leaflet` / `react-leaflet`：詳細地圖引擎
 
 ### ⚠️ 已知技術注意事項
 
-- `closeDetail()` 清除 activeId、activeTag，並將 mode 重置為 `'ward'`。
+- `goBack()`（已取代舊的 `closeDetail()`）：有 `origin`（從區卷點卡片標籤開標籤卷）時回到來源區卷並還原 Tab 與焦點標籤；否則清除 `scope` 與 `activeTag`、將 `activeType` 重設為 `ALL_TYPES`，且不重置 `mode`（`src/hooks/useKyotoEngine.ts`）。
 - Schema 為統計所需而靜態匯入；ZH／JA locale 仍使用 Vite lazy glob。`getTagCounts()` 已是模組層 lazy getter，不需要為 StrictMode 再造另一份快取。
 - ClusterMap 與 Leaflet 在首次切換詳細地圖時延遲載入，等待時顯示目前語系的 loading 訊息；行政區界由詳細地圖使用；文庫首頁不使用地理區界命中。
 - `toChineseNumerals(101)` 為「一百零一」、`110` 為「一百一十」；已移除原文件不正確的三位數缺陷說明。
-- 2026-11-04 本機資料稽核為 809 筆／ERROR 0／WARN 0，`--strict` 通過。SK-078 依店家閉店公告退役；修正文資標籤、食處身分與車站導航名稱。新增 `npx --no-install tsx scripts/audit-data.ts` 補充欄位、座標與覆核清冊。SK-038 已透過 `municipalityId: M_OTSU` 分離旅遊索引與真實市域，導航使用大津市／滋賀県；結構通過不等於全庫事實皆經查證。詳見 [Phase 4 資料查核](agent-runs/2026-11-04-phase04-data.md)。
+- 2026-11-04 本機資料稽核為 809 筆／ERROR 0／WARN 0，`--strict` 通過。SK-078 依店家閉店公告退役；修正文資標籤、食處身分與車站導航名稱。新增 `npx --no-install tsx scripts/audit-data.ts` 補充欄位、座標與覆核清冊。SK-038 已透過 `municipalityId: M_OTSU` 分離旅遊索引與真實市域，導航使用大津市／滋賀県；結構通過不等於全庫事實皆經查證。詳見 [Phase 4 資料查核](agent-runs/2026-11-04-phase04-data.md)（2026-11-04 歷史快照；目前筆數以 `HANDOFF.md` 為準，現為 733 筆）。
 
 ---
 
@@ -228,7 +238,9 @@ src/
 ├── components/
 │   ├── BunkoEntrance.tsx # 十一區文庫：React 與共用控制器的生命週期銜接
 │   ├── BunkoTools.tsx   # 日夜、減少動態、語系三顆共用工具鈕
+│   ├── CardFontWarmup.tsx # 閒置時預排卡片字型切片，避免首次展卷卡頓
 │   ├── ClusterMap.tsx  # 地圖叢集展示畫面 (取代精確 Geo Map)
+│   ├── CoverArt.tsx    # 卷面表紙遠山插畫
 │   ├── DetailView.tsx  # 任務列表主介面 (包含分類過濾與地圖切換)
 │   ├── HomeView.tsx    # 地圖選擇與分區引導
 │   ├── MakieIcon.tsx    # 金銀圖紋圖示
@@ -243,8 +255,10 @@ src/
 │   ├── geometry.js      # 相機矩陣、地面拾取與光跡的純函式
 │   ├── interaction.js   # 手勢、軌道跟手與開蓋時序
 │   ├── landmarks.js     # 各區蓋面場景的題名（中日）
-│   ├── plate/           # 蒔繪盤：three-renderer.js（three.js 繪製）、static-plate.js 與 static/（降級用預渲染圖）、各區構圖與網格建構
+│   ├── plate/           # 蒔繪盤：three-renderer.js／three-pack.js、static-plate.js 與 static/、reliefs.js 與 reliefs/（浮雕圖集，ADR 0035；舊造形網格模組已刪）、doha.js／vocab.js／mat.js／parts.js／bake.js／box.js／lid.js／room.js／compose.js／mesh-geometry.js
 │   ├── renderer.js      # 選繪製路徑（three.js 或靜態圖）、相機矩陣；`?plate=static` 強制靜態圖
+│   ├── sfx/             # 文箱音效 OGG 與素材帳（ADR 0034）
+│   ├── sound.js         # 文箱音效對位表 CUES 與 Web Audio 播放（ADR 0034）
 │   ├── standalone.ts    # 獨立展示頁入口
 │   ├── study.css        # 獨立展示頁專用外殼樣式
 │   ├── study.js         # 文箱核心控制器 (mountBunko)
@@ -259,12 +273,31 @@ src/
     ├── numerals.ts     # 漢數字轉換工具
     ├── makie-scene.ts  # 十一區地標座標與區域命中（文庫函目使用）
     ├── map-geometry.ts # 保留洞與 MultiPolygon 的區外遮罩
-    └── map-labels.ts   # 螢幕像素標記避讓，不更改地理座標
+    ├── map-clusters.ts # 群聚分組與座標檢查
+    ├── map-labels.ts   # 螢幕像素標記避讓，不更改地理座標
+    ├── map-merge.ts    # 擁擠群聚螢幕空間合併（ADR 0037）
+    ├── spot-scope.ts   # 卷範圍判斷（ADR 0032）
+    ├── unroll.ts       # 展卷起點交接與關鍵幀（ADR 0033、0036）
+    ├── batch-render.ts # 長列表分批渲染
+    ├── card-fx.ts      # 卡片傾斜與進場動畫規則
+    └── volume-foil.ts  # 卷面金箔邊緣配置
 scripts/
 ├── audit-events.ts         # 歲時記稽核報告（npm run audit:events）
+├── build-reliefs.py        # 烘製各區浮雕圖集（ADR 0035）
+├── check-adr.mjs           # ADR 格式與索引檢查（npm run adr:check）
 ├── fetch-ward-geo.mjs      # 開發時抓取／離線重建 11 區邊界
-└── fetch-ward-geo.test.mjs # 幾何與身分拒收測試
-public/                 # 舊 seasonal.html 已移除；歲時記改在首頁第四模式（docs/plans/2026-11-25-seasonal.md）
+├── fetch-ward-geo.test.mjs # 幾何與身分拒收測試
+├── plate-diff.mjs          # 盤面截圖逐像素比對
+├── plate-fallback-shots.mjs # 擷取降級用靜態圖
+├── plate-fences.test.mjs   # 盤面範圍圍欄測試
+├── plate-matrix.sh         # 盤面回歸拍圖矩陣
+├── plate-shot.mjs          # 盤面無頭 Chrome 拍圖
+├── plate.test.mjs          # 盤面行為測試
+├── run-tests.mjs           # 執行 npm test 兩道測試指令
+├── smoke.mjs               # 首頁→換函→開蓋→返回冒煙測試
+└── sound.test.mjs          # 音效素材帳與對位檢查
+# 其餘腳本與用法見 docs/TOOLING.md
+public/                 # 舊 seasonal.html 已移除；歲時記改在首頁第三模式（docs/plans/2026-11-25-seasonal.md）
 ```
 
 ---
@@ -273,10 +306,10 @@ public/                 # 舊 seasonal.html 已移除；歲時記改在首頁第
 
 目前主入口以「初音調度」意象發展十一區文庫，既有地圖原型保留於程式庫：
 - **首頁與檢索介面**：預設月光，暖日可切換；御秘帖索引及各卷共用紙色、金銀線、Shippori Mincho B1 題字與 Noto Serif TC 繁中內文。書卷以平紋蒔繪意象的 SVG 圖形與短標籤篩選。
-- **文庫浮雕**：`src/studies/toji/` 以 three.js（WebGL2）渲染十一區代表地標、山水、梨地與金銀材質；具有幾何高度、視差、陰影與光跡。固定構圖的簡化浮雕不是測繪建築／完整 3D 復原，沒有導入 Rust 或大型繪圖依賴。
+- **文庫浮雕**：`src/studies/toji/` 以 three.js（WebGL2）渲染十一區代表地標、山水、梨地與金銀材質；具有幾何高度、視差、陰影與光跡。固定構圖的簡化浮雕不是測繪建築／完整 3D 復原，除蒔繪盤使用的 three.js 外，其餘頁面沒有導入 Rust 或大型繪圖依賴。
 - **操作與動態**：左右拖動／方向鍵換函，直接點蓋／Enter 展開真實雙語書卷；手動換函立即播放，閒置循環上限 30 次繪製／秒。主動操作讓出控制，讀卷、離屏、背景與減少動態時抑制播放；不能沿用舊原型「閒置沒有動畫」的描述。
-- **樣式分層**：`src/theme.css` 是唯一色票（`--entry-*`、`--hira-*` 晝夜兩組），主站、文庫與獨立展示頁共用；`index.css` 只放 Tailwind 重設、捲軸與地圖標記，元件樣式在 `bunko-ui.css`，書卷與文庫在 `studies/toji/study.css`。元件不寫色碼，Canvas／Leaflet 需要字面色值時註明「mirrors theme.css」。
-- **驗收界線**：[最新紀錄](agent-runs/2026-11-06-phase04-bunko-index.md)含 1440px／375px、雙語日夜與鍵盤滑鼠；真實手機觸控與 OS reduced-motion 未測。舊 Lighthouse 分數不代表目前版本。
+- **樣式分層**：`src/theme.css` 是唯一色票（`--entry-*`、`--hira-*` 晝夜兩組），主站、文庫與獨立展示頁共用；`index.css` 只放 Tailwind 重設、捲軸與地圖標記，共用舞台在 `studies/toji/bunko.css`，應用與書卷在 `bunko-ui.css`，獨立展示頁外殼在 `studies/toji/study.css`。元件不寫色碼，Canvas／Leaflet 需要字面色值時註明「mirrors theme.css」。
+- **驗收界線**：現況與未驗項目見 [交接入口](HANDOFF.md)。[2026-11-06 歷史紀錄](agent-runs/2026-11-06-phase04-bunko-index.md)含當時 1440px／375px、雙語日夜與鍵盤滑鼠；真實手機觸控與 OS reduced-motion 未測。舊 Lighthouse 分數不代表目前版本。
 
 ---
 
