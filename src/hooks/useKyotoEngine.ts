@@ -10,8 +10,9 @@
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * - lang          : 當前語系（'zh' | 'ja'），影響 locale 載入與排序
  * - mode          : 首頁分頁（`NavMode`，集合只定義在 src/lib/nav-modes.ts）；開卷時不變，歸來時回到同一頁
- * - scope         : 開著的卷（`SpotScope`：一個區，或全京都的一個標籤；null 表示在首頁）。ADR 0032
- * - origin        : 從區卷點卡片標籤開標籤卷時，記下那一區的卷（含當時的 Tab 與被點的標籤），「歸、」回到它
+ * - scope         : 開著的卷（`SpotScope`：一個區、全京都的一個標籤，或本機收藏「栞」；null 表示在首頁）。ADR 0032、0038
+ * - origin        : 從卷內開啟另一卷（如區卷／栞點卡片標籤，或從卷內開栞）時，記下來源卷與篩選，「歸、」回到它
+ * - savedIds      : 本機收藏的景點 ID 順序（讀寫委派給 src/lib/saved-spots.ts，ADR 0038）
  * - activeType    : 卷裡的類型 Tab（ALL_TYPES 或具體 typeId）
  * - activeTag     : 卷裡的標籤 Tab（null 表示未篩選）；只管篩選，不決定範圍
  * - loaded        : 已載入的景點與它們來自哪幾區（區卷載一區，標籤卷載十一區；已載入的不重載）
@@ -41,15 +42,21 @@
  */
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Lang, FlatSpot, WardKey } from '../types';
-import { loadSpotsByWard, getTagCounts, getWardStats } from '../data/index';
+import { loadSpotsByWard, loadAllSchemasSync, getTagCounts, getWardStats } from '../data/index';
 import { isWardKey } from '../lib/ward-keys';
 import { DEFAULT_NAV_MODE, type NavMode } from '../lib/nav-modes';
-import { ALL_TYPES, countTypes, filterSpots, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
+import { ALL_TYPES, countTypes, filterSpots, orderSavedSpots, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
+import { loadSavedSpots, moveSavedSpot, saveSavedSpots, toggleSavedSpot } from '../lib/saved-spots';
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
 
 const TYPE_ORDER: Record<string, number> = Object.fromEntries(Object.values(TYPES).map(type => [type.id, type.sortOrder]));
 const TOTAL_COUNT = Object.values(getWardStats()).reduce((a, b) => a + b, 0);
+const VALID_SPOT_IDS = new Set(loadAllSchemasSync().map(spot => spot.id));
+
+/** Sentinel returnFocusId when a volume was opened from the toolbar's saved itinerary button on Home. */
+export const SAVED_TOOL_FOCUS_ID = '__saved__';
+
 /** Category order first, then the reader's collation. */
 function sortSpots(spots: FlatSpot[], lang: Lang): FlatSpot[] {
   const collator = new Intl.Collator(lang === 'zh' ? 'zh-TW' : 'ja-JP');
@@ -58,28 +65,40 @@ function sortSpots(spots: FlatSpot[], lang: Lang): FlatSpot[] {
 
 /** A tag chip on a card that the reader followed out of a volume; coming back focuses it again. */
 export interface ChipRef { spotId: string; tagId: string }
-/** The ward volume a tag volume was opened from, with its tabs as the reader left them. */
-interface Origin { scope: SpotScope; type: string; tag: string | null; chip: ChipRef }
+type RawScope = { kind: 'ward'; id: WardKey } | { kind: 'tag'; id: string } | { kind: 'saved' };
+/** The volume another volume was opened from, with its tabs as the reader left them. */
+interface Origin { scope: RawScope; type: string; tag: string | null; chip: ChipRef | null }
 interface Loaded { lang: Lang; wards: readonly WardKey[]; spots: FlatSpot[] }
 
 export function useKyotoEngine() {
   const [lang, setLang] = useState<Lang>('zh');
   const [mode, setMode] = useState<NavMode>(DEFAULT_NAV_MODE);
-  const [scope, setScope] = useState<SpotScope | null>(null);
+  const [rawScope, setRawScope] = useState<RawScope | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [activeType, setActiveType] = useState<string>(ALL_TYPES);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded>({ lang, wards: [], spots: [] });
+  const [savedIds, setSavedIds] = useState<string[]>(() => loadSavedSpots(VALID_SPOT_IDS));
   // The place the reader last opened from the home page, so returning to it can put focus back.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null);
-  // The card chip to focus when a ward volume comes back from a tag volume.
+  // The card chip to focus when a volume comes back from a tag volume.
   const [returnChip, setReturnChip] = useState<ChipRef | null>(null);
+
+  const scope = useMemo<SpotScope | null>(
+    () => rawScope?.kind === 'saved' ? { kind: 'saved', ids: savedIds } : rawScope,
+    [rawScope, savedIds]
+  );
+  const originScope = useMemo<SpotScope | null>(
+    () => origin ? (origin.scope.kind === 'saved' ? { kind: 'saved', ids: savedIds } : origin.scope) : null,
+    [origin, savedIds]
+  );
 
   // 用於保留切換時的計數，防止閃爍為 0
   const previousTypeCounts = useRef<Record<string, number>>({});
 
   // A volume waits only for wards it does not have yet: a ward opened from a tag volume is already loaded.
-  const isLoading = scope !== null && (loaded.lang !== lang || !wardsToLoad(scope).every(ward => loaded.wards.includes(ward)));
+  const neededWards = scope ? wardsToLoad(scope) : [];
+  const isLoading = neededWards.length > 0 && (loaded.lang !== lang || !neededWards.every(ward => loaded.wards.includes(ward)));
   useEffect(() => {
     if (!scope || !isLoading) return;
     let isMounted = true;
@@ -96,12 +115,29 @@ export function useKyotoEngine() {
   const toggleLang = useCallback(() => setLang(prev => (prev === 'zh' ? 'ja' : 'zh')), []);
 
   const switchMode = (newMode: NavMode) => {
-    setScope(null);
+    setRawScope(null);
     setOrigin(null);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
     setMode(newMode);
   };
+
+  const toggleSaved = useCallback((spotId: string) => {
+    setSavedIds(prev => {
+      const next = toggleSavedSpot(prev, spotId, VALID_SPOT_IDS);
+      saveSavedSpots(next);
+      return next;
+    });
+  }, []);
+
+  const moveSaved = useCallback((spotId: string, delta: -1 | 1) => {
+    setSavedIds(prev => {
+      const next = moveSavedSpot(prev, spotId, delta);
+      if (next.every((id, idx) => id === prev[idx])) return prev;
+      saveSavedSpots(next);
+      return next;
+    });
+  }, []);
 
   const typeCounts = useMemo(() => {
     // Keep the last counts only while the next place is loading, so tabs do not flash to zero.
@@ -112,20 +148,22 @@ export function useKyotoEngine() {
     return counts;
   }, [loadedSpots, isLoading, scope]);
 
-  const filteredSpots = useMemo(
-    () => scope ? sortSpots(filterSpots(loadedSpots, scope, activeType, activeTag), lang) : [],
-    [scope, activeType, activeTag, lang, loadedSpots]);
+  const filteredSpots = useMemo(() => {
+    if (!scope) return [];
+    const matched = filterSpots(loadedSpots, scope, activeType, activeTag);
+    return scope.kind === 'saved' ? orderSavedSpots(matched, scope.ids) : sortSpots(matched, lang);
+  }, [scope, activeType, activeTag, lang, loadedSpots]);
 
   const localTags = useMemo(() => scope ? tagsInScope(loadedSpots, scope, activeType) : [], [loadedSpots, scope, activeType]);
 
   const tagCounts = useMemo<Record<string, number>>(() => getTagCounts(), []);
 
-  // openTag reads the open volume through a ref, so the cards' handler stays the same object between renders.
-  const view = useRef({ scope, activeType, activeTag });
-  view.current = { scope, activeType, activeTag };
+  // Navigation callbacks read the open volume through a ref so card handlers stay referentially stable.
+  const view = useRef({ rawScope, origin, activeType, activeTag });
+  view.current = { rawScope, origin, activeType, activeTag };
 
-  const showVolume = useCallback((next: SpotScope) => {
-    setScope(next);
+  const showVolume = useCallback((next: RawScope) => {
+    setRawScope(next);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
     setReturnChip(null);
@@ -142,30 +180,47 @@ export function useKyotoEngine() {
   /** One tag across Kyoto: from the 御秘帖 index (no chip), or from a card's chip inside a volume. */
   const openTag = useCallback((tagId: string, chip?: ChipRef) => {
     const from = view.current;
-    if (!from.scope) {
+    if (!from.rawScope) {
       setReturnFocusId(tagId);
       setOrigin(null);
-    } else if (from.scope.kind === 'ward' && chip) {
-      setOrigin({ scope: from.scope, type: from.activeType, tag: from.activeTag, chip });
+    } else if ((from.rawScope.kind === 'ward' || from.rawScope.kind === 'saved') && chip) {
+      setOrigin({ scope: from.rawScope, type: from.activeType, tag: from.activeTag, chip });
     }
     // From a tag volume the way back stays where it was: 「歸、」 always returns to the entry point.
     showVolume({ kind: 'tag', id: tagId });
   }, [showVolume]);
 
-  /** 「歸、」: back to the ward volume this tag volume came from, else to the home tab the reader left. */
+  /** 「歸、」: back to the origin volume if any, else to the home tab the reader left. */
   const goBack = useCallback(() => {
-    if (origin) {
-      setScope(origin.scope);
-      setActiveType(origin.type);
-      setActiveTag(origin.tag);
-      setReturnChip(origin.chip);
+    const currentOrigin = view.current.origin;
+    if (currentOrigin) {
+      setRawScope(currentOrigin.scope);
+      setActiveType(currentOrigin.type);
+      setActiveTag(currentOrigin.tag);
+      setReturnChip(currentOrigin.chip);
       setOrigin(null);
       return;
     }
-    setScope(null);
+    setRawScope(null);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
-  }, [origin]);
+  }, []);
+
+  /** Opens the saved itinerary volume ("栞"), or returns if it is already open. */
+  const openSaved = useCallback(() => {
+    const from = view.current;
+    if (from.rawScope?.kind === 'saved') {
+      goBack();
+      return;
+    }
+    if (!from.rawScope) {
+      setReturnFocusId(SAVED_TOOL_FOCUS_ID);
+      setOrigin(null);
+    } else {
+      setOrigin({ scope: from.rawScope, type: from.activeType, tag: from.activeTag, chip: null });
+    }
+    showVolume({ kind: 'saved' });
+  }, [goBack, showVolume]);
 
   const chipReturned = useCallback(() => setReturnChip(null), []);
 
@@ -173,7 +228,7 @@ export function useKyotoEngine() {
     lang,
     mode,
     scope,
-    origin: origin?.scope ?? null,
+    origin: originScope,
     activeType,
     isLoading,
     switchMode,
@@ -182,7 +237,11 @@ export function useKyotoEngine() {
     toggleLang,
     openWard,
     openTag,
+    openSaved,
     goBack,
+    savedIds,
+    toggleSaved,
+    moveSaved,
     filteredSpots,
     typeCounts,
     activeTag,

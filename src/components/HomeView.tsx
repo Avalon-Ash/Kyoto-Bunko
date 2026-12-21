@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { BookOpen, CalendarDays, Tags } from 'lucide-react';
 import { CoverArt } from './CoverArt';
-import { useKyotoEngine } from '../hooks/useKyotoEngine';
+import { SAVED_TOOL_FOCUS_ID, useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
 import { BunkoTools } from './BunkoTools';
@@ -27,20 +27,23 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, inactive }) => {
-  const { lang, mode, t, toggleLang, openWard, openTag, tagCounts, totalCount, returnFocusId } = engine;
+  const { lang, mode, t, toggleLang, openWard, openTag, openSaved, savedIds, tagCounts, totalCount, returnFocusId } = engine;
+  const homeRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' }); }, [mode]);
 
-  // Coming back from a volume: focus the tag the reader opened (or the cabinet) instead of losing it to <body>.
+  // Coming back from a volume: focus the tag, saved button, or cabinet instead of losing focus to <body>.
   // Declared after the scroll reset so that, on mount, the reset runs first and the focused tag stays in view.
   useEffect(() => {
     if (!returnFocusId) return;
-    const target = mode === 'tag'
-      ? scrollRef.current?.querySelector<HTMLElement>(`[data-tag-id="${returnFocusId}"]`)
-      : scrollRef.current?.querySelector<HTMLElement>('#scene');
-    target?.focus({ preventScroll: mode !== 'tag' });
-    if (mode === 'tag') target?.scrollIntoView({ block: 'center' });
+    const target = returnFocusId === SAVED_TOOL_FOCUS_ID
+      ? homeRef.current?.querySelector<HTMLElement>('[data-tool="saved"]')
+      : mode === 'tag'
+        ? scrollRef.current?.querySelector<HTMLElement>(`[data-tag-id="${returnFocusId}"]`)
+        : scrollRef.current?.querySelector<HTMLElement>('#scene');
+    target?.focus({ preventScroll: mode !== 'tag' || returnFocusId === SAVED_TOOL_FOCUS_ID });
+    if (mode === 'tag' && returnFocusId !== SAVED_TOOL_FOCUS_ID) target?.scrollIntoView({ block: 'center' });
     // Only on mount: later mode switches start at the top of their index.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only, see the line above
   }, []);
@@ -80,7 +83,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   };
 
   return (
-    <div className="kyoto-home" inert={inactive}>
+    <div ref={homeRef} className="kyoto-home" inert={inactive}>
       <header className="app-header">
         <div className="app-masthead">
           <div className="app-brand">
@@ -90,7 +93,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
               <p>{t('db_info').replace('{n}', totalCount.toString())}</p>
             </div>
           </div>
-          <BunkoTools lang={lang} preferences={cabinetPreferences} onChange={onCabinetPreferencesChange} onLanguage={toggleLang} />
+          <BunkoTools lang={lang} preferences={cabinetPreferences} onChange={onCabinetPreferencesChange} onLanguage={toggleLang}
+            savedCount={savedIds.length} savedActive={false}
+            onOpenSaved={button => { setUnrollOrigin({ quad: rectQuad(button.getBoundingClientRect()) }); openSaved(); }} />
         </div>
         <nav className="mode-tabs" aria-label={t('mode_label')}>
           {NAV_MODES.map(([id, label]) => {

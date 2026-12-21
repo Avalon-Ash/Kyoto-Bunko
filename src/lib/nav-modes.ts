@@ -10,6 +10,12 @@ export const NAV_MODES = [
 ] as const;
 
 export type NavMode = typeof NAV_MODES[number][0];
+export type NavModeLabelKey = typeof NAV_MODES[number][1];
+
+const MODE_LABEL_KEYS = Object.fromEntries(NAV_MODES) as Record<NavMode, NavModeLabelKey>;
+
+/** Returns the i18n key for a home navigation mode from the single NAV_MODES list. */
+export const navModeLabelKey = (mode: NavMode): NavModeLabelKey => MODE_LABEL_KEYS[mode];
 
 /** The mode the app opens in and resets to. */
 export const DEFAULT_NAV_MODE: NavMode = NAV_MODES[0][0];

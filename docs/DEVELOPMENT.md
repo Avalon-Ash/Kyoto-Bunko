@@ -172,7 +172,9 @@
     - `lang === 'zh'`：值同樣取自日文 locale 的 name，作為 ACG 景點等英文/羅馬字景點的地圖搜尋日文錨點。
 - **Systems (系統)**:
   - **Assemble System (`spots-loader.ts`)**: 負責在導航發生時，動態裝配 Schema 與 Locale，產出 UI 消耗的資料物件。
-  - **Query Assembly System (`SpotCard.tsx`)**: 透過共用的 `buildGoogleMapsUrl` 剝除 `spot.jaName` 的括號附註、套用先斗町與廣域名稱規則，並組裝 Google Maps Search URL；卡片與叢集面板共用。
+  - **Query Assembly System (`src/lib/google-maps.ts`，由 `SpotCard.tsx` 再匯出)**：單點搜尋 `buildGoogleMapsUrl` 與收藏卷多站路線 `buildGoogleMapsRoute` 共用 `buildSpotMapsQueryParts`（剝除 `spot.jaName` 括號附註、先斗町特例與跨市地名規則）。
+- **收藏行程（`src/lib/saved-spots.ts`、ADR 0038）**：瀏覽器本機只存景點 ID 與順序（帶版本號），由 `BunkoTools` 的「栞」按鈕進入 `DetailView` 的 `saved` 卷範圍（卡片與地圖共用），支援上下調順序與 Google Maps 多站路線（上限 `GOOGLE_MAPS_MAX_WAYPOINTS = 9`，共 11 站，超過時明示截斷）。
+- **卷頁首捲動收合（`src/lib/header-collapse.ts`）**：卷的卡片列表往下捲時收起標題與篩選列、保留返回鈕（一律標示去向）與目前卷名；往上捲、回頂端或鍵盤焦點進入篩選列時展開，減少動態直接顯隱，地圖畫面不受影響。
   - **Kyoto Engine (`useKyotoEngine.ts`)**: 應用的「大腦」。負責管理過濾邏輯（Filtering）、語系狀態、以及計數器更新。
 
 ### 3. 季節子系統 (Seasonal Architecture)
@@ -182,12 +184,12 @@
 
 **SSOT 原則：所有搜尋關鍵字組裝必須以 `spot.jaName`（來自 JA locale 的 `name`）為唯一事實來源與地理錨點。**
 
-實作入口為 `src/components/SpotCard.tsx` 的 `buildGoogleMapsUrl`，SpotCard 與 ClusterMap 共用：
+實作入口為 `src/lib/google-maps.ts`（`SpotCard.tsx` 再匯出 `buildGoogleMapsUrl` 供 SpotCard 與 ClusterMap 共用；收藏卷另以 `buildGoogleMapsRoute` 產生多站路線，共用 `buildSpotMapsQueryParts`）：
 
 1. 剝除半形／全形括號附註並 trim，名稱來自 `spot.jaName`。
 2. 完全等於「先斗町」時改用「先斗町公園」作為搜尋錨點。
 3. 先檢查 `municipalityId`：跨市景點附加其真實市名與府縣。京都市內的廣域名稱只附加「京都」；其他名稱附加 `WARD_NAMES[wardId].ja` 與「京都」。
-4. 各片段經 `encodeURIComponent` 後以 `+` 串接，使用 `https://www.google.com/maps/search/?api=1&query=...`，不使用 `maps/dir/`。
+4. 單點搜尋各片段經 `encodeURIComponent` 後以 `+` 串接至 `https://www.google.com/maps/search/?api=1&query=...`（不使用 `maps/dir/`）；收藏卷多站路線使用 `https://www.google.com/maps/dir/?api=1&origin=...&destination=...&waypoints=...`（以 `%7C` 分隔，上限 9 個中途點即前 11 站，超過時明示截斷，ADR 0038）。
 
 例如二条城使用「二条城 + 中京区 + 京都」，嵐山使用「嵐山 + 京都」。目前函式不做地理前綴或方向詞的額外清洗；文件不可把尚未實作的規則當成現況。
 
@@ -237,7 +239,7 @@ src/
 │   └── locales/             # 【SSOT: 內容】各語系文本夾 (zh, ja)
 ├── components/
 │   ├── BunkoEntrance.tsx # 十一區文庫：React 與共用控制器的生命週期銜接
-│   ├── BunkoTools.tsx   # 日夜、減少動態、語系三顆共用工具鈕
+│   ├── BunkoTools.tsx   # 收藏「栞」、日夜、減少動態、語系四顆共用工具鈕
 │   ├── CardFontWarmup.tsx # 閒置時預排卡片字型切片，避免首次展卷卡頓
 │   ├── ClusterMap.tsx  # 地圖叢集展示畫面 (取代精確 Geo Map)
 │   ├── CoverArt.tsx    # 卷面表紙遠山插畫
@@ -276,7 +278,10 @@ src/
     ├── map-clusters.ts # 群聚分組與座標檢查
     ├── map-labels.ts   # 螢幕像素標記避讓，不更改地理座標
     ├── map-merge.ts    # 擁擠群聚螢幕空間合併（ADR 0037）
-    ├── spot-scope.ts   # 卷範圍判斷（ADR 0032）
+    ├── spot-scope.ts   # 卷範圍判斷（ward／tag／saved，ADR 0032、0038）
+    ├── saved-spots.ts  # 收藏行程「栞」本機儲存與排序純邏輯（ADR 0038）
+    ├── google-maps.ts  # Google Maps 單點搜尋與多站路線查詢組裝（ADR 0005、0038）
+    ├── header-collapse.ts # 卷清單往下捲收起頁首與篩選列的純狀態機
     ├── unroll.ts       # 展卷起點交接與關鍵幀（ADR 0033、0036）
     ├── batch-render.ts # 長列表分批渲染
     ├── card-fx.ts      # 卡片傾斜與進場動畫規則

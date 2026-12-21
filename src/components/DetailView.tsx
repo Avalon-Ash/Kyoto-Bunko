@@ -1,18 +1,22 @@
 /**
- * The one reading view for every list of spots (ADR 0032): a ward's volume, opened from its cabinet, and one tag
- * across Kyoto, opened from the 御秘帖 index or from a tag on a card.
+ * The one reading view for every list of spots (ADR 0032): a ward's volume, one tag across Kyoto,
+ * or the reader's saved itinerary ("栞", ADR 0038).
  * Guidance is by tabs and cards only: type tabs → tag chips → cards, with a list/map switch below.
  * Filtering lives in useKyotoEngine; this component only narrows the tag chips to the groups a type
  * allows (TYPE_TAG_GROUP_MAP in src/data/type-tag-groups.ts) and drops a tag the new type cannot have.
  */
-import React, { useRef, useMemo, useState } from 'react';
+import React, { useRef, useMemo, useState, useCallback } from 'react';
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
-import { ChevronLeft, List, Filter, Map } from 'lucide-react';
+import { Bookmark, ChevronLeft, List, Filter, Map, Navigation } from 'lucide-react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
-import { ALL_TYPES, scopeKey } from '../lib/spot-scope';
+import { ALL_TYPES, scopeKey, type SpotScope } from '../lib/spot-scope';
+import { DEFAULT_NAV_MODE, navModeLabelKey } from '../lib/nav-modes';
+import { buildGoogleMapsRoute, GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MIN_ROUTE_STOPS, GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS } from '../lib/google-maps';
+import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, type HeaderScrollState } from '../lib/header-collapse';
+import type { Lang } from '../types';
 
 const WARD_STATS = getWardStats();
 import { SpotCard } from './SpotCard';
@@ -31,6 +35,16 @@ import { volumeFoil, type FoilEdge } from '../lib/volume-foil';
 const ClusterMap = React.lazy(() =>
   import('./ClusterMap').then(module => ({ default: module.ClusterMap }))
 );
+
+function volumeTitle(
+  scope: SpotScope,
+  lang: Lang,
+  t: (key: string, dict?: Record<string, Partial<Record<Lang, string>>>) => string
+): string {
+  if (scope.kind === 'ward') return t(scope.id, WARD_NAMES);
+  if (scope.kind === 'tag') return TAG_REGISTRY[scope.id]?.label[lang] ?? scope.id;
+  return t('saved_title');
+}
 
 function VolumeFoil({ edge }: { edge: FoilEdge }) {
   const { height, clouds } = volumeFoil[edge];
@@ -65,8 +79,9 @@ export const VolumePaintWarmup = () => <div className="volume-paint-warmup" aria
 
 export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onPreferencesChange, onEntryComplete }) => {
   const {
-    lang, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,
-    t, toggleLang, goBack, openTag, returnChip, chipReturned, filteredSpots, typeCounts
+    lang, mode = DEFAULT_NAV_MODE, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,
+    t, toggleLang, goBack, openTag, openSaved, savedIds = [], toggleSaved, moveSaved,
+    returnChip, chipReturned, filteredSpots, typeCounts,
   } = engine;
   const volumeKey = scopeKey(scope);
   const isPresent = useIsPresent();
@@ -75,8 +90,79 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const list = listMotion(filteredSpots.length, reduceMotion);
   const [viewMode, setViewMode] = useState<'card' | 'map'>('card');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const collapsibleRef = useRef<HTMLDivElement>(null);
+  const expandedCollapsibleHeight = useRef(0);
   const viewRef = useRef<HTMLDivElement>(null), hassoRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
   const coverWordsRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
+
+  const collapseResetKey = `${volumeKey}|${activeType}|${activeTag ?? ''}|${viewMode}`;
+  const [collapseState, setCollapseState] = useState<{ key: string; scroll: HeaderScrollState }>({
+    key: collapseResetKey,
+    scroll: INITIAL_HEADER_SCROLL,
+  });
+  if (collapseState.key !== collapseResetKey) {
+    setCollapseState({ key: collapseResetKey, scroll: INITIAL_HEADER_SCROLL });
+  }
+  const headerCollapsed = viewMode === 'card' && collapseState.key === collapseResetKey && collapseState.scroll.collapsed;
+
+  const expandHeader = useCallback(() => {
+    setCollapseState(prev => prev.scroll.collapsed
+      ? { key: prev.key, scroll: { ...prev.scroll, collapsed: false, travel: 0 } }
+      : prev);
+  }, []);
+
+  const handleListScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    if (viewMode !== 'card') return;
+    const el = event.currentTarget;
+    const measured = collapsibleRef.current?.offsetHeight ?? 0;
+    if (!headerCollapsed && measured > 0) expandedCollapsibleHeight.current = measured;
+    const collapsibleHeight = expandedCollapsibleHeight.current || measured;
+    setCollapseState(prev => {
+      if (prev.key !== collapseResetKey) return prev;
+      const next = stepHeaderCollapse(prev.scroll, {
+        scrollTop: el.scrollTop,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        collapsibleHeight,
+      });
+      return next === prev.scroll ? prev : { key: prev.key, scroll: next };
+    });
+  }, [viewMode, headerCollapsed, collapseResetKey]);
+
+  const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
+  const isSavedVolume = scope?.kind === 'saved';
+  const savedEmpty = isSavedVolume && scope.ids.length === 0;
+  const canReorder = isSavedVolume && activeType === ALL_TYPES && !activeTag && Boolean(moveSaved);
+  const route = useMemo(
+    () => isSavedVolume ? buildGoogleMapsRoute(filteredSpots) : null,
+    [isSavedVolume, filteredSpots]
+  );
+
+  // Keep keyboard focus on the moved card's move control (or its sibling when hitting top/bottom).
+  const pendingMoveFocus = useRef<{ spotId: string; dir: 'up' | 'down' } | null>(null);
+  const handleMoveSaved = useCallback((spotId: string, delta: -1 | 1) => {
+    if (!moveSaved) return;
+    pendingMoveFocus.current = { spotId, dir: delta < 0 ? 'up' : 'down' };
+    moveSaved(spotId, delta);
+  }, [moveSaved]);
+
+  React.useEffect(() => {
+    const pending = pendingMoveFocus.current;
+    if (!pending) return;
+    pendingMoveFocus.current = null;
+    const card = scrollRef.current?.querySelector<HTMLElement>(`[data-spot-id="${pending.spotId}"]`);
+    if (!card) return;
+    const preferred = card.querySelector<HTMLButtonElement>(`button[data-move="${pending.dir}"]`);
+    const fallback = card.querySelector<HTMLButtonElement>(`button[data-move="${pending.dir === 'up' ? 'down' : 'up'}"]`);
+    const target = preferred && !preferred.disabled
+      ? preferred
+      : fallback && !fallback.disabled
+        ? fallback
+        : card.querySelector<HTMLButtonElement>('.spot-save-button');
+    target?.focus();
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [savedIds]);
+
   // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
   const entryRef = useRef<{ key: string; from: UnrollOrigin | null; first: boolean; settled: boolean } | null>(null);
   React.useLayoutEffect(() => {
@@ -130,17 +216,19 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     };
   }, [isPresent, onEntryComplete, volumeKey, reduceMotion]);
 
-  // A long list mounts the first screens at once and the rest one batch per frame (a new list starts over).
+  // A long list mounts the first screens at once and the rest one batch per frame.
+  // Keyed on scope+filters (not array identity) so reordering/unsaving inside a 30+ item 栞 never unmounts cards.
   const total = filteredSpots.length;
-  const [unlock, setUnlock] = useState({ list: filteredSpots, count: 0 });
-  if (unlock.list !== filteredSpots) setUnlock({ list: filteredSpots, count: 0 });
-  const unlocked = unlock.list === filteredSpots ? unlock.count : 0;
+  const listKey = `${volumeKey}|${activeType}|${activeTag ?? ''}`;
+  const [unlock, setUnlock] = useState({ key: listKey, count: 0 });
+  if (unlock.key !== listKey) setUnlock({ key: listKey, count: 0 });
+  const unlocked = unlock.key === listKey ? unlock.count : 0;
   const shown = renderCount(total, unlocked, firstBatchSize(window.innerWidth, window.innerHeight));
   React.useEffect(() => {
     if (shown >= total) return;
-    const id = requestAnimationFrame(() => setUnlock(u => u.list === filteredSpots ? { list: u.list, count: nextUnlocked(total, shown) } : u));
+    const id = requestAnimationFrame(() => setUnlock(u => u.key === listKey ? { key: u.key, count: nextUnlocked(total, shown) } : u));
     return () => cancelAnimationFrame(id);
-  }, [shown, total, filteredSpots]);
+  }, [shown, total, listKey]);
 
   const allowedGroups = TYPE_TAG_GROUP_MAP[activeType] ?? DEFAULT_TAG_GROUPS;
   const visibleLocalTags = useMemo(() => localTags.filter(id => {
@@ -148,17 +236,19 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     return meta && allowedGroups.includes(meta.group);
   }), [localTags, allowedGroups]);
 
-  // Clear an incompatible selection before painting an empty list.
+  // Reset scroll to top only when switching volumes or changing filters (not when unsaving/reordering inside 栞).
   React.useLayoutEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
+  }, [activeType, volumeKey, activeTag]);
 
-    // A tag can belong to a permitted group but have no results in the new type.
+  // Clear an incompatible tag selection before painting an empty list.
+  React.useLayoutEffect(() => {
     if (!isLoading && activeTag && !visibleLocalTags.includes(activeTag)) setActiveTag(null);
   }, [activeType, volumeKey, activeTag, isLoading, setActiveTag, visibleLocalTags]);
 
-  // Each new volume puts focus on its title; a ward volume coming back from a tag volume puts it on the chip instead.
+  // Each new volume puts focus on its title; a volume coming back from a tag volume puts it on the chip instead.
   const titleRef = useRef<HTMLHeadingElement>(null);
   const focusedVolume = useRef('');
   React.useEffect(() => {
@@ -184,43 +274,106 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     if (event.key !== 'Escape' || event.defaultPrevented || (event.target as HTMLElement).closest('input, textarea, select')) return;
     goBack();
   };
-  const title = !scope ? '' : scope.kind === 'ward' ? t(scope.id, WARD_NAMES) : TAG_REGISTRY[scope.id]?.label[lang] ?? scope.id;
-  const scopeTotal = !scope ? 0 : scope.kind === 'ward' ? WARD_STATS[scope.id] : tagCounts[scope.id] ?? 0;
-  return <motion.div ref={viewRef} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? {duration:0} : undefined} className="detail-view" inert={!isPresent} onKeyDown={onEscape}>
+  const title = scope ? volumeTitle(scope, lang, t) : '';
+  const backDestination = origin ? volumeTitle(origin, lang, t) : t(navModeLabelKey(mode));
+  const kicker = scope?.kind === 'tag' ? t('scope_all_kyoto') : scope?.kind === 'saved' ? t('saved_kicker') : t('mode_bunko');
+  const scopeTotal = !scope ? 0
+    : scope.kind === 'ward' ? WARD_STATS[scope.id]
+      : scope.kind === 'tag' ? (tagCounts[scope.id] ?? 0)
+        : scope.ids.length;
+  return <motion.div ref={viewRef} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduceMotion ? { duration: 0 } : undefined}
+    className="detail-view" data-scope-kind={scope?.kind} data-header-collapsed={headerCollapsed ? 'true' : 'false'} inert={!isPresent} onKeyDown={onEscape}>
     <div ref={hassoRef} className="volume-hasso" aria-hidden="true" />
-    <header className="detail-header">
+    <header className="detail-header" data-header-collapsed={headerCollapsed ? 'true' : 'false'}>
       <div ref={coverWordsRef} className="volume-cover">
         <div className="detail-topline">
-          <button type="button" className="ui-button back-button" onClick={goBack}><ChevronLeft size={18} />{t('btn_back')}
-            {origin && <span className="back-to">{t(origin.id, WARD_NAMES)}</span>}</button>
-          <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang} />
+          <button type="button" className="ui-button back-button" onClick={goBack}>
+            <ChevronLeft size={18} aria-hidden="true" />{t('btn_back')}
+            <span className="back-to">{backDestination}</span>
+          </button>
+          <span className="detail-compact-title" aria-hidden="true">{title}</span>
+          <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang}
+            savedCount={savedIds.length} savedActive={isSavedVolume} onOpenSaved={openSaved ? () => openSaved() : undefined} />
         </div>
-        <div className="detail-heading">
-          <div><p className="ui-kicker">{scope?.kind === 'tag' ? t('scope_all_kyoto') : t('mode_bunko')}</p>
-            <h2 ref={titleRef} tabIndex={-1}>{title}</h2></div>
-          <CoverArt />
-          <small role="status">{!isLoading && <><strong>{total}</strong>{total !== scopeTotal && ` / ${scopeTotal}`} {t('unit_spot')}</>}</small>
+        <div className="detail-compact-bar" aria-hidden="true">
+          <span className="detail-compact-name">{title}</span>
+          {!isLoading && <small className="detail-compact-count">{total} {t('unit_spot')}</small>}
         </div>
-        <FilterRow className="type-selector" label={t('type_filter')} lang={lang} selection={activeType}>
-          {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
-          {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
-            onClick={() => engine.setActiveType(type)}>
-            <MakieIcon motif={typeMotifs[type] ?? 'all'} />
-            <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>
-          </button>)}
-        </FilterRow>
-        <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
+        <div className="detail-collapsible" onFocus={expandHeader}>
+          <div ref={collapsibleRef} className="detail-collapsible-inner">
+            <div className="detail-heading">
+              <div><p className="ui-kicker">{kicker}</p>
+                <h2 ref={titleRef} tabIndex={-1}>{title}</h2></div>
+              <CoverArt />
+              <small role="status">{!isLoading && <><strong>{total}</strong>{total !== scopeTotal && ` / ${scopeTotal}`} {t('unit_spot')}</>}</small>
+            </div>
+            {isSavedVolume && !isLoading && !savedEmpty && (
+              <div className="saved-route-bar" data-route-truncated={route ? String(route.truncated) : 'false'}
+                data-route-included={route ? route.includedCount : 0}>
+                {route ? (
+                  <a className="ui-button saved-route-button" href={route.url} target="_blank" rel="noopener noreferrer">
+                    <Navigation size={16} aria-hidden="true" />
+                    <span>{t('saved_open_route')}</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  <button type="button" className="ui-button saved-route-button" disabled>
+                    <Navigation size={16} aria-hidden="true" />
+                    <span>{t('saved_open_route')}</span>
+                  </button>
+                )}
+                {route?.truncated && (
+                  <p className="saved-route-note" role="status">
+                    {t('saved_route_truncated')
+                      .replaceAll('{max}', String(GOOGLE_MAPS_MAX_ROUTE_STOPS))
+                      .replace('{total}', String(route.totalCount))}
+                  </p>
+                )}
+                {route && route.includedCount > GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS && (
+                  <p className="saved-route-note" data-route-note="mobile">
+                    {t('saved_route_mobile_note').replace('{n}', String(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS))}
+                  </p>
+                )}
+                {!route && filteredSpots.length === 1 && (
+                  <p className="saved-route-note">
+                    {t('saved_route_min').replace('{min}', String(GOOGLE_MAPS_MIN_ROUTE_STOPS))}
+                  </p>
+                )}
+              </div>
+            )}
+            {!savedEmpty && <>
+              <FilterRow className="type-selector" label={t('type_filter')} lang={lang} selection={activeType}>
+                {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
+                {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}
+                  onClick={() => engine.setActiveType(type)}>
+                  <MakieIcon motif={typeMotifs[type] ?? 'all'} />
+                  <span>{t(type, TYPE_NAMES)}</span><small>{typeCounts[type] || 0}</small>
+                </button>)}
+              </FilterRow>
+              <TagSelector tags={visibleLocalTags} activeTag={activeTag} onSelect={setActiveTag} lang={lang} />
+            </>}
+          </div>
+        </div>
       </div>
     </header>
-    <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`}>
+    <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`} onScroll={handleListScroll}>
       {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>
         : <main className="spot-grid" data-enter={list.animate ? "" : undefined} aria-label={title}>
-          {filteredSpots.slice(0, shown).map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
-            scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag} />)}
-          {!filteredSpots.length && <div className="ui-status" role="status"><Filter size={28} /><p>{t('empty_msg')}</p></div>}
+          {filteredSpots.slice(0, shown).map((spot, index) => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
+            scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag}
+            saved={savedSet.has(spot.id)} onToggleSave={toggleSaved}
+            orderIndex={canReorder ? index : undefined}
+            orderTotal={canReorder ? filteredSpots.length : undefined}
+            onMove={canReorder ? handleMoveSaved : undefined} />)}
+          {!filteredSpots.length && (
+            <div className={`ui-status${savedEmpty ? ' saved-empty' : ''}`} role="status">
+              {savedEmpty ? <Bookmark size={28} aria-hidden="true" /> : <Filter size={28} aria-hidden="true" />}
+              <p>{savedEmpty ? t('saved_empty') : t('empty_msg')}</p>
+            </div>
+          )}
           {shown >= total && total > 0 && <>
             <p className="volume-note">{t('volume_note')}</p>
             <VolumeFoil edge="tail" />

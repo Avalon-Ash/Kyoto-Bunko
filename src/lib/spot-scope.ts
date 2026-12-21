@@ -2,29 +2,57 @@ import type { WardKey } from '../types';
 import { WARD_KEY_LIST } from './ward-keys';
 
 /**
- * What a volume shows: one ward, or one tag across all of Kyoto (ADR 0032). This file is the one place that decides
- * whether a spot is in a volume; useKyotoEngine and its views read these functions and never compare ids themselves.
+ * What a volume shows: one ward, one tag across all of Kyoto (ADR 0032), or the reader's saved itinerary (ADR 0038).
+ * This file is the one place that decides whether a spot is in a volume; useKyotoEngine and its views read these
+ * functions and never compare ids themselves.
  * src/lib/spot-scope.test.ts checks them against the engine's code from before the split, for every ward and tag.
  */
-export type SpotScope = { kind: 'ward'; id: WardKey } | { kind: 'tag'; id: string };
+export type SpotScope =
+  | { kind: 'ward'; id: WardKey }
+  | { kind: 'tag'; id: string }
+  | { kind: 'saved'; ids: readonly string[] };
 
 /** The fields the scope and the filters read; FlatSpot and the schema rows both have them. */
-export interface ScopedSpot { wardId: string; typeId: string; tagIds?: readonly string[] }
+export interface ScopedSpot { id?: string; wardId: string; typeId: string; tagIds?: readonly string[] }
 
 /** The type tab that filters nothing. */
 export const ALL_TYPES = 'T_ALL';
 
-export const inScope = (spot: ScopedSpot, scope: SpotScope): boolean =>
-  scope.kind === 'ward' ? spot.wardId === scope.id : spot.tagIds?.includes(scope.id) ?? false;
+export const inScope = (spot: ScopedSpot, scope: SpotScope): boolean => {
+  if (scope.kind === 'ward') return spot.wardId === scope.id;
+  if (scope.kind === 'tag') return spot.tagIds?.includes(scope.id) ?? false;
+  return Boolean(spot.id && scope.ids.includes(spot.id));
+};
 
-export const sameScope = (a: SpotScope | null, b: SpotScope | null): boolean =>
-  a === b || (a !== null && b !== null && a.kind === b.kind && a.id === b.id);
+export const sameScope = (a: SpotScope | null, b: SpotScope | null): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'saved') return true;
+  return a.id === (b as { id: string }).id;
+};
 
 /** A key that changes exactly when the scope does, for effects and React keys. */
-export const scopeKey = (scope: SpotScope | null): string => scope ? `${scope.kind}:${scope.id}` : '';
+export const scopeKey = (scope: SpotScope | null): string => {
+  if (!scope) return '';
+  if (scope.kind === 'saved') return 'saved';
+  return `${scope.kind}:${scope.id}`;
+};
 
-/** The wards whose spot files a scope needs: its own ward, or every ward for a tag. */
-export const wardsToLoad = (scope: SpotScope): readonly WardKey[] => scope.kind === 'ward' ? [scope.id] : WARD_KEY_LIST;
+/** The wards whose spot files a scope needs: its own ward, every ward for a tag/non-empty saved list, or none when empty. */
+export const wardsToLoad = (scope: SpotScope): readonly WardKey[] => {
+  if (scope.kind === 'ward') return [scope.id];
+  if (scope.kind === 'saved' && scope.ids.length === 0) return [];
+  return WARD_KEY_LIST;
+};
+
+/** Orders spots in the saved itinerary strictly by their position in `savedIds`. */
+export function orderSavedSpots<S extends { id: string }>(spots: readonly S[], savedIds: readonly string[]): S[] {
+  const rank = new Map<string, number>();
+  savedIds.forEach((id, index) => {
+    if (!rank.has(id)) rank.set(id, index);
+  });
+  return [...spots].sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+}
 
 /** The spots in scope that pass the type tab and the tag chip (unsorted). */
 export function filterSpots<S extends ScopedSpot>(spots: readonly S[], scope: SpotScope, type: string, tag: string | null): S[] {

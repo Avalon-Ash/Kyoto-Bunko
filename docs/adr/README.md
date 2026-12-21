@@ -107,3 +107,4 @@
 - [0035 盤上的造形取自生成圖的高度與法線，材質與動作仍由盤面決定](0035-plate-forms-from-generated-relief-maps.md)：站著的東西都是 `reliefs.js` 的浮雕件，由 `build-reliefs.py` 烘成每區一張圖集；材質只讀 `mat.js`，山與霞是貼平的粉（取代 0031）。
 - [0036 從盒裡飛出的卷用盒子自己畫的那一支](0036-the-roll-leaves-the-box-in-its-own-picture.md)：開卷時剪下文箱畫面裡的中卷，由 `unroll.ts` 轉平、放大、讓給尾軸；修訂 0033 的紙帶與夜間象牙色紙層。
 - [0037 地圖群聚排不下時在螢幕空間合併，標記不離錨點超過一個印高](0037-crowded-map-clusters-merge-in-screen-space.md)：`placeMapLabels` 只在 `MAP_FULL_MAX_SHIFT` 內避讓，排不下的群聚由 `map-merge.ts` 合併成合計印（位置是螢幕重心，不是座標），點了放大拆開；地標讓位（補充 0004）。
+- [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）。

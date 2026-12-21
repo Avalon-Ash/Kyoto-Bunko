@@ -84,6 +84,9 @@
 .app-brand p { display:none; margin:2px 0 0; font-size:12px; letter-spacing:.09em; color:var(--entry-muted); }
 .app-seal { display:grid; place-items:center; width:27px; height:31px; border:1px solid var(--seal-paper); outline:1px solid var(--seal-ink); border-radius:2px; background:var(--seal-ink); color:var(--seal-paper); font:600 18px var(--title-font); transform:rotate(-3deg); }
 .bunko-tools .ui-button { border-color:transparent; background:transparent; padding:0 6px; }
+.bunko-tools .saved-tool-button { gap:3px; padding:0 7px; }
+.bunko-tools .saved-tool-count { font:600 12px/1 var(--font-numeric); color:var(--hira-gold); }
+.bunko-tools .saved-tool-button[data-saved-count="0"] .saved-tool-count { color:var(--entry-muted); font-weight:400; }
 .bunko-tools .ui-button:last-child { position:relative; padding-inline:12px 4px; letter-spacing:.05em; }
 .bunko-tools .ui-button:last-child::before { content:""; position:absolute; left:0; height:18px; border-left:1px solid var(--entry-line); }
 .bunko-tools .ui-button:hover, .bunko-tools .ui-button[aria-pressed=true] { background:var(--entry-selected); color:var(--hira-gold); }
@@ -102,8 +105,23 @@
 @media (hover:hover) {
   :is(.mode-tabs,.view-switch,.filter-strip,.seasonal-filters) button:hover { background:var(--entry-selected); color:var(--entry-ink); }
 }
-@media (max-width:350px) {
+@media (max-width:420px) {
+  .bunko-tools { gap:2px; }
+  .bunko-tools .ui-button:last-child { padding-inline:8px 2px; }
+}
+/* The saved button takes 44px (touch target) from the masthead. Keep the title on one line beside the four tools:
+   tighten the brand from 385px down, and drop the seal from 370px down (it used to go at 350px). */
+@media (max-width:385px) {
+  .app-brand { gap:6px; }
+  .app-brand h1 { font-size:17px; }
+}
+@media (max-width:340px) {
+  .app-brand h1 { font-size:15px; letter-spacing:.03em; }
+}
+@media (max-width:370px) {
   .app-seal { display:none; }
+}
+@media (max-width:350px) {
   .mode-tabs button { gap:4px; font-size:13px; }
 }
 @media (min-width:940px) {
@@ -267,8 +285,26 @@
 .volume-cover .cover-art { position:static; flex:0 1 300px; min-width:0; align-self:end; height:auto; }
 .detail-topline, .detail-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-inline:var(--page-gutter); }
 .detail-topline { padding-top:5px; }
-.back-button { border-color:transparent; padding-inline:0 6px; gap:2px; font-size:14px; }
-.back-to { margin-left:.25em; }
+.back-button { border-color:transparent; padding-inline:0 6px; gap:2px; font-size:14px; min-width:0; }
+.back-button svg { flex-shrink:0; }
+.back-to { margin-left:.25em; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.detail-compact-title { display:none; }
+/* The compact bar opens on the same clock as .detail-collapsible closes, so the header height only ever moves one way
+   (showing the bar at once made the header 27px taller for one frame). */
+.detail-compact-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:0fr; align-items:baseline; gap:0 8px; padding:0 var(--page-gutter); opacity:0; transition:grid-template-rows .2s ease, padding-bottom .2s ease, opacity .15s ease; }
+.detail-compact-bar>* { min-height:0; overflow:hidden; }
+.detail-header[data-header-collapsed="true"] .detail-compact-bar { grid-template-rows:1fr; padding-bottom:6px; opacity:1; }
+.detail-compact-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 15px/1.4 var(--title-font); letter-spacing:.06em; color:var(--entry-ink); }
+.detail-compact-count { flex-shrink:0; font:12px var(--font-numeric); color:var(--entry-muted); }
+.detail-collapsible { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .2s ease, opacity .15s ease; }
+.detail-collapsible-inner { overflow:hidden; min-height:0; }
+.detail-header[data-header-collapsed="true"] .detail-collapsible { grid-template-rows:0fr; opacity:0; }
+.saved-route-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px var(--page-gutter); border-bottom:1px solid var(--entry-line); }
+.saved-route-button { border-color:var(--volume-cover-rule); color:var(--volume-gold-ink); text-decoration:none; font-weight:600; }
+.saved-route-button:hover:not(:disabled) { background:var(--entry-selected); border-color:var(--volume-gold-ink); }
+.saved-route-note { margin:0; font-size:12px; line-height:1.5; color:var(--entry-muted); }
+.saved-route-bar[data-route-truncated="true"] .saved-route-note { color:var(--volume-accent-ink); }
+.saved-empty p { max-width:34ch; margin:0; line-height:1.8; }
 .detail-heading { border-bottom:1px solid var(--entry-line); padding-block:3px; gap:12px; }
 .detail-heading>div { flex-shrink:0; max-width:calc(100% - 90px); display:flex; align-items:center; gap:12px; }
 .detail-heading .ui-kicker { margin:0; border:1px solid currentColor; padding:3px 6px; font:600 11px var(--title-font); letter-spacing:.1em; color:var(--volume-accent-ink); white-space:nowrap; }
@@ -328,6 +364,8 @@
 .spot-grid>.spot-entry { --hira-gold:var(--volume-gold-ink); border-bottom-color:var(--volume-card-rule); }
 .spot-entry>* { grid-column:1/-1; }
 .spot-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:var(--entry-muted); }
+.spot-place { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.spot-order-badge { display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--hira-gold); border-radius:3px; color:var(--hira-gold); font:600 11px/1.4 var(--font-numeric); letter-spacing:.04em; }
 .spot-meta small { font:10px var(--font-numeric); letter-spacing:.05em; white-space:nowrap; }
 .spot-entry h3 { grid-column:1; display:flex; align-items:start; gap:10px; margin:6px 0; font:600 20px/1.55 var(--title-font); letter-spacing:.04em; overflow-wrap:anywhere; }
 /* CardFontWarmup: laid out, never painted or seen; the narrow width only bounds the layout. */
@@ -341,11 +379,17 @@
 .spot-tags>button:hover::before, .spot-tags>button[data-active=true]::before { border-color:currentColor; background:var(--entry-selected); }
 .spot-tags .spot-kind, .spot-tags>button:hover, .spot-tags [data-active=true] { color:var(--hira-gold); }
 .spot-tags .reservation { color:var(--entry-accent); }
-.spot-navigation { grid-column:2; grid-row:2; align-self:center; display:flex; align-items:center; justify-content:center; gap:4px; min-width:44px; min-height:44px; padding:0 8px; color:var(--hira-gold); border:1px solid var(--entry-line); border-radius:4px; font-size:13px; text-decoration:none; }
+.spot-actions { grid-column:2; grid-row:2; align-self:center; display:flex; align-items:center; gap:6px; }
+.spot-save-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:0; border:1px solid var(--entry-line); border-radius:4px; background:transparent; color:var(--entry-muted); }
+.spot-save-button:hover { background:var(--entry-selected); border-color:var(--hira-gold); color:var(--hira-gold); }
+.spot-save-button[aria-pressed="true"] { border-color:var(--hira-gold); background:var(--entry-selected); color:var(--hira-gold); }
+.spot-navigation { display:flex; align-items:center; justify-content:center; gap:4px; min-width:44px; min-height:44px; padding:0 8px; color:var(--hira-gold); border:1px solid var(--entry-line); border-radius:4px; font-size:13px; text-decoration:none; }
 /* The label stays for screen readers; on screen the map icon and the arrow carry it. */
 .spot-navigation .nav-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .spot-navigation .hira-icon { width:21px; height:21px; }
 .spot-navigation:hover { background:var(--entry-selected); }
+.spot-order-controls { display:flex; align-items:center; gap:8px; margin-top:10px; }
+.spot-move-button { min-height:44px; padding:6px 12px; font-size:13px; }
 
 /* Card gloss and tilt (R8). Position comes from CSS variables that SpotCard writes on pointer events only;
    the gloss is a soft pool of the gold token behind the text, never a bright spot. Reduced motion never sets the
@@ -405,6 +449,9 @@
   .kyoto-app { --page-gutter:32px; --spot-card-inset:20px; }
   .seasonal-results { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .detail-topline { padding-top:12px; }
+  .detail-header[data-header-collapsed="true"] .detail-topline { padding-bottom:6px; }
+  .detail-compact-bar { display:none; }
+  .detail-header[data-header-collapsed="true"] .detail-compact-title { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font:600 17px/1.4 var(--title-font); letter-spacing:.08em; color:var(--entry-ink); }
   .detail-heading { padding-block:0; }
   .detail-heading h2 { font-size:32px; }
   .detail-heading strong { font-size:23px; }
