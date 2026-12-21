@@ -14,7 +14,7 @@ import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
 import { ALL_TYPES, scopeKey, type SpotScope } from '../lib/spot-scope';
 import { DEFAULT_NAV_MODE, navModeLabelKey } from '../lib/nav-modes';
-import { buildGoogleMapsRoute, GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MIN_ROUTE_STOPS } from '../lib/google-maps';
+import { buildGoogleMapsRoute, GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MIN_ROUTE_STOPS, GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS } from '../lib/google-maps';
 import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, type HeaderScrollState } from '../lib/header-collapse';
 import type { Lang } from '../types';
 
@@ -327,6 +327,11 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
                     {t('saved_route_truncated')
                       .replaceAll('{max}', String(GOOGLE_MAPS_MAX_ROUTE_STOPS))
                       .replace('{total}', String(route.totalCount))}
+                  </p>
+                )}
+                {route && route.includedCount > GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS && (
+                  <p className="saved-route-note" data-route-note="mobile">
+                    {t('saved_route_mobile_note').replace('{n}', String(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS))}
                   </p>
                 )}
                 {!route && filteredSpots.length === 1 && (

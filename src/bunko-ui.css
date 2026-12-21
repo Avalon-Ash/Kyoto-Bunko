@@ -122,7 +122,6 @@
   .app-seal { display:none; }
 }
 @media (max-width:350px) {
-  .app-seal { display:none; }
   .mode-tabs button { gap:4px; font-size:13px; }
 }
 @media (min-width:940px) {
@@ -290,8 +289,11 @@
 .back-button svg { flex-shrink:0; }
 .back-to { margin-left:.25em; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .detail-compact-title { display:none; }
-.detail-compact-bar { display:none; align-items:baseline; justify-content:space-between; gap:8px; padding:0 var(--page-gutter) 6px; }
-.detail-header[data-header-collapsed="true"] .detail-compact-bar { display:flex; }
+/* The compact bar opens on the same clock as .detail-collapsible closes, so the header height only ever moves one way
+   (showing the bar at once made the header 27px taller for one frame). */
+.detail-compact-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:0fr; align-items:baseline; gap:0 8px; padding:0 var(--page-gutter); opacity:0; transition:grid-template-rows .2s ease, padding-bottom .2s ease, opacity .15s ease; }
+.detail-compact-bar>* { min-height:0; overflow:hidden; }
+.detail-header[data-header-collapsed="true"] .detail-compact-bar { grid-template-rows:1fr; padding-bottom:6px; opacity:1; }
 .detail-compact-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 15px/1.4 var(--title-font); letter-spacing:.06em; color:var(--entry-ink); }
 .detail-compact-count { flex-shrink:0; font:12px var(--font-numeric); color:var(--entry-muted); }
 .detail-collapsible { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .2s ease, opacity .15s ease; }
@@ -448,7 +450,7 @@
   .seasonal-results { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .detail-topline { padding-top:12px; }
   .detail-header[data-header-collapsed="true"] .detail-topline { padding-bottom:6px; }
-  .detail-header[data-header-collapsed="true"] .detail-compact-bar { display:none; }
+  .detail-compact-bar { display:none; }
   .detail-header[data-header-collapsed="true"] .detail-compact-title { display:block; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font:600 17px/1.4 var(--title-font); letter-spacing:.08em; color:var(--entry-ink); }
   .detail-heading { padding-block:0; }
   .detail-heading h2 { font-size:32px; }

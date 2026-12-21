@@ -98,7 +98,8 @@ export const UI_DICT: Record<string, I18nText> = {
   saved_order_label: { zh: "第 {n} 站", ja: "{n} 番目" },
   saved_open_route: { zh: "開路線（Google Maps）", ja: "ルートを開く（Google Maps）" },
   saved_route_min: { zh: "至少收藏 {min} 處即可開啟多站路線。", ja: "{min} 件以上保存すると複数地点のルートを開けます。" },
-  saved_route_truncated: { zh: "Google 地圖單次路線上限為前 {max} 站，本次將帶入前 {max} 站（共 {total} 處）。", ja: "Google マップの経路は最大 {max} 地点までです。先頭 {max} 件を開きます（全 {total} 件）。" },
+  saved_route_truncated: { zh: "Google 地圖一次最多 {max} 站，這次只帶入前 {max} 站（共 {total} 處）。", ja: "Google マップの経路は最大 {max} 地点までです。先頭 {max} 件を開きます（全 {total} 件）。" },
+  saved_route_mobile_note: { zh: "手機瀏覽器（未裝 Google 地圖 App）最多只帶 {n} 站。", ja: "スマホのブラウザ（Google マップアプリなし）では {n} 地点までです。" },
 };
 
 /** Pure lookup shared by the engine's `t` and components that only receive `lang`. */

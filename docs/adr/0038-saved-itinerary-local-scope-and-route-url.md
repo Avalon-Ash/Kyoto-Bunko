@@ -23,7 +23,7 @@
 
 - 不需帳號、後端或新 npm 依賴即可跨頁保存行程，儲存不可用時僅退化為本次工作階段有效。
 - 單點搜尋與多站路線的括號剝除、先斗町特例與跨市地名規則永不失步；`src/lib/saved-spots.test.ts`、`src/lib/google-maps.test.ts`、`src/lib/spot-scope.test.ts` 與 `scripts/location-navigation.test.mjs` 守門。
-- Google Maps URLs 在手機瀏覽器未開啟原生 App 時僅支援 3 個中途點，常數採跨平台 App／桌機的 9 個中途點上限並於程式註明官方文件出處。
+- Google Maps URLs 在手機瀏覽器未開啟原生 App 時僅支援 3 個中途點，常數採跨平台 App／桌機的 9 個中途點上限並於程式註明官方文件出處；超過手機瀏覽器收得下的站數（`GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS`）時畫面多一句提示，不默默截掉。
 
 ## 證據
 

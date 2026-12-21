@@ -4,6 +4,8 @@ import {
   GOOGLE_MAPS_MAX_ROUTE_STOPS,
   GOOGLE_MAPS_MAX_WAYPOINTS,
   GOOGLE_MAPS_MIN_ROUTE_STOPS,
+  GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS,
+  GOOGLE_MAPS_MOBILE_BROWSER_MAX_WAYPOINTS,
   buildGoogleMapsRoute,
   buildGoogleMapsUrl,
   buildSpotMapsQueryParts,
@@ -55,6 +57,8 @@ test('buildGoogleMapsRoute returns null below minimum stops and omits waypoints 
 
 test('buildGoogleMapsRoute caps stops at GOOGLE_MAPS_MAX_ROUTE_STOPS and reports truncation', () => {
   assert.equal(GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MAX_WAYPOINTS + 2);
+  assert.equal(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS, GOOGLE_MAPS_MOBILE_BROWSER_MAX_WAYPOINTS + 2);
+  assert.ok(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS < GOOGLE_MAPS_MAX_ROUTE_STOPS);
   const many = Array.from({ length: GOOGLE_MAPS_MAX_ROUTE_STOPS + 3 }, (_, i) => spot(`名所${i + 1}`, 'W_SAKYO'));
 
   const exact = buildGoogleMapsRoute(many.slice(0, GOOGLE_MAPS_MAX_ROUTE_STOPS));

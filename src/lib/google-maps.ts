@@ -15,9 +15,14 @@ const STANDALONE_NAMES = ['先斗町公園', '嵐山', '祇園', '哲学の道',
  * Maximum intermediate `waypoints` supported by Google Maps Directions URLs on desktop and native Maps apps.
  * Source: Google Maps Platform — Maps URLs (Directions action), verified 2026-12-21:
  * https://developers.google.com/maps/documentation/urls/get-started#directions-action
- * ("The maximum number of waypoints allowed is 3 on a mobile browser, and 9 on other platforms.")
+ * ("The number of waypoints allowed varies by the platform where the link opens, with up to three waypoints
+ * supported on mobile browsers, and a maximum of nine waypoints supported otherwise.")
  */
 export const GOOGLE_MAPS_MAX_WAYPOINTS = 9;
+/** Waypoints a phone browser accepts when the link does not open in the Google Maps app (same source sentence). */
+export const GOOGLE_MAPS_MOBILE_BROWSER_MAX_WAYPOINTS = 3;
+/** Total stops in a phone browser: origin + GOOGLE_MAPS_MOBILE_BROWSER_MAX_WAYPOINTS + destination. */
+export const GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS = GOOGLE_MAPS_MOBILE_BROWSER_MAX_WAYPOINTS + 2;
 /** Total stops per Directions URL: origin + GOOGLE_MAPS_MAX_WAYPOINTS + destination. */
 export const GOOGLE_MAPS_MAX_ROUTE_STOPS = GOOGLE_MAPS_MAX_WAYPOINTS + 2;
 /** Minimum stops required to build a multi-stop route (origin + destination). */
