@@ -428,7 +428,7 @@ void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
 }`;
 
 /**
- * The powder-density field (docs/MAKIE_GROUND_PLAN.md D3): the ground's nashiji is denser near mist, banks, rocks,
+ * The powder-density field (docs/archive/2026-12-21-MAKIE_GROUND_PLAN.md D3): the ground's nashiji is denser near mist, banks, rocks,
  * buildings and water and thinner in the open, and the two meet without an edge.
  *   width     texels across the baked field (plate is 720 wide); small is enough, it is smooth
  *   falloff   plate units from a heavy part at which the extra density has faded out

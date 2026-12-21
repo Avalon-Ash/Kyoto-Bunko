@@ -5,7 +5,7 @@
 
 ## 背景
 
-景點卡片與地圖叢集面板皆需提供開啟 Google Maps 定位的功能，同時全庫多數景點未存經緯度，且包含英文／羅馬字 ACG 景點、帶括號消歧義名稱與跨市景點。括號消歧義規則（D2）於 2026-10-15 決定（`docs/PLAN.md` §1），跨市地域規則於 2026-11-04 補入（T4.2），本檔取初始規則決定日 2026-10-15。
+景點卡片與地圖叢集面板皆需提供開啟 Google Maps 定位的功能，同時全庫多數景點未存經緯度，且包含英文／羅馬字 ACG 景點、帶括號消歧義名稱與跨市景點。括號消歧義規則（D2）於 2026-10-15 決定（`docs/archive/2026-12-21-PLAN.md` §1），跨市地域規則於 2026-11-04 補入（T4.2），本檔取初始規則決定日 2026-10-15。
 
 ## 決定
 
@@ -21,7 +21,7 @@
 
 - 使用 `maps/dir/` 點對點導航端點（`docs/DEVELOPMENT.md` Query Assembly System、`src/components/SpotCard.tsx`）。
 - 在 Schema 內維護獨立的 `mapQuery` 欄位：已廢除，違反結構與文字分離原則（`AGENTS.md` §2、`src/types.ts`）。
-- D2 方案 B（逐筆移除 51 筆 JA name 的括號附註）：會導致 ACG 重複景點變成同名而放棄，改由 `buildGoogleMapsUrl` 剝除括號並移除驗證器對括號的警告（`docs/PLAN.md` §1 D2）。
+- D2 方案 B（逐筆移除 51 筆 JA name 的括號附註）：會導致 ACG 重複景點變成同名而放棄，改由 `buildGoogleMapsUrl` 剝除括號並移除驗證器對括號的警告（`docs/archive/2026-12-21-PLAN.md` §1 D2）。
 
 ## 後果
 
@@ -32,7 +32,7 @@
 
 - `AGENTS.md`（§2 專案不變條件）
 - `docs/DEVELOPMENT.md`（Query Assembly System；資料錄入規範 §3）
-- `docs/PLAN.md`（§1 D2；Phase 4 T4.2）
+- `docs/archive/2026-12-21-PLAN.md`（§1 D2；Phase 4 T4.2）
 - `src/components/SpotCard.tsx`、`src/data/spots-loader.ts`、`src/data/municipalities.ts`
 - `scripts/location-navigation.test.mjs`
 

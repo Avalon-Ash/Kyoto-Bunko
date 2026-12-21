@@ -5,7 +5,7 @@
 
 ## 背景
 
-專案前端以靜態網站部署於 GitHub Pages，在 Phase 4 文庫浮雕盤與 UI 翻新規劃階段，需要控制打包體積並避免引入與現有座標及鉸鏈運動生命週期不一致的外部 3D 引擎。此規則載於 `AGENTS.md` §2 與 `docs/UI_RENEWAL_ARCHITECTURE.md` §8（2026-11-11），並於 2026-11-14 `docs/MAKIE_REBUILD_PLAN.md` §3 評估後再次維持；本檔取最早載明此限制的文件日期 2026-11-11。
+專案前端以靜態網站部署於 GitHub Pages，在 Phase 4 文庫浮雕盤與 UI 翻新規劃階段，需要控制打包體積並避免引入與現有座標及鉸鏈運動生命週期不一致的外部 3D 引擎。此規則載於 `AGENTS.md` §2 與 `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §8（2026-11-11），並於 2026-11-14 `docs/archive/2026-12-21-MAKIE_REBUILD_PLAN.md` §3 評估後再次維持；本檔取最早載明此限制的文件日期 2026-11-11。
 
 ## 決定
 
@@ -15,7 +15,7 @@
 
 ## 放棄的做法
 
-- 僅引入 three.js 幾何產生器（`ExtrudeGeometry`、`LatheGeometry`、`TubeGeometry`）輸出至現有 WebGL2 buffer：在 2026-11-14 評估中，因須連帶引入 `BufferGeometry`、曲線與三角化模組，仍需自行處理 XY→XZ 轉軸、owner 歸屬與本案鉸鏈運動，當時選擇零新依賴並以有限範圍自寫幾何取代（`docs/MAKIE_REBUILD_PLAN.md` §3）。
+- 僅引入 three.js 幾何產生器（`ExtrudeGeometry`、`LatheGeometry`、`TubeGeometry`）輸出至現有 WebGL2 buffer：在 2026-11-14 評估中，因須連帶引入 `BufferGeometry`、曲線與三角化模組，仍需自行處理 XY→XZ 轉軸、owner 歸屬與本案鉸鏈運動，當時選擇零新依賴並以有限範圍自寫幾何取代（`docs/archive/2026-12-21-MAKIE_REBUILD_PLAN.md` §3）。
 
 ## 後果
 
@@ -25,7 +25,7 @@
 ## 證據
 
 - `AGENTS.md`（§2 專案不變條件）
-- `docs/UI_RENEWAL_ARCHITECTURE.md`（§8 不做的事）
-- `docs/MAKIE_PLATE_HANDOFF.md`（§4 架構）
-- `docs/MAKIE_REBUILD_PLAN.md`（§3 three.js 評估）
+- `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`（§8 不做的事）
+- `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md`（§4 架構）
+- `docs/archive/2026-12-21-MAKIE_REBUILD_PLAN.md`（§3 three.js 評估）
 

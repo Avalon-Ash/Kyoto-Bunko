@@ -9,6 +9,8 @@
 ### 最近做完的（都已上線，使用者看過圖後同意）
 | 日期 | 做了什麼 | 細節 |
 |---|---|---|
+| 12-21 | issue 2 的兩個 P1 上線：收藏行程「栞」（卡片書籤鈕、工具列入口、上下移順序、Google 地圖多站路線、存瀏覽器本機）；卷的清單往下捲收起標題與篩選列、返回鈕寫出去向。已在 issue 2 留言回報 | [ADR 0038](adr/0038-saved-itinerary-local-scope-and-route-url.md)；Neon high 寫、主席審，量具 `.shots/issue2/collapse-check.mjs`（本機） |
+| 12-21 | 十份 11 月的規劃文件搬進 `archive/`（檔名加 `2026-12-21-`），引用全部改到新路徑；`AGENTS.md` 開工入口不再點名 `PLAN` | [封存索引](archive/README.md)；盤點由 Helium 做 |
 | 12-21 | README 八張截圖與 OG 圖重拍（`scripts/readme-shots.mjs` 現在八張都拍）；落後的文件對齊現況（三語 README、`PRODUCT_STATE.md`、`DEVELOPMENT.md`、`DECISIONS.md`、`AGENT_EXECUTION_PLAN.md`、ADR 索引） | 盤點由 Helium 做、主席抽查 |
 | 12-21 | issue 2 的地圖 P0：群聚排不下才合併成合計印，點了放大拆開；標記離錨點不超過 70px | [ADR 0037](adr/0037-crowded-map-clusters-merge-in-screen-space.md) |
 | 12-20 | 梨子地的金粉有大小與形狀：細中大三種片，加約四分之一小圓粒 | [研究與結果](plans/2026-12-19-nashiji-grain.md) |
@@ -28,11 +30,11 @@
 - 11-16 之後的畫面沒有人在手機實機看過；沒量 Safari、Firefox。新盤面沒有第二家審過圖。
 - 左京「大」字偏小、草叢偏小、建築窗格偏碎、西京燈籠與窗板交界有鋸齒：使用者看過後接受，沒要求修。
 - 開蓋到展卷的連續感，盲評 R6 仍是 2 分（滿分 5）。試過的做法與評語在封存檔。
-- 12-21 文件更新：效能數字（冷編譯、冷快取秒數）沒重測，只標了基準日期；`docs/` 根目錄 11 月的規劃文件沒盤點（見下面要回答的）。
+- 12-21 文件更新：效能數字（冷編譯、冷快取秒數）沒重測，只標了基準日期。封存的十份規劃裡「只記在那裡、還有效」的內容列在 [封存索引](archive/README.md)，出自 Helium 的盤點，主席沒有逐條複核。
+- 收藏行程與頁首收合（12-21）：沒有人在手機實機看過，沒量 Firefox、Safari。Google 地圖在手機瀏覽器（沒裝 App）只收 3 個中途點，超過 5 站時畫面有一句提示。為了讓首頁標題維持一行，351～370px 寬的手機不再顯示「京」字印章（使用者 12-21 同意）。
 
 ## 要使用者回答的
-- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 剩下的 P1、P2：使用者 12-21 選了做「收藏行程」與「清單遮擋」，「分享網址」「換函縮放」這輪不做。使用者在第二張卡片定了做法（全採建議）：收藏存瀏覽器本機，可排序、開 Google 地圖多站路線，不做帳號、分天、分享網址，入口是工具列一顆按鈕、不加首頁第四個分頁；清單遮擋只修「往下捲收起標題與篩選列」「返回鈕寫出去向」兩項。12-21 已實作（[ADR 0038](adr/0038-saved-itinerary-local-scope-and-route-url.md)；Neon high 寫、主席審與畫面驗收），分支 `feat/issue2-saved-list`，合併與 push 等使用者同意；卷名暫定「栞」等使用者看圖定。已知：Google 地圖在手機瀏覽器（沒裝 App）只收 3 個中途點，程式用的上限是其他平台的 9 個，超過 5 站時畫面多一句提示；為了讓首頁標題維持一行，351～370px 寬的手機不再顯示「京」字印章（原本 350px 以下才收）。頁首收合用無頭 Chrome 真實滾輪量過（375×667，高度單調、不抖動；量具 `.shots/issue2/collapse-check.mjs`，本機未提交），沒有人在手機實機看過。兩個 P0 在 12-20～21 處理完（地圖見 ADR 0037；篩選列全黑重現不了，使用者決定先關）。
-- `docs/` 根目錄 11 月的 `MAKIE_*.md`、`PLAN.md`、`SEASONAL_PLAN.md`、`UI_RENEWAL_*.md` 在 12-21 的文件更新沒有盤點：要更新還是封存（`AGENTS.md` §1 還點名讀 `PLAN.md`）。
+- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著：剩 P2（換函與縮放），以及 P1 裡這輪沒做的（可分享的狀態網址、搜尋、歲時記連到景點、底部卷軸切字、來源卡片排第一）。使用者還沒說要不要排。
 
 ## 怎麼開工
 ```powershell

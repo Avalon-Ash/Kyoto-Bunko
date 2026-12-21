@@ -6,8 +6,8 @@
 |---|---|
 | `記:<名>` | Kyoto 專案記憶 `C:\Users\xino_\.claude\projects\C--Git-Kyoto-Bunko\memory\<名>.md` |
 | `案:<名> §x` | `C:\Git\Kyoto-Bunko\docs\plans\` 的開案書：`2026-11-16-<名>.md`，`finish` 是 `2026-11-17-finish.md` |
-| `MTP §x` | `C:\Git\Kyoto-Bunko\docs\MAKIE_THREE_PLAN.md` |
-| `MCP §x` | `C:\Git\Kyoto-Bunko\docs\MAKIE_COMPOSITION_PLAN.md` |
+| `MTP §x` | `C:\Git\Kyoto-Bunko\docs\archive\2026-12-21-MAKIE_THREE_PLAN.md` |
+| `MCP §x` | `C:\Git\Kyoto-Bunko\docs\archive\2026-12-21-MAKIE_COMPOSITION_PLAN.md` |
 | `HO §x` | `C:\Git\Kyoto-Bunko\docs\HANDOFF.md` |
 | 【原話】 | 使用者說的（原話或原話大意，開案書裡有原句） |
 | 【文獻】 | 查到的公開來源（下面 §2） |

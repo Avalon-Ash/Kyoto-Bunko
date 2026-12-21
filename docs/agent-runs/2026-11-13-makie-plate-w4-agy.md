@@ -1,6 +1,6 @@
 # 蒔繪浮雕盤 W4 補驗報告（agy）
 
-- **任務／PLAN ID**：`docs/MAKIE_PLATE_HANDOFF.md` §8.4 W4
+- **任務／PLAN ID**：`docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8.4 W4
 - **狀態**：完成（僅驗收，未修改原始碼／測試／`scripts/`）
 - **請求模型／強度**：`gemini-4-hydrogen-high`（實際環境設定：`Gemini 4 Hydrogen (High)`）
 - **工作區／base SHA**：`C:\Git\_wt_kyoto_w4`（`9b2c31b`）
@@ -149,7 +149,7 @@
 
 ## 6. 未驗清單與原因
 
-1. **`open` 之南、右京、西京、山科四區**：本輪派工單指定補驗伏見、東山、北、上京、左京、中京、下京其餘七區（前四區依 `MAKIE_PLATE_HANDOFF.md` §7 已於前輪驗過，且該四區在本次 `reduced` 情境仍有開蓋／Esc 實測）。
+1. **`open` 之南、右京、西京、山科四區**：本輪派工單指定補驗伏見、東山、北、上京、左京、中京、下京其餘七區（前四區依 `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §7 已於前輪驗過，且該四區在本次 `reduced` 情境仍有開蓋／Esc 實測）。
 2. **`focus` 之南區以外十區**：焦點框 CSS（`bunko.css` `.bunko canvas:focus-visible`）為共用的 `#scene` 與 `#stage`，派工單指定於首頁預設南區分別於 1440×900 與 375×812 驗收。
 3. **`nowebgl` 之南區以外十區**：WebGL 不可用之錯誤處理發生於 `createRenderer` 初始化階段，各區共用同一入口；未逐一切換十一區。
 4. **`swipe` 之其他十區／向南以外方向／高幀率 50 ms 實拍間隔**：

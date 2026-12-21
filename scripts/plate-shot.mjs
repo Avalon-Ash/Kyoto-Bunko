@@ -1,7 +1,7 @@
 // Screenshots of the makie plate through headless Chrome over the DevTools protocol; no Playwright needed.
 // Usage: node scripts/plate-shot.mjs <outDir> <job> [job…]   (the dev server must be on 127.0.0.1:3000)
 // job = name:steps:theme:WxH:zoom:fx,fy   steps: signed cabinet steps from the starting ward, or a ward name (kita, KITA, W_KITA); theme: night|day, plus "-still"
-// to press pause first; zoom 1..3; fx,fy: where the light rests, as fractions of the canvas. See docs/MAKIE_PLATE_HANDOFF.md §7.
+// to press pause first; zoom 1..3; fx,fy: where the light rests, as fractions of the canvas. See docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md §7.
 // PLATE_SHOT_QUERY=?plate=static node scripts/plate-shot.mjs …  shoots the still-picture fallback instead of three.js.
 // PLATE_TONE=1 also prints each shot's tone over the lid's own pixels (three.js only): luminance percentiles, median
 // saturation, and the share of bright and dark pixels, all in percent. docs/plans/2026-11-16-patina.md §5 uses them.

@@ -30,7 +30,7 @@
 ## 證據
 
 - `docs/HANDOFF.md`（§2、§5）
-- `docs/MAKIE_THREE_PLAN.md`（§2a 設計語言）
+- `docs/archive/2026-12-21-MAKIE_THREE_PLAN.md`（§2a 設計語言）
 - `docs/plans/2026-11-16-technique-stack.md`（§2.3、§4）
 - `docs/plans/2026-11-16-coat.md`（§1、§3、§7.4）
 - `docs/plans/2026-11-16-ground-tone.md`（§2–§3）

@@ -1,6 +1,6 @@
 // The box of a makie plate: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls,
 // ring fittings and the ground shadow underlay, as one vertex list (10 floats per vertex: position, normal, uv, material, part).
-// three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/MAKIE_THREE_PLAN.md.
+// three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/archive/2026-12-21-MAKIE_THREE_PLAN.md.
 import {normalize} from '../geometry.js';
 import {LID} from './lid.js';
 import {VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';

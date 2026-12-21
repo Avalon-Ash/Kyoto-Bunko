@@ -1,7 +1,9 @@
+> 封存 2026-12-21：11 月的規劃原文，任務已完成或被後來的決定取代，不是現行規則（連結以原位置 `docs/` 為準）。現況看 `../HANDOFF.md`，有效的決策看 `../adr/`。
+
 # UI 翻新・架構文件（靜）
 
 > 2026-11-11 現況：P0 token、P1、P3 已完成；2026-11-11 UX 統一完成部分 P4；P2 與彈簧未做。給主代理拆包、派給 Gemini CLI（agy）長線執行用。
-> 配套文件：`docs/UI_RENEWAL_PLAN.md`（總計畫與 FeralUI 萃取）、`docs/UI_RENEWAL_ART.md`（美術需求，視覺判斷以它為準）。
+> 配套文件：`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md`（總計畫與 FeralUI 萃取）、`docs/UI_RENEWAL_ART.md`（美術需求，視覺判斷以它為準）。
 > 合約以 `AGENTS.md` 為最高位階；本檔只補這次翻新的架構邊界、介面與驗收。
 
 ## 0. 給主代理的派工原則

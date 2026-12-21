@@ -80,7 +80,7 @@
 | B2 | 看圖後才能定的八項：岩新版（輪廓仍是八點的環，逐顆寫輪廓還沒做）、屋面顏色、貼金範圍、金片粒徑、青金與金山的差距、霞要不要更明顯、漆變透的幅度、盒繩的光澤下限 | `2026-11-17-finish.md` §9、§11、§14、§15；材質表提案 §8.14；HANDOFF §4.4 |
 | B3 | `makie-painting` skill 使用者還沒看過 | HANDOFF §4.4 |
 | B4 | 地圖的去留（11/17 決定維持現狀，同時記了「最後可能整個拔掉」）；T4.3、MapLibre 擱著 | HANDOFF §4.6；ADR 0006 |
-| B5 | 歲時記（R11）：只有 40 行的計畫，首頁入口已移除 | roadmap R11；`SEASONAL_PLAN.md` |
+| B5 | 歲時記（R11）：只有 40 行的計畫，首頁入口已移除 | roadmap R11；`docs/archive/2026-12-21-SEASONAL_PLAN.md` |
 
 ### 有日期
 
@@ -286,7 +286,7 @@
   - 結論：到 `f4cc424` 為止沒有任何像素差異可歸因於程式修改。之後的比對改用 `.shots/chain/after-a2/` 當基準（同一次開機、同一個 dev server）。
 - **ESLint**（`f4cc424`）：只開正確性規則，接進 `npm run lint`。全庫 20 個發現：14 個是口味或刻意的寫法（關掉那幾條規則；受保護檔案不為 lint 修改），6 個修掉：一個沒用到的 import、一個沒用到的回呼參數、dev 匯出裡三個沒用到的解構名稱、`meshMoonBowl` 沒有人傳的第四個參數、一個只在掛載時跑的 effect 加註記。ADR 0021 記下型別檢查與 ESLint 的範圍。
 - **四項檢查**（主席在主資料夾跑）：`npm run lint` exit 0（ADR 21 份）；`validate --strict` ERROR 0／WARN 0；`npm test` 156／156、17／17；`npm run build` exit 0（`three-renderer` 802.79 kB、`main` 362.56 kB、`ClusterMap` 205.87 kB）；部件雜湊 11／11。
-- **更正 W19**：`probe.js` 留在產品包是刻意的。`MAKIE_PLATE_HANDOFF.md` §第 312 行：閃爍量測要在實機的線上頁面加 `?probe=flicker` 跑。不加 DEV 條件。
+- **更正 W19**：`probe.js` 留在產品包是刻意的。`docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §第 312 行：閃爍量測要在實機的線上頁面加 `?probe=flicker` 跑。不加 DEV 條件。
 - **不做「`npm test` 失敗時自動存輸出」**（B9）：偶發只出現過一次；在驗收指令外面包一層，等於多一個會壞的地方。再出現時用 `npm test > .shots/test.log 2>&1` 重跑即可。
 - **派出、還在跑**：A3（`study.js` 係數命名，Neon medium，`_wt_kyoto_static`，分支 `agent/a3-1122`）；H3（首頁冒煙測試 `scripts/smoke.mjs`，Hydrogen high，`_wt_kyoto_types2`，分支 `agent/smoke-1122`）。派工單在各工作樹的 `.claude/dispatch/`。
 

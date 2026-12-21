@@ -1,6 +1,6 @@
 # 蒔繪浮雕盤 W3 語彙輸入防呆 — 執行報告
 
-- 任務：`docs/MAKIE_PLATE_HANDOFF.md` §8.3 W3（R02、R03）／完成
+- 任務：`docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8.3 W3（R02、R03）／完成
 - 請求模型／強度：`gemini-4-hydrogen-high`（Gemini 4 Hydrogen High）；實際設定：未確認（執行環境未提供工具查詢目前模型設定）
 - 工作區／base SHA：`C:\Git\_wt_kyoto_w3`（分支 `w3-guards`，base SHA `ac06b40`）
 

@@ -60,7 +60,7 @@ export const FINE = Object.freeze({mask: 'mask', wedge: 'wedge', ridge: 'ridge',
 export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5, foil: 6, aogai: 7, sheet: 8, ryusui: 9, kasumi: 10, lacquer: 11,
   coral: 12, bank: 13, suhama: 14, toyama: 15};
 /**
- * A raised surface's material (a part's mesh, a piece of the box): MeshPhysicalMaterial parameters (docs/MAKIE_THREE_PLAN.md §3)
+ * A raised surface's material (a part's mesh, a piece of the box): MeshPhysicalMaterial parameters (docs/archive/2026-12-21-MAKIE_THREE_PLAN.md §3)
  * and the columns three-renderer.js reads to patch its shader. flake: strength of the procedural gold-powder normal map (0 = none).
  * paint: the flat colour used by the ground texture for parts that are not yet three meshes. glow: emissive follows the part's glow
  * state. aged: the values it moves toward with age (three-pack.js agedSpec).

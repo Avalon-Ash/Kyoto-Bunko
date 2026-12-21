@@ -1,6 +1,6 @@
 # 2026-11-13 蒔繪浮雕盤 P3 收尾（暫停行為、八區驗收、意象手法、合併部署）
 
-任務：蒔繪浮雕盤 P3／部分完成。十一區都已是盤並已部署；造形與情境驗收未完，清單見 `docs/MAKIE_PLATE_HANDOFF.md` §8.1。
+任務：蒔繪浮雕盤 P3／部分完成。十一區都已是盤並已部署；造形與情境驗收未完，清單見 `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8.1。
 請求模型／強度：主代理直接執行；八區實作派 Codex，請求 `gpt-6-astra`／high。實際設定：未確認（Codex 回報也寫未確認）。
 工作區／base SHA：`C:\Git\Kyoto-Tactical-Guide`，`claude/great-brahmagupta-ye2uqt`／`c9e69e4`（P3 前半結束處）。
 授權：使用者 2026-11-13 依序指示：（1）八區派 Astra 實作；（2）暫停時物件不浮起、光仍互動；（3）楓不像樹，改用切金銀在蓋面做落葉意象；（4）「都用類似手法精進物件意象，給蒔判斷要改就改」；（5）額度將盡，「這版本合回主線推上遠端，讓 git 部署，寫交接文件」。合併與 push 依第 5 點執行。
@@ -50,7 +50,7 @@
 
 ## 問題
 
-- PLAUSIBLE：各區造形的不足，逐條列在 `MAKIE_PLATE_HANDOFF.md` §8.1 第 2 點。
+- PLAUSIBLE：各區造形的不足，逐條列在 `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8.1 第 2 點。
 - PLAUSIBLE：Codex 寫的八個區檔與 `vocab.js` 後半未逐行審。
 - CONFIRMED：盤面斜視，立起的部品會擋住它後方（z 較小）的地子；平嵌意象要放在立體部品的前方或空地上，否則看不到。
 - CONFIRMED：dev server 在工作階段中停過兩次（原因未查），截圖前要先確認 3000 埠有回應。
@@ -58,4 +58,4 @@
 ## 交接
 
 - 已 fast-forward 併入 `main` 並 push（使用者授權）；部署由 `.github/workflows/deploy.yml` 在 push 後觸發，結果見 GitHub Actions。
-- 剩餘工作：`MAKIE_PLATE_HANDOFF.md` §8.1。Codex 子代理未 commit／push。
+- 剩餘工作：`docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8.1。Codex 子代理未 commit／push。

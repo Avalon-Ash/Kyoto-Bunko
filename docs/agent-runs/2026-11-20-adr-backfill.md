@@ -14,10 +14,10 @@
 格式、編號、推翻規則全在 `docs/adr/README.md`，照它寫。
 
 ## 來源與取捨
-- 內容**只能來自 repo 既有文件**：`AGENTS.md`、`docs/HANDOFF.md`、`docs/DEVELOPMENT.md`、`docs/PLAN.md`、`docs/AGENT_EXECUTION_PLAN.md`、`docs/UI_RENEWAL_ARCHITECTURE.md`、`docs/UI_RENEWAL_PLAN.md`、`docs/MAKIE_*.md`、`docs/SEASONAL_PLAN.md`、`docs/plans/**`，以及程式與測試檔頭的說明。查不到的欄位（常見是「放棄的做法」）寫「原紀錄沒有寫。」，不要自己編理由、不要寫你認為合理的替代方案。
+- 內容**只能來自 repo 既有文件**：`AGENTS.md`、`docs/HANDOFF.md`、`docs/DEVELOPMENT.md`、`docs/archive/2026-12-21-PLAN.md`、`docs/AGENT_EXECUTION_PLAN.md`、`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`、`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md`、`docs/MAKIE_*.md`、`docs/archive/2026-12-21-SEASONAL_PLAN.md`、`docs/plans/**`，以及程式與測試檔頭的說明。查不到的欄位（常見是「放棄的做法」）寫「原紀錄沒有寫。」，不要自己編理由、不要寫你認為合理的替代方案。
 - 日期用出處文件寫明的決定日期（例「使用者 2026-11-14 決定」）；出處沒寫日期時用那份文件檔頭或檔名的日期，並在「背景」註明日期的來源。
 - 「證據」列出處：文件路徑與章節、程式或測試路徑。路徑用反引號包起來，而且必須真的存在（檢查腳本會確認）。
-- 候選（自己判斷取捨、合併或拆開，理由寫進報告；不限於這些）：景點 schema 只存結構、名稱與描述放中日 locale；景點 ID 穩定、標籤只用登記值；地圖座標集中在 `map-centers.ts` 與經緯度順序；導航共用 `buildGoogleMapsUrl`；不新增大型繪圖依賴，以及蒔繪盤改用 three.js 的例外（原文若寫明是先後兩個決定，用取代鏈或在同一份的背景說明，照原文）；不做耦合與材質表（一個概念只定義在一處，`docs/plans/2026-11-18-material-table.md`）；受保護檔案清單；測試分行為測試與範圍圍欄；`docs/UI_RENEWAL_ARCHITECTURE.md` 裡的架構決定；蒔繪盤的技法分層與渲染管線（`docs/MAKIE_*_PLAN.md`、`docs/plans/2026-11-16-technique-stack.md`）；子代理不得做 Git 操作、主代理整合。
+- 候選（自己判斷取捨、合併或拆開，理由寫進報告；不限於這些）：景點 schema 只存結構、名稱與描述放中日 locale；景點 ID 穩定、標籤只用登記值；地圖座標集中在 `map-centers.ts` 與經緯度順序；導航共用 `buildGoogleMapsUrl`；不新增大型繪圖依賴，以及蒔繪盤改用 three.js 的例外（原文若寫明是先後兩個決定，用取代鏈或在同一份的背景說明，照原文）；不做耦合與材質表（一個概念只定義在一處，`docs/plans/2026-11-18-material-table.md`）；受保護檔案清單；測試分行為測試與範圍圍欄；`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` 裡的架構決定；蒔繪盤的技法分層與渲染管線（`docs/MAKIE_*_PLAN.md`、`docs/plans/2026-11-16-technique-stack.md`）；子代理不得做 Git 操作、主代理整合。
 - 不寫 ADR 的：產品範圍、景點內容、美術口味與構圖取捨、數值、待辦。
 - 文件裡寫著「原本 X，後來改成 Y」而且兩者都是架構決策時，拆成先後兩份並用取代鏈連起來；只在原文有寫的範圍內這樣做。
 - 一個決定只寫在一份 ADR；索引只放摘要與連結，不複製全文。

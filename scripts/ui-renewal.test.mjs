@@ -1,4 +1,4 @@
-// UI renewal regressions (docs/UI_RENEWAL_ARCHITECTURE.md §6). Written by the main agent; implementers must not edit.
+// UI renewal regressions (docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md §6). Written by the main agent; implementers must not edit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layoutBands, cabinetKeepout, centreZone, bandSegments, particleSpecs, spanX, bandMargin, random, BACKDROP_PALETTE, MAX_BANDS} from '../src/studies/toji/backdrop.js';

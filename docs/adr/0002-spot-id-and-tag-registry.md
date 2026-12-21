@@ -5,7 +5,7 @@
 
 ## 背景
 
-景點 ID 同時作為 Schema、雙語 Locale、地標座標表與查核紀錄的外鍵，且專案採分區載入與多模式篩選。D1 與 D3 標籤決策載明於 `docs/PLAN.md` §1（2026-10-15），退役 ID 不重編號亦於 2026-11-16 再度確認，本檔取最初決策日 2026-10-15。
+景點 ID 同時作為 Schema、雙語 Locale、地標座標表與查核紀錄的外鍵，且專案採分區載入與多模式篩選。D1 與 D3 標籤決策載明於 `docs/archive/2026-12-21-PLAN.md` §1（2026-10-15），退役 ID 不重編號亦於 2026-11-16 再度確認，本檔取最初決策日 2026-10-15。
 
 ## 決定
 
@@ -18,7 +18,7 @@
 ## 放棄的做法
 
 - `W_WARD_SLUG`、`XX-FOOD-NNN` 等非標準 ID 格式，因違反分區前綴規則而禁止（`docs/DEVELOPMENT.md`）。
-- D1 曾評估將 8 筆「ZH 有、schema 無」的已登記標籤自 ZH 刪除；因內容皆為事實且補入後不超過 6 個，決定補進 schema 而非刪除（`docs/PLAN.md` §1）。
+- D1 曾評估將 8 筆「ZH 有、schema 無」的已登記標籤自 ZH 刪除；因內容皆為事實且補入後不超過 6 個，決定補進 schema 而非刪除（`docs/archive/2026-12-21-PLAN.md` §1）。
 - 使用語意模糊標籤（如「美食」），因語意過寬而禁止，食處須指定具體類型（`docs/DEVELOPMENT.md`）。
 
 ## 後果
@@ -30,7 +30,7 @@
 
 - `AGENTS.md`（§2 專案不變條件）
 - `docs/DEVELOPMENT.md`（御秘帖；UX 設計原則；Schema 設計細則；資料錄入規範 §4）
-- `docs/PLAN.md`（§1 D1、D3）
+- `docs/archive/2026-12-21-PLAN.md`（§1 D1、D3）
 - `docs/HANDOFF.md`（§4.6）
 - `src/data/tags.ts`、`src/data/type-tag-groups.ts`、`validate_data.js`
 

@@ -1,3 +1,5 @@
+> 封存 2026-12-21：11 月的規劃原文，任務已完成或被後來的決定取代，不是現行規則（連結以原位置 `docs/` 為準）。現況看 `../HANDOFF.md`，有效的決策看 `../adr/`。
+
 # 盤上物件重構計畫
 
 2026-11-14；本輪只有設計與拆包。工作區 `C:/Git/_wt_kyoto_rebuild`，分支 `rebuild`，實查 base **`e2672fab1818dc734426d4768d2efdd4a265463c`**。使用者已接受 `819a2d3` 的樹，要求其他物件沿用「先分形體與表面細節，再選管線」的方法。本文件不宣稱實作完成，不授權 commit、merge、push、安裝依賴或另派代理。
@@ -6,7 +8,7 @@
 
 ## 1. 判讀依據與根因
 
-已讀 `AGENTS.md`、`HANDOFF.md`、`AGENT_EXECUTION_PLAN.md`、`PLAN.md` 與 `DEVELOPMENT.md` 資料規範；本輪不涉及景點資料。已讀 `plate/` 全部 22 個 JS、`scripts/plate.test.mjs`、`MAKIE_PLATE_HANDOFF.md`、`MAKIE_STAMPS.md`、`MAKIE_REFERENCES.md`。已逐張檢視 `.shots/refs/` 的 15 張、`.shots/current/` 的 12 張（含 kita-day）、`.shots/tree-compare/` 的 3 張。後者是比較圖；current 是裁出的 scene，不可用 PNG 尺寸反推原 viewport。
+已讀 `AGENTS.md`、`HANDOFF.md`、`AGENT_EXECUTION_PLAN.md`、`2026-12-21-PLAN.md` 與 `DEVELOPMENT.md` 資料規範；本輪不涉及景點資料。已讀 `plate/` 全部 22 個 JS、`scripts/plate.test.mjs`、`2026-12-21-MAKIE_PLATE_HANDOFF.md`、`2026-12-21-MAKIE_STAMPS.md`、`MAKIE_REFERENCES.md`。已逐張檢視 `.shots/refs/` 的 15 張、`.shots/current/` 的 12 張（含 kita-day）、`.shots/tree-compare/` 的 3 張。後者是比較圖；current 是裁出的 scene，不可用 PNG 尺寸反推原 viewport。
 
 | 證據 | 確認的限制 | 本輪決策 |
 |---|---|---|

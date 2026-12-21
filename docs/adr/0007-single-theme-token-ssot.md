@@ -5,7 +5,7 @@
 
 ## 背景
 
-主站檢索頁面、首頁十一區文庫與獨立展示頁（`/toji-study/index.html`）原本各自維護色值與樣式，日夜切換容易分歧；多代理同時修改樣式檔亦會產生衝突。本決定確立於 2026-11-09 UI 翻新 P0 與樣式統合（`docs/UI_RENEWAL_ARCHITECTURE.md` §2.5），寫入線規則載於 `AGENTS.md` §3。
+主站檢索頁面、首頁十一區文庫與獨立展示頁（`/toji-study/index.html`）原本各自維護色值與樣式，日夜切換容易分歧；多代理同時修改樣式檔亦會產生衝突。本決定確立於 2026-11-09 UI 翻新 P0 與樣式統合（`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §2.5），寫入線規則載於 `AGENTS.md` §3。
 
 ## 決定
 
@@ -16,9 +16,9 @@
 
 ## 放棄的做法
 
-- 在 `study.css` 與主站各自寫死色值，或另建第三套獨立色票變數（`docs/UI_RENEWAL_ARCHITECTURE.md` §2.5）。
-- 初期 P0 曾規劃將和色值搬入 `src/index.css` 的 Tailwind `@theme`（`--color-washi-*` 等），實際定案維持 `src/theme.css` 作為唯一色票來源，`src/index.css` 僅提供 preflight 與字體變數（`docs/UI_RENEWAL_ARCHITECTURE.md` §2.5、`src/index.css` 檔頭）。
-- 將視覺工作線檔案分派成多個並行美術修改包（`AGENTS.md` §3、`docs/UI_RENEWAL_ARCHITECTURE.md` §0）。
+- 在 `study.css` 與主站各自寫死色值，或另建第三套獨立色票變數（`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §2.5）。
+- 初期 P0 曾規劃將和色值搬入 `src/index.css` 的 Tailwind `@theme`（`--color-washi-*` 等），實際定案維持 `src/theme.css` 作為唯一色票來源，`src/index.css` 僅提供 preflight 與字體變數（`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §2.5、`src/index.css` 檔頭）。
+- 將視覺工作線檔案分派成多個並行美術修改包（`AGENTS.md` §3、`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §0）。
 
 ## 後果
 
@@ -30,6 +30,6 @@
 - `AGENTS.md`（§3 子代理與成本控制）
 - `docs/DEVELOPMENT.md`（視覺風格：漆藝）
 - `docs/HANDOFF.md`（§2、§5）
-- `docs/UI_RENEWAL_ARCHITECTURE.md`（§0–§1、§2.5）
+- `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`（§0–§1、§2.5）
 - `src/theme.css`、`src/index.css`、`src/bunko-ui.css`、`src/studies/toji/bunko.css`、`src/studies/toji/study.css`、`src/data/i18n.ts`、`src/studies/toji/study-chrome.js`
 

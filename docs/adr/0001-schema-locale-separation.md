@@ -5,7 +5,7 @@
 
 ## 背景
 
-本專案維護數百筆京都景點資料並支援繁體中文與日文雙語介面，需要同時支援跨區統計與按行政區動態載入文案。原紀錄未載明最初確立此分層的日期，本檔日期取自 `docs/PLAN.md` §1 既有資料規範首次決策日（2026-10-15）。
+本專案維護數百筆京都景點資料並支援繁體中文與日文雙語介面，需要同時支援跨區統計與按行政區動態載入文案。原紀錄未載明最初確立此分層的日期，本檔日期取自 `docs/archive/2026-12-21-PLAN.md` §1 既有資料規範首次決策日（2026-10-15）。
 
 ## 決定
 
@@ -28,7 +28,7 @@
 
 - `AGENTS.md`（§2 專案不變條件）
 - `docs/DEVELOPMENT.md`（核心架構：ECS 與 SSOT 原則；資料錄入規範 §2–§3）
-- `docs/PLAN.md`（§1 決策點；Phase 2 T2.4）
+- `docs/archive/2026-12-21-PLAN.md`（§1 決策點；Phase 2 T2.4）
 - `src/types.ts`、`src/data/spots-loader.ts`、`src/data/spots/minami.ts`
 - `validate_data.js`
 
