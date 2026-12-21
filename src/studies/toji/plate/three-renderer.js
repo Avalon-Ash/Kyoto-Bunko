@@ -1,4 +1,4 @@
-// The makie plate drawn with three.js (docs/MAKIE_THREE_PLAN.md): {setWard, prefetch, draw, poke, active, dispose}.
+// The makie plate drawn with three.js (docs/archive/2026-12-21-MAKIE_THREE_PLAN.md): {setWard, prefetch, draw, poke, active, dispose}.
 // The only drawing pipeline since 2026-11-16; where it cannot run, ../renderer.js shows the still picture (static-plate.js).
 //
 // What it draws: the box and the lid, whose ground (layer 0) is a makie shader over baked relief maps, and everything standing on or
@@ -31,7 +31,7 @@ import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime} from './room.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchRoomTint} from './room-env.js';
 
-/** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0, the default, compiles none of it. */
+/** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
 const COAT_DEFAULT = 1; // the recommended strength once the user has chosen (docs/agent-runs/2026-11-16-coat.md)
 const COAT_RAW = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('coat') : null;
 const COAT_PARAM = COAT_RAW === null ? COAT_DEFAULT : Number(COAT_RAW);

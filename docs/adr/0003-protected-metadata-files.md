@@ -5,7 +5,7 @@
 
 ## 背景
 
-`spots-loader`、`useKyotoEngine`、`validate_data.js` 與各 UI 元件皆共用同一組全域型別與行政區、分區、分類、標籤元數據；任一未協調的鍵值變更會導致下游系統靜默失效。原紀錄未載明最初封閉日期，本檔取執行合約啟用日 2026-10-28（`docs/PLAN.md` §0）；跨市例外授權於 2026-11-04（T4.2）。
+`spots-loader`、`useKyotoEngine`、`validate_data.js` 與各 UI 元件皆共用同一組全域型別與行政區、分區、分類、標籤元數據；任一未協調的鍵值變更會導致下游系統靜默失效。原紀錄未載明最初封閉日期，本檔取執行合約啟用日 2026-10-28（`docs/archive/2026-12-21-PLAN.md` §0）；跨市例外授權於 2026-11-04（T4.2）。
 
 ## 決定
 
@@ -16,7 +16,7 @@
 
 ## 放棄的做法
 
-- 為跨市景點（如延暦寺、向日神社）新增京都行政區、改寫既有景點 ID，或將市外地點標示為京都市內：因破壞十一區結構與 ID 穩定而未採行（`docs/DEVELOPMENT.md` 資料錄入規範 §2、`docs/PLAN.md` Phase 4 T4.2）。
+- 為跨市景點（如延暦寺、向日神社）新增京都行政區、改寫既有景點 ID，或將市外地點標示為京都市內：因破壞十一區結構與 ID 穩定而未採行（`docs/DEVELOPMENT.md` 資料錄入規範 §2、`docs/archive/2026-12-21-PLAN.md` Phase 4 T4.2）。
 - 受保護檔案清單本身是否曾評估其他權限分界，原紀錄沒有寫。
 
 ## 後果
@@ -28,7 +28,7 @@
 
 - `AGENTS.md`（§2 專案不變條件）
 - `docs/DEVELOPMENT.md`（資料錄入規範 §1–§2）
-- `docs/PLAN.md`（§0 執行者守則；Phase 4 T4.2）
+- `docs/archive/2026-12-21-PLAN.md`（§0 執行者守則；Phase 4 T4.2）
 - `docs/HANDOFF.md`（§5 不變條件）
 - `src/types.ts`、`src/data/tags.ts`、`src/data/types.ts`、`src/data/areas.ts`、`src/data/wards.ts`、`src/data/index.ts`、`src/data/municipalities.ts`
 - `validate_data.js`

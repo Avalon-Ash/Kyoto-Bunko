@@ -123,7 +123,7 @@
 ### T1.6 【Ash 決策 D4】刪除 YS-031（無法確認實體的正法寺）
 - **檔案**：`src/data/spots/yamashina.ts`、`src/data/locales/zh/yamashina.ts`、`src/data/locales/ja/yamashina.ts`
 - **做法**：三個檔案中各刪除 `'YS-031'` 那**一整行**。不要動 NS-010，也不要把後面的 ID 重新編號（ID 允許跳號）。
-- **刪除前確認**：全專案 grep `YS-031`，除了這三個檔案和 `docs/PLAN.md` 之外不應有其他引用；若有，停止並回報。
+- **刪除前確認**：全專案 grep `YS-031`，除了這三個檔案和 `docs/archive/2026-12-21-PLAN.md` 之外不應有其他引用；若有，停止並回報。
 - **驗收**：`npx tsx validate_data.js` 輸出 `ERROR：0　WARN：1`（只允許 D6 的 SK-078），景點總數 811 → 810；strict 預期 exit 1 且原因只能是此筆。
 - **commit**：`fix(T1.6): remove unverifiable YS-031 duplicate 正法寺`
 

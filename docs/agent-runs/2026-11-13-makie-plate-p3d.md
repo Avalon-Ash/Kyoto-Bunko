@@ -1,6 +1,6 @@
 # 2026-11-13 蒔繪浮雕盤 P3 晚間（造形修整、Codex 驗收後的修正、第二次合併部署）
 
-任務：蒔繪浮雕盤 P3／完成並部署。剩餘工作改列為 `docs/MAKIE_PLATE_HANDOFF.md` §8 的 W1–W5。
+任務：蒔繪浮雕盤 P3／完成並部署。剩餘工作改列為 `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8 的 W1–W5。
 請求模型／強度：主代理直接執行造形與修正；驗收與程式審閱派 Codex，請求 `gpt-6-astra`／high，實際設定未確認。
 工作區／base SHA：`C:GitKyoto-Tactical-Guide`，`claude/great-brahmagupta-ye2uqt`／`5ec606c`（第一次合併部署處）。
 授權：使用者 2026-11-13 傍晚：「形意方向對，蒔把控的好就繼續；靜妳都派給 Astra 作吧，最後一起審」；之後分別回覆「合回 main」「push 部署」；最後要求更新落後文件並寫給下一位（Opus）的詳細交接。
@@ -42,7 +42,7 @@
 | 主代理：伏見、上京、西京、下京、右京、山科修整後的 1440 全景各一張；移松後的伏見與南區各一張 | 已看 |
 | 主代理：首頁 Enter 進閱讀頁、Esc 返回（CDP 實際按鍵，1440） | 已驗：返回同一區，焦點回 `#scene` |
 | 主代理：焦點框 | 只確認 `outline-offset` 計算值為 −6px，**未截圖** |
-| Codex：十一區各情境 | 見其報告總表；通過項與未驗項照錄於 `MAKIE_PLATE_HANDOFF.md` §7 |
+| Codex：十一區各情境 | 見其報告總表；通過項與未驗項照錄於 `docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §7 |
 | 線上版、真機、iOS、無 WebGL2 退回 | **未驗** |
 
 ## 問題
@@ -55,4 +55,4 @@
 ## 交接
 
 - `main` 與工作分支已 push 到 `925f2a1` 並部署成功；本筆文件 commit 在工作分支上，是否合併與 push 待使用者決定。
-- 剩餘工作：`MAKIE_PLATE_HANDOFF.md` §8。Codex 未 commit／push。
+- 剩餘工作：`docs/archive/2026-12-21-MAKIE_PLATE_HANDOFF.md` §8。Codex 未 commit／push。

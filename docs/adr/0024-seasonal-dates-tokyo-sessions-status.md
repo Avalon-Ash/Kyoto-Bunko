@@ -5,7 +5,7 @@
 
 ## 背景
 
-京都市觀光協會的活動搜尋提醒：起訖期間不代表每天舉辦。活動有跨年、限定星期、排除日與分段場次，使用者也可能在日本以外的時區查詢。很多年中行事的官方頁只寫「每年 8 月 16 日」這類固定日，沒有當年的公告（`docs/SEASONAL_PLAN.md`、`docs/plans/2026-11-25-seasonal.md` §10）。
+京都市觀光協會的活動搜尋提醒：起訖期間不代表每天舉辦。活動有跨年、限定星期、排除日與分段場次，使用者也可能在日本以外的時區查詢。很多年中行事的官方頁只寫「每年 8 月 16 日」這類固定日，沒有當年的公告（`docs/archive/2026-12-21-SEASONAL_PLAN.md`、`docs/plans/2026-11-25-seasonal.md` §10）。
 
 ## 決定
 
@@ -32,6 +32,6 @@
 
 ## 證據
 
-- `docs/SEASONAL_PLAN.md`（使用流程、資料測試、研究來源）
+- `docs/archive/2026-12-21-SEASONAL_PLAN.md`（使用流程、資料測試、研究來源）
 - `docs/plans/2026-11-25-seasonal.md` §2.3、§2.4、§10
 - `docs/adr/0014-behavior-tests-and-scope-fences.md`

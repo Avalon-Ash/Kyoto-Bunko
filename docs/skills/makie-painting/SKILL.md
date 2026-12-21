@@ -56,6 +56,6 @@ description: 與引擎無關的蒔繪畫法（技法分層、使用者的設計�
 
 ## 來源標記
 
-每條規則後面的標記：`記:<名>`＝Kyoto 專案記憶 `~/.claude/projects/C--Git-Kyoto-Bunko/memory/<名>.md`；`案:<名> §x`＝`C:\Git\Kyoto-Bunko\docs\plans\2026-11-1x-<名>.md`；`MTP`＝`docs/MAKIE_THREE_PLAN.md`；`MCP`＝`docs/MAKIE_COMPOSITION_PLAN.md`；`HO`＝`docs/HANDOFF.md`。可信度：**【原話】**使用者說的；**【文獻】**查到的來源；**【量測】**主代理在實物照片或截圖上量的；**【解讀】**主代理的推論或自訂數字。完整說明在 sources.md。
+每條規則後面的標記：`記:<名>`＝Kyoto 專案記憶 `~/.claude/projects/C--Git-Kyoto-Bunko/memory/<名>.md`；`案:<名> §x`＝`C:\Git\Kyoto-Bunko\docs\plans\2026-11-1x-<名>.md`；`MTP`＝`docs/archive/2026-12-21-MAKIE_THREE_PLAN.md`；`MCP`＝`docs/archive/2026-12-21-MAKIE_COMPOSITION_PLAN.md`；`HO`＝`docs/HANDOFF.md`。可信度：**【原話】**使用者說的；**【文獻】**查到的來源；**【量測】**主代理在實物照片或截圖上量的；**【解讀】**主代理的推論或自訂數字。完整說明在 sources.md。
 
 規則若和使用者當次的話衝突，以當次的話為準，並回來更新本 skill。

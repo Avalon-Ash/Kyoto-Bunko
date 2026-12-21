@@ -31,7 +31,7 @@
 | `minami.js`、`higashiyama.js` | A 段先接新 builder。其餘九區透過原有 `branch*` 匯入取得新 builder，未為改名稱而重寫區檔。 |
 | `scripts/plate.test.mjs` | 只新增四項；原有十六項（含鶯腳覆蓋斷言）逐字保留。 |
 
-地子、建築、岩、霞、箱體仍走原路徑；未改 `study.js`、`src/data/`、套件依賴。架構說明見 [MAKIE_STAMPS.md](../MAKIE_STAMPS.md)。
+地子、建築、岩、霞、箱體仍走原路徑；未改 `study.js`、`src/data/`、套件依賴。架構說明見 [docs/archive/2026-12-21-MAKIE_STAMPS.md](../archive/2026-12-21-MAKIE_STAMPS.md)。
 
 與派工概念的具體取捨：使用 texture array 避免圖集 mip 邊界串色；半管交界用相交幾何接合，沒有布林焊接；印記的微浮雕只改法線，深度由固定的薄片平面提供。樹採剛性根平面，沒有逐葉 billboard 或逐頂點追隨土坡。
 

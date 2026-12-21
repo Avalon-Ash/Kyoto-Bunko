@@ -16,7 +16,7 @@
 ## 放棄的做法
 
 - 保留 `hill()` 與 `gardenGround()` 整片抬升平台僅更換材質紋理：使用者於 2026-11-16 裁定直接拆除，不修補錯誤的地形結構（`docs/plans/2026-11-16-doha.md` §1、§3.3）。
-- 以 Poisson 圓盤取樣在空地隨機撒填隙小景（C3）並以共用生成器產生各區遠山（C2）與雲（C4）、以留白率低於 25% 作為驗收目標：使用者於 2026-11-14 晚指出為無差別亂塞並撤回（`docs/MAKIE_COMPOSITION_PLAN.md` §7、`src/studies/toji/plate/fillers.js` 檔頭）。
+- 以 Poisson 圓盤取樣在空地隨機撒填隙小景（C3）並以共用生成器產生各區遠山（C2）與雲（C4）、以留白率低於 25% 作為驗收目標：使用者於 2026-11-14 晚指出為無差別亂塞並撤回（`docs/archive/2026-12-21-MAKIE_COMPOSITION_PLAN.md` §7、`src/studies/toji/plate/fillers.js` 檔頭）。
 - 樹維持單一 `groundY(anchor)` 剛性平面：導致樹冠在預設躺平姿態被土坡切穿，於 2026-11-16 修正（`docs/plans/2026-11-16-clip.md` §2、§4）。
 
 ## 後果
@@ -27,7 +27,7 @@
 ## 證據
 
 - `docs/HANDOFF.md`（§2、§5）
-- `docs/MAKIE_COMPOSITION_PLAN.md`（§7 撤回隨機填隙）
+- `docs/archive/2026-12-21-MAKIE_COMPOSITION_PLAN.md`（§7 撤回隨機填隙）
 - `docs/plans/2026-11-16-doha.md`（§1、§3–§4）
 - `docs/plans/2026-11-16-nine-wards.md`（§1）
 - `docs/plans/2026-11-16-clip.md`（§2–§4）

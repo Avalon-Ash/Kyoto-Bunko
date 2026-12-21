@@ -16,7 +16,7 @@
 
 ## 放棄的做法
 
-- 繼續維護自寫原生 WebGL2 管線或同時在兩條管線回補地與材質改動：因重複維護成本過高而放棄（`docs/MAKIE_THREE_PLAN.md` §1、`docs/MAKIE_GROUND_PLAN.md` §0）。
+- 繼續維護自寫原生 WebGL2 管線或同時在兩條管線回補地與材質改動：因重複維護成本過高而放棄（`docs/archive/2026-12-21-MAKIE_THREE_PLAN.md` §1、`docs/archive/2026-12-21-MAKIE_GROUND_PLAN.md` §0）。
 - 保留舊版 WebGL2 浮雕網格作為無 WebGL2 裝置的降級路徑：改採預渲染靜態 webp 並刪除舊管線，避免維護兩套渲染程式（`docs/plans/2026-11-16-roadmap.md` §1、§3 R3）。
 - 將 ThreeRT（Rust＋wgpu 路徑追蹤）接入網站執行期：WebGPU 無硬體光追、Safari／iOS 未測且須將全部自訂 GLSL 改寫為 WGSL，故改僅作離線參考渲染器（dev 專用匯出，由 `import.meta.env.DEV` 排除於正式建置，`docs/MAKIE_THREERT_REFERENCE.md`）。
 
@@ -29,8 +29,8 @@
 
 - `AGENTS.md`（§2 專案不變條件）
 - `docs/HANDOFF.md`（§2 目前產品狀態）
-- `docs/MAKIE_THREE_PLAN.md`（§1、§3、§7）
-- `docs/MAKIE_GROUND_PLAN.md`（§0）
+- `docs/archive/2026-12-21-MAKIE_THREE_PLAN.md`（§1、§3、§7）
+- `docs/archive/2026-12-21-MAKIE_GROUND_PLAN.md`（§0）
 - `docs/MAKIE_THREERT_REFERENCE.md`
 - `docs/plans/2026-11-16-roadmap.md`（§1、§3 R3）
 - `src/studies/toji/renderer.js`、`src/studies/toji/plate/three-renderer.js`、`src/studies/toji/plate/three-pack.js`、`src/studies/toji/plate/static-plate.js`、`scripts/plate-fallback-shots.mjs`、`package.json`

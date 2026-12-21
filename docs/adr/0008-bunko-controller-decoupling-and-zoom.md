@@ -5,7 +5,7 @@
 
 ## 背景
 
-首頁文庫與獨立展示頁共用同一組文箱畫布，且主要使用者為手機觸控情境，需要支援放大近觀、背景霞帶與長列表篩選，同時避免記憶體超限或主執行緒掉幀。手勢優先與背景分層於 2026-11-09 決定（`docs/UI_RENEWAL_PLAN.md` §6），卡片與列表動態取捨於 2026-11-16（R8）完成定案；本檔取主架構決定日 2026-11-09。
+首頁文庫與獨立展示頁共用同一組文箱畫布，且主要使用者為手機觸控情境，需要支援放大近觀、背景霞帶與長列表篩選，同時避免記憶體超限或主執行緒掉幀。手勢優先與背景分層於 2026-11-09 決定（`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md` §6），卡片與列表動態取捨於 2026-11-16（R8）完成定案；本檔取主架構決定日 2026-11-09。
 
 ## 決定
 
@@ -16,9 +16,9 @@
 
 ## 放棄的做法
 
-- 以 CSS `scale` 放大文箱：因放大會變糊，改於正交相機投影層縮放（`docs/UI_RENEWAL_PLAN.md` §4 P1）。
-- 重寫 `mountBunko` 整體狀態架構，或直接複製 FeralUI 網站未標示授權的打包碼：採外移純函式並僅參考原理重寫（`AGENTS.md` §2、`docs/UI_RENEWAL_ARCHITECTURE.md` §8、`docs/UI_RENEWAL_PLAN.md` 檔頭）。
-- 另建全站自寫 `src/lib/spring.ts` 與以 `motion` `AnimatePresence` + `layout` 實作列表重排動畫：375px、CPU 4 倍降速下最長幀由約 50 ms 升至 120–150 ms，故放棄離場與重排動畫，改用 CSS 進場與既有 `motion`（`docs/UI_RENEWAL_PLAN.md` §4 P4、`docs/plans/2026-11-16-roadmap.md` R8）。
+- 以 CSS `scale` 放大文箱：因放大會變糊，改於正交相機投影層縮放（`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md` §4 P1）。
+- 重寫 `mountBunko` 整體狀態架構，或直接複製 FeralUI 網站未標示授權的打包碼：採外移純函式並僅參考原理重寫（`AGENTS.md` §2、`docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §8、`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md` 檔頭）。
+- 另建全站自寫 `src/lib/spring.ts` 與以 `motion` `AnimatePresence` + `layout` 實作列表重排動畫：375px、CPU 4 倍降速下最長幀由約 50 ms 升至 120–150 ms，故放棄離場與重排動畫，改用 CSS 進場與既有 `motion`（`docs/archive/2026-12-21-UI_RENEWAL_PLAN.md` §4 P4、`docs/plans/2026-11-16-roadmap.md` R8）。
 
 ## 後果
 
@@ -28,8 +28,8 @@
 ## 證據
 
 - `docs/DEVELOPMENT.md`（京洛文庫）
-- `docs/UI_RENEWAL_ARCHITECTURE.md`（§1–§5、§8）
-- `docs/UI_RENEWAL_PLAN.md`（§4、§6）
+- `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`（§1–§5、§8）
+- `docs/archive/2026-12-21-UI_RENEWAL_PLAN.md`（§4、§6）
 - `docs/plans/2026-11-16-roadmap.md`（R8）
 - `src/components/BunkoEntrance.tsx`、`src/studies/toji/study.js`、`src/studies/toji/study-chrome.js`、`src/studies/toji/template.ts`、`src/studies/toji/view.js`、`src/studies/toji/backdrop.js`
 - `src/lib/card-fx.ts`、`src/lib/batch-render.ts`、`scripts/ui-renewal.test.mjs`、`scripts/bunko-integration.test.mjs`

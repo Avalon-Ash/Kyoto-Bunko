@@ -5,7 +5,7 @@
 
 ## 背景
 
-專案在長期資料查核、UI 翻新與蒔繪盤遷移期間，同時存在不得破壞的對外行為契約與隨階段推進會更新的過渡期限制，需要明確區分「改弱測試」與「合法更新圍欄」並統一本地與 CI 的驗證指令。統一 `npm test` 載於 2026-11-11 `docs/UI_RENEWAL_ARCHITECTURE.md` §1，行為測試與範圍圍欄之區分確立於 2026-11-14 `docs/MAKIE_THREE_PLAN.md` §4 與 `AGENTS.md` §2，本檔取該分類確立日 2026-11-14。
+專案在長期資料查核、UI 翻新與蒔繪盤遷移期間，同時存在不得破壞的對外行為契約與隨階段推進會更新的過渡期限制，需要明確區分「改弱測試」與「合法更新圍欄」並統一本地與 CI 的驗證指令。統一 `npm test` 載於 2026-11-11 `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md` §1，行為測試與範圍圍欄之區分確立於 2026-11-14 `docs/archive/2026-12-21-MAKIE_THREE_PLAN.md` §4 與 `AGENTS.md` §2，本檔取該分類確立日 2026-11-14。
 
 ## 決定
 
@@ -18,7 +18,7 @@
 ## 放棄的做法
 
 - 照搬 FFT 專案的測試或效能指令、或以 build 成功代替畫面驗收（`AGENTS.md` §5、`docs/AGENT_EXECUTION_PLAN.md` §1）。
-- 以 `npx tsc` 代替 `npm run lint`：未裝依賴時 `npx` 會下載同名錯誤套件 `tsc@2.0.4`（`docs/PLAN.md` §0）。
+- 以 `npx tsc` 代替 `npm run lint`：未裝依賴時 `npx` 會下載同名錯誤套件 `tsc@2.0.4`（`docs/archive/2026-12-21-PLAN.md` §0）。
 - 以有損 webp 降級圖或整張平均像素差（如 0.11/255）證明重構無畫面差異：改以固定時鐘零雜訊逐像素比對或資料雜湊驗證（`docs/plans/2026-11-18-material-table.md` §3.1、§8.13）。
 
 ## 後果
@@ -29,10 +29,10 @@
 ## 證據
 
 - `AGENTS.md`（§2、§5）
-- `docs/PLAN.md`（§0 執行者守則）
+- `docs/archive/2026-12-21-PLAN.md`（§0 執行者守則）
 - `docs/AGENT_EXECUTION_PLAN.md`（§1）
-- `docs/UI_RENEWAL_ARCHITECTURE.md`（§1、§6）
-- `docs/MAKIE_THREE_PLAN.md`（§4 硬規則）
+- `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`（§1、§6）
+- `docs/archive/2026-12-21-MAKIE_THREE_PLAN.md`（§4 硬規則）
 - `docs/plans/2026-11-18-material-table.md`（§2.3、§3.1）
 - `package.json`、`scripts/plate.test.mjs`、`scripts/ui-renewal.test.mjs`
 

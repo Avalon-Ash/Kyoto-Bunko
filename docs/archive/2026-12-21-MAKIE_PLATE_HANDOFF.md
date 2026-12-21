@@ -1,3 +1,5 @@
+> 封存 2026-12-21：11 月的規劃原文，任務已完成或被後來的決定取代，不是現行規則（連結以原位置 `docs/` 為準）。現況看 `../HANDOFF.md`，有效的決策看 `../adr/`。
+
 # 蒔繪浮雕盤・交接
 
 更新：2026-11-13 深夜（P3 部署後，W1–W4 完成，未 push）。接手者先讀 `../AGENTS.md`、`HANDOFF.md`，再讀本檔。本檔只講首頁文箱改畫為蒔繪浮雕盤這條工作線。**接手要做什麼，直接看 §8。**
@@ -6,7 +8,7 @@
 
 > **2026-11-16：本檔是舊管線時期的紀錄，只供回溯。** three.js 已是預設，舊管線排定刪除；目前的待辦與派工在 [`plans/2026-11-16-roadmap.md`](plans/2026-11-16-roadmap.md)，本檔 §8 的接手清單不再有效。§3 的使用者定案（設計語言）仍然有效。
 >
-> **2026-11-14 起改走 three.js**（當時的註記，「舊管線仍是預設」已過期）：目前狀態、設計語言（初音調度）、工作包與待辦都在 [`MAKIE_THREE_PLAN.md`](MAKIE_THREE_PLAN.md)（§2a 設計語言、§7 進度）。網址加 `?three=1` 用新渲染器，舊管線仍是預設。其他物件的網格重構（p1 鳥居與柱網、p2 屋宇與塔、p3 燈籠）的設計在 [`MAKIE_REBUILD_PLAN.md`](MAKIE_REBUILD_PLAN.md)。流水線檢討在 [`agent-runs/2026-11-14/pipeline-retro.md`](agent-runs/2026-11-14/pipeline-retro.md)。本檔以下是 11/13 以前的紀錄。
+> **2026-11-14 起改走 three.js**（當時的註記，「舊管線仍是預設」已過期）：目前狀態、設計語言（初音調度）、工作包與待辦都在 [`2026-12-21-MAKIE_THREE_PLAN.md`](2026-12-21-MAKIE_THREE_PLAN.md)（§2a 設計語言、§7 進度）。網址加 `?three=1` 用新渲染器，舊管線仍是預設。其他物件的網格重構（p1 鳥居與柱網、p2 屋宇與塔、p3 燈籠）的設計在 [`2026-12-21-MAKIE_REBUILD_PLAN.md`](2026-12-21-MAKIE_REBUILD_PLAN.md)。流水線檢討在 [`agent-runs/2026-11-14/pipeline-retro.md`](agent-runs/2026-11-14/pipeline-retro.md)。本檔以下是 11/13 以前的紀錄。
 
 ## 1. 現況一句話
 
@@ -48,7 +50,7 @@ npm run dev -- --host 127.0.0.1 --strictPort   # 3000 埠；Claude 桌面版用 
 
 所有新程式在 `src/studies/toji/plate/`。
 
-> **2026-11-14 起樹走另一條管線**：幹與枝是骨架掃出的半管網格（`limbs.js`），葉與針是程式畫出的蒔繪印記表上的 instanced 印記（`stamps.js`、`trees.js`、`tree-shaders.js`），說明在 [`MAKIE_STAMPS.md`](MAKIE_STAMPS.md)，參考在 [`MAKIE_REFERENCES.md`](MAKIE_REFERENCES.md)。下面講的「膨脹」（模糊剪影＋`body()`）只剩地子、建築、岩、霞、箱子在用；它做不出細枝與分開的小葉，這是前四輪樹失敗的原因。
+> **2026-11-14 起樹走另一條管線**：幹與枝是骨架掃出的半管網格（`limbs.js`），葉與針是程式畫出的蒔繪印記表上的 instanced 印記（`stamps.js`、`trees.js`、`tree-shaders.js`），說明在 [`2026-12-21-MAKIE_STAMPS.md`](2026-12-21-MAKIE_STAMPS.md)，參考在 [`MAKIE_REFERENCES.md`](MAKIE_REFERENCES.md)。下面講的「膨脹」（模糊剪影＋`body()`）只剩地子、建築、岩、霞、箱子在用；它做不出細枝與分開的小葉，這是前四輪樹失敗的原因。
 
 | 檔案 | 職責 |
 |---|---|

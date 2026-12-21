@@ -5,7 +5,7 @@
 
 ## 背景
 
-歲時記要收京都年中行事 40–60 項與每年的場次（使用者 2026-11-25：文庫的十一區＋大津、精選 40–60 項、第一版載 2027 年、入口是首頁的第四個檢索模式）。舊頁把多個日期寫成顯示字串、沒有逐項來源，不能當年度資料（`docs/SEASONAL_PLAN.md`）。活動有跨區（五山送火）與市外（大津）的情況，也有沒有對應景點的活動。
+歲時記要收京都年中行事 40–60 項與每年的場次（使用者 2026-11-25：文庫的十一區＋大津、精選 40–60 項、第一版載 2027 年、入口是首頁的第四個檢索模式）。舊頁把多個日期寫成顯示字串、沒有逐項來源，不能當年度資料（`docs/archive/2026-12-21-SEASONAL_PLAN.md`）。活動有跨區（五山送火）與市外（大津）的情況，也有沒有對應景點的活動。
 
 ## 決定
 
@@ -29,6 +29,6 @@
 
 ## 證據
 
-- `docs/SEASONAL_PLAN.md`
+- `docs/archive/2026-12-21-SEASONAL_PLAN.md`
 - `docs/plans/2026-11-25-seasonal.md` §2、§10
 - `docs/adr/0001-schema-locale-separation.md`、`docs/adr/0002-spot-id-and-tag-registry.md`、`docs/adr/0003-protected-metadata-files.md`

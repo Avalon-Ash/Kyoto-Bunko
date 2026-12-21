@@ -1,4 +1,4 @@
-// How much of the lid is bare nashiji (docs/MAKIE_COMPOSITION_PLAN.md C1). A reference number only: the 2026-11-14
+// How much of the lid is bare nashiji (docs/archive/2026-12-21-MAKIE_COMPOSITION_PLAN.md C1). A reference number only: the 2026-11-14
 // scatter that filled bare ground at random was removed at the user's word ("無差別亂塞", it broke 形意). Small
 // scenes come back only attached to an object they belong to (C3 revised), never to lower this number.
 import {PLATE} from './vocab.js';
