@@ -6,7 +6,7 @@ reliefs/<ward>.json lists the pieces; the folder holds <sheet>.png, <sheet>-heig
 for all three, several pieces to a sheet (box: the piece's part of the canvas). A piece's colours only say which material lies
 where: gold, silver, dark (lacquer) or red; mats names the plate's material for each. Writes reliefs/<ward>.avif (4:4:4: the
 channels are data, and halved chroma would smear them) and reliefs/<ward>.js (tiles, outlines, perches).
-<ward>-<season>.json holds only what differs from <ward>.json in that season (null: the piece is not there); its atlas is whole.
+<ward>-<season>.json holds only the fields that differ from <ward>.json in that season (null: not there, field or piece); its atlas is whole.
 Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = groove;
 cover of gold, silver, dark; height, cover of red.
 """
@@ -229,7 +229,9 @@ def piece(folder, name, spec, sheets):
 def main(ward, folder):
     read = lambda name: json.loads((OUT / f'{name}.json').read_text('utf8'))
     base, _, season = ward.partition('-')
-    specs, sheets = {**read(base), **(read(ward) if season else {})}, {}
+    specs, sheets = read(base), {}
+    for name, changes in (read(ward) if season else {}).items():
+        specs[name] = changes and {key: value for key, value in {**specs[name], **changes}.items() if value is not None}
     specs = {name: spec for name, spec in specs.items() if spec}
     built = {name: piece(Path(folder), name, spec, sheets) for name, spec in specs.items()}
     # Shelves: the tallest first, left to right.

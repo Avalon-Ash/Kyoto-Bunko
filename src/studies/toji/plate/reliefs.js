@@ -41,7 +41,7 @@ const ATLASES = Object.freeze({
 const atlasOf = ward => ATLASES[ward]?.seasons?.[currentSeason()] ?? ATLASES[ward];
 export const reliefAtlasUrl = ward => atlasOf(ward) && new URL(`./reliefs/${atlasOf(ward).name}.avif`, import.meta.url).href;
 /** The seasons a ward has an atlas of its own for. @returns {import('./season.js').Season[]} */
-export const reliefSeasons = ward => /** @type {any[]} */ (Object.keys(ATLASES[ward]?.seasons ?? {}));
+export const reliefSeasons = ward => /** @type {import('./season.js').Season[]} */ (Object.keys(ATLASES[ward]?.seasons ?? {}));
 /** Whether any season of the ward has the piece: a name none has is a mistake in the composition. */
 const isKnown = (ward, piece) => [ATLASES[ward], ...Object.values(ATLASES[ward].seasons ?? {})].some(({pieces}) => piece in pieces);
 

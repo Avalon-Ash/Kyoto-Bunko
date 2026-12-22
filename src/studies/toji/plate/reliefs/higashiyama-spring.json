@@ -1,7 +1,7 @@
 {
-  "maple-a": {"sheet": "hi-near-haru", "box": [0.059, 0.11, 0.368, 0.634], "h": 100, "rise": 6.5, "mats": {"gold": "gold", "silver": "hyomonSilver", "red": "sakuragai"}, "hue": 3, "perch": [0.3, 0.62], "wood": "gold"},
-  "maple-b": {"sheet": "hi-near-haru", "box": [0.365, 0.236, 0.641, 0.634], "h": 82, "rise": 5.3, "mats": {"gold": "gold", "silver": "hyomonSilver", "red": "sakuragai"}, "hue": 3, "wood": "gold"},
-  "maple-c": {"sheet": "hi-near-haru", "box": [0.662, 0.126, 0.941, 0.628], "h": 84, "rise": 5.5, "mats": {"gold": "gold", "silver": "hyomonSilver", "red": "sakuragai"}, "hue": 3, "perch": [0.27, 0.47], "wood": "gold"},
-  "momiji-west": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 40, "rise": 1.5, "line": false, "mats": {"silver": "hyomonSilver"}},
-  "momiji-east": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 40, "rise": 1.5, "line": false, "mats": {"silver": "hyomonSilver"}, "mirror": true}
+  "maple-a": {"sheet": "hi-near-haru", "box": [0.05, 0.11, 0.377, 0.634], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
+  "maple-b": {"sheet": "hi-near-haru", "box": [0.354, 0.236, 0.651, 0.637], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
+  "maple-c": {"sheet": "hi-near-haru", "box": [0.65, 0.11, 0.95, 0.634], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
+  "momiji-west": {"box": [0.045, 0.16, 0.318, 0.445], "h": 40, "mats": {"silver": "sakuragai"}, "hue": null},
+  "momiji-east": {"box": [0.045, 0.16, 0.318, 0.445], "h": 40, "mats": {"silver": "sakuragai"}, "hue": null}
 }
