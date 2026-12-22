@@ -178,13 +178,15 @@ test('still picture takes over when three.js cannot start, when the context is l
   await showing(env,canvas,'W_SAKYO.night');
   controller.destroy();
 
-  // ?plate=static never touches WebGL.
-  env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}},search:'?plate=static'});
-  canvas=env.root.querySelector('#scene');
-  controller=mountBunko(env.root,{embedded:true,wardId:'W_FUSHIMI',paused:true});
-  assert.equal(canvas.dataset.renderer,'static');assert.deepEqual(env.contexts,[]);
-  await showing(env,canvas,'W_FUSHIMI.night');
-  controller.destroy();
+  // ?plate=static never touches WebGL. The picture is the season's; a season that leaves the ward alone shows the ward's own.
+  for(const [season,name] of [['winter','W_FUSHIMI-winter.night'],['summer','W_FUSHIMI.night']]){
+    env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}},search:`?plate=static&season=${season}`});
+    canvas=env.root.querySelector('#scene');
+    controller=mountBunko(env.root,{embedded:true,wardId:'W_FUSHIMI',paused:true});
+    assert.equal(canvas.dataset.renderer,'static');assert.deepEqual(env.contexts,[]);
+    await showing(env,canvas,name);
+    controller.destroy();
+  }
 });
 
 test('unmount during a cabinet animation cannot change the next mount or notify the old host',async t=>{
