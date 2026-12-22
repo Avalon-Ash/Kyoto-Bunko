@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useKyotoEngine } from './hooks/useKyotoEngine';
 import { HomeView } from './components/HomeView';
-import { DetailView, VolumePaintWarmup } from './components/DetailView';
+import { DetailView, VolumePaintWarmup, volumeTitle } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
-import { DEFAULT_CABINET } from './studies/toji/collection';
 import { seasonFromSearch, type Season } from './data/events/seasons';
 
 /** Matches --entry-paper in theme.css so the browser chrome blends with the page. */
@@ -12,7 +11,6 @@ const THEME_COLOR = { dark: '#1b2228', light: '#eee8db' };
 
 export default function App() {
   const engine = useKyotoEngine();
-  const [cabinetWard, setCabinetWard] = useState<string>(DEFAULT_CABINET);
   const [preferences, setPreferences] = useState<BunkoPreferences>({ night: true, paused: false });
   // null: the season Kyoto is in today. Kept while a volume is open; a new visit starts from today (docs/adr/0041).
   const [season, setSeason] = useState<Season | null>(() => seasonFromSearch(window.location.search));
@@ -28,6 +26,11 @@ export default function App() {
     setPages(current => current.reading && !current.homeCovered ? { ...current, homeCovered: true } : current);
   }, []);
 
+  // The history list and the tab name the open volume.
+  const [homeTitle] = useState(() => document.title);
+  const volumeName = engine.scope ? volumeTitle(engine.scope, engine.lang, engine.t) : '';
+  useEffect(() => { document.title = volumeName ? `${volumeName}・${homeTitle}` : homeTitle; }, [volumeName, homeTitle]);
+
   // The root carries theme and language too, so overscroll, scrollbars and the browser chrome follow the app.
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => {
@@ -41,7 +44,7 @@ export default function App() {
         <div className="app-shell">
           <VolumePaintWarmup />
           {(!reading || !pages.homeCovered) && (
-            <HomeView key={pages.visit} engine={engine} cabinetWard={cabinetWard} onCabinetWardChange={setCabinetWard}
+            <HomeView key={pages.visit} engine={engine} cabinetWard={engine.cabinetWard} onCabinetWardChange={engine.setCabinetWard}
               cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences}
               season={season} onSeasonChange={setSeason} inactive={reading} />
           )}
