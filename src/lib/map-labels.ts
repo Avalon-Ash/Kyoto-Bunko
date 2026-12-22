@@ -12,6 +12,9 @@ export const MAP_NAME_HEIGHT = 20;
 /** Crowded clusters are merged (map-merge.ts) so that no seal has to sit farther than this from its anchor (ADR 0037: 70px; kept when seals became one line). */
 export const MAP_FULL_MAX_SHIFT = 70;
 const SEARCH_STEP = MAP_FULL_MAX_SHIFT / 6;
+/** Room a seal keeps from the map's edges (px). */
+const EDGE_MARGIN = 6;
+const within = (at: number, size: number, room: number) => Math.max(EDGE_MARGIN, Math.min(room - size - EDGE_MARGIN, at));
 
 export interface LabelItem {
   id: string;
@@ -49,8 +52,8 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
     }
     let best: { box: Box; dx: number; dy: number; conflicts: number; penalty: number } | undefined;
     for (const [dx, dy] of OFFSETS) {
-      const left = Math.max(6, Math.min(width - item.width - 6, item.x + dx - item.width / 2));
-      const top = Math.max(6, Math.min(height - item.height - 6, item.y + dy - item.anchorY));
+      const left = within(item.x + dx - item.width / 2, item.width, width);
+      const top = within(item.y + dy - item.anchorY, item.height, height);
       const box = { left, top, right: left + item.width, bottom: top + item.height };
       const conflicts = occupied.filter(other => overlaps(box, other)).length;
       const penalty = item.penalty?.(box) ?? 0;
@@ -60,7 +63,7 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
     // Crowded everywhere in reach (nothing left to merge with): step left of or under an overlay, however far; a covered seal cannot be read.
     for (const over of best?.conflicts ? reserved.filter(r => overlaps(best!.box, r)) : []) {
       for (const [x, y] of [[over.left - MAP_LABEL_GAP - item.width, best!.box.top], [best!.box.left, over.bottom + MAP_LABEL_GAP]]) {
-        const left = Math.max(6, Math.min(width - item.width - 6, x)), top = Math.max(6, Math.min(height - item.height - 6, y));
+        const left = within(x, item.width, width), top = within(y, item.height, height);
         const box = { left, top, right: left + item.width, bottom: top + item.height };
         if (best!.conflicts && !occupied.some(other => overlaps(box, other))) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts: 0, penalty: 0 };
       }
