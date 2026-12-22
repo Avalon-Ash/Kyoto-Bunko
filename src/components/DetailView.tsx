@@ -39,7 +39,7 @@ const ClusterMap = React.lazy(() =>
   import('./ClusterMap').then(module => ({ default: module.ClusterMap }))
 );
 
-function volumeTitle(
+export function volumeTitle(
   scope: SpotScope,
   lang: Lang,
   t: (key: string, dict?: Record<string, Partial<Record<Lang, string>>>) => string
