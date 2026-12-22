@@ -167,7 +167,7 @@ export const SpotCard = React.memo(function SpotCard({
   const hasOrder = orderIndex !== undefined && orderTotal !== undefined && onMove !== undefined;
   const inVolumeWard = !location.isNearby && spot.wardId === volumeWard;
   const place = [showArea && area, !inVolumeWard && ward].filter(Boolean).join(' · ');
-  const mapLabel = t('btn_map').replace('{name}', spot.name);
+  const mapLabel = t('btn_map_spot').replace('{name}', spot.name);
   const saveLabel = (saved ? t('save_remove_spot') : t('save_add_spot')).replace('{name}', spot.name);
   return <article className="spot-entry" aria-label={spot.name} data-spot-id={spot.id}
     data-saved={saved ? 'true' : 'false'} data-saved-order={hasOrder ? orderIndex + 1 : undefined} {...fx}>
