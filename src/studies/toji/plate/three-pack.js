@@ -371,7 +371,7 @@ float kyotoReliefPowder(vec2 rest){
 }
 float kyotoReliefCover(){
   vec3 a=kyotoReliefPlane(vReliefUv,1.);
-  float c=(vReliefChannel<.5?a.r:vReliefChannel<1.5?a.g:vReliefChannel<2.5?a.b:kyotoReliefPlane(vReliefUv,2.).g)*vReliefWake;
+  float c=(vReliefChannel<.5?a.r:vReliefChannel<1.5?a.g:vReliefChannel<2.5?a.b:vReliefChannel<3.5?kyotoReliefPlane(vReliefUv,2.).g:kyotoReliefPlane(vReliefUv,2.).b)*vReliefWake;
   return clamp((c-.5)/max(fwidth(c),.02)+.5,0.,1.);
 }`;
 export const RELIEF_MOTION_GLSL = `

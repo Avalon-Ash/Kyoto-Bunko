@@ -1,0 +1,10 @@
+{
+  "honden": {"snow": 5, "roof": ["gold", 0, 1]},
+  "sanmon": {"snow": 5, "roof": ["gold", 0, 1]},
+  "west-lantern": {"snow": 4, "eaves": true},
+  "climb-grass": {"snow": 3},
+  "west-leaves": null,
+  "east-leaves": null,
+  "rock-west-stone": {"snow": 9},
+  "rock-east-stone": {"snow": 11}
+}

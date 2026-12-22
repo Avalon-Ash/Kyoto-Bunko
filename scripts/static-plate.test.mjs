@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {pictureLayout} from '../src/studies/toji/plate/static-layout.js';
-import {reliefSeasons} from '../src/studies/toji/plate/reliefs.js';
+import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
 import {SEASONS} from '../src/data/events/seasons.ts';
 import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
 import {BASE_HALF, viewBox} from '../src/studies/toji/view.js';
@@ -38,9 +38,15 @@ test('the picture lands where the camera puts the plate, at any canvas shape, zo
   }
 });
 
-test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', () => {
+test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', async () => {
+  const changed = new Set(); // <ward>-<season> where the season changes the ward
+  for (const season of SEASONS) {
+    setSeason(season); await loadSeason();
+    for (const ward of Object.keys(LANDMARK_STUDIES)) if (wardSeason(ward)) changed.add(`${ward}-${season}`);
+  }
+  setSeason(null);
   const files = readdirSync(DIR).filter(name => name.endsWith('.webp')).sort();
-  assert.deepEqual(files, Object.keys(LANDMARK_STUDIES).flatMap(ward => [ward, ...reliefSeasons(ward).map(season => `${ward}-${season}`)]).flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
+  assert.deepEqual(files, [...Object.keys(LANDMARK_STUDIES), ...changed].flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
   const sizeOf = name => statSync(new URL(name, DIR)).size;
   for (const name of files) {
     const size = sizeOf(name), head = readFileSync(new URL(name, DIR)).subarray(0, 32);
@@ -53,7 +59,7 @@ test('every ward, and every season it has a plate for, has a day and a night pic
   }
   // A visit is in one season, so a seasonal picture stands in for its ward's own and is not added to it.
   for (const season of SEASONS) {
-    const total = Object.keys(LANDMARK_STUDIES).map(ward => (reliefSeasons(ward).includes(season) ? `${ward}-${season}` : ward))
+    const total = Object.keys(LANDMARK_STUDIES).map(ward => (changed.has(`${ward}-${season}`) ? `${ward}-${season}` : ward))
       .flatMap(ward => ['day', 'night'].map(light => sizeOf(`${ward}.${light}.webp`))).reduce((a, b) => a + b, 0);
     assert.ok(total <= 2.5 * 1024 * 1024, `${season}: ${total} bytes`);
   }

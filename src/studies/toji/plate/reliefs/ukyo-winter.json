@@ -1,0 +1,8 @@
+{
+  "hojo": {"snow": 5, "roof": ["gold", 0, 1]},
+  "rock-dragon-stone": {"snow": 12},
+  "rock-shore-stone": {"snow": 5},
+  "near-leaves": null,
+  "west-pine": {"snow": 7},
+  "ridge-pine": {"snow": 7}
+}

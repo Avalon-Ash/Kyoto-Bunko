@@ -8,7 +8,7 @@ where: gold, silver, dark (lacquer) or red; mats names the plate's material for 
 channels are data, and halved chroma would smear them) and reliefs/<ward>.js (tiles, outlines, perches).
 <ward>-<season>.json holds only the fields that differ from <ward>.json in that season (null: not there, field or piece); its atlas is whole.
 Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = groove;
-cover of gold, silver, dark; height, cover of red.
+cover of gold, silver, dark; height, cover of red, cover of snow.
 """
 import json
 import sys
@@ -36,6 +36,10 @@ OUTLINE_W = 72        # cells across the outline grid
 DETAIL_SIGMA = .8     # texels: finer than this the metal only glitters
 MESH_SIGMA = 5        # texels of smoothing before the height moves the mesh: half a cell of it (CELL in reliefs.js), or its corners spike
 SEAM_SIGMA = .9
+SNOW_SHARE = .45      # snow covers at most this share of what it lies on, from the top
+SNOW_STEP = .1        # a rise of the height this sharp, going down the picture, is the top of something nearer
+SNOW_PILE = 1.1       # plate units the blanket stands above what it lies on
+ROOF_FROM = .4        # a roof keeps its metal above this share of its slope; the snow has slid to the eaves
 SLOPE_SIGMA = 1.6     # texels of smoothing before the 8-bit height is differentiated
 
 
@@ -141,6 +145,38 @@ def classify(color, cover, allowed, sigma):
     return [(label == i) * cover for i in range(4)]
 
 
+def snowfall(H, solid, depth, roof, eaves):
+    """Where snow lies: on whatever faces the sky, depth texels thick, thinner on a thin thing; and on the lower slope of a roof.
+    Under the eaves of a building only what stands out further than the roof above it is snowed on."""
+    h, w = H.shape
+    body, soft, back = solid > .5, blur(H, 3), max(2, round(depth * .3))
+    above = lambda a, fill: np.vstack([np.full((back, w), fill, a.dtype), a[:-back]])
+    top = body & (~above(body, False) | (soft - above(soft, 0) > SNOW_STEP))
+    since, left = np.full((h, w), 1e6), np.zeros((h, w))  # texels below the last top; texels to the next one, or to open ground
+    since[0][top[0]] = 0
+    for y in range(1, h):
+        since[y] = np.where(top[y] & ~top[y - 1], 0, np.where(body[y], since[y - 1] + 1, 1e6))
+    for y in range(h - 2, -1, -1):
+        left[y] = np.where(body[y] & ~(top[y + 1] & ~top[y]), left[y + 1] + 1, 0)
+    snow = since < np.minimum(depth, SNOW_SHARE * (since + left))
+    r = round(depth * .5)
+    snow = spread(spread(snow.astype(np.float32), r, np.maximum), r, np.minimum) > .5
+    if eaves:
+        out = np.maximum.accumulate(np.where(body, soft, 0), 0)  # how far whatever is above stands out
+        first = np.cumsum(top & ~np.vstack([np.zeros((1, w), bool), top[:-1]]), 0) <= 1
+        snow &= first | (soft > np.vstack([np.zeros((round(depth), w)), out[:-round(depth)]]) + .02)
+    if roof is not None:
+        r = round(depth * .8)
+        slope = spread(spread(roof, r, np.minimum), r, np.maximum) > .5
+        down, up = np.zeros((h, w)), np.zeros((h, w))
+        for y in range(1, h):
+            down[y] = np.where(slope[y], down[y - 1] + 1, 0)
+        for y in range(h - 2, -1, -1):
+            up[y] = np.where(slope[y], up[y + 1] + 1, 0)
+        snow |= slope & (down > ROOF_FROM * (down + up))
+    return np.clip((blur(snow.astype(np.float32), depth * .3) - .5) * 5 + .5, 0, 1) * solid
+
+
 def piece(folder, name, spec, sheets):
     sheet = spec['sheet']
     if sheet not in sheets:
@@ -188,13 +224,25 @@ def piece(folder, name, spec, sheets):
         im = Image.fromarray(np.asarray(a[y0:y1, x0:x1], np.float32), 'F')
         return np.asarray(im.resize((tw, th), Image.BOX if tw < x1 - x0 else Image.BICUBIC))
     H = fit(height)
+    covers = [fit(c) for c in cls]
+    solid = np.clip(sum(covers) * (4 if powder else 2) - (0 if powder else 1), 0, 1)
+    snow = H * 0
+    if 'snow' in spec:
+        depth = spec['snow'] * density
+        roof = None
+        if 'roof' in spec:  # [class, from, to, from, to …]: the class its roofs are cut in, and the shares of the height they lie in
+            metal, *bands = spec['roof']
+            roof = np.zeros_like(H)
+            for a, b in zip(bands[::2], bands[1::2]):
+                roof[round(a * th):round(b * th)] = covers[CLASSES.index(metal)][round(a * th):round(b * th)]
+        snow = snowfall(H, solid, depth, roof, spec.get('eaves', roof is not None))
+        snow[round(spec.get('snowTo', 1) * th):] = 0  # what stands under a stage or a porch is dry
+        H = blur(H, depth * .25) * snow + H * (1 - snow) + np.sqrt(np.clip(blur(snow, depth * .3) * 2 - 1, 0, 1)) * snow * SNOW_PILE / spec['rise']
     # Two sources for the slope: the height map gives the body its round, the normal map its bark and needles.
     k = spec['rise'] * density
     dz, dx = np.gradient(blur(H, SLOPE_SIGMA))
     nx, ny, nz = (blur(fit(normal[:, :, i] * 2 - 1), DETAIL_SIGMA) for i in range(3))
-    nz, detail = np.maximum(nz, .25), spec.get('detail', .55)
-    covers = [fit(c) for c in cls]
-    solid = np.clip(sum(covers) * (4 if powder else 2) - (0 if powder else 1), 0, 1)
+    nz, detail = np.maximum(nz, .25), spec.get('detail', .55) * (1 - snow)
     # Neighbouring materials run under each other by about half a texel, so no gap opens along a seam and it stays smooth.
     if not powder:
         covers = [np.minimum(np.clip(blur(c, SEAM_SIGMA) * 1.6, 0, 1), np.clip(sum(covers), 0, 1)) if CLASSES[i] in spec['mats'] else c * 0 for i, c in enumerate(covers)]
@@ -202,14 +250,15 @@ def piece(folder, name, spec, sheets):
     n = np.sqrt(sx * sx + sz * sz + 1)
     groove = np.clip((blur(H, 5) - H) * 9, 0, 1) * solid
     low = blur(H, MESH_SIGMA)
-    planes = [np.dstack([sx / n * .5 + .5, sz / n * .5 + .5, groove]), np.dstack(covers[:3]), np.dstack([low, covers[3], H * 0])]
+    covers = [c * (1 - np.clip(snow * 2 - 1, 0, 1)) for c in covers]
+    planes = [np.dstack([sx / n * .5 + .5, sz / n * .5 + .5, groove]), np.dstack(covers[:3]), np.dstack([low, covers[3], snow])]
     if spec.get('mirror'):
         planes = [p[:, ::-1].copy() for p in planes]
         planes[0][:, :, 0] = 1 - planes[0][:, :, 0]
         solid, low = solid[:, ::-1], low[:, ::-1]
     foot = np.nonzero(solid[-max(2, round(th * .02)):].max(0) > .5)[0]
     meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
-            'mats': spec['mats'], 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {})}
+            'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {})}
     cuts = [0, *spec.get('bands', []), 1]
     for a, b in zip(cuts, cuts[1:]):
         band = solid.copy()

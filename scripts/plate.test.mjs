@@ -11,13 +11,15 @@ import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../s
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
-import {relief, reliefSeasons} from '../src/studies/toji/plate/reliefs.js';
-import {setSeason} from '../src/studies/toji/plate/season.js';
+import {relief} from '../src/studies/toji/plate/reliefs.js';
+import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
+import {SEASONS} from '../src/data/events/seasons.ts';
 
 /** Every ward's plate, then every seasonal one; the season is set while its plate is in hand. */
-function* seasonalPlates() {
-  for (const [ward, build] of Object.entries(PLATES)) for (const season of [null, ...reliefSeasons(ward)]) {
-    setSeason(season);
+async function* seasonalPlates() {
+  for (const [ward, build] of Object.entries(PLATES)) for (const season of [null, ...SEASONS]) {
+    setSeason(season); await loadSeason();
+    if (season && !wardSeason(ward)) continue; // the ward's own plate again
     try { yield /** @type {[string, typeof build]} */ ([ward, build]); } finally { setSeason(null); }
   }
 }
@@ -290,7 +292,7 @@ test('vocab builders reject mismatched widths and empty arrays', () => {
 test('a relief piece stays on the lid and in its atlas, and packs its channel, height and material', async () => {
   const {reliefsByMaterial, reliefAtlasUrl} = await import('../src/studies/toji/plate/reliefs.js');
   let seen = 0;
-  for (const [ward, build] of seasonalPlates()) {
+  for await (const [ward, build] of seasonalPlates()) {
     const {parts} = preparePlate(build()), reliefs = parts.filter(p => p.relief);
     seen += reliefs.length;
     if (reliefs.length) assert.ok(existsSync(new URL(reliefAtlasUrl(ward))), `${ward} has its atlas`);
@@ -310,19 +312,40 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
   assert.ok(seen > 0);
 });
 
-test('a season swaps the pictures and may leave a piece out, but a name no season has is an error', () => {
-  const ids = () => PLATES.W_HIGASHIYAMA().filter(p => p.relief).map(p => p.id);
-  const own = ids();
+test('a season swaps the pictures and may leave a piece out, but a name no season has is an error', async () => {
+  const parts = async season => { setSeason(season); await loadSeason(); return PLATES.W_HIGASHIYAMA().filter(p => p.relief); };
+  const own = await parts(null), ids = list => list.map(p => p.id), leafless = ids(own).filter(id => !id.startsWith('momiji'));
   try {
-    setSeason('spring'); assert.deepEqual(ids(), own, 'spring keeps the composition');
-    setSeason('winter'); assert.deepEqual(ids(), own.filter(id => !id.startsWith('momiji')), 'winter has no fallen leaves');
-    setSeason('summer'); assert.deepEqual(ids(), own, 'a season without its own atlas draws the ward\'s own plate');
+    assert.deepEqual(ids(await parts('autumn')), ids(own), 'a season that does not change the ward draws its own plate');
+    for (const season of /** @type {const} */ (['summer', 'winter'])) assert.deepEqual(ids(await parts(season)), leafless, `${season} has no fallen leaves`);
     assert.throws(() => relief('W_HIGASHIYAMA', 'maple-z', 0, 0), /no relief piece maple-z/);
   } finally { setSeason(null); }
 });
 
-test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', () => {
-  for (const [ward, build] of seasonalPlates()) {
+test('a tree keeps its trunk through the year: the same foot and, class for class, the same metal under the leaves', async () => {
+  const TREES = /^(?!rock-).*(maple|sakura$|ginkgo$|pine|tachibana$|plum)/, trees = async (build, season) => {
+    setSeason(season); await loadSeason();
+    return new Map(build().filter(p => p.relief && TREES.test(p.id)).map(p => [p.id, p]));
+  };
+  const metals = p => new Set(p.relief.layers.map(([mat]) => mat));
+  try {
+    for (const [ward, build] of Object.entries(PLATES)) {
+      const own = await trees(build, null);
+      for (const season of SEASONS) {
+        const now = await trees(build, season);
+        assert.deepEqual([...now.keys()], [...own.keys()], `${ward} ${season}: no tree comes or goes`);
+        for (const [id, p] of now) {
+          assert.deepEqual(p.anchor, own.get(id).anchor, `${ward} ${season}: ${id} stands where it stood`);
+          const trunk = [MAT.silver, MAT.lacquer].find(m => metals(own.get(id)).has(m)) ?? MAT.gold;
+          assert.ok(metals(p).has(trunk), `${ward} ${season}: ${id} keeps its trunk's metal`);
+        }
+      }
+    }
+  } finally { setSeason(null); }
+});
+
+test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', async () => {
+  for await (const [ward, build] of seasonalPlates()) {
     const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird);
     const state = run(createLife(parts), 3, {light: [-200, 130]});
     for (const bird of birds) {

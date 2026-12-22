@@ -1,0 +1,14 @@
+{
+  "pine-a": {"snow": 7},
+  "pine-b": {"snow": 7},
+  "pine-c": {"snow": 7},
+  "rock-stream-east": {"snow": 11},
+  "rock-stream-west": {"snow": 11},
+  "rock-pagoda-bank": {"snow": 13},
+  "pagoda": {"snow": 5, "roof": ["gold", 0, 1], "snowTo": 0.88},
+  "kondo": {"snow": 5, "roof": ["gold", 0, 1]},
+  "plum": {"snow": 4},
+  "grass-1": {"snow": 3},
+  "grass-2": {"snow": 3},
+  "grass-3": {"snow": 3}
+}

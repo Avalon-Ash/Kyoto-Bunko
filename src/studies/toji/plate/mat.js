@@ -145,8 +145,8 @@ export const MAT_LOOK = Object.freeze({
   [MAT.coral]: look({coat: 'none', recipe: 'coral', refColour: '#b9412d'},
     {name: 'coral', color: '#a3341f', paint: '#b0402e', metalness: 0, roughness: .55, clearcoat: .25, clearcoatRoughness: .3, flake: 0, coat: 'faint'}),
   // Eggshell is a matte white with no metal in it; it does not age.
-  [MAT.rankaku]: look({coat: 'none', recipe: 'coral', refColour: '#e8e4d8'},
-    {name: 'rankaku', color: '#e6e2d8', paint: '#e6e2d8', metalness: 0, roughness: .6, clearcoat: .2, clearcoatRoughness: .3, flake: 0, coat: 'faint'}),
+  [MAT.rankaku]: look({coat: 'none', recipe: 'coral', refColour: '#f2f5fa'},
+    {name: 'rankaku', color: '#f4f7fd', paint: '#f2f5fa', metalness: 0, roughness: .6, clearcoat: .2, clearcoatRoughness: .3, flake: 0, coat: 'faint'}),
   [MAT.sakuragai]: look({coat: 'none', recipe: 'aogai', refColour: '#dfb3ac'},
     {name: 'sakuragai', color: '#dba9a2', paint: '#dfb3ac', metalness: .15, roughness: .3, clearcoat: .8, clearcoatRoughness: .1, flake: 0, coat: 'faint'}),
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the

@@ -1,10 +1,8 @@
 {
-  "maple-a": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}},
-  "maple-b": {"sheet": "hi-near-fuyu", "mats": {"gold": "gold", "silver": "silver", "red": "rankaku"}},
-  "maple-c": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}},
-  "rock-butai-foot": {"sheet": "hi-near-fuyu", "mats": {"dark": "rockLobeOlive", "gold": "kirikane", "red": "rankaku"}},
-  "rock-east-bank": {"sheet": "hi-near-fuyu", "mats": {"dark": "rockLobeOlive", "gold": "kirikane", "red": "rankaku"}},
-  "butai": {"sheet": "hi-main-fuyu", "mats": {"gold": "roofPowder", "silver": "rankaku", "dark": "lacquer", "red": "lamp"}, "base": null},
+  "yasaka-tower": {"snow": 3, "eaves": true},
+  "butai": {"snow": 5, "roof": ["gold", 0, 1], "snowTo": 0.565},
   "momiji-west": null,
-  "momiji-east": null
+  "momiji-east": null,
+  "rock-butai-foot": {"snow": 10},
+  "rock-east-bank": {"snow": 7}
 }

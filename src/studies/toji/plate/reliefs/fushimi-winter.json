@@ -1,0 +1,11 @@
+{
+  "gate": {"snow": 5, "eaves": true},
+  "romon": {"snow": 5, "roof": ["gold", 0, 1]},
+  "torii": {"snow": 5, "eaves": true},
+  "torii-lantern": {"snow": 4, "eaves": true},
+  "rock-romon-step": {"snow": 7},
+  "rock-torii-foot": {"snow": 7},
+  "rock-fox-seat": {"snow": 8},
+  "pine-a": {"snow": 7},
+  "pine-b": {"snow": 7}
+}
