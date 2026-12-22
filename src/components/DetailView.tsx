@@ -6,6 +6,9 @@
  * allows (TYPE_TAG_GROUP_MAP in src/data/type-tag-groups.ts) and drops a tag the new type cannot have.
  */
 import React, { useRef, useMemo, useState, useCallback } from 'react';
+import { MAKIE_LANDMARKS } from '../lib/makie-scene';
+import { loadAllSchemasSync } from '../data/spots-loader';
+import { readingOrder, wardHasAreas } from '../lib/spot-order';
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
@@ -220,6 +223,19 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     };
   }, [isPresent, onEntryComplete, volumeKey, reduceMotion]);
 
+  // The card a tag was tapped on leads the volume it opened.
+  const [cameFrom, setCameFrom] = useState<{ tagId: string; spotId: string } | null>(null);
+  // The saved itinerary keeps the reader's own order.
+  const cards = useMemo(() => {
+    if (!scope || scope.kind === 'saved') return filteredSpots;
+    return readingOrder(filteredSpots, [
+      scope.kind === 'tag' && cameFrom?.tagId === scope.id ? cameFrom.spotId : undefined,
+      scope.kind === 'ward' ? MAKIE_LANDMARKS.find(item => item.wardId === scope.id)?.spotId : undefined,
+    ]);
+  }, [filteredSpots, scope, cameFrom]);
+  const volumeWard = scope?.kind === 'ward' ? scope.id : undefined;
+  const showArea = useMemo(() => !volumeWard || wardHasAreas(loadAllSchemasSync(), volumeWard), [volumeWard]);
+
   // A long list mounts the first screens at once and the rest one batch per frame.
   // Keyed on scope+filters (not array identity) so reordering/unsaving inside a 30+ item 栞 never unmounts cards.
   const total = filteredSpots.length;
@@ -271,6 +287,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   }, [returnChip, isLoading, viewMode, shown, total, volumeKey, chipReturned]);
   // A card's tag opens that tag across Kyoto; the chip is remembered so 「歸、」 can return to it.
   const openCardTag = React.useCallback((tagId: string, spotId: string) => {
+    setCameFrom({ tagId, spotId });
     openTag(tagId, { spotId, tagId });
   }, [openTag]);
   // Escape closes the scroll as it closes the cabinet; a panel that handles Escape itself stops it first.
@@ -366,8 +383,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>
         : <main className="spot-grid" data-enter={list.animate ? "" : undefined} aria-label={title}>
-          {filteredSpots.slice(0, shown).map((spot, index) => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
+          {cards.slice(0, shown).map((spot, index) => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
             scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag}
+            volumeWard={volumeWard} showArea={showArea}
             saved={savedSet.has(spot.id)} onToggleSave={toggleSaved}
             orderIndex={canReorder ? index : undefined}
             orderTotal={canReorder ? filteredSpots.length : undefined}

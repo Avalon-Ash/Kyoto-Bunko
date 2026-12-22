@@ -34,7 +34,7 @@
  */
 import React, { useCallback, useEffect, useRef } from 'react';
 import { animate } from 'motion/react';
-import { ArrowDown, ArrowUp, Bookmark } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, Navigation } from 'lucide-react';
 import { cardPose, createFrameGate, movedPastSlop, wantsPress, wantsTilt } from '../lib/card-fx';
 import { buildGoogleMapsUrl } from '../lib/google-maps';
 import { MakieIcon } from './MakieIcon';
@@ -55,6 +55,10 @@ interface SpotCardProps {
   scopeTag?: string;
   /** Opens one of the card's tags across Kyoto; without it (the map panel) tags are plain labels. */
   onOpenTag?: (tagId: string, spotId: string) => void;
+  /** In a ward's volume, that ward: the title already says it, so the card leaves it out. */
+  volumeWard?: string;
+  /** Whether the area line tells the cards of this volume apart. */
+  showArea?: boolean;
   /** Whether this spot is in the reader's saved itinerary ("栞"). */
   saved?: boolean;
   /** Toggles this spot in the saved itinerary. */
@@ -151,7 +155,7 @@ function useCardFx() {
 }
 
 export const SpotCard = React.memo(function SpotCard({
-  spot, lang, t, activeTag, scopeTag, onOpenTag, saved = false, onToggleSave, orderIndex, orderTotal, onMove,
+  spot, lang, t, activeTag, scopeTag, volumeWard, showArea = true, onOpenTag, saved = false, onToggleSave, orderIndex, orderTotal, onMove,
 }: SpotCardProps) {
   const location = getSpotLocation(spot);
   const area = location.isNearby ? t('nearby_trip') : t(spot.areaId, AREA_NAMES);
@@ -161,16 +165,19 @@ export const SpotCard = React.memo(function SpotCard({
     : spot.tags.split(',').filter(Boolean).map(label => ({ id: label, label: label.trim() }));
   const fx = useCardFx();
   const hasOrder = orderIndex !== undefined && orderTotal !== undefined && onMove !== undefined;
+  const inVolumeWard = !location.isNearby && spot.wardId === volumeWard;
+  const place = [showArea && area, !inVolumeWard && ward].filter(Boolean).join(' · ');
+  const mapLabel = t('btn_map_spot').replace('{name}', spot.name);
   const saveLabel = (saved ? t('save_remove_spot') : t('save_add_spot')).replace('{name}', spot.name);
   return <article className="spot-entry" aria-label={spot.name} data-spot-id={spot.id}
     data-saved={saved ? 'true' : 'false'} data-saved-order={hasOrder ? orderIndex + 1 : undefined} {...fx}>
-    <div className="spot-meta">
-      <span className="spot-place">
+    {(place || hasOrder) && (
+      <div className="spot-place">
         {hasOrder && <span className="spot-order-badge">{t('saved_order_label').replace('{n}', String(orderIndex + 1))}</span>}
-        <span>{area} · {ward}</span>
-      </span>
-      <small>{spot.id}</small>
-    </div>
+        {place && <span>{place}</span>}
+      </div>
+    )}
+    <div className="spot-title">
     <h3><MakieIcon motif={typeMotifs[spot.typeId] ?? 'all'} /><span>{spot.name}</span></h3>
     <div className="spot-actions">
       {onToggleSave && (
@@ -179,9 +186,10 @@ export const SpotCard = React.memo(function SpotCard({
           <Bookmark size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
         </button>
       )}
-      <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer">
-        <MakieIcon motif="map" /><span className="nav-label">{t('btn_map')}</span><span aria-hidden="true">↗</span>
+      <a className="spot-navigation" href={buildGoogleMapsUrl(spot)} target="_blank" rel="noopener noreferrer" aria-label={mapLabel} title={mapLabel}>
+        <Navigation size={18} aria-hidden="true" /><span aria-hidden="true">↗</span>
       </a>
+    </div>
     </div>
     <p className="spot-description">{spot.desc}</p>
     <div className="spot-tags">
