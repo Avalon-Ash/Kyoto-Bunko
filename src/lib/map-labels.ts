@@ -12,6 +12,9 @@ export const MAP_NAME_HEIGHT = 20;
 /** Crowded clusters are merged (map-merge.ts) so that no seal has to sit farther than this from its anchor (ADR 0037: 70px; kept when seals became one line). */
 export const MAP_FULL_MAX_SHIFT = 70;
 const SEARCH_STEP = MAP_FULL_MAX_SHIFT / 6;
+/** Room a seal keeps from the map's edges (px). */
+const EDGE_MARGIN = 6;
+const within = (at: number, size: number, room: number) => Math.max(EDGE_MARGIN, Math.min(room - size - EDGE_MARGIN, at));
 
 export interface LabelItem {
   id: string;
@@ -49,13 +52,21 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
     }
     let best: { box: Box; dx: number; dy: number; conflicts: number; penalty: number } | undefined;
     for (const [dx, dy] of OFFSETS) {
-      const left = Math.max(6, Math.min(width - item.width - 6, item.x + dx - item.width / 2));
-      const top = Math.max(6, Math.min(height - item.height - 6, item.y + dy - item.anchorY));
+      const left = within(item.x + dx - item.width / 2, item.width, width);
+      const top = within(item.y + dy - item.anchorY, item.height, height);
       const box = { left, top, right: left + item.width, bottom: top + item.height };
       const conflicts = occupied.filter(other => overlaps(box, other)).length;
       const penalty = item.penalty?.(box) ?? 0;
       if (!best || conflicts < best.conflicts || (conflicts === best.conflicts && penalty < best.penalty)) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts, penalty };
       if (conflicts === 0 && penalty === 0) break;
+    }
+    // Crowded everywhere in reach (nothing left to merge with): step left of or under an overlay, however far; a covered seal cannot be read.
+    for (const over of best?.conflicts ? reserved.filter(r => overlaps(best!.box, r)) : []) {
+      for (const [x, y] of [[over.left - MAP_LABEL_GAP - item.width, best!.box.top], [best!.box.left, over.bottom + MAP_LABEL_GAP]]) {
+        const left = within(x, item.width, width), top = within(y, item.height, height);
+        const box = { left, top, right: left + item.width, bottom: top + item.height };
+        if (best!.conflicts && !occupied.some(other => overlaps(box, other))) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts: 0, penalty: 0 };
+      }
     }
     if (best) {
       // A crowded item is merged away or left undrawn by the caller: it must not block the items after it.
@@ -72,12 +83,21 @@ const SEAL_CHROME = 36; // .map-cluster-seal: border 2, padding 18, gap 8, the c
 export const mapSealWidth = (label: string, count: string) => mapTextWidth(label + count) + SEAL_CHROME;
 
 export type NameSide = 'right' | 'left' | 'below' | 'above';
-export interface LandmarkItem { id: string; x: number; y: number; nameWidth: number }
-export interface LandmarkPlacement { size: 'full' | 'small' | 'none'; side: NameSide | null }
+/** `pinned`: the one being read, drawn full whatever stands there. */
+export interface LandmarkItem { id: string; x: number; y: number; nameWidth: number; pinned?: boolean }
+/** `hit`: side of the touch square. */
+export interface LandmarkPlacement { size: 'full' | 'small' | 'none'; side: NameSide | null; hit: number }
 const NAME_GAP = 2;
+/** An enlarged touch box is allowed only where nothing else is drawn: what is under the finger is what opens. */
+const clearOf = (box: Box, drawn: Box[]) => !drawn.some(other => overlaps(box, other, 0));
+/** Height of a seal's touch box, given its drawn box and everything else that is drawn. */
+export function sealHit({ left, top, right, bottom }: Box, others: Box[]): number {
+  const grow = (MAP_CLUSTER_HEIGHT - (bottom - top)) / 2;
+  return clearOf({ left, right, top: top - grow, bottom: bottom + grow }, others) ? MAP_CLUSTER_HEIGHT : MAP_SEAL_HEIGHT;
+}
 const square = (x: number, y: number, size: number): Box => ({ left: x - size / 2, top: y - size / 2, right: x + size / 2, bottom: y + size / 2 });
 /** Where a name goes beside a full icon; `.map-landmark.name-*` mirrors these. */
-function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): Box {
+export function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): Box {
   const half = MAP_LANDMARK_ICON / 2 + NAME_GAP, h = MAP_NAME_HEIGHT;
   const left = side === 'right' ? x + half : side === 'left' ? x - half - w : x - w / 2;
   const top = side === 'below' ? y + half : side === 'above' ? y - half - h : y - h / 2;
@@ -92,17 +112,30 @@ export function placeLandmarks(items: LandmarkItem[], width: number, height: num
   const occupied = [...taken], result: Record<string, LandmarkPlacement> = {};
   for (const item of items) {
     const size = ([['full', MAP_LANDMARK_ICON], ['small', MAP_LANDMARK_SMALL_ICON]] as const)
-      .find(([, px]) => !occupied.some(other => overlaps(square(item.x, item.y, px), other, 0)));
-    result[item.id] = { size: size?.[0] ?? 'none', side: null };
+      .find(([, px]) => item.pinned || clearOf(square(item.x, item.y, px), occupied));
+    result[item.id] = { size: size?.[0] ?? 'none', side: null, hit: 0 };
     if (size) occupied.push(square(item.x, item.y, size[1]));
   }
   for (const item of items) {
     if (result[item.id].size !== 'full') continue;
     const side = (['right', 'left', 'below', 'above'] as const).find(candidate => {
       const box = nameBox(item, candidate);
-      return box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height && !occupied.some(other => overlaps(box, other, 0));
+      return box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height && clearOf(box, occupied);
     });
     if (side) { result[item.id].side = side; occupied.push(nameBox(item, side)); }
+  }
+  const drawn = items.flatMap(item => {
+    const { size, side } = result[item.id];
+    if (size === 'none') return [];
+    const icon = square(item.x, item.y, size === 'full' ? MAP_LANDMARK_ICON : MAP_LANDMARK_SMALL_ICON);
+    return [{ id: item.id, box: icon }, ...(side ? [{ id: item.id, box: nameBox(item, side) }] : [])];
+  });
+  for (const item of items) {
+    const place = result[item.id], full = place.size === 'full';
+    if (place.size === 'none') continue;
+    const big = full ? MAP_LANDMARK_HIT : MAP_LANDMARK_SMALL_HIT;
+    const others = [...taken, ...drawn.filter(d => d.id !== item.id).map(d => d.box)];
+    place.hit = clearOf(square(item.x, item.y, big), others) ? big : full ? MAP_LANDMARK_ICON : MAP_LANDMARK_SMALL_ICON;
   }
   return result;
 }

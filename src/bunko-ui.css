@@ -320,7 +320,7 @@
 /* One left/right gutter for every row of a volume (header rows, cards, view switch); wider from 701px. */
 .detail-view, .volume-paint-warmup {
   --volume-safe-top:env(safe-area-inset-top);
-  --roller-diameter:17; /* Painted height in px. Keep map attribution above the overhang. */
+  --roller-diameter:17; /* Painted height in px; the map sheet ends or pads above it. */
   --volume-end-space:6; /* px of layout space per end, moved from the former upper roller to the hasso. */
   --roller-margin:4px; /* The roller's horizontal layout margin. */
   --volume-edge:12px; /* Painted edge only. The gold spindle reaches into this margin. */
@@ -478,9 +478,10 @@
 
 /* Map fits the remaining viewport; its sheet never covers the return tools. */
 .detail-content.is-map { overflow:hidden; padding:0; }
-.cluster-map { height:100%; min-height:180px; position:relative; overflow:hidden; isolation:isolate; background:var(--entry-paper); }
+.cluster-map { height:100%; position:relative; overflow:hidden; isolation:isolate; background:var(--entry-paper); }
 /* Isolated so Leaflet's controls (z-index 800) stay under the cluster sheet instead of printing over its cards. */
 .map-viewport { height:100%; position:relative; isolation:isolate; }
+.cluster-map { --map-credit-height:21px; --map-controls-column:68px; /* .map-controls: 12px in from the edge, a 44px button, the gap beside it */ }
 .map-controls { position:absolute; top:12px; right:12px; display:flex; flex-direction:column; gap:4px; z-index:450; }
 .map-controls button { background:var(--entry-paper); }
 .map-empty-layer { position:absolute; inset:0; z-index:400; display:flex; align-items:center; justify-content:center; pointer-events:none; }
@@ -493,7 +494,7 @@
 .map-sheet-title small { color:var(--entry-muted); font-size:14px; }
 .map-sheet-heading>button { font-size:14px; flex-shrink:0; padding:8px; }
 .map-sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:0 20px calc(var(--roller-diameter) * 1px + 8px); }
-.kyoto-app .leaflet-container .leaflet-control-attribution { background:var(--entry-paper); color:var(--entry-muted); font:10px/1.5 sans-serif; max-width:100%; }
+.kyoto-app .leaflet-container .leaflet-control-attribution { background:var(--entry-paper); color:var(--entry-muted); font:14px/var(--map-credit-height) sans-serif; max-width:100%; }
 .kyoto-app .leaflet-control-attribution a { color:var(--hira-gold); }
 .kyoto-app .leaflet-container { font-family:var(--font-serif); }
 
@@ -519,9 +520,16 @@
   .spot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .view-switch { justify-content:center; }
   .view-switch button { max-width:240px; }
-  .map-sheet { inset:16px 16px auto auto; max-height:calc(100% - 32px - var(--roller-diameter) * 1px); width:min(440px,48%); border:1px solid var(--entry-line); border-radius:6px; }
+  .map-sheet { inset:16px var(--map-controls-column) auto auto; max-height:calc(100% - 32px - var(--roller-diameter) * 1px); width:min(440px,48%); border:1px solid var(--entry-line); border-radius:6px; }
   .map-sheet-body { padding:0 24px 24px; }
   .spot-entry h3 { font-size:23px; }
 }
+/* A map view folds the header only on a low window (header-collapse.ts): there the sheet takes all the map's height down to the roller. */
+.detail-view:has(>.detail-content.is-map) :is(.detail-collapsible,.detail-compact-bar) { transition:none; } /* the map measures its final height at once */
+/* A wide sheet stands beside the credit; a phone's starts under it. */
+.detail-view[data-header-collapsed="true"] .map-sheet { top:8px; bottom:calc(var(--roller-diameter) * 1px); max-height:none; }
+.detail-view[data-header-collapsed="true"] .map-sheet-heading { padding-block:0; }
+.detail-view[data-header-collapsed="true"] .map-sheet-body { padding-bottom:8px; }
+@media (max-width:700px) { .detail-view[data-header-collapsed="true"] .map-sheet { top:var(--map-credit-height); } }
 @media (prefers-reduced-motion:reduce) { .kyoto-app * { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
 .kyoto-app[data-reduced-motion="true"] * { scroll-behavior:auto!important; animation:none!important; transition:none!important; }

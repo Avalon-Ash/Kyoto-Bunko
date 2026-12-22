@@ -5,7 +5,7 @@
  * Filtering lives in useKyotoEngine; this component only narrows the tag chips to the groups a type
  * allows (TYPE_TAG_GROUP_MAP in src/data/type-tag-groups.ts) and drops a tag the new type cannot have.
  */
-import React, { useRef, useMemo, useState, useCallback } from 'react';
+import React, { useRef, useMemo, useState, useCallback, useSyncExternalStore } from 'react';
 
 import { loadAllSchemasSync } from '../data/spots-loader';
 import { wardHasAreas } from '../lib/spot-order';
@@ -18,7 +18,7 @@ import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
 import { ALL_TYPES, scopeKey, type SpotScope } from '../lib/spot-scope';
 import { DEFAULT_NAV_MODE, navModeLabelKey } from '../lib/nav-modes';
 import { buildGoogleMapsRoute, GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MIN_ROUTE_STOPS, GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS } from '../lib/google-maps';
-import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, type HeaderScrollState } from '../lib/header-collapse';
+import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, watchLowWindow, isLowWindow, type HeaderScrollState } from '../lib/header-collapse';
 import type { Lang } from '../types';
 
 const WARD_STATS = getWardStats();
@@ -106,7 +106,10 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   if (collapseState.key !== collapseResetKey) {
     setCollapseState({ key: collapseResetKey, scroll: INITIAL_HEADER_SCROLL });
   }
-  const headerCollapsed = viewMode === 'card' && collapseState.key === collapseResetKey && collapseState.scroll.collapsed;
+  const lowWindow = useSyncExternalStore(watchLowWindow, isLowWindow);
+  // On a low window the map has no room under the full header: it folds as it does when the list is scrolled.
+  const mapCollapsed = viewMode === 'map' && lowWindow;
+  const headerCollapsed = mapCollapsed || (viewMode === 'card' && collapseState.key === collapseResetKey && collapseState.scroll.collapsed);
 
   const expandHeader = useCallback(() => {
     setCollapseState(prev => prev.scroll.collapsed
@@ -309,7 +312,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <span className="detail-compact-name">{title}</span>
           {!isLoading && <small className="detail-compact-count">{total} {t('unit_spot')}</small>}
         </div>
-        <div className="detail-collapsible" onFocus={expandHeader}>
+        <div className="detail-collapsible" onFocus={expandHeader} inert={mapCollapsed}>
           <div ref={collapsibleRef} className="detail-collapsible-inner">
             <div className="detail-heading">
               <div><p className="ui-kicker">{kicker}</p>
@@ -367,7 +370,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
       </div>
     </header>
     <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`} onScroll={handleListScroll}>
-      {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
+      {/* A map already drawn stays up while the other language loads, so its open sheet survives. */}
+      {isLoading && !(viewMode === 'map' && filteredSpots.length) ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>

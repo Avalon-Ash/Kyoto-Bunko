@@ -82,3 +82,10 @@ test('single-ward map (西京區): laid out without overlap or long walks', () =
   const drawn = marks.filter(m => !placed[m.id].crowded), boxes = drawn.map(m => boxOf(m, placed[m.id]));
   boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i < j) assert.ok(apart(a, b), `${drawn[i].id} overlaps ${drawn[j].id}`); }));
 });
+
+test('the kept cluster stays on its own where it would otherwise merge', () => {
+  const items: MergeItem[] = [['big', 9], ['mid', 5], ['read', 1]].map(([key, count]) => ({ key: key as string, label: key as string, count: count as number, x: 100, y: 30 }));
+  const run = (keep: string | null) => mergeCrowdedClusters(items, mergedLabel, gs => placeMapLabels(gs.map(g => ({ id: g.key, x: g.x, y: g.y, width: 200, height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y })), 220, 60), keep);
+  assert.deepEqual(run(null).map(g => g.keys.length), [3]);
+  assert.deepEqual(run('read').map(g => [g.key, g.keys.length]), [['read', 1], ['big', 2]]);
+});

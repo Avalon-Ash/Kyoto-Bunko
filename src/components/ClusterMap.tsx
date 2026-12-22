@@ -28,8 +28,8 @@ import L from 'leaflet';
 import { createOutsideMask, insideRings, pullInside, type Point } from '../lib/map-geometry';
 import type { WardGeometry } from '../data/geo/ward-boundaries';
 import type { FlatSpot } from '../types';
-import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT,
-  MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_HIT, type Box, type LandmarkPlacement } from '../lib/map-labels';
+import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, escapeMapLabel, sealHit, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT,
+  MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_ICON, nameBox, type Box, type LandmarkPlacement } from '../lib/map-labels';
 import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
@@ -62,6 +62,12 @@ const MapController = ({ center, bounds, reduced }: { center: [number, number], 
     if (bounds) map.fitBounds(bounds, { animate: !reduced, padding: [40, 40] });
     else map.setView(center, map.getZoom(), { animate: !reduced });
   }, [key, map]);
+  // Leaflet only watches the window; the header above the map can change its height too.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
   return null;
 };
 
@@ -76,16 +82,15 @@ function MapControls({center,bounds,reduced,t}: {center:[number,number];bounds:L
   </div>;
 }
 
-const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number) => {
+const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number, hit: number) => {
   const width = mapSealWidth(label, toChineseNumerals(count));
   return L.divIcon({
     html: `<div class="map-cluster ${selected ? 'is-selected' : ''}"><span class="map-cluster-seal"><span class="map-marker-caption">${escapeMapLabel(label)}</span><span class="map-cluster-count">${toChineseNumerals(count)}</span></span></div>`,
-    className: 'map-cluster-icon', iconSize: [width, MAP_CLUSTER_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
+    className: 'map-cluster-icon', iconSize: [width, hit], iconAnchor: [width / 2 - dx, hit / 2 - dy],
   });
 };
 
-const createLandmarkIcon = (label: string, night: boolean, selected: boolean, { size, side }: LandmarkPlacement) => {
-  const hit = size === 'small' ? MAP_LANDMARK_SMALL_HIT : MAP_LANDMARK_HIT;
+const createLandmarkIcon = (label: string, night: boolean, selected: boolean, { size, side, hit }: LandmarkPlacement) => {
   const classes = ['map-landmark', `is-${size}`, night && 'is-night', selected && 'is-selected', side && `name-${side}`].filter(Boolean).join(' ');
   return L.divIcon({
     html: `<div class="${classes}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,2L5,6V7H19V6L12,2M8,8V12H16V8H8M4,13V14H20V13H4M6,15V19H18V15H6M3,20V22H21V20H3Z" /></svg>${side ? `<span>${escapeMapLabel(label)}</span>` : ''}</div>`,
@@ -101,11 +106,11 @@ const landmarkRank = (spot: FlatSpot) => {
 };
 
 /**
- * What a seal pays for a spot, dearest first: drawing its area on the wrong side of another (north/south),
+ * What a seal pays for a spot, dearest first: covering the selected landmark, drawing its area on the wrong side of another (north/south),
  * its middle leaving the ward, each landmark icon it covers, a corner over the border (unavoidable when the
  * ward is narrower than the seal). Never a reason to merge (LabelItem.penalty).
  */
-const SEAL_COST = { swapped: 64, outside: 16, icon: 2, corner: 1 };
+const SEAL_COST = { selected: 128, swapped: 64, outside: 16, icon: 2, corner: 1 };
 
 /** Seals ride above every landmark; Leaflet otherwise stacks by latitude. */
 const SEAL_Z = 2000;
@@ -123,17 +128,18 @@ const onActivate = (activate: () => void) => ({
 type MapCluster = { key: string; label: string; pos: [number, number]; spots: { id: string }[]; nearby: boolean };
 type MapLandmark = FlatSpot & { pos: [number, number] };
 type Selection = { key: string; at: [number, number] };
-function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t, onSelect }: {
+function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t, markers, onSelect }: {
   clusters: MapCluster[]; landmarks: MapLandmark[]; geometry: WardGeometry | null; selected: string | null;
-  night: boolean; reduced: boolean; t: (key: string) => string; onSelect: (selection: Selection) => void;
+  night: boolean; reduced: boolean; t: (key: string) => string;
+  /** The drawn marker of each cluster and landmark key, for handing focus back. */
+  markers: React.RefObject<Map<string, L.Marker>>; onSelect: (selection: Selection | null) => void;
 }) {
   const [, setRevision] = useState(0);
-  const markerByCluster = useRef(new Map<string, L.Marker>());
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     // Only when focus was dropped (the activated marker was replaced), never taken from another control.
     const frame = requestAnimationFrame(() => {
-      if (refocus.current && document.activeElement === document.body) markerByCluster.current.get(refocus.current)?.getElement()?.focus();
+      if (refocus.current && document.activeElement === document.body) markers.current.get(refocus.current)?.getElement()?.focus();
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -165,7 +171,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
 
   // The selected one first, then by rank: that is who keeps a full icon when icons collide.
   const ordered = [...landmarks].sort((a, b) => Number(selected === `spot:${b.id}`) - Number(selected === `spot:${a.id}`) || landmarkRank(a) - landmarkRank(b));
-  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name) }; });
+  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name), pinned: selected === `spot:${spot.id}` }; });
   const half = MAP_LANDMARK_ICON / 2;
   const icons: Box[] = marks.map(({ x, y }) => ({ left: x - half, top: y - half, right: x + half, bottom: y + half }));
 
@@ -178,7 +184,8 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       const y = (box.top + box.bottom) / 2, drawn = sealBox([(box.left + box.right) / 2, y], width);
       // Stepping past another seal's anchor would draw a southern area north of a northern one: worst of all.
       const swapped = gs.some(o => o.key !== g.key && (o.y - g.y) * (y - o.y) > 0);
-      return (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * icons.filter(icon => overlaps(drawn, icon, 0)).length;
+      return (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * icons.filter(icon => overlaps(drawn, icon, 0)).length
+        + icons.filter((icon, i) => marks[i].pinned && overlaps(drawn, icon, 0)).length * SEAL_COST.selected;
     } };
   }), size.x, size.y, reserved);
   // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
@@ -190,13 +197,19 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       point = pullInside(point, rings, p => sealFits(sealBox(p, width)) === 0);
     }
     return { key: cluster.key, x: point[0], y: point[1], count, label: cluster.label };
-  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout);
+  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout, selected);
   const placements = layout(groups);
   const seals = groups.map(group => {
     const { dx, dy } = placements[group.key];
     return { group, dx, dy, pos: toLatLng([group.x, group.y]), at: [group.x + dx, group.y + dy] as Point };
   });
-  const landmarkPlaces = placeLandmarks(marks, size.x, size.y, [...reserved, ...seals.map(s => sealBox(s.at, sealWidth(s.group)))]);
+  const sealBoxes = seals.map(s => sealBox(s.at, sealWidth(s.group)));
+  const landmarkPlaces = placeLandmarks(marks, size.x, size.y, [...reserved, ...sealBoxes]);
+  const landmarkBoxes = marks.flatMap(mark => {
+    const { size: drawn, side } = landmarkPlaces[mark.id];
+    const r = drawn === 'full' ? half : drawn === 'small' ? MAP_LANDMARK_SMALL_ICON / 2 : 0;
+    return r ? [{ left: mark.x - r, top: mark.y - r, right: mark.x + r, bottom: mark.y + r }, ...(side ? [nameBox(mark, side)] : [])] : [];
+  });
 
   const zoomToGroup = (keys: string[]) => {
     const bounds = L.latLngBounds(keys.map(key => clusterByKey.get(key)!.pos));
@@ -209,20 +222,24 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       // Its icon would cover a more important one at this zoom: left out rather than moved.
       if (place.size === 'none') return null;
       const key = `spot:${spot.id}`;
-      return <Marker key={key} position={spot.pos} title={spot.name} zIndexOffset={SEAL_Z / 2 - index}
+      // Keyed with the name too: Leaflet fixes the title at creation, and the language can change under the map.
+      return <Marker key={`${key}|${spot.name}`} ref={marker => { if (marker) markers.current.set(key, marker); }} position={spot.pos} title={spot.name} zIndexOffset={selected === key ? SEAL_Z * 2 : SEAL_Z / 2 - index}
         icon={createLandmarkIcon(spot.name, night, selected === key, place)}
         eventHandlers={onActivate(() => onSelect({ key, at: spot.pos }))} />;
     })}
-    {seals.map(({ group, dx, dy, pos, at }) => {
+    {seals.map(({ group, dx, dy, pos, at }, index) => {
       const activate = () => {
         if (group.keys.length === 1) return onSelect({ key: group.key, at: toLatLng(at) });
+        // A merged seal is a new question: the sheet would go on answering the old one.
+        onSelect(null);
         // Zooming replaces this marker: hand focus to whichever marker holds its biggest member afterwards.
         refocus.current = group.key;
         zoomToGroup(group.keys);
       };
       // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
-      return <Marker key={group.keys.join('|')} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
-        zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy)}
+      const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...landmarkBoxes]);
+      return <Marker key={`${group.keys.join('|')}|${group.label}`} ref={marker => { if (marker) for (const key of group.keys) markers.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
+        zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy, hit)}
         eventHandlers={onActivate(activate)} />;
     })}
   </>;
@@ -233,15 +250,23 @@ const REVEAL_PAD = 48;
 function RevealSelected({ selection, sheet, reduced }: { selection: Selection | null; sheet: React.RefObject<HTMLDivElement | null>; reduced: boolean }) {
   const map = useMap();
   useEffect(() => {
-    const panel = sheet.current;
-    if (!selection || !panel) return;
-    // offset* ignore the slide-in transform. A full-width sheet covers the bottom, otherwise the right.
-    const bottomSheet = panel.offsetWidth > map.getSize().x * .9;
-    map.panInside(selection.at, {
-      paddingTopLeft: [REVEAL_PAD, REVEAL_PAD],
-      paddingBottomRight: bottomSheet ? [REVEAL_PAD, panel.offsetHeight + REVEAL_PAD] : [panel.offsetWidth + REVEAL_PAD, REVEAL_PAD],
-      animate: !reduced,
-    });
+    if (!selection) return;
+    const reveal = () => {
+      const panel = sheet.current;
+      if (!panel) return;
+      // offset* ignore the slide-in transform. A full-width sheet covers the bottom, otherwise the right.
+      const size = map.getSize(), bottomSheet = panel.offsetWidth > size.x * .9;
+      const right = bottomSheet ? 0 : size.x - panel.offsetLeft, bottom = bottomSheet ? size.y - panel.offsetTop : 0;
+      // What stays visible; with less than a marker's touch box left there is nowhere worth panning to.
+      const w = size.x - right, h = size.y - bottom;
+      if (w < MAP_LANDMARK_HIT || h < MAP_LANDMARK_HIT) return;
+      const x = Math.min(REVEAL_PAD, w / 2), y = Math.min(REVEAL_PAD, h / 2);
+      map.panInside(selection.at, { paddingTopLeft: [x, y], paddingBottomRight: [right + x, bottom + y], animate: !reduced });
+    };
+    reveal();
+    // Rotating or resizing lays the sheet out again, possibly over the place.
+    map.on('resize', reveal);
+    return () => { map.off('resize', reveal); };
   }, [selection, sheet, map, reduced]);
   return null;
 }
@@ -254,26 +279,45 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   const reducedMotion = systemReducedMotion || paused;
   const [selection, setSelection] = useState<Selection | null>(null);
   const selectedKey = selection?.key ?? null;
+  /** Whose marker gets focus when the sheet closes; the element itself may be redrawn or gone by then. */
+  const returnTo = useRef<string | null>(null);
   // 切換行政區／分區時關閉面板。
   useEffect(() => {
+    returnTo.current = null;
     setSelection(null);
   }, [volumeKey]);
 
   const mapTheme = night ? 'dark' : 'light';
   const palette = MAP_PALETTE[mapTheme];
   const panelRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const select = (next: Selection) => {
-    // A pointer swap can leave focus inside the sheet: keep the earlier opener, which outlives it.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && !panelRef.current?.contains(active)) openerRef.current = active;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const markers = useRef(new Map<string, L.Marker>());
+  const select = (next: Selection | null) => {
+    // Cleared by a merged seal: focus goes to the zoomed markers instead.
+    returnTo.current = next?.key ?? null;
     setSelection(next);
   };
   const closePanel = () => { setSelection(null); };
   useEffect(() => {
     // preventScroll: the sheet is still sliding in from below the clipped map.
-    if (selectedKey) panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-    else openerRef.current?.focus({ preventScroll: true });
+    if (selectedKey) { panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }); return; }
+    const key = returnTo.current, root = rootRef.current, active = document.activeElement;
+    // Never taken from a control outside the map.
+    if (!key || !root || (active !== document.body && !root.contains(active))) return;
+    const marker = markers.current.get(key)?.getElement();
+    (marker?.isConnected ? marker : root.querySelector<HTMLElement>('.leaflet-container'))?.focus({ preventScroll: true });
+  }, [selectedKey]);
+  // On the document: a tap on plain text in the sheet or the header leaves focus on <body>, outside every React handler.
+  useEffect(() => {
+    if (!selectedKey) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as Element;
+      if (event.key !== 'Escape' || (target !== document.body && !target.closest('.detail-view'))) return;
+      // Capture phase and stopped: the volume must not close on the same key.
+      event.preventDefault(); event.stopPropagation(); closePanel();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [selectedKey]);
   const geoJsonData = useMemo(
     () => scope?.kind === 'ward' ? WARD_BOUNDARIES[scope.id] ?? null : null,
@@ -343,7 +387,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
   return (
-    <div className="cluster-map" data-theme={mapTheme}>
+    <div ref={rootRef} className="cluster-map" data-theme={mapTheme}>
       <div className="map-viewport">
         <MapContainer 
           center={mapCenter} 
@@ -353,7 +397,8 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
           style={{ height: '100%', width: '100%', background: palette.ground }}
         >
           {/* Top left: the sheet, the roller and the nearby note all take the bottom or the right. */}
-          <AttributionControl position="topleft" />
+          {/* No Leaflet prefix: with it the 14px credit does not fit a 320px screen. */}
+          <AttributionControl position="topleft" prefix={false} />
           <TileLayer
             key={mapTheme}
             url={tileUrl}
@@ -375,7 +420,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
           </>}
 
           <MapMarkers clusters={clusters} landmarks={landmarks} geometry={geoJsonData} selected={selectedKey}
-            night={night} reduced={reducedMotion} t={t} onSelect={select} />
+            night={night} reduced={reducedMotion} t={t} markers={markers} onSelect={select} />
           <RevealSelected selection={selection} sheet={panelRef} reduced={reducedMotion} />
         </MapContainer>
 
@@ -395,9 +440,6 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
             exit={reducedMotion ? { opacity: 0 } : { y: '100%' }}
             transition={reducedMotion ? { duration: 0 } : { type: 'spring', damping: 25, stiffness: 200 }}
             ref={panelRef} className="map-sheet" role="dialog" aria-modal="false" aria-labelledby="map-sheet-title"
-            onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
-              if(event.key === 'Escape'){event.stopPropagation();closePanel();}
-            }}
           >
             <div className="map-sheet-heading">
                <div className="map-sheet-title">
