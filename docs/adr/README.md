@@ -113,3 +113,4 @@
 - [0041 季節可以在畫面上切換，不必重新載入](0041-the-visitor-may-change-the-season.md)：換季走 `renderer.js` 的 `prepare`，新盤在背後建好、圖到齊才換，後選的蓋過先選的，載不到就留在原來那一季；快取只有手上這一季（修訂 0040 的「建 renderer 前寫一次」）。
 - [0042 蓋子一點就動，卷升到頁首再往下展開](0042-the-volume-is-let-down-like-a-hanging-scroll.md)：雙擊的第二下把蓋子放回去；掀到 `FEEL.handOverAt` 卷就起飛；卷升到頁首、展到全寬，紙再由上往下放，字不會被左右切掉（修訂 0033 的展開方式）。
 - [0043 開一卷是一筆瀏覽紀錄，網址寫出目前的區或卷](0043-a-volume-is-one-history-entry.md)：網址參數只由 `page-address.ts` 讀寫、紀錄只由 `useKyotoEngine` 同步；開卷新增一筆，「歸、」就是上一頁（補充 0032、0033）。
+- [0044 地標圖示不移動，分區印是一行的題簽、畫在區界內](0044-landmarks-stay-put-seals-are-one-line.md)：地標釘在實際座標（只改大小、名稱方位或不畫）且可點，印一行並盡量留在區內，OSM 署名在左上（修訂 0037 的地標讓位）。

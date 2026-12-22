@@ -1,20 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMapLabels, escapeMapLabel, type LabelItem, type LabelPlacement, type Box } from './map-labels';
+import { placeMapLabels, placeLandmarks, escapeMapLabel, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
 
-test('coincident landmarks and cluster get distinct, non-overlapping boxes on mobile', () => {
-  const items = ['temple','garden','cluster'].map((id,i)=>({id,x:170,y:250,width:150,height:i===2?70:44,anchorY:22}));
-  const before=JSON.stringify(items), result=placeMapLabels(items,342,500);
-  for(const a of items) {
-    assert.equal(result[a.id].crowded,false);
-    for(const b of items) if(a.id!==b.id) {
-      const ax=a.x+result[a.id].dx,ay=a.y+result[a.id].dy-a.anchorY;
-      const bx=b.x+result[b.id].dx,by=b.y+result[b.id].dy-b.anchorY;
-      assert.ok(Math.abs(ax-bx)>=(a.width+b.width)/2 || ay+a.height<=by || by+b.height<=ay);
-    }
+test('coincident seals get distinct, non-overlapping boxes within the cap', () => {
+  const items = ['a', 'b'].map(id => ({ id, x: 170, y: 250, width: 60, height: MAP_CLUSTER_HEIGHT, anchorY: 22 }));
+  const before = JSON.stringify(items), result = placeMapLabels(items, 342, 500);
+  for (const item of items) {
+    assert.equal(result[item.id].crowded, false);
+    assert.ok(Math.abs(result[item.id].dx) + Math.abs(result[item.id].dy) <= MAP_FULL_MAX_SHIFT);
   }
-  assert.equal(JSON.stringify(items),before);
-  assert.deepEqual(result,placeMapLabels(items,342,500));
+  assert.ok(apart(boxOf(items[0], result.a), boxOf(items[1], result.b)));
+  assert.equal(JSON.stringify(items), before);
+});
+test('a penalty moves a free seal but never makes it crowded', () => {
+  const item = { id: 'a', x: 170, y: 250, width: 88, height: 44, anchorY: 22 };
+  const moved = placeMapLabels([{ ...item, penalty: (box: Box) => box.top < 250 ? 1 : 0 }], 342, 500).a;
+  assert.deepEqual([moved.dy > 0, moved.crowded], [true, false]);
+  assert.equal(placeMapLabels([{ ...item, penalty: () => 1 }], 342, 500).a.crowded, false);
+});
+const mark = (id: string, x: number, y: number) => ({ id, x, y, nameWidth: 56 });
+test('a name takes a free side, is dropped when none is free, and the icon stays', () => {
+  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500).a, { size: 'full', side: 'right' });
+  assert.equal(placeLandmarks([mark('a', 330, 250)], 342, 500).a.side, 'left');
+  const around: Box[] = [{ left: 0, top: 0, right: 342, bottom: 237 }, { left: 0, top: 263, right: 342, bottom: 500 },
+    { left: 0, top: 237, right: 157, bottom: 263 }, { left: 183, top: 237, right: 342, bottom: 263 }];
+  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500, around).a, { size: 'full', side: null });
+});
+test('of two colliding icons the later one is drawn small or left out', () => {
+  const near = placeLandmarks([mark('first', 170, 250), mark('second', 189, 250)], 342, 500);
+  assert.deepEqual([near.first.size, near.second.size], ['full', 'small']);
+  assert.equal(placeLandmarks([mark('first', 170, 250), mark('second', 170, 250)], 342, 500).second.size, 'none');
 });
 test('edge labels stay visible, offscreen anchors stay offscreen and zoom changes rerun layout', () => {
   const item={id:'a',x:8,y:8,width:160,height:70,anchorY:22};

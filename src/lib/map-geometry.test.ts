@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutsideMask } from './map-geometry';
+import { createOutsideMask, insideRings, pullInside, type Point } from './map-geometry';
 import type { Position } from 'geojson';
 
 const square = (x: number, y: number, size: number) => [[x,y],[x+size,y],[x+size,y+size],[x,y+size],[x,y]];
@@ -27,4 +27,14 @@ test('area mode has no mask, simple Polygon creates one world complement', () =>
   const mask=createOutsideMask({type:'Polygon',coordinates:[square(135.7,35,0.1)]})!;
   assert.equal(mask.features.length,1);
   assert.equal(mask.features[0].geometry.coordinates.length,2);
+});
+
+test('an anchor outside its ward is pulled inside; one already fitting stays', () => {
+  const rings: Point[][] = [[[0, 0], [100, 0], [100, 100], [0, 100]]];
+  const fits = ([x, y]: Point) => [[x - 10, y - 10], [x + 10, y + 10]].every(p => insideRings(p as Point, rings));
+  assert.deepEqual(pullInside([50, 50], rings, fits), [50, 50]);
+  const pulled = pullInside([50, 160], rings, fits);
+  assert.ok(fits(pulled));
+  assert.ok(pulled[1] > 60, 'stays near the border it came from');
+  assert.deepEqual(pullInside([95, 50], rings, () => false), [95, 50], 'an anchor inside is never moved');
 });
