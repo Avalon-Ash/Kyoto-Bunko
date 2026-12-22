@@ -145,7 +145,7 @@ async function runGroup(browser, group, baseUrl, only, generatedFiles) {
     const targetTheme = group.theme === 'day' ? 'light' : 'dark';
     const currentTheme = await page.evaluate(() => document.documentElement.dataset.theme);
     if (currentTheme !== targetTheme) {
-      const themeBtn = page.locator('.bunko-tools > button').first();
+      const themeBtn = page.locator('.bunko-tools [data-tool=theme]');
       await themeBtn.waitFor({ state: 'visible', timeout: 5000 });
       await themeBtn.click();
       await page.waitForFunction(
@@ -160,7 +160,7 @@ async function runGroup(browser, group, baseUrl, only, generatedFiles) {
     const targetLang = group.lang === 'zh' ? 'zh-Hant' : 'ja';
     const currentLang = await page.evaluate(() => document.documentElement.lang);
     if (currentLang !== targetLang) {
-      const langBtn = page.locator('.bunko-tools > button').nth(2);
+      const langBtn = page.locator('.bunko-tools [data-tool=language]');
       await langBtn.waitFor({ state: 'visible', timeout: 5000 });
       await langBtn.click();
       await page.waitForFunction(

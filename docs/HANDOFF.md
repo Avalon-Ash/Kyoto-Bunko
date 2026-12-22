@@ -10,7 +10,8 @@
 | 日期 | 做了什麼 | 細節 |
 |---|---|---|
 | 12-22 | **四季的函**：十一區的盤面依京都當天日期換季（春開花、夏青葉、秋紅葉、冬枯枝與積雪），樹種與枝幹四季不變；`?season=spring` 等可指定。秋天的底版也換了四區（清水中間那棵改成櫻、御所左近櫻與東寺的梅改成帶葉、山科兩棵楓重畫）。浮雕縮小時細枝不再消失（`kyotoReliefCover`） | [ADR 0040](adr/0040-a-ward-may-have-a-relief-atlas-per-season.md)；來源圖與提示詞在 `reliefs/README.md`。重拍靜態圖先拍到 `.shots/` 再搬進 `static/`，直接寫進 `src` 會讓開發伺服器重載、打斷拍圖 |
-| 12-22 | 卷打開先看到名所，車站與巴士站的卡片排最後；合約拿掉過期的鎖（[ADR 0039](adr/0039-core-data-files-guarded-by-checks.md)）；「一處一景」與全京都全景入口被否決 | README 的卷截圖仍是舊排序，下次重拍時一起換 |
+| 12-22 | README 八張截圖與 OG 圖重拍：冬天的盤、書籤鈕、名所在前的卡片順序 | 工具列按鈕加了 `data-tool`，拍圖腳本改用它找按鈕（書籤鈕加進來後，用「第幾個」會按錯）。腳本照當天季節拍，換季後要重拍才會換景 |
+| 12-22 | 卷打開先看到名所，車站與巴士站的卡片排最後；合約拿掉過期的鎖（[ADR 0039](adr/0039-core-data-files-guarded-by-checks.md)）；「一處一景」與全京都全景入口被否決 | README 截圖同日重拍 |
 | 12-21 | issue 2 的兩個 P1 上線：收藏行程「栞」（卡片書籤鈕、工具列入口、上下移順序、Google 地圖多站路線、存瀏覽器本機）；卷的清單往下捲收起標題與篩選列、返回鈕寫出去向。已在 issue 2 留言回報 | [ADR 0038](adr/0038-saved-itinerary-local-scope-and-route-url.md)；Neon high 寫、主席審，量具 `.shots/issue2/collapse-check.mjs`（本機） |
 | 12-21 | 十份 11 月的規劃文件搬進 `archive/`（檔名加 `2026-12-21-`），引用全部改到新路徑；`AGENTS.md` 開工入口不再點名 `PLAN` | [封存索引](archive/README.md)；盤點由 Helium 做 |
 | 12-21 | README 八張截圖與 OG 圖重拍（`scripts/readme-shots.mjs` 現在八張都拍）；落後的文件對齊現況（三語 README、`PRODUCT_STATE.md`、`DEVELOPMENT.md`、`DECISIONS.md`、`AGENT_EXECUTION_PLAN.md`、ADR 索引） | 盤點由 Helium 做、主席抽查 |
