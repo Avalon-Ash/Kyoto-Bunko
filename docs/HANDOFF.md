@@ -4,7 +4,7 @@
 
 ## 現在的狀態
 - 未合併的分支 `claude/season-button-uiux`：季節按鈕與一輪 UIUX 優化做完、審過，**合併進 `main` 與 push 都還沒問到答案**（見「要使用者回答的」）。最新 commit 用 `git log -3 main origin/main` 查，部署用 `gh run list --workflow deploy.yml --limit 3` 查；push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ 。
-- 待清：這條分支回 `main` 後，`.claude/worktrees/` 底下 `wf_` 開頭的工作樹與同名的 `worktree-wf_*` 分支（本輪幫手的，內容都已合進這條分支）。先跑 `wt-check`。
+- 待清：這條分支回 `main` 後，`.claude/worktrees/` 底下 `wf_cc97ebc6*`、`wf_63f35a72*` 的工作樹與同名的 `worktree-wf_*` 分支（本輪幫手的，內容都已合進這條分支）。`wf_f70bb268*` 與 `spot-positions` 是下面三個提案，使用者決定後再拆。先跑 `wt-check`。
 - **資料**：733 筆景點。歲時記 12-23 查過：吉田神社節分祭（EV-022）已公告 2027-02-02～04，改成已確認；仍待公告 4 筆（EV-003、032、035、046）。伏見稻荷初午大祭官方只寫「2 月初午の日」，沒有寫出 2027 年日期。吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 
 ## 這一輪做了什麼（使用者 2026-12-22：「作季節按鈕讓我可控 UIUX順便優化一輪包含開箱，內文以及京都地圖」）
@@ -55,12 +55,12 @@
 
 ## 要使用者回答的
 - **合併 `claude/season-button-uiux` 進 `main`、push（會自動部署）**：給使用者看圖後用同一張卡片分兩題問。
-- **兩個提案要不要收**（12-23 做好可操作的試作，各在自己的分支，從 `claude/season-button-uiux` 切出、沒有合併；截圖在本機 `.shots/proposals/`）：
+- **三個提案要不要收**（12-23 做好可操作的試作，各在自己的分支，從 `claude/season-button-uiux` 切出、沒有合併；截圖在本機 `.shots/proposals/`）：
   - `claude/proposal-almanac-links`：歲時記的場地可以點，翻開那一區的卷、那個地點的卡排第一，歸來回到同一筆活動。只寫到「某某區」的場地維持文字。評審逐一點過 30 個地點，沒有必須先修的錯。
   - `claude/proposal-search`：御秘帖分頁最上方可以用名稱找地點，中日文、新舊字、咖啡／珈琲都通，結果開那一區的卷並排第一。注音組字中不搜尋。代價：首頁盒子那一頁看不出有搜尋。
-  - 兩個都收時，`src/hooks/useKyotoEngine.ts` 有一處衝突要解（兩邊各加了一個紀錄欄位）；收下的要在 ADR 0043 補一筆。沒試過實機輸入法。
+  - `claude/spot-positions`：85 處寺社補上查證過的位置，地圖放大後看得到更多；查法、沒收的原因與逐筆來源在該分支的 `docs/plans/2026-12-23-spot-positions.md`。設施、自然景點、車站要上地圖得先有各自的圖示。
+  - 前兩個都收時，`src/hooks/useKyotoEngine.ts` 有一處衝突要解（兩邊各加了一個紀錄欄位）；收下的要在 ADR 0043 補一筆。沒試過實機輸入法。
 - GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著。這一輪做掉的：可分享的網址、重新載入停在原處、底部捲軸切字、來源卡片排第一、直接跳區、標籤被雲紋壓住。搜尋與歲時記連到景點是上面兩個提案。沒做的：縮放後區名與箭頭消失、漆齡自動流動。上線後要不要去 issue 留言先問（對外發布）。
-- 地圖上大多數景點只有「在哪一區」，733 處只有 63 處有查證過的座標；要每一處都釘在地圖上，得另開一包查座標（來源與查核日期照 `AGENTS.md` §2）。
 
 ## 怎麼開工
 ```powershell
