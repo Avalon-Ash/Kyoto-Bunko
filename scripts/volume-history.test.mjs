@@ -71,6 +71,14 @@ test('volumes are history entries', async t => {
   await traverse(() => engine.goBack());
   assert.equal(open(), 'W_KITA');
 
+  // Another box chosen after coming home is not lost by going forward and back.
+  await traverse(() => engine.goBack());
+  await run(() => engine.setCabinetWard('W_NAKAGYO'));
+  await traverse(() => window.history.forward());
+  await traverse(() => window.history.back());
+  assert.deepEqual([open(), engine.cabinetWard, query()], [null, 'W_NAKAGYO', '?season=spring&ward=W_NAKAGYO']);
+  await run(() => engine.openWard('W_KITA'));
+
   // The other ways in: the 御秘帖 index, and the saved list from home and from inside a volume.
   await traverse(() => engine.goBack());
   await run(() => engine.switchMode('tag'));
@@ -96,4 +104,14 @@ test('volumes are history entries', async t => {
   await run(() => engine.goBack());
   assert.deepEqual([open(), window.history.length, engine.returnFocusId], [null, direct, 'W_SAKYO']);
   assert.equal(query(), '?season=spring&ward=W_SAKYO&lang=ja');
+
+  // From a tag opened by its address, another tag is a step of its own: Back stays on the site.
+  await act(() => root.unmount());
+  window.history.pushState(null, '', '?tag=喫茶');
+  await mount();
+  const shared = window.history.length;
+  await run(() => engine.openTag('正餐', { spotId: 'x', tagId: '正餐' }));
+  assert.deepEqual([open(), idOf(engine.origin), window.history.length], ['正餐', '喫茶', shared + 1]);
+  await traverse(() => engine.goBack());
+  assert.deepEqual([open(), engine.returnChip?.spotId], ['喫茶', 'x']);
 });

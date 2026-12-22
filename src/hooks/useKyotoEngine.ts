@@ -20,7 +20,7 @@
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * 回傳的派生計算值
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- * - filteredSpots : 範圍 × 類型 × 標籤過濾後排序的景點（判斷在 src/lib/spot-scope.ts）
+ * - filteredSpots : 範圍 × 類型 × 標籤過濾後排序的景點（判斷在 src/lib/spot-scope.ts，先後在 src/lib/spot-order.ts；清單與地圖同一個順序）
  * - typeCounts    : 各 typeId 在當前範圍內的景點計數（附防閃爍快取）
  * - localTags     : 當前範圍 + activeType 內景點實際使用的 tagId（標籤卷不含自己的標籤）
  * - tagCounts     : 全域靜態 tagId 計數（getTagCounts，只計算一次）
@@ -53,6 +53,8 @@ import { loadSavedSpots, moveSavedSpot, saveSavedSpots, toggleSavedSpot } from '
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
 import { readAddress, writeAddress, type Volume } from '../lib/page-address';
+import { MAKIE_LANDMARKS } from '../lib/makie-scene';
+import { readingOrder } from '../lib/spot-order';
 import { DEFAULT_CABINET } from '../studies/toji/collection';
 
 /** The tabs' order, except that stations and bus stops close the list: a volume opens on what the ward is known for. */
@@ -75,8 +77,8 @@ export interface ChipRef { spotId: string; tagId: string }
 /** The volume another volume was opened from, with its tabs as the reader left them. */
 interface Origin { scope: Volume; type: string; tag: string | null; chip: ChipRef | null }
 interface Loaded { lang: Lang; wards: readonly WardKey[]; spots: FlatSpot[] }
-/** What a history entry keeps besides its address. */
-interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; chip: ChipRef | null; focus: string | null; mode: NavMode }
+/** What a history entry keeps besides its address. from: the card whose tag opened this volume; it leads the list. */
+interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; chip: ChipRef | null; from: string | null; focus: string | null; mode: NavMode }
 /** behind: the entry before this one is ours, so 「歸、」 is the browser's Back. */
 interface Entry { behind?: boolean; place?: Place }
 
@@ -86,7 +88,7 @@ function placeHere(): Place {
   const kept = (window.history.state as Entry | null)?.place;
   if (kept && scopeKey(kept.scope as SpotScope | null) === scopeKey(volume as SpotScope | null)) return kept;
   const focus = !volume ? null : volume.kind === 'saved' ? SAVED_TOOL_FOCUS_ID : volume.id;
-  return { scope: volume, origin: null, type: ALL_TYPES, tag: null, chip: null, focus, mode: DEFAULT_NAV_MODE };
+  return { scope: volume, origin: null, type: ALL_TYPES, tag: null, chip: null, from: null, focus, mode: DEFAULT_NAV_MODE };
 }
 
 export function useKyotoEngine() {
@@ -104,6 +106,7 @@ export function useKyotoEngine() {
   const [returnFocusId, setReturnFocusId] = useState<string | null>(start.place.focus);
   // The card chip to focus when a volume comes back from a tag volume.
   const [returnChip, setReturnChip] = useState<ChipRef | null>(start.place.chip);
+  const [cameFrom, setCameFrom] = useState<string | null>(start.place.from);
 
   const scope = useMemo<SpotScope | null>(
     () => rawScope?.kind === 'saved' ? { kind: 'saved', ids: savedIds } : rawScope,
@@ -172,8 +175,11 @@ export function useKyotoEngine() {
   const filteredSpots = useMemo(() => {
     if (!scope) return [];
     const matched = filterSpots(loadedSpots, scope, activeType, activeTag);
-    return scope.kind === 'saved' ? orderSavedSpots(matched, scope.ids) : sortSpots(matched, lang);
-  }, [scope, activeType, activeTag, lang, loadedSpots]);
+    // The saved itinerary keeps the reader's own order.
+    if (scope.kind === 'saved') return orderSavedSpots(matched, scope.ids);
+    const onTheLid = scope.kind === 'ward' ? MAKIE_LANDMARKS.find(item => item.wardId === scope.id)?.spotId : undefined;
+    return readingOrder(sortSpots(matched, lang), [cameFrom ?? undefined, onTheLid]);
+  }, [scope, activeType, activeTag, lang, loadedSpots, cameFrom]);
 
   const localTags = useMemo(() => scope ? tagsInScope(loadedSpots, scope, activeType) : [], [loadedSpots, scope, activeType]);
 
@@ -181,7 +187,7 @@ export function useKyotoEngine() {
 
   // Navigation callbacks read the open volume through a ref so card handlers stay referentially stable.
   const view = useRef<Place>(start.place);
-  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, chip: returnChip, focus: returnFocusId, mode };
+  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, chip: returnChip, from: cameFrom, focus: returnFocusId, mode };
 
   // The current history entry mirrors the state, so a reload and a way back through history show it again.
   // Replacing only: entries are added where the reader opens a volume.
@@ -190,7 +196,7 @@ export function useKyotoEngine() {
     const ward = cabinetWard === DEFAULT_CABINET ? null : cabinetWard as WardKey;
     const { pathname, search, hash } = window.location;
     window.history.replaceState(entry, '', pathname + writeAddress(search, { ward, volume: rawScope, lang }) + hash);
-  }, [rawScope, origin, activeType, activeTag, returnChip, returnFocusId, mode, cabinetWard, lang]);
+  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, cabinetWard, lang]);
 
   /** One history entry for a volume about to open; `left` is what coming back to this one restores. */
   const addEntry = useCallback((left: Partial<Place>) => {
@@ -210,19 +216,21 @@ export function useKyotoEngine() {
       setActiveType(place.type);
       setActiveTag(place.tag);
       setReturnChip(place.chip);
+      setCameFrom(place.from);
       setReturnFocusId(place.focus);
       setMode(place.mode);
-      if (place.scope?.kind === 'ward') setCabinetWard(place.scope.id);
+      setCabinetWard(readAddress(window.location.search).ward ?? DEFAULT_CABINET);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const showVolume = useCallback((next: Volume) => {
+  const showVolume = useCallback((next: Volume, from: string | null = null) => {
     setRawScope(next);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
     setReturnChip(null);
+    setCameFrom(from);
   }, []);
 
   /** The cabinet opens its ward's volume. */
@@ -242,12 +250,13 @@ export function useKyotoEngine() {
       addEntry({ focus: tagId });
       setReturnFocusId(tagId);
       setOrigin(null);
-    } else if (from.scope.kind !== 'tag' && chip) {
+    } else if (chip && (from.scope.kind !== 'tag' || !(window.history.state as Entry | null)?.behind)) {
       addEntry({ chip });
       setOrigin({ scope: from.scope, type: from.type, tag: from.tag, chip });
     }
     // From a tag volume the entry is reused and the way back stays where it was: 「歸、」 always returns to the entry point.
-    showVolume({ kind: 'tag', id: tagId });
+    // Not from one opened by its address: with no entry of ours behind it, Back would leave the site.
+    showVolume({ kind: 'tag', id: tagId }, chip?.spotId);
   }, [addEntry, showVolume]);
 
   /**
