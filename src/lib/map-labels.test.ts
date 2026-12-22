@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMapLabels, placeLandmarks, escapeMapLabel, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
+import { placeMapLabels, placeLandmarks, escapeMapLabel, sealHit, MAP_SEAL_HEIGHT, MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
 
 test('coincident seals get distinct, non-overlapping boxes within the cap', () => {
   const items = ['a', 'b'].map(id => ({ id, x: 170, y: 250, width: 60, height: MAP_CLUSTER_HEIGHT, anchorY: 22 }));
@@ -20,11 +20,11 @@ test('a penalty moves a free seal but never makes it crowded', () => {
 });
 const mark = (id: string, x: number, y: number) => ({ id, x, y, nameWidth: 56 });
 test('a name takes a free side, is dropped when none is free, and the icon stays', () => {
-  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500).a, { size: 'full', side: 'right' });
+  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500).a, { size: 'full', side: 'right', hit: MAP_LANDMARK_HIT });
   assert.equal(placeLandmarks([mark('a', 330, 250)], 342, 500).a.side, 'left');
   const around: Box[] = [{ left: 0, top: 0, right: 342, bottom: 237 }, { left: 0, top: 263, right: 342, bottom: 500 },
     { left: 0, top: 237, right: 157, bottom: 263 }, { left: 183, top: 237, right: 342, bottom: 263 }];
-  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500, around).a, { size: 'full', side: null });
+  assert.deepEqual(placeLandmarks([mark('a', 170, 250)], 342, 500, around).a, { size: 'full', side: null, hit: MAP_LANDMARK_ICON });
 });
 test('of two colliding icons the later one is drawn small or left out', () => {
   const near = placeLandmarks([mark('first', 170, 250), mark('second', 189, 250)], 342, 500);
@@ -69,4 +69,21 @@ test('reserved boxes are avoided', () => {
   const reserved = { left: 50, top: 70, right: 150, bottom: 130 };
   const placed = placeMapLabels([item], 540, 820, [reserved]).a;
   assert.ok(apart(boxOf(item, placed), reserved));
+});
+test('the selected landmark is full size even where a seal or a map control already stands', () => {
+  const under: Box[] = [{ left: 120, top: 230, right: 220, bottom: 270 }];
+  assert.equal(placeLandmarks([mark('a', 170, 250)], 342, 500, under).a.size, 'none');
+  assert.equal(placeLandmarks([{ ...mark('a', 170, 250), pinned: true }], 342, 500, under).a.size, 'full');
+});
+test('the touch area grows past the drawing only where nothing else is drawn', () => {
+  assert.equal(placeLandmarks([mark('a', 170, 250)], 342, 500).a.hit, MAP_LANDMARK_HIT);
+  // Two icons side by side: 44px boxes would reach into each other's drawing.
+  const near = placeLandmarks([mark('a', 170, 250), mark('b', 170, 282)], 342, 500);
+  assert.deepEqual([near.a.hit, near.b.hit], [MAP_LANDMARK_ICON, MAP_LANDMARK_ICON]);
+  // A seal drawn just under the icon, clear of the drawing but inside the 44px box.
+  const seal: Box = { left: 140, top: 264, right: 240, bottom: 296 };
+  assert.equal(placeLandmarks([mark('a', 170, 250)], 342, 500, [seal]).a.hit, MAP_LANDMARK_ICON);
+  const drawn: Box = { left: 120, top: 200, right: 220, bottom: 200 + MAP_SEAL_HEIGHT };
+  assert.equal(sealHit(drawn, []), MAP_CLUSTER_HEIGHT);
+  assert.equal(sealHit(drawn, [{ left: 160, top: 234, right: 184, bottom: 258 }]), MAP_SEAL_HEIGHT);
 });
