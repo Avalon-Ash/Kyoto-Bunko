@@ -141,7 +141,7 @@
   --switch-size:44px;
   --era-bottom:max(4px,env(safe-area-inset-bottom));
   --caption-top:calc(var(--switch-top) - 26px);
-  --track-top:calc(var(--switch-top) + 68px);
+  --track-top:calc(var(--switch-top) + 71px);
   --caption-gap:5px;
   --caption-width:clamp(142px,42vw,230px);
   position:relative; height:100%; min-height:280px; overflow:hidden;
@@ -151,8 +151,8 @@
   align-items:center; gap:var(--caption-gap); text-shadow:0 0 6px var(--entry-paper);
 }
 .cabinet-frame #cabinet-place { font-size:clamp(22px,6vw,30px); letter-spacing:.15em; padding-left:.15em; }
-.cabinet-frame .stage-caption small { font-size:14px; line-height:18px; max-width:none; }
-.cabinet-frame #cabinet-context::after { content:" ▾"; color:var(--hira-gold); }
+.cabinet-frame .stage-caption small, .cabinet-frame .bunko #cabinet-context { font-size:14px; line-height:18px; max-width:none; }
+.cabinet-frame #cabinet-context::after { content:"▾"; margin-left:.3em; color:var(--hira-gold); font-size:18px; line-height:0; }
 .cabinet-frame .track { top:var(--track-top); }
 /* The list of wards, laid unseen over the ward's name: only its focus ring shows. */
 .ward-select {
@@ -209,18 +209,22 @@
   .season-picker label { min-width:25%; }
   .season-picker label[data-season=today] { margin-right:50%; }
   .cabinet-frame .bunko { --era-scale-w:104px; }
-  .cabinet-frame { --switch-top:clamp(44px,10vh,100px); --track-top:calc(var(--switch-top) + 58px); }
+  .cabinet-frame { --switch-top:clamp(44px,10vh,100px); --track-top:calc(var(--switch-top) + 63px); }
 }
 @media (max-width:360px) {
   .cabinet-frame .bunko { --era-scale-w:96px; }
 }
 @media (max-height:740px), (min-aspect-ratio:2/1), (min-width:540px) and (max-width:939px) {
-  .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; --track-top:76px; }
+  .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; --track-top:80px; }
   .cabinet-frame #cabinet-place { font-size:20px; }
 }
 @media (max-height:540px), (min-aspect-ratio:2/1) {
-  .cabinet-frame .stage-caption { top:auto; bottom:12px; left:18px; transform:none; align-items:flex-start; }
-  /* The caption moves down, leaving its space between the arrows for the ward markers. */
+  /* Wide and low: the box stands in the middle, so its name and the way in go down the left side, in the seal's place. */
+  .cabinet-frame .seal { display:none; }
+  .cabinet-frame .stage-caption { left:18px; transform:none; align-items:flex-start; }
+  .ward-select { left:10px; transform:none; }
+  .open-box { left:18px; top:calc(var(--caption-top) + 78px); transform:none; }
+  /* The caption moves aside, leaving its space between the arrows for the ward markers. */
   .cabinet-frame { --switch-top:6px; }
   .cabinet-frame .track {
     --step:min(16px,3.6vw);
@@ -231,8 +235,15 @@
 }
 
 @media (max-height:540px) and (max-width:420px) {
-  /* Stack the caption below the markers when it cannot sit beside the age controls. */
-  .cabinet-frame .stage-caption { top:calc(var(--switch-top) + var(--switch-size)); bottom:auto; left:50%; transform:translateX(-50%); align-items:center; }
+  /* Low and narrow: name and way in stacked below the markers, the season in one row above the age. */
+  .cabinet-frame { --caption-top:calc(var(--switch-top) + var(--switch-size)); }
+  .cabinet-frame .stage-caption { left:50%; transform:translateX(-50%); align-items:center; }
+  .cabinet-frame #cabinet-landmark { display:none; }
+  .ward-select { left:50%; transform:translateX(-50%); height:52px; }
+  .open-box { left:50%; top:calc(var(--caption-top) + 48px); transform:translateX(-50%); }
+  .season-picker { left:50%; width:max-content; flex-wrap:nowrap; bottom:calc(var(--era-bottom) + 44px); transform:translateX(-50%); }
+  .season-picker[data-status=idle]>p { display:none; }
+  .season-picker[data-status=idle] label { min-width:44px; margin:0; }
   .cabinet-frame .era-panel { flex-direction:row; align-items:center; gap:6px; right:50%; transform:translateX(50%); white-space:nowrap; }
   .cabinet-frame .era-panel>small { display:none; }
   .cabinet-frame .bunko { --era-scale-w:clamp(66px,calc(100vw - 254px),128px); }

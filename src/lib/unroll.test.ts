@@ -13,7 +13,7 @@ test('what was opened rises to the top of the view, widens there, and the paper 
   const { clip, head: headFrames, tail: tailFrames, words } = unrollKeyframes({ quad: origin }, view, head, tail);
 
   assert.deepEqual(points(clip[0].clipPath), origin.map(([x, y]) => [Number((x - view.left).toFixed(1)), Number(y.toFixed(1))]));
-  const band = 2 * halfThickness, [level, wide, open] = clip.slice(1).map(frame => points(frame.clipPath));
+  const band = 2 * halfThickness + tail.height / 2, [level, wide, open] = clip.slice(1).map(frame => points(frame.clipPath));
   assert.deepEqual([level[0][1], level[1][1], level[2][1], level[3][1]], [0, 0, band, band], 'level along the top edge');
   assert.ok(level[0][0] > 0 && level[0][0] + level[1][0] === view.width, 'in the middle, not yet as wide as the view');
   assert.deepEqual(wide, [[0, 0], [view.width, 0], [view.width, band], [0, band]]);
@@ -46,10 +46,8 @@ test('the roll from the box keeps its shape on its way up, hides the paper, and 
   assert.equal(level[2], 0);
   assert.equal(level[3], level[4], 'it grows evenly');
   assert.ok(level[3] > 1 && level[3] <= 1.6, 'a wide view does not blow the roll up');
-  for (const frame of clip.slice(0, 3)) {
-    const at = points(frame.clipPath);
-    assert.deepEqual([at[0], at[1]], [at[3], at[2]], 'the paper stays wound up until the roll is as wide as the view');
-  }
+  const wound = points(clip[0].clipPath);
+  assert.deepEqual([wound[0], wound[1]], [wound[3], wound[2]], 'no paper shows in the box');
   const [dx, dy] = numbers(tailFrames[1]);
   assert.ok(Math.abs(tail.left + tail.width / 2 + dx - (level[0] + 145 + view.left)) < .1 && Math.abs(tail.top + tail.height / 2 + dy - (level[1] + 19)) < .1);
 });

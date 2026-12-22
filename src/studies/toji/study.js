@@ -358,9 +358,9 @@ function tick(time){
   canvas.dataset.bookState=bookState;canvas.dataset.opening=bookProgress.toFixed(3);
   canvas.dataset.mode=flat?'flat':'relief';canvas.dataset.lift=lift.toFixed(3);canvas.dataset.trails=String(trails.length);canvas.dataset.still=String(still());canvas.dataset.zoom=zoom.toFixed(3);canvas.dataset.pan=`${panX.toFixed(1)},${panY.toFixed(1)}`;
   // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
-  // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The frame that takes the
-  // roll out has drawn by then.
-  if((zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
+  // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The roll stays in the box until
+  // the volume that carries its picture is there, so the box draws on until then; this frame has just drawn it without the roll.
+  if((rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -444,6 +444,7 @@ function rollPicture(screen,axis,r){
   }
   return picture;
 }
+/** The middle roll is on its way out: drawn in the box until the volume that carries its picture covers the page. */
 let rollTaken=false;
 function enterReading(){
   bookState='reading';syncBook();
@@ -661,7 +662,7 @@ const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();}
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
+  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();

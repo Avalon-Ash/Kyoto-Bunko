@@ -65,10 +65,10 @@ const wound = ([a, b, c, d]: Quad): Quad => {
   return [left, right, right, left];
 };
 
-/** A band along the top of the view, `width` wide about its middle and as thick as what it came from. */
-function topBand(q: Quad, box: Box, width: number): Quad {
+/** A band along the top of the view, `width` wide about its middle. */
+function topBand(box: Box, width: number, height: number): Quad {
   const left = box.left + (box.width - width) / 2;
-  return rectQuad({ left, top: box.top, right: left + width, bottom: box.top + distance(q[0], q[3]) });
+  return rectQuad({ left, top: box.top, right: left + width, bottom: box.top + height });
 }
 
 /**
@@ -92,30 +92,34 @@ function rollFrames(origin: Quad, level: Quad, picture: HTMLCanvasElement, view:
   const growth = distance(level[0], level[1]) / distance(origin[0], origin[1]);
   const pose = (cx: number, cy: number, angle: number, sx: number, sy: number) =>
     `translate(${round(cx - view.left - size[0] / 2)}px, ${round(cy - view.top - size[1] / 2)}px) rotate(${round(angle, 2)}deg) scale(${round(sx, 3)}, ${round(sy, 3)})`;
-  const centre = (q: Quad): Point => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2];
+  const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const lying = middle(origin[0], origin[2]), up = pose(...middle(level[3], level[2]), 0, growth, growth); // on the lower edge, where the tail roller lies
   const angle = Math.atan2(origin[1][1] - origin[0][1], origin[1][0] - origin[0][0]) * 180 / Math.PI;
   return [
-    { offset: 0, easing: LEVEL_EASE, transform: pose(...centre(origin), angle, 1, 1) },
+    { offset: 0, easing: LEVEL_EASE, transform: pose(...lying, angle, 1, 1) },
     { offset: ROLL_FADE[0], opacity: 1 },
     { offset: ROLL_FADE[1], opacity: 0 },
-    { offset: LEVEL_AT, opacity: 0, transform: pose(...centre(level), 0, growth, growth) },
-    { offset: 1, opacity: 0, transform: pose(...centre(level), 0, growth, growth) },
+    { offset: LEVEL_AT, opacity: 0, transform: up },
+    { offset: 1, opacity: 0, transform: up },
   ];
 }
 
 export function unrollKeyframes({ quad: origin, picture }: UnrollOrigin, view: Box, head: Box, tail: Box) {
-  const width = distance(origin[0], origin[1]);
-  const level = topBand(origin, view, picture ? Math.min(width * ROLL_GROWTH_MAX, view.width) : width), wide = topBand(origin, view, view.width);
+  const width = distance(origin[0], origin[1]), thick = distance(origin[0], origin[3]);
+  const levelWidth = picture ? Math.min(width * ROLL_GROWTH_MAX, view.width) : width;
+  const level = topBand(view, levelWidth, thick), wide = topBand(view, view.width, thick);
+  // The tail roller lies along the band's lower edge: the clip leaves it whole.
+  const clipHeight = thick + tail.height / 2;
   const stages = [
     { quad: picture ? wound(origin) : origin, offset: 0, easing: LEVEL_EASE },
-    { quad: picture ? wound(level) : level, offset: LEVEL_AT, easing: 'ease-in-out' },
-    { quad: picture ? wound(wide) : wide, offset: WIDE_AT, easing: OPEN_EASE },
+    { quad: level, clip: topBand(view, levelWidth, clipHeight), offset: LEVEL_AT, easing: 'ease-in-out' },
+    { quad: wide, clip: topBand(view, view.width, clipHeight), offset: WIDE_AT, easing: OPEN_EASE },
     { quad: fullQuad(view), offset: 1, easing: 'linear' },
   ];
   const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
     ({ offset, easing, transform: offset === 1 ? 'none' : edgePose(quad, edge, rest) }));
   return {
-    clip: stages.map(({ quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(quad, view) })),
+    clip: stages.map(({ quad, clip = quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(clip, view) })),
     head: poses(head, 'top'),
     tail: poses(tail, 'bottom'),
     roll: picture ? rollFrames(origin, level, picture, view) : [],

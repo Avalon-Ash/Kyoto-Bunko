@@ -7,6 +7,7 @@
 // and the script exits 1.
 import {writeFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {FEEL} from '../src/studies/toji/feel.js';
 import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, wardId} from './lib/plate-env.mjs';
 
 /** The README layout (README*.md link docs/images/<name>.webp) and the OG crop (readme-shots.py) depend on these. */
@@ -35,14 +36,15 @@ const MOBILE_BELOW_PX = 700;
  * keeps rising while the picture is taken; a shot outside the range is taken again, up to MAX_ATTEMPTS times. */
 // The lid rises about .25 while one capture runs on this machine (2026-12-06; it was about .45 when .3 was chosen), so the
 // trigger sits that far under the middle of the range. It depends on capture speed: retune it when every attempt misses one way.
-const LID_TRIGGER_OPENING = .52, LID_OPENING_RANGE = [.7, .85], LID_POLL_MS = 16, LID_POLLS = 300, MAX_ATTEMPTS = 3;
+// Past FEEL.handOverAt the middle roll leaves and the volume comes over the box.
+const LID_TRIGGER_OPENING = .45, LID_OPENING_RANGE = [.6, FEEL.handOverAt], LID_POLL_MS = 16, LID_POLLS = 300, MAX_ATTEMPTS = 3;
 /** One step past every ward of the cabinet ring is enough to reach any of them. */
 const MAX_WARD_STEPS = 12;
 /** The hand light arrives from a little up and left of where it rests, as a pointer would. */
 const LIGHT_APPROACH_PX = [-30, -20];
 const READY_POLLS = 150, POLL_MS = 200, SWITCH_POLLS = 40, SWITCH_POLL_MS = 150;
 const TOGGLE_MS = 300, AFTER_SWITCH_MS = 400, APPROACH_MS = 120, SETTLE_MS = 1500;
-/** Lid opening + UNROLL_MS (780 ms in src/lib/unroll.ts) + ward spot load, polled at POLL_MS intervals. */
+/** Lid opening + UNROLL_MS (src/lib/unroll.ts) + ward spot load, polled at POLL_MS intervals. */
 const VOLUME_POLLS = 80;
 /** Lets fonts and final card layout settle after DetailView's unroll completes and cards finish batch-mounting. */
 const VOLUME_SETTLE_MS = 400;
