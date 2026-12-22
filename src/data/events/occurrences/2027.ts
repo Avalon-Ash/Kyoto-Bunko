@@ -3,8 +3,8 @@ import type { EventOccurrence, EventSession, IsoDate } from '../types';
 export const YEAR_2027 = 2027;
 
 const S1_CHECKED_ON: IsoDate = '2026-11-25';
-/** December recheck of the events due within 90 days that were still awaiting their 2027 dates (none announced yet). */
-const DEC_RECHECK_ON: IsoDate = '2026-12-14';
+/** December recheck of the events due within 90 days that were still awaiting their 2027 dates (EV-022 announced since). */
+const DEC_RECHECK_ON: IsoDate = '2026-12-23';
 const singleDay = (date: IsoDate): EventSession => ({ start: date, end: date });
 
 export const OCCURRENCES_2027: readonly EventOccurrence[] = [
@@ -253,11 +253,12 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
   {
     eventId: 'EV-022',
     year: YEAR_2027,
-    status: 'tba',
-    sessions: [],
+    status: 'confirmed',
+    basis: 'announced',
+    sessions: [{ start: '2027-02-02', end: '2027-02-04' }],
     admission: 'mixed',
     reservation: 'none',
-    source: { url: 'https://www.yoshidajinja.com/setubunsai.htm', checkedOn: DEC_RECHECK_ON },
+    source: { url: 'https://www.yoshidajinja.com/index.html', checkedOn: DEC_RECHECK_ON },
   },
   {
     eventId: 'EV-023',
