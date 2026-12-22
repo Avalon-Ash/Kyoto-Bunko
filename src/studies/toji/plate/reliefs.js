@@ -3,6 +3,7 @@
 // atlas's height. Material, light and motion are the plate's own (mat.js, three-pack.js).
 import {MAT, KIND, basePart} from './vocab.js';
 import {appendPartVertex} from './mesh-geometry.js';
+import {wardSeason} from './season.js';
 import fushimi from './reliefs/fushimi.js';
 import higashiyama from './reliefs/higashiyama.js';
 import kamigyo from './reliefs/kamigyo.js';
@@ -15,7 +16,7 @@ import shimogyo from './reliefs/shimogyo.js';
 import ukyo from './reliefs/ukyo.js';
 import yamashina from './reliefs/yamashina.js';
 
-/** Ward → its baked pieces. The atlas picture is reliefs/<name>.avif. */
+/** Ward → its baked pieces. The atlas picture is reliefs/<name>.avif; a season may bring another in its place (season.js). */
 const ATLASES = Object.freeze({
   W_FUSHIMI: {name: 'fushimi', pieces: fushimi},
   W_HIGASHIYAMA: {name: 'higashiyama', pieces: higashiyama},
@@ -29,10 +30,18 @@ const ATLASES = Object.freeze({
   W_UKYO: {name: 'ukyo', pieces: ukyo},
   W_YAMASHINA: {name: 'yamashina', pieces: yamashina},
 });
-export const reliefAtlasUrl = ward => ATLASES[ward] && new URL(`./reliefs/${ATLASES[ward].name}.avif`, import.meta.url).href;
+const atlasNameOf = ward => wardSeason(ward)?.name ?? ATLASES[ward]?.name;
+export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}.avif`, import.meta.url).href;
+/** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
+function bakedPiece(ward, piece) {
+  const own = ATLASES[ward].pieces, {pieces = own, mats = {}} = wardSeason(ward) ?? {};
+  if (!(piece in own) && !(piece in pieces)) throw Error(`${ward}: no relief piece ${piece}`);
+  if (mats[piece] === null || !pieces[piece]) return null;
+  return mats[piece] ? {...pieces[piece], mats: mats[piece]} : pieces[piece];
+}
 
-/** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py). */
-const CLASSES = ['gold', 'silver', 'dark', 'red'];
+/** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py, then its snow), and how many LIFT_STEPs each lies up: snow is on top of all. */
+const CLASSES = Object.entries({gold: 4, silver: 3, dark: 2, red: 1, snow: 5});
 /** Plate units to a grid cell, and the fewest cells up a piece. */
 const CELL = 3, MIN_ROWS = 6;
 /** Materials of one piece overlap by a hair where they meet: each lies this much above the next, so no two share a surface. */
@@ -48,10 +57,12 @@ const MIST_LIFT = 12;
  * @param {{kind?: number, layer?: number, piece?: string, group?: string, attach?: string, order?: number, lift?: number, scale?: number, motionWith?: string, base?: number[]}} [opts]
  */
 export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z]} = {}) {
-  const {h: baked, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = ATLASES[ward].pieces[piece];
-  const h = baked * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
+  const baked = bakedPiece(ward, piece);
+  if (!baked) return [];
+  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = baked;
+  const h = height * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
   const w = h * aspect, left = x - foot * w, top = z - h, cuts = [0, ...bands, 1], storeys = fills.length;
-  const layers = CLASSES.flatMap((name, channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (powder ? 0 : (CLASSES.length - channel) * LIFT_STEP)]] : []));
+  const layers = CLASSES.flatMap(([name, step], channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (powder ? 0 : step * LIFT_STEP)]] : []));
   const at = ([a, b]) => [left + a * w, top + b * h];
   return fills.map((outlines, i) => {
     const [a, b] = [cuts[i], cuts[i + 1]], storey = storeys - 1 - i;

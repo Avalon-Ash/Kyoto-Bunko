@@ -10,6 +10,7 @@
 import {multiply, lookAt, ortho} from './geometry.js';
 import {viewBox, renderDpr} from './view.js';
 import {createStaticPlate} from './plate/static-plate.js';
+import {loadSeason} from './plate/season.js';
 import {adjacentCabinet} from './collection';
 import {EYE, TARGET, NEAR, FAR} from './plate/camera.js';
 import {cancelBuild, finishBuildInTasks} from './plate/ward-build.js';
@@ -114,7 +115,7 @@ export function createRenderer(canvas, wardId, onReady, options = {}) {
     let step = 'load';
     // Loaded on demand: three.js is large and the home page may never need it. It starts in steps (still loading meanwhile, so
     // the still picture stands in), yielding between them like every ward build (ADR 0027).
-    import('./plate/three-renderer.js').then(async ({createThreeRendererInSteps}) => {
+    Promise.all([import('./plate/three-renderer.js'), loadSeason()]).then(async ([{createThreeRendererInSteps}]) => {
       if (disposed) return;
       step = 'start';
       setup = {gen: createThreeRendererInSteps(gl2, canvas, ready, error => fallback(error, step)), entry: null, buildMs: 0};

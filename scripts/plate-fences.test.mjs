@@ -116,7 +116,7 @@ test('material table: the renderer shader choices read the mesh columns and give
   const {MESH_COAT} = await import('../src/studies/toji/plate/mat.js');
   const was = {
     lacq: n => n === 'lacquer', coat: n => n !== 'paper', shine: n => n !== 'paper' && n !== 'cord',
-    cls: n => n === 'inner' || n === 'tray' ? 0 : n === 'aogai' || n === 'coral' ? 2 : 1,
+    cls: n => n === 'inner' || n === 'tray' ? 0 : ['aogai', 'coral', 'rankaku', 'sakuragai'].includes(n) ? 2 : 1, // the last two came later, as inlays of the same class
     powder: n => n === 'roofPowder', leaf: n => n === 'gold', woodSilver: n => n === 'silver',
   };
   const all = [...Object.values(MATERIALS).map(s => [s, true]), ...Object.values(BOX_MATERIALS).map(s => [s, false]), [GROUND_LID, false]];

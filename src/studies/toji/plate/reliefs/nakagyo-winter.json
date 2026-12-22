@@ -1,0 +1,12 @@
+{
+  "ninomaru-0": {"snow": 4, "roof": ["gold", 0, 1]},
+  "ninomaru-1": {"snow": 4, "roof": ["gold", 0, 1]},
+  "ninomaru-2": {"snow": 4, "roof": ["gold", 0, 1]},
+  "karamon": {"snow": 5, "roof": ["gold", 0, 1]},
+  "ishigaki": {"snow": 5},
+  "west-pine": {"snow": 7},
+  "east-pine": {"snow": 7},
+  "rock-east-pine": {"snow": 9},
+  "rock-west-pine": {"snow": 11},
+  "rock-karamon-foot": {"snow": 5}
+}

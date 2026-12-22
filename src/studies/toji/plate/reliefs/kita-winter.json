@@ -1,0 +1,8 @@
+{
+  "kinkaku": {"snow": 5, "roof": ["gold", 0, 0.2, 0.36, 0.5]},
+  "rock-shore-west": {"snow": 9},
+  "kyoko-reeds": {"snow": 3},
+  "rock-island": {"snow": 8},
+  "island-pine": {"snow": 7},
+  "west-pine": {"snow": 7}
+}

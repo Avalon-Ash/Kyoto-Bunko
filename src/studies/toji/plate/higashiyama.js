@@ -42,10 +42,10 @@ export const higashiyama = composition([
   () => reliefMist('W_HIGASHIYAMA', 'mist-hall', 284, -60),
   () => relief('W_HIGASHIYAMA', 'butai', 106, 104, {kind: KIND.tier, layer: 2}),
   () => relief('W_HIGASHIYAMA', 'maple-a', -142, 216),
-  () => relief('W_HIGASHIYAMA', 'maple-b', 138, 218),
+  () => relief('W_HIGASHIYAMA', 'sakura', 138, 218),
   () => relief('W_HIGASHIYAMA', 'maple-c', 318, 124),
   () => reliefInlay('W_HIGASHIYAMA', 'momiji-west', -239, 206),
-  () => reliefInlay('W_HIGASHIYAMA', 'momiji-east', 61, 222),
+  () => reliefInlay('W_HIGASHIYAMA', 'sakura-fall', 61, 218),
   () => relief('W_HIGASHIYAMA', 'rock-butai-foot', 3, 172, {kind: KIND.rock, layer: 1}),
   () => relief('W_HIGASHIYAMA', 'rock-east-bank', 257, 200, {kind: KIND.rock, layer: 1}),
   // The bird's two perches; preparePlate sets it on each tree's bare branch.

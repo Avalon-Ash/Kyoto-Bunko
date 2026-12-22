@@ -1,0 +1,10 @@
+{
+  "old-shoin": {"snow": 5, "roof": ["gold", 0, 1]},
+  "middle-shoin": {"snow": 5, "roof": ["gold", 0, 1]},
+  "new-shoin": {"snow": 5, "roof": ["gold", 0, 1]},
+  "katsura-fence": {"snow": 3},
+  "shore-lantern": {"snow": 4, "eaves": true},
+  "rock-east-stone": {"snow": 7},
+  "near-pine": {"snow": 7},
+  "far-pine": {"snow": 7}
+}

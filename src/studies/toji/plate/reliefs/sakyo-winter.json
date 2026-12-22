@@ -1,0 +1,9 @@
+{
+  "ginkaku": {"snow": 5, "roof": ["silver", 0, 0.26, 0.5, 0.7]},
+  "togudo": {"snow": 5, "roof": ["gold", 0, 1]},
+  "kogetsudai": {"snow": 4},
+  "kinkyo-grass": {"snow": 3},
+  "rock-pond-stone": {"snow": 15},
+  "near-pine": {"snow": 7},
+  "east-pine": {"snow": 7}
+}
