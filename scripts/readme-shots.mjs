@@ -20,7 +20,10 @@ export const README_SHOTS = [
   {name: 'volume', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], volume: 'card'},
   {name: 'volume-map', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], volume: 'map'},
   {name: 'mobile-volume', ward: 'sakyo', night: true, lang: 'zh', size: [390, 844, 2], volume: 'card'},
+  {name: 'og', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.36, .42], bare: true},
 ];
+/** The OG card is a crop of the box: what stands on the page around it would be cut through. */
+const BARE_CSS = '.cabinet-frame :is(.cabinet-actions,.ward-select,.open-box,.season-picker,.stage-caption,.track,.era-panel,.cabinet-verse,.seal){visibility:hidden!important}';
 /** The page opens in the night theme and Chinese (App.tsx, useKyotoEngine.ts) and keeps neither between visits. */
 const DEFAULT_NIGHT = true, DEFAULT_LANG = 'zh';
 /** BunkoTools.tsx names its buttons with data-tool. */
@@ -86,6 +89,7 @@ async function attempt(shot) {
     await sleep(AFTER_SWITCH_MS);
   }
   await evalJs(`window.scrollTo(0,0)`);
+  if (shot.bare) await evalJs(`document.head.append(Object.assign(document.createElement('style'), {textContent: ${JSON.stringify(BARE_CSS)}}))`);
   if (shot.volume) return attemptVolume(shot, want);
   const r = await evalJs(`(()=>{const c=${scene}.getBoundingClientRect();return [c.x,c.y,c.width,c.height];})()`);
   const x = r[0] + r[2] * shot.light[0], y = r[1] + r[3] * shot.light[1];
@@ -99,8 +103,9 @@ async function attempt(shot) {
     for (let i = 0; i < LID_POLLS && Number(await evalJs(`${scene}.dataset.opening`)) < LID_TRIGGER_OPENING; i++) await sleep(LID_POLL_MS);
   }
   const png = await send('Page.captureScreenshot', {format: 'png'});
-  const state = await evalJs(`({ward:${scene}.dataset.ward, renderer:${scene}.dataset.renderer, opening:${scene}.dataset.opening,
-    theme:document.documentElement.dataset.theme, lang:document.querySelector('.kyoto-app')?.getAttribute('lang')})`);
+  // {}: a slow capture let the volume take the box's place; every check below then fails and the shot is taken again.
+  const state = await evalJs(`${scene} && ({ward:${scene}.dataset.ward, renderer:${scene}.dataset.renderer, opening:${scene}.dataset.opening,
+    theme:document.documentElement.dataset.theme, lang:document.querySelector('.kyoto-app')?.getAttribute('lang')})`) ?? {};
   const problems = [
     state.ward !== want && `ward ${state.ward}`,
     state.renderer !== 'three' && `renderer ${state.renderer}`,
