@@ -124,7 +124,7 @@ function SeasonalEntry({ match, lang, today, spotNames, formats, onOpenVenue }: 
     const city = location.city[lang];
     if (venue.kind === 'ward') return [location.ward?.[lang] ?? city, undefined] as const;
     const name = spotNames.get(venue.spotId) ?? venue.spotId;
-    return [location.isNearby ? `${name}（${city}）` : name, { ...venue, name }] as const;
+    return [location.isNearby ? `${name}（${city}）` : name, venue] as const;
   }));
 
   return (
@@ -136,7 +136,7 @@ function SeasonalEntry({ match, lang, today, spotNames, formats, onOpenVenue }: 
         const focus = `${event.id}/${place.spotId}`;
         return (
           <button key={index} className="seasonal-venue" type="button" data-venue-key={focus}
-            aria-label={translate('seasonal_open_venue', lang).replace('{name}', place.name)}
+            aria-label={translate('seasonal_open_venue', lang).replace('{name}', part.value)}
             onClick={click => {
               setUnrollOrigin({ quad: rectQuad(click.currentTarget.getBoundingClientRect()) });
               onOpenVenue(place.wardId, { spotId: place.spotId, focus });
