@@ -306,14 +306,15 @@
 .seasonal-results { display:grid; gap:0 40px; margin:0; padding:0; list-style:none; }
 .seasonal-entry { min-width:0; padding:20px 0; border-bottom:1px solid var(--entry-line); overflow-wrap:anywhere; }
 .seasonal-entry h3 { font-size:20px; margin-bottom:4px; }
-.seasonal-entry h3+p { color:var(--hira-gold); font-size:14px; }
+.seasonal-entry h3+p { font-size:14px; }
 .seasonal-entry p { margin:0 0 5px; }
 .seasonal-status { display:flex; flex-wrap:wrap; gap:4px 8px; font-size:12px; }
 .seasonal-status span { border-left:2px solid var(--entry-accent); padding-left:8px; color:var(--entry-accent); }
 .seasonal-dates { display:flex; flex-wrap:wrap; gap:4px 6px; margin:2px 0 6px; padding:0; list-style:none; font-variant-numeric:tabular-nums; }
 .seasonal-dates li { padding:2px 6px; background:var(--entry-selected); font-size:14px; }
 .seasonal-time { font-variant-numeric:tabular-nums; }
-.seasonal-official { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--hira-gold); text-decoration:underline; text-underline-offset:3px; }
+.seasonal-venue { padding:0; border:0; background:none; font:inherit; text-align:left; cursor:pointer; vertical-align:middle; margin-inline-end:8px; }
+.seasonal-official, .seasonal-venue { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--hira-gold); text-decoration:underline; text-underline-offset:3px; }
 
 
 /* Detail: scroll the filters natively and reserve a bottom navigation row. */

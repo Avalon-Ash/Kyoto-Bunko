@@ -30,7 +30,7 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, season, onSeasonChange, inactive }) => {
-  const { lang, mode, t, toggleLang, openWard, openTag, openSaved, savedIds, tagCounts, totalCount, returnFocusId } = engine;
+  const { lang, mode, t, toggleLang, openWard, openTag, openSaved, savedIds, tagCounts, totalCount, returnFocusId, almanac, setAlmanac } = engine;
   const homeRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -80,7 +80,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
     ),
     seasonal: () => (
       <React.Suspense fallback={<div className="ui-status" role="status">{t('loading')}</div>}>
-        <SeasonalView lang={lang} />
+        <SeasonalView lang={lang} view={almanac} onViewChange={setAlmanac} returnFocusId={returnFocusId} onOpenVenue={openWard} />
       </React.Suspense>
     ),
   };

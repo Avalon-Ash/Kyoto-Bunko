@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import { CalendarRange, ChevronDown } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { BookOpen, CalendarRange, ChevronDown } from 'lucide-react';
 import { CoverArt } from './CoverArt';
 import { EVENT_OCCURRENCES, loadEvents, type LoadedEvent } from '../data/events/loader';
 import { SEASONS, type Season } from '../data/events/seasons';
@@ -11,9 +11,10 @@ import {
   consecutiveRuns, isStale, listSeason, listYear, parseIsoDay, queryRange, seasonBounds, selectCatalogYear, sessionDates,
   tokyoToday,
   validateRange,
-  type RangeErrorCode, type SeasonalQueryMatch,
+  type AlmanacView, type RangeErrorCode, type SeasonalQueryMatch,
 } from '../lib/seasonal-query';
-import type { Lang } from '../types';
+import { rectQuad, setUnrollOrigin } from '../lib/unroll';
+import type { Lang, WardKey } from '../types';
 
 const BROWSE_OPTIONS = ['year', ...SEASONS] as const;
 const OCCURRENCE_YEARS = Object.entries(EVENT_OCCURRENCES)
@@ -21,10 +22,8 @@ const OCCURRENCE_YEARS = Object.entries(EVENT_OCCURRENCES)
   .map(([year]) => Number(year));
 const LOCALES: Record<Lang, string> = { zh: 'zh-TW', ja: 'ja-JP' };
 
-interface DateRange {
-  from: IsoDate;
-  to: IsoDate;
-}
+type DateRange = NonNullable<AlmanacView['range']>;
+type OpenVenue = (wardId: WardKey, venue: { spotId: string; focus: string }) => void;
 
 interface SeasonalCatalog {
   events: LoadedEvent[];
@@ -97,12 +96,13 @@ function seasonRangeLabel(year: number, season: Season, number: Intl.NumberForma
   return days.map(day => `${number.format(day.getUTCFullYear())}/${number.format(day.getUTCMonth() + 1)}`).join('–');
 }
 
-function SeasonalEntry({ match, lang, today, spotNames, formats }: {
+function SeasonalEntry({ match, lang, today, spotNames, formats, onOpenVenue }: {
   match: SeasonalQueryMatch<LoadedEvent>;
   lang: Lang;
   today: IsoDate;
   spotNames: SeasonalCatalog['spotNames'];
   formats: ReturnType<typeof seasonalFormats>;
+  onOpenVenue: OpenVenue;
 }) {
   const { event, occurrence, dates, fullPeriod } = match;
   const rule = STATUS_RULES[occurrence.status];
@@ -118,18 +118,33 @@ function SeasonalEntry({ match, lang, today, spotNames, formats }: {
   if (occurrence.admission !== 'unknown') access.push(translate(`seasonal_admission_${occurrence.admission}`, lang));
   if (occurrence.reservation === 'required') access.push(translate('reservation', lang));
 
-  const venues = event.venues.map(venue => {
+  // A venue that is a place opens its ward's volume; a venue that is only a ward stays text (there is no card to show).
+  const venues = new Map(event.venues.map(venue => {
     const location = getSpotLocation(venue);
     const city = location.city[lang];
-    if (venue.kind === 'ward') return location.ward?.[lang] ?? city;
+    if (venue.kind === 'ward') return [location.ward?.[lang] ?? city, undefined] as const;
     const name = spotNames.get(venue.spotId) ?? venue.spotId;
-    return location.isNearby ? `${name}（${city}）` : name;
-  });
+    return [location.isNearby ? `${name}（${city}）` : name, { ...venue, name }] as const;
+  }));
 
   return (
     <li className="seasonal-entry">
       <h3>{event.name}</h3>
-      <p className="ui-muted">{formats.list.format([...new Set(venues)])}</p>
+      <p className="ui-muted">{formats.list.formatToParts([...venues.keys()]).map((part, index) => {
+        const place = part.type === 'element' ? venues.get(part.value) : undefined;
+        if (!place) return part.value;
+        const focus = `${event.id}/${place.spotId}`;
+        return (
+          <button key={index} className="seasonal-venue" type="button" data-venue-key={focus}
+            aria-label={translate('seasonal_open_venue', lang).replace('{name}', place.name)}
+            onClick={click => {
+              setUnrollOrigin({ quad: rectQuad(click.currentTarget.getBoundingClientRect()) });
+              onOpenVenue(place.wardId, { spotId: place.spotId, focus });
+            }}>
+            <BookOpen size={16} aria-hidden="true" />{part.value}
+          </button>
+        );
+      })}</p>
       <p>{event.desc}</p>
       <p className="seasonal-status">
         <span>{translate(`seasonal_status_${summary}`, lang)}</span>
@@ -163,13 +178,20 @@ function SeasonalEntry({ match, lang, today, spotNames, formats }: {
   );
 }
 
-export function SeasonalView({ lang }: { lang: Lang }) {
+export function SeasonalView({ lang, view, onViewChange, returnFocusId, onOpenVenue }: {
+  lang: Lang;
+  view: AlmanacView;
+  onViewChange: (view: AlmanacView) => void;
+  returnFocusId: string | null;
+  onOpenVenue: OpenVenue;
+}) {
   const today = tokyoToday(new Date());
   const year = selectCatalogYear(today, OCCURRENCE_YEARS);
-  const [browse, setBrowse] = useState<typeof BROWSE_OPTIONS[number]>('year');
-  const [draft, setDraft] = useState<DateRange>({ from: '', to: '' });
+  const { browse, range } = view;
+  const [draft, setDraft] = useState<DateRange>(() => range ?? { from: '', to: '' });
   const { from, to } = draft;
-  const [range, setRange] = useState<DateRange | null>(null);
+  // Open on the way back when a range is on; afterwards the reader's own.
+  const [rangeOpen] = useState(range !== null);
   const [error, setError] = useState<RangeErrorCode | null>(null);
   const [catalog, setCatalog] = useState<{ lang: Lang; year: number | undefined; data: SeasonalCatalog | null } | null>(null);
   const id = useId();
@@ -189,6 +211,17 @@ export function SeasonalView({ lang }: { lang: Lang }) {
 
   const currentCatalog = catalog?.lang === lang && catalog.year === year ? catalog : null;
   const data = currentCatalog?.data;
+  // Back from a venue: focus it again, once, when the catalogue has arrived.
+  const rootRef = useRef<HTMLElement>(null);
+  const focusPending = useRef(returnFocusId);
+  useEffect(() => {
+    if (!data || !focusPending.current) return;
+    const target = rootRef.current?.querySelector<HTMLElement>(`[data-venue-key="${focusPending.current}"]`);
+    focusPending.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'center' });
+  }, [data]);
+
   const t = (key: string) => translate(key, lang);
   const formats = seasonalFormats(lang);
   const matches = data && year !== undefined ? (range
@@ -204,18 +237,18 @@ export function SeasonalView({ lang }: { lang: Lang }) {
       if (field instanceof HTMLInputElement) field.focus();
       return;
     }
-    setRange(draft);
+    onViewChange({ browse, range: draft });
   }
 
   function changeDate(field: keyof DateRange, value: IsoDate) {
     setDraft(previous => ({ ...previous, [field]: value }));
     setError(null);
-    if (!value) setRange(null);
+    if (!value) onViewChange({ browse, range: null });
   }
 
-  function clearRange() {
+  function clearRange(next = browse) {
     setDraft({ from: '', to: '' });
-    setRange(null);
+    onViewChange({ browse: next, range: null });
     setError(null);
   }
 
@@ -225,7 +258,7 @@ export function SeasonalView({ lang }: { lang: Lang }) {
   const emptyKey = range ? 'seasonal_empty_range' : browse === 'year' ? 'seasonal_empty_year' : 'seasonal_empty_season';
 
   return (
-    <section className="bunko-index seasonal-index" aria-labelledby={`${id}-title`}>
+    <section ref={rootRef} className="bunko-index seasonal-index" aria-labelledby={`${id}-title`}>
       <header className="index-heading">
         <CoverArt />
         <h2 id={`${id}-title`}>
@@ -241,7 +274,7 @@ export function SeasonalView({ lang }: { lang: Lang }) {
             const label = key === 'year' || year === undefined ? undefined : seasonRangeLabel(year, key, formats.number);
             return (
               <button key={key} className="ui-button" type="button" aria-pressed={!range && key === browse}
-                onClick={() => { setBrowse(key); clearRange(); }}>
+                onClick={() => clearRange(key)}>
                 {t(`seasonal_${key}`)}{label && <small>{label}</small>}
               </button>
             );
@@ -249,7 +282,7 @@ export function SeasonalView({ lang }: { lang: Lang }) {
         </div>
       </section>
 
-      <details className="seasonal-range">
+      <details className="seasonal-range" open={rangeOpen}>
         <summary id={`${id}-range`}><CalendarRange size={18} />{t('seasonal_range')}<ChevronDown size={16} /></summary>
         <form aria-labelledby={`${id}-range`} noValidate onSubmit={submitRange}>
           <div className="seasonal-fields">
@@ -267,7 +300,7 @@ export function SeasonalView({ lang }: { lang: Lang }) {
           {error && <p className="seasonal-error" id={errorId} role="alert">{t(`seasonal_error_${error}`)}</p>}
           <div className="seasonal-controls seasonal-actions">
             <button className="ui-button" type="submit">{t('seasonal_search')}</button>
-            <button className="ui-button" type="button" onClick={clearRange}>{t('seasonal_clear')}</button>
+            <button className="ui-button" type="button" onClick={() => clearRange()}>{t('seasonal_clear')}</button>
           </div>
         </form>
       </details>
@@ -287,7 +320,7 @@ export function SeasonalView({ lang }: { lang: Lang }) {
           <ul className="seasonal-results" role="list">
             {matches.map(match => (
               <SeasonalEntry key={`${match.event.id}:${match.occurrence.year}`} match={match} lang={lang}
-                today={today} spotNames={data.spotNames} formats={formats} />
+                today={today} spotNames={data.spotNames} formats={formats} onOpenVenue={onOpenVenue} />
             ))}
           </ul>
         )}

@@ -321,3 +321,6 @@ export function isStale(checkedOn: IsoDate, today: IsoDate): boolean {
   if (!checked || !current) return false;
   return (current.getTime() - checked.getTime()) / MS_PER_DAY > STALE_AFTER_DAYS;
 }
+
+/** What the reader chose to see in the almanac; the engine keeps it, so it is still there on the way back from a venue. */
+export interface AlmanacView { browse: 'year' | Season; range: { from: IsoDate; to: IsoDate } | null }
