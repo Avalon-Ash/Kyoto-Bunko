@@ -14,6 +14,7 @@ import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
 import { Bookmark, ChevronLeft, List, Filter, Map, Navigation } from 'lucide-react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
+import { mapStaysWhileLoading } from '../lib/map-mount';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
 import { ALL_TYPES, scopeKey, type SpotScope } from '../lib/spot-scope';
 import { DEFAULT_NAV_MODE, navModeLabelKey } from '../lib/nav-modes';
@@ -87,6 +88,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     returnChip, chipReturned, filteredSpots, typeCounts,
   } = engine;
   const volumeKey = scopeKey(scope);
+  /** The last volume whose spots were all in. */
+  const loadedVolume = useRef<string | null>(null);
+  if (!isLoading) loadedVolume.current = volumeKey;
   const isPresent = useIsPresent();
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = Boolean(preferences.paused || systemReducedMotion);
@@ -305,7 +309,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang}
             savedCount={savedIds.length} savedActive={isSavedVolume} onOpenSaved={openSaved ? () => openSaved() : undefined} />
         </div>
-        <div className="detail-compact-bar" aria-hidden="true">
+        {/* It repeats the full title for the eye; on a low window's map, where that is out of reach, it is the title. */}
+        <div className="detail-compact-bar" aria-hidden={mapCollapsed ? undefined : true}>
           <span className="detail-compact-name">{title}</span>
           {!isLoading && <small className="detail-compact-count">{total} {t('unit_spot')}</small>}
         </div>
@@ -367,8 +372,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
       </div>
     </header>
     <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`} onScroll={handleListScroll}>
-      {/* A map already drawn stays up while the other language loads, so its open sheet survives. */}
-      {isLoading && !(viewMode === 'map' && filteredSpots.length) ? <div className="ui-status" role="status">{t('loading')}</div>
+      {/* A map already drawn stays up while its own volume loads the other language, so its open sheet survives. */}
+      {isLoading && !(viewMode === 'map' && mapStaysWhileLoading(loadedVolume.current, volumeKey, filteredSpots.length)) ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>

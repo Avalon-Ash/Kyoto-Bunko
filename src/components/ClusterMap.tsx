@@ -236,9 +236,9 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
         refocus.current = group.key;
         zoomToGroup(group.keys);
       };
-      // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
+      // Keyed by all its title says: Leaflet fixes the title when a marker is created, so a merge, a split or another count needs a new one.
       const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...landmarkBoxes]);
-      return <Marker key={`${group.keys.join('|')}|${group.label}`} ref={marker => { if (marker) for (const key of group.keys) markers.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
+      return <Marker key={`${group.keys.join('|')}|${group.label}|${group.count}`} ref={marker => { if (marker) for (const key of group.keys) markers.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
         zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy, hit)}
         eventHandlers={onActivate(activate)} />;
     })}
