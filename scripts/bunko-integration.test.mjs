@@ -226,6 +226,27 @@ test('the season: the last one asked for is the one shown, one that does not com
   controller.destroy();
 });
 
+test('with motion the lid answers the first tap at once, a second tap takes it back and zooms, and the volume comes before the lid has stopped',async t=>{
+  const env=environment(t,false,{layout:true,image:true}),{root}=env,opened=[],canvas=root.querySelector('#scene');
+  const controller=mountBunko(root,{embedded:true,wardId:'W_KITA',season:'autumn',onOpenVolume:id=>opened.push(id)});
+  const state=()=>controller.state().bookState,[x,y]=lidPoint();
+  env.frames();
+  const tap=time=>{pointer(env,'pointerdown',x,y,1,time);pointer(env,'pointerup',x,y,1,time+20);};
+  tap(1000);
+  assert.equal(state(),'opening','no wait for a second tap');
+  tap(1000+DOUBLE_TAP_MS/2);
+  assert.deepEqual([state(),canvas.dataset.zoomed],['closed','true'],'a double tap only zooms');
+  await until(()=>{env.frames();return canvas.dataset.opening==='0.000';});
+  assert.deepEqual(opened,[]);
+  tap(3000);tap(3000+DOUBLE_TAP_MS/2);
+  assert.equal(canvas.dataset.zoomed,'false');
+  tap(5000);
+  await until(()=>{env.frames();return opened.length>0;});
+  assert.deepEqual([opened,state()],[['W_KITA'],'reading']);
+  assert.ok(Number(canvas.dataset.opening)<1);
+  controller.destroy();
+});
+
 test('unmount during a cabinet animation cannot change the next mount or notify the old host',async t=>{
   const env=environment(t),{root}=env,changed=[];
   const first=mountBunko(root,{embedded:true,onWardChange:id=>changed.push(id)});

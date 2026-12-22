@@ -72,6 +72,8 @@ export const UI_DICT: Record<string, I18nText> = {
   bunko_next: { zh: "下一區", ja: "次の区" },
   filter_prev: { zh: "往前捲動", ja: "前へスクロール" },
   filter_next: { zh: "往後捲動", ja: "次へスクロール" },
+  bunko_pick_ward: { zh: "選擇行政區", ja: "区を選ぶ" },
+  bunko_open: { zh: "開蓋讀卷・{n} 處", ja: "巻を開く・{n}か所" },
   bunko_loading: { zh: "正在鋪設金地…", ja: "金地を準備しています…" },
   bunko_failed: { zh: "無法啟用 WebGL。請使用支援硬體加速的瀏覽器。", ja: "WebGL を使用できません。ハードウェアアクセラレーション対応のブラウザーでご覧ください。" },
   bunko_zoom_reset: { zh: "回到全景", ja: "全体に戻す" },

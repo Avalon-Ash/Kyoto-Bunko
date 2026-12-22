@@ -111,3 +111,4 @@
 - [0039 核心資料檔由檢查把關，鍵值異動才問使用者](0039-core-data-files-guarded-by-checks.md)：六個核心資料檔可以改，但嚴格驗證、lint、測試要過；新增、刪除、改名鍵值或型別欄位仍要問（取代 0003）。
 - [0040 盤面隨京都的季節變，物件本身不變](0040-a-ward-may-have-a-relief-atlas-per-season.md)：樹種、位置、枝幹與幹的材質四季不變；每季改什麼在 `reliefs/<季>.js`，只下載當季；雪由 `build-reliefs.py` 從形算出（修訂 0035 的「一區一張」）。
 - [0041 季節可以在畫面上切換，不必重新載入](0041-the-visitor-may-change-the-season.md)：換季走 `renderer.js` 的 `prepare`，新盤在背後建好、圖到齊才換，後選的蓋過先選的，載不到就留在原來那一季；快取只有手上這一季（修訂 0040 的「建 renderer 前寫一次」）。
+- [0042 蓋子一點就動，卷升到頁首再往下展開](0042-the-volume-is-let-down-like-a-hanging-scroll.md)：雙擊的第二下把蓋子放回去；掀到 `FEEL.handOverAt` 卷就起飛；卷升到頁首、展到全寬，紙再由上往下放，字不會被左右切掉（修訂 0033 的展開方式）。

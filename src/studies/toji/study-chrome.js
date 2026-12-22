@@ -58,7 +58,7 @@ export function mountStudy(root){
     }
     $('cabinet-nav').setAttribute('aria-label',t.nav);
     root.querySelector('.exhibit').setAttribute('aria-label',t.exhibit);
-    const key=bookState==='switching'?'switching':bookState==='opening'||bookState==='unrolling'?'opening':bookState==='closing'?'closing':bookState==='reading'?'reading':state.failed?'failed':state.still?'still':state.flat?'flatStatus':state.demo?'playing':'ready';
+    const key=bookState==='switching'?'switching':bookState==='opening'?'opening':bookState==='closing'?'closing':bookState==='reading'?'reading':state.failed?'failed':state.still?'still':state.flat?'flatStatus':state.demo?'playing':'ready';
     $('status').textContent=fill(t[key],{volume:volumeTitle(cabinet.id,state.language)});
     openButton.textContent=`${t.openBook} ↗`;
     for(const id of ['save','open-book','previous-cabinet','next-cabinet','flat','relief'])/** @type {HTMLButtonElement} */($(id)).disabled=busy;

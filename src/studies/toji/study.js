@@ -56,7 +56,7 @@ const sound=createSound();
 const cue=(/** @type {keyof typeof import('./sound.js').CUES} */ name)=>{if(!still())sound.play(name);};
 let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,demoStart=0;
 let trails=[];
-let bookState='closed',bookProgress=0,bookTarget=0,bookReadyAt=0,gesture=null,returnFocus=null;
+let bookState='closed',bookProgress=0,bookTarget=0,gesture=null,returnFocus=null;
 let cabinet=cabinetFor(options.wardId??DEFAULT_CABINET),switchAnimation=null,updateMesh;
 // The season the visitor chose (null: today's in Kyoto), and the choice on show. They differ while the other season's plate is made ready.
 let seasonChoice=options.season??null,seasonOnShow=seasonChoice,/** @type {BunkoState['seasonStatus']} */seasonStatus='idle';
@@ -196,8 +196,7 @@ function syncCabinet(){
   const name=cabinet.names[language];
   $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
   $('cabinet-place').textContent=cabinet.landmark.oldName[language];
-  const count=options.embedded?'  ·  '+cabinet.count+' '+translate('unit_spot',language):'';
-  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language]+count;
+  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language];
   $('cabinet-verse').textContent=WARD_ART[cabinet.id].verse[language];
   canvas.setAttribute('aria-label',translate(options.embedded?'bunko_canvas_home':'bunko_canvas_study',language).replace('{name}',name));
   canvas.dataset.ward=cabinet.id;
@@ -334,8 +333,8 @@ function tick(time){
   }
   years=manualYears!==null?manualYears:demoStart?Math.min(1,(time-demoStart)/FEEL.demoAgeMs)*HATSUNE_NOW:autoPlaying?HATSUNE_NOW*(.5-.5*Math.cos(idlePhase*FEEL.idleAgeFreq)):null;syncEra();
   bookProgress=progressToward(bookProgress,bookTarget,dt,still());
-  if(bookProgress===1&&bookState==='opening'){bookState='unrolling';bookReadyAt=time+(still()?0:FEEL.unrollMs);syncBook();}
-  if(bookState==='unrolling'&&(time>=bookReadyAt||still()))enterReading();
+  // The roll leaves as soon as the lid is out of its way; with no volume to hand over to, the lid opens all the way first.
+  if(bookState==='opening'&&bookProgress>=(options.onOpenVolume?FEEL.handOverAt:1))enterReading();
   if(destroyed)return;
   if(plateReady&&bookState==='closed'&&!gesture)putUpReady();
   if(bookProgress===0&&bookState==='closing'){bookState='closed';syncBook();cue('close');returnFocus?.focus({preventScroll:true});}
@@ -361,7 +360,7 @@ function tick(time){
   // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
   // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The frame that takes the
   // roll out has drawn by then.
-  if((zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||bookState==='unrolling'||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
+  if((zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -376,7 +375,10 @@ function point(e){
   if(pinch){movePinch(e);return;}
   if(gesture&&gesture.id!==e.pointerId)return;
   if(gesture?.panning){movePan(e);return;}
-  if(gesture&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX)gesture.moved=true;
+  if(gesture&&!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX){
+    gesture.moved=true;
+    if(ghostsStale)snapshotNeighbours(); // a drag shows them; a tap must not wait for them
+  }
   canvas.dataset.pointerType=e.pointerType;
   if(options.embedded&&gesture?.moved){
     sampleDrag(gesture.samples,e.clientX,e.timeStamp);
@@ -393,7 +395,7 @@ function setGround(value){ground=value;notify();schedule();}
 function syncBook(){
   backdrop.setMotion(!still()&&(bookState==='closed'||bookState==='switching'));
   $('stage').dataset.bookState=bookState;
-  canvas.setAttribute('aria-expanded',String(['opening','unrolling','reading'].includes(bookState)));
+  canvas.setAttribute('aria-expanded',String(['opening','reading'].includes(bookState)));
   canvas.setAttribute('aria-disabled',String(!['closed','reading'].includes(bookState)));
   notify();
 }
@@ -460,6 +462,8 @@ function openBook(trigger){
   if(still()||failed){bookProgress=1;enterReading();}
   schedule();
 }
+/** The second press of a double tap: the lid that had begun to rise goes down again, and the box is zoomed as by any double tap. */
+function takeBackLid(){sound.stop();bookState='closed';bookTarget=0;syncBook();schedule();}
 function closeBook(){
   if(bookState==='closed'||bookState==='closing')return;
   rollTaken=false;bookState='closing';bookTarget=0;syncBook();
@@ -467,7 +471,7 @@ function closeBook(){
   schedule();
 }
 // Not while the page holding the box is inert: a volume is unrolling over it and Escape belongs to the volume.
-listen(document,'keydown',e=>{if(e.key==='Escape'&&!coveredByVolume()&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
+listen(document,'keydown',e=>{if(e.key==='Escape'&&!coveredByVolume()&&['opening','reading'].includes(bookState)){e.preventDefault();closeBook();}});
 function save(){
   if(!render)return;
   // Export the same visible scene at its current size; no separate evidence renderer.
@@ -560,11 +564,11 @@ listen(canvas,'pointerdown',e=>{
       return;
     }
   }
+  if(bookState==='opening'&&isDoubleTap(lastTap,{x:e.clientX,y:e.clientY,time:e.timeStamp}))takeBackLid();
   // With no reader to hand over to, a second press puts the lid back.
   if(bookState==='reading'&&!options.onOpenVolume&&e.button===0){closeBook();return;}
   if(e.button!==0||bookState!=='closed'||gesture||multiTouch)return;
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;
-  if(ghostsStale)snapshotNeighbours();
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,samples:[{x:e.clientX,time:e.timeStamp}],moved:false,panning:isZoomed(zoomTarget),panX,panY};
   if(options.embedded||gesture.panning)canvas.setPointerCapture(e.pointerId);
   hover=true;demoStart=0;notify();point(e);
@@ -618,9 +622,11 @@ listen(canvas,'pointerup',e=>{
       const view=projection??cameraMatrix(canvas.clientWidth,canvas.clientHeight);
       const hit=onLid(...groundPoint(view,fx*2-1,1-fy*2));
       if(options.embedded&&!failed){
-        // Wait for the second press before handing a single lid tap to the reader.
+        // The lid answers the first press at once; a second one takes it back (pointerdown). Without motion there is nothing to take
+        // back, so the volume waits for the second press instead.
+        if(hit&&still())lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
+        else if(hit)openBook(canvas);
         lastTap=end;
-        if(hit)lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
       }else if(hit)openBook(canvas);
     }
   }

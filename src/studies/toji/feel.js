@@ -28,7 +28,7 @@ export const FEEL = Object.freeze({
   seasonPassMs: 900, // How long (ms) a new season takes to pass over the lid (study.js putUpReady)
 
   // Lid & reading
-  unrollMs: 420, // Pause (ms) in the unrolling state after lid opening completes (OPEN_DURATION in interaction.js) before entering reading
+  handOverAt: .8, // Share of the opening (OPEN_DURATION in interaction.js) at which the lid has left the picture and the roll may leave the box
 
   // Frame loop, relief lift & easing
   idleFps: 30, // Frame rate cap (fps) while idle autoplay is running

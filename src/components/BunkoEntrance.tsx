@@ -4,6 +4,7 @@ import { translate } from '../data/i18n';
 import type { Lang } from '../types';
 import { BUNKO_STAGE } from '../studies/toji/template';
 import { mountBunko } from '../studies/toji/study.js';
+import { CABINETS, cabinetFor } from '../studies/toji/collection';
 import '../studies/toji/bunko.css';
 import { rollQuad, setUnrollOrigin } from '../lib/unroll';
 import type { Season } from '../data/events/seasons';
@@ -28,6 +29,8 @@ export function BunkoEntrance(props: Props) {
   const current=useRef(props);current.current=props;
   const controller=useRef<ReturnType<typeof mountBunko> | null>(null);
   const [seasonStatus, setSeasonStatus] = useState<SeasonStatus>('idle');
+  /** The ward picked from the list, until its box is here. */
+  const [goal, setGoal] = useState<string | null>(null);
   useEffect(()=>{
     const element=root.current;
     if(!element)return;
@@ -40,7 +43,7 @@ export function BunkoEntrance(props: Props) {
         setSeasonStatus(state.seasonStatus);
         if(state.seasonStatus==='failed'&&state.season!==current.current.season)current.current.onSeasonChange(state.season);
       },
-      onWardChange:ward=>current.current.onWardChange(ward),
+      onWardChange:ward=>{setGoal(null);current.current.onWardChange(ward);},
       onOpenVolume:(ward,roll)=>{setUnrollOrigin(roll?{quad:rollQuad(roll.axis,roll.halfWidth),picture:roll.picture}:null);current.current.onOpenVolume(ward);},
     });
     controller.current=instance;
@@ -60,6 +63,14 @@ export function BunkoEntrance(props: Props) {
         <ChevronRight />
       </button>
     </div>
+    {/* Over the ward's name in the caption (bunko-ui.css): the name itself opens the list of the eleven. */}
+    <select className="ward-select" aria-label={t('bunko_pick_ward')} value={goal ?? props.wardId} aria-busy={goal !== null}
+      onChange={e => { setGoal(e.target.value); controller.current?.goTo(e.target.value); }}>
+      {CABINETS.map(c => <option key={c.id} value={c.id}>{c.names[props.lang]}・{c.landmark.oldName[props.lang]}</option>)}
+    </select>
+    <button type="button" className="open-box" onClick={e => controller.current?.openBook(e.currentTarget)}>
+      {t('bunko_open').replace('{n}', String(cabinetFor(props.wardId).count))}
+    </button>
     <SeasonPicker lang={props.lang} season={props.season} status={seasonStatus} onChange={props.onSeasonChange} />
   </div>;
 }
