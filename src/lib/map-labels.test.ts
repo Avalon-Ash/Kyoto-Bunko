@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeMapLabels, placeLandmarks, escapeMapLabel, sealHit, MAP_SEAL_HEIGHT, MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
+import { placeMapLabels, placeLandmarks, escapeMapLabel, sealHit, MAP_SEAL_HEIGHT, MAP_ANCHOR_Y, MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type LabelItem, type LabelPlacement, type Box } from './map-labels';
 
 test('coincident seals get distinct, non-overlapping boxes within the cap', () => {
   const items = ['a', 'b'].map(id => ({ id, x: 170, y: 250, width: 60, height: MAP_CLUSTER_HEIGHT, anchorY: 22 }));
@@ -86,4 +86,11 @@ test('the touch area grows past the drawing only where nothing else is drawn', (
   const drawn: Box = { left: 120, top: 200, right: 220, bottom: 200 + MAP_SEAL_HEIGHT };
   assert.equal(sealHit(drawn, []), MAP_CLUSTER_HEIGHT);
   assert.equal(sealHit(drawn, [{ left: 160, top: 234, right: 184, bottom: 258 }]), MAP_SEAL_HEIGHT);
+});
+test('a seal the overlay column leaves no near spot for steps beside it', () => {
+  const column: Box = { left: 319, top: 12, right: 363, bottom: 152 };
+  const item = { id: 'a', x: 330, y: 60, width: 232, height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y };
+  const placed = placeMapLabels([item], 375, 551, [column]).a;
+  assert.equal(placed.crowded, false);
+  assert.ok(apart(boxOf(item, placed), column));
 });

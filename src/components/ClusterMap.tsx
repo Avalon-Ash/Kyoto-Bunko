@@ -128,17 +128,18 @@ const onActivate = (activate: () => void) => ({
 type MapCluster = { key: string; label: string; pos: [number, number]; spots: { id: string }[]; nearby: boolean };
 type MapLandmark = FlatSpot & { pos: [number, number] };
 type Selection = { key: string; at: [number, number] };
-function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t, onSelect }: {
+function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t, markers, onSelect }: {
   clusters: MapCluster[]; landmarks: MapLandmark[]; geometry: WardGeometry | null; selected: string | null;
-  night: boolean; reduced: boolean; t: (key: string) => string; onSelect: (selection: Selection | null) => void;
+  night: boolean; reduced: boolean; t: (key: string) => string;
+  /** The drawn marker of each cluster and landmark key, for handing focus back. */
+  markers: React.RefObject<Map<string, L.Marker>>; onSelect: (selection: Selection | null) => void;
 }) {
   const [, setRevision] = useState(0);
-  const markerByCluster = useRef(new Map<string, L.Marker>());
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     // Only when focus was dropped (the activated marker was replaced), never taken from another control.
     const frame = requestAnimationFrame(() => {
-      if (refocus.current && document.activeElement === document.body) markerByCluster.current.get(refocus.current)?.getElement()?.focus();
+      if (refocus.current && document.activeElement === document.body) markers.current.get(refocus.current)?.getElement()?.focus();
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -196,7 +197,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       point = pullInside(point, rings, p => sealFits(sealBox(p, width)) === 0);
     }
     return { key: cluster.key, x: point[0], y: point[1], count, label: cluster.label };
-  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout);
+  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout, selected);
   const placements = layout(groups);
   const seals = groups.map(group => {
     const { dx, dy } = placements[group.key];
@@ -222,7 +223,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       if (place.size === 'none') return null;
       const key = `spot:${spot.id}`;
       // Keyed with the name too: Leaflet fixes the title at creation, and the language can change under the map.
-      return <Marker key={`${key}|${spot.name}`} position={spot.pos} title={spot.name} zIndexOffset={selected === key ? SEAL_Z * 2 : SEAL_Z / 2 - index}
+      return <Marker key={`${key}|${spot.name}`} ref={marker => { if (marker) markers.current.set(key, marker); }} position={spot.pos} title={spot.name} zIndexOffset={selected === key ? SEAL_Z * 2 : SEAL_Z / 2 - index}
         icon={createLandmarkIcon(spot.name, night, selected === key, place)}
         eventHandlers={onActivate(() => onSelect({ key, at: spot.pos }))} />;
     })}
@@ -237,7 +238,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       };
       // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
       const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...landmarkBoxes]);
-      return <Marker key={`${group.keys.join('|')}|${group.label}`} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
+      return <Marker key={`${group.keys.join('|')}|${group.label}`} ref={marker => { if (marker) for (const key of group.keys) markers.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
         zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy, hit)}
         eventHandlers={onActivate(activate)} />;
     })}
@@ -278,28 +279,45 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   const reducedMotion = systemReducedMotion || paused;
   const [selection, setSelection] = useState<Selection | null>(null);
   const selectedKey = selection?.key ?? null;
+  /** Whose marker gets focus when the sheet closes; the element itself may be redrawn or gone by then. */
+  const returnTo = useRef<string | null>(null);
   // 切換行政區／分區時關閉面板。
   useEffect(() => {
+    returnTo.current = null;
     setSelection(null);
   }, [volumeKey]);
 
   const mapTheme = night ? 'dark' : 'light';
   const palette = MAP_PALETTE[mapTheme];
   const panelRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const markers = useRef(new Map<string, L.Marker>());
   const select = (next: Selection | null) => {
-    // Cleared by a merged seal: focus goes to the zoomed markers, not back to the old opener.
-    if (!next) { openerRef.current = null; setSelection(null); return; }
-    // A pointer swap can leave focus inside the sheet: keep the earlier opener, which outlives it.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && !panelRef.current?.contains(active)) openerRef.current = active;
+    // Cleared by a merged seal: focus goes to the zoomed markers instead.
+    returnTo.current = next?.key ?? null;
     setSelection(next);
   };
   const closePanel = () => { setSelection(null); };
   useEffect(() => {
     // preventScroll: the sheet is still sliding in from below the clipped map.
-    if (selectedKey) panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-    else openerRef.current?.focus({ preventScroll: true });
+    if (selectedKey) { panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }); return; }
+    const key = returnTo.current, root = rootRef.current, active = document.activeElement;
+    // Never taken from a control outside the map.
+    if (!key || !root || (active !== document.body && !root.contains(active))) return;
+    const marker = markers.current.get(key)?.getElement();
+    (marker?.isConnected ? marker : root.querySelector<HTMLElement>('.leaflet-container'))?.focus({ preventScroll: true });
+  }, [selectedKey]);
+  // On the document: a tap on plain text in the sheet or the header leaves focus on <body>, outside every React handler.
+  useEffect(() => {
+    if (!selectedKey) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as Element;
+      if (event.key !== 'Escape' || (target !== document.body && !target.closest('.detail-view'))) return;
+      // Capture phase and stopped: the volume must not close on the same key.
+      event.preventDefault(); event.stopPropagation(); closePanel();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [selectedKey]);
   const geoJsonData = useMemo(
     () => scope?.kind === 'ward' ? WARD_BOUNDARIES[scope.id] ?? null : null,
@@ -369,10 +387,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
   return (
-    <div className="cluster-map" data-theme={mapTheme} onKeyDown={event => {
-      // Wherever focus is on the map, Escape closes the sheet before it can close the volume.
-      if (event.key === 'Escape' && selectedKey) { event.preventDefault(); event.stopPropagation(); closePanel(); }
-    }}>
+    <div ref={rootRef} className="cluster-map" data-theme={mapTheme}>
       <div className="map-viewport">
         <MapContainer 
           center={mapCenter} 
@@ -405,7 +420,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
           </>}
 
           <MapMarkers clusters={clusters} landmarks={landmarks} geometry={geoJsonData} selected={selectedKey}
-            night={night} reduced={reducedMotion} t={t} onSelect={select} />
+            night={night} reduced={reducedMotion} t={t} markers={markers} onSelect={select} />
           <RevealSelected selection={selection} sheet={panelRef} reduced={reducedMotion} />
         </MapContainer>
 

@@ -515,12 +515,12 @@
   .map-sheet-body { padding:0 24px 24px; }
   .spot-entry h3 { font-size:23px; }
 }
-/* A map view folds the header only on a low window (header-collapse.ts): there a phone's sheet takes all the map under the credit. */
+/* A map view folds the header only on a low window (header-collapse.ts): there the sheet takes all the map's height down to the roller. */
 .detail-view:has(>.detail-content.is-map) :is(.detail-collapsible,.detail-compact-bar) { transition:none; } /* the map measures its final height at once */
-@media (max-width:700px) {
-  .detail-view[data-header-collapsed="true"] .map-sheet { top:var(--map-credit-height); bottom:calc(var(--roller-diameter) * 1px); max-height:none; }
-  .detail-view[data-header-collapsed="true"] .map-sheet-heading { padding-block:0; }
-  .detail-view[data-header-collapsed="true"] .map-sheet-body { padding-bottom:8px; }
-}
+/* A wide sheet stands beside the credit; a phone's starts under it. */
+.detail-view[data-header-collapsed="true"] .map-sheet { top:8px; bottom:calc(var(--roller-diameter) * 1px); max-height:none; }
+.detail-view[data-header-collapsed="true"] .map-sheet-heading { padding-block:0; }
+.detail-view[data-header-collapsed="true"] .map-sheet-body { padding-bottom:8px; }
+@media (max-width:700px) { .detail-view[data-header-collapsed="true"] .map-sheet { top:var(--map-credit-height); } }
 @media (prefers-reduced-motion:reduce) { .kyoto-app * { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
 .kyoto-app[data-reduced-motion="true"] * { scroll-behavior:auto!important; animation:none!important; transition:none!important; }

@@ -57,6 +57,14 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
       if (!best || conflicts < best.conflicts || (conflicts === best.conflicts && penalty < best.penalty)) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts, penalty };
       if (conflicts === 0 && penalty === 0) break;
     }
+    // Crowded everywhere in reach (nothing left to merge with): step left of or under an overlay, however far; a covered seal cannot be read.
+    for (const over of best?.conflicts ? reserved.filter(r => overlaps(best!.box, r)) : []) {
+      for (const [x, y] of [[over.left - MAP_LABEL_GAP - item.width, best!.box.top], [best!.box.left, over.bottom + MAP_LABEL_GAP]]) {
+        const left = Math.max(6, Math.min(width - item.width - 6, x)), top = Math.max(6, Math.min(height - item.height - 6, y));
+        const box = { left, top, right: left + item.width, bottom: top + item.height };
+        if (best!.conflicts && !occupied.some(other => overlaps(box, other))) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts: 0, penalty: 0 };
+      }
+    }
     if (best) {
       // A crowded item is merged away or left undrawn by the caller: it must not block the items after it.
       if (best.conflicts === 0) occupied.push(best.box);
