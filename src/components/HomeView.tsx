@@ -7,6 +7,7 @@ import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
 import { BunkoTools } from './BunkoTools';
 import { CardFontWarmup } from './CardFontWarmup';
 import { MakieIcon } from './MakieIcon';
+import { PlaceSearch } from './PlaceSearch';
 import type { MakieMotif } from '../lib/makie-icons';
 import type { Season } from '../data/events/seasons';
 import { NAV_MODES, type NavMode } from '../lib/nav-modes';
@@ -43,7 +44,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
     const target = returnFocusId === SAVED_TOOL_FOCUS_ID
       ? homeRef.current?.querySelector<HTMLElement>('[data-tool="saved"]')
       : mode === 'tag'
-        ? scrollRef.current?.querySelector<HTMLElement>(`[data-tag-id="${returnFocusId}"]`)
+        ? scrollRef.current?.querySelector<HTMLElement>(`[data-tag-id="${returnFocusId}"], [data-spot-id="${returnFocusId}"]`)
         : scrollRef.current?.querySelector<HTMLElement>('#scene');
     target?.focus({ preventScroll: mode !== 'tag' || returnFocusId === SAVED_TOOL_FOCUS_ID });
     if (mode === 'tag' && returnFocusId !== SAVED_TOOL_FOCUS_ID) target?.scrollIntoView({ block: 'center' });
@@ -65,17 +66,19 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
           <CoverArt />
           <h2>{t('caption_tag')}</h2>
         </header>
-        {GROUPS.map(group => (
-          <section className="index-group" key={group}>
-            <h3><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h3>
-            <div className="index-tags">{Object.values(TAG_REGISTRY).filter(tag => tag.group === group).map(tag => (
-              <button key={tag.id} type="button" data-tag-id={tag.id}
-                onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()) }); openTag(tag.id); }}>
-                <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? '—'}</small>
-              </button>
-            ))}</div>
-          </section>
-        ))}
+        <PlaceSearch engine={engine}>
+          {GROUPS.map(group => (
+            <section className="index-group" key={group}>
+              <h3><MakieIcon motif={GROUP_MOTIFS[group]} />{TAG_GROUP_LABELS[group]?.[lang] ?? group}</h3>
+              <div className="index-tags">{Object.values(TAG_REGISTRY).filter(tag => tag.group === group).map(tag => (
+                <button key={tag.id} type="button" data-tag-id={tag.id}
+                  onClick={event => { setUnrollOrigin({ quad: rectQuad(event.currentTarget.getBoundingClientRect()) }); openTag(tag.id); }}>
+                  <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? '—'}</small>
+                </button>
+              ))}</div>
+            </section>
+          ))}
+        </PlaceSearch>
       </div>
     ),
     seasonal: () => (

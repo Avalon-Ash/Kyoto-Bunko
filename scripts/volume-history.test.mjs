@@ -85,6 +85,16 @@ test('volumes are history entries', async t => {
   await run(() => engine.openTag('喫茶'));
   await traverse(() => engine.goBack());
   assert.deepEqual([open(), engine.mode, engine.returnFocusId], [null, 'tag', '喫茶']);
+  // A search result opens its ward with that card leading; Back shows the same words again (not written in the address).
+  await run(() => engine.setQuery('稻荷'));
+  const searching = window.history.length;
+  // (one entry, which takes the place of the tag volume's still ahead: the length does not change)
+  await run(() => engine.openPlace('W_FUSHIMI', 'FS-009'));
+  await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+  assert.deepEqual([open(), engine.filteredSpots[0]?.id, window.history.length], ['W_FUSHIMI', 'FS-009', searching]);
+  await traverse(() => engine.goBack());
+  assert.deepEqual([open(), engine.mode, engine.query, engine.returnFocusId], [null, 'tag', '稻荷', 'FS-009']);
+  assert.doesNotMatch(query(), /稻荷/);
   await run(() => engine.openSaved());
   assert.match(query(), /volume=saved/);
   const depth = window.history.length;

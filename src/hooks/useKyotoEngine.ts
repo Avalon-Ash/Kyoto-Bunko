@@ -31,6 +31,7 @@
  * cabinetWard            : 首頁文箱現在是哪一區的盒子
  * season                 : 訪客替盒子選的季節（null 表示依京都今天的日期，ADR 0041）
  * openWard(wardId)       : 文箱開該區的卷
+ * openPlace(ward, spotId): 御秘帖的搜尋結果開該區的卷，那一處排第一
  * openTag(tagId, chip?)  : 御秘帖索引（無 chip）或卷裡卡片上的標籤（有 chip）開全京都的標籤卷
  * goBack()               : 有 origin 回到那一區的卷並把焦點還給那顆標籤，否則回首頁原來的分頁
  *
@@ -79,7 +80,7 @@ export interface ChipRef { spotId: string; tagId: string }
 interface Origin { scope: Volume; type: string; tag: string | null; chip: ChipRef | null }
 interface Loaded { lang: Lang; wards: readonly WardKey[]; spots: FlatSpot[] }
 /** What a history entry keeps besides its address. from: the card whose tag opened this volume; it leads the list. */
-interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; chip: ChipRef | null; from: string | null; focus: string | null; mode: NavMode }
+interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; chip: ChipRef | null; from: string | null; focus: string | null; mode: NavMode; query?: string }
 /** behind: the entry before this one is ours, so 「歸、」 is the browser's Back. */
 interface Entry { behind?: boolean; place?: Place }
 
@@ -96,6 +97,8 @@ export function useKyotoEngine() {
   const [start] = useState(() => ({ place: placeHere(), address: readAddress(window.location.search) }));
   const [lang, setLang] = useState<Lang>(start.address.lang);
   const [mode, setMode] = useState<NavMode>(start.place.mode);
+  // What the reader typed into the 御秘帖 search; kept with the history entry so Back shows the same results.
+  const [query, setQuery] = useState(start.place.query ?? '');
   const [rawScope, setRawScope] = useState<Volume | null>(start.place.scope);
   const [origin, setOrigin] = useState<Origin | null>(start.place.origin);
   const [activeType, setActiveType] = useState<string>(start.place.type);
@@ -146,6 +149,7 @@ export function useKyotoEngine() {
     setOrigin(null);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
+    setQuery('');
     setMode(newMode);
   };
 
@@ -190,7 +194,7 @@ export function useKyotoEngine() {
 
   // Navigation callbacks read the open volume through a ref so card handlers stay referentially stable.
   const view = useRef<Place>(start.place);
-  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, chip: returnChip, from: cameFrom, focus: returnFocusId, mode };
+  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, chip: returnChip, from: cameFrom, focus: returnFocusId, mode, query };
 
   // The current history entry mirrors the state, so a reload and a way back through history show it again.
   // Replacing only: entries are added where the reader opens a volume.
@@ -222,6 +226,7 @@ export function useKyotoEngine() {
       setCameFrom(place.from);
       setReturnFocusId(place.focus);
       setMode(place.mode);
+      setQuery(place.query ?? '');
       setCabinetWard(readAddress(window.location.search).ward ?? DEFAULT_CABINET);
     };
     window.addEventListener('popstate', onPopState);
@@ -244,6 +249,15 @@ export function useKyotoEngine() {
     setReturnFocusId(ward);
     setOrigin(null);
     showVolume({ kind: 'ward', id: ward });
+  }, [addEntry, showVolume]);
+
+  /** A search result opens its ward's volume with that place as the first card. */
+  const openPlace = useCallback((ward: string, spotId: string) => {
+    if (!isWardKey(ward)) return;
+    addEntry({ focus: spotId });
+    setReturnFocusId(spotId);
+    setOrigin(null);
+    showVolume({ kind: 'ward', id: ward }, spotId);
   }, [addEntry, showVolume]);
 
   /** One tag across Kyoto: from the 御秘帖 index (no chip), or from a card's chip inside a volume. */
@@ -313,6 +327,9 @@ export function useKyotoEngine() {
     t,
     toggleLang,
     openWard,
+    openPlace,
+    query,
+    setQuery,
     openTag,
     openSaved,
     goBack,
