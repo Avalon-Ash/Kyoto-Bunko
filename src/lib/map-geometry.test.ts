@@ -36,4 +36,5 @@ test('an anchor outside its ward is pulled inside; one already fitting stays', (
   const pulled = pullInside([50, 160], rings, fits);
   assert.ok(fits(pulled));
   assert.ok(pulled[1] > 60, 'stays near the border it came from');
+  assert.deepEqual(pullInside([95, 50], rings, () => false), [95, 50], 'an anchor inside is never moved');
 });

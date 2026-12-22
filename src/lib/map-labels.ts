@@ -68,7 +68,7 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
 
 /** One line of CJK text is as wide as its characters; Latin text is narrower, so this never cuts. */
 export const mapTextWidth = (text: string) => Array.from(text).length * MAP_FONT_SIZE;
-const SEAL_CHROME = 30; // padding, border and the gap before the count
+const SEAL_CHROME = 36; // .map-cluster-seal: border 2, padding 18, gap 8, the count's rule and padding 8
 export const mapSealWidth = (label: string, count: string) => mapTextWidth(label + count) + SEAL_CHROME;
 
 export type NameSide = 'right' | 'left' | 'below' | 'above';

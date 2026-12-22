@@ -31,11 +31,11 @@ export function insideRings([x, y]: Point, rings: Point[][]): boolean {
 
 const PULL_STEP = 8;
 /**
- * Display position for a seal whose anchor falls outside its ward: the nearest border point, walked
+ * Display position for a seal whose anchor falls outside its ward (one inside stays): the nearest border point, walked
  * toward that ring's middle until the seal `fits`. A drawing position only, never written back (ADR 0004).
  */
 export function pullInside(point: Point, rings: Point[][], fits: (p: Point) => boolean): Point {
-  if (fits(point) || !rings.length) return point;
+  if (!rings.length || insideRings(point, rings)) return point;
   let best: { q: Point; d: number; ring: Point[] } | undefined;
   for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [ax, ay] = ring[j], vx = ring[i][0] - ax, vy = ring[i][1] - ay;
