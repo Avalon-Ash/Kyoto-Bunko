@@ -45,7 +45,7 @@ export const UI_DICT: Record<string, I18nText> = {
   seasonal_official_event: { zh: "{name}的官方網站（另開分頁）", ja: "{name}の公式サイト（新しいタブで開く）" },
   btn_back: { zh: "歸、", ja: "帰る" },
   scope_all_kyoto: { zh: "全京都", ja: "京都全域" },
-  btn_map: { zh: "展輿圖（Google Maps）", ja: "輿図を開く（Google Maps）" },
+  btn_map: { zh: "用 Google 地圖開啟「{name}」", ja: "Googleマップで「{name}」を開く" },
   btn_back_map: { zh: "返回地圖", ja: "地図に戻る" },
   unit_spot: { zh: "處", ja: "件" },
   loading: { zh: "展卷中，稍候片刻…", ja: "巻物を広げています…" },
