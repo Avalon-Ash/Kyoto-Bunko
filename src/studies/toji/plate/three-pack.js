@@ -369,17 +369,17 @@ float kyotoReliefPowder(vec2 rest){
   float grain=smoothstep(-.12,.12,c*K_RELIEF_FULL-fract((q.x+q.y)*q.z));
   return mix(grain,c,smoothstep(.35,1.1,length(fwidth(rest))*K_RELIEF_GRAIN));
 }
-// A twig narrower than a pixel averages below half cover in the smaller mips and the cut would drop it whole: the cut comes down as the
-// atlas shrinks, by K_RELIEF_THIN at most, so that much of a pixel is also what a broad edge gains.
+// A twig narrower than a pixel averages below half cover in the smaller mips, and half wood half snow gives neither its half: a cut at
+// half drops them whole. So as the atlas shrinks a pixel goes to the material that has the most of it, judged by the cover of all of them
+// together, and its cut comes down by K_RELIEF_THIN, which is also how much of a pixel a broad outline gains.
 const float K_RELIEF_THIN=.25;
-float kyotoReliefCut(){
-  vec2 size=vec2(textureSize(uRelief,0)),dx=dFdx(vReliefUv)*size,dy=dFdy(vReliefUv)*size;
-  return .5-K_RELIEF_THIN*smoothstep(1.,3.,min(length(dx),length(dy))); // texels to a pixel
-}
 float kyotoReliefCover(){
-  vec3 a=kyotoReliefPlane(vReliefUv,1.);
-  float c=(vReliefChannel<.5?a.r:vReliefChannel<1.5?a.g:vReliefChannel<2.5?a.b:vReliefChannel<3.5?kyotoReliefPlane(vReliefUv,2.).g:kyotoReliefPlane(vReliefUv,2.).b)*vReliefWake;
-  return clamp((c-kyotoReliefCut())/max(fwidth(c),.02)+.5,0.,1.);
+  vec3 a=kyotoReliefPlane(vReliefUv,1.); vec2 b=kyotoReliefPlane(vReliefUv,2.).gb;
+  float c=vReliefChannel<.5?a.r:vReliefChannel<1.5?a.g:vReliefChannel<2.5?a.b:vReliefChannel<3.5?b.x:b.y;
+  vec2 size=vec2(textureSize(uRelief,0)),dx=dFdx(vReliefUv)*size,dy=dFdy(vReliefUv)*size; // texels to a pixel
+  float owns=smoothstep(1.,3.,min(length(dx),length(dy)))*step(max(max(max(a.r,a.g),max(a.b,b.x)),b.y),c);
+  float cover=mix(c,a.r+a.g+a.b+b.x+b.y,owns)*vReliefWake;
+  return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
 }`;
 export const RELIEF_MOTION_GLSL = `
 attribute vec4 aOwner; attribute vec4 aStyle;

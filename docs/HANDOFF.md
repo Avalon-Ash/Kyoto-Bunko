@@ -3,7 +3,7 @@
 更新：2026-12-22。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-12～12-20 各輪的經過與數字在[封存的上一份](archive/2026-12-20-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
-- **進行中：四季的函**，分支 `claude/four-seasons`（[ADR 0040](adr/0040-a-ward-may-have-a-relief-atlas-per-season.md)）。使用者 12-22：十一區全做、先不 push、東山第一版要改好才談合併（樹不可換種）。四季已全部接上：冬天的雪由程式算（使用者決定保留），枯枝、櫻的開花、梅與左近櫻的葉、山科兩棵楓都用出圖，形經使用者 12-22 看圖確認（`.shots/shiki/katachi.png`、`katachi-2.png`）。底版一律是秋；清水中間那棵由楓改種成櫻，上京與南區的底版也因此換了。工作檔在 `.shots/shiki/`（`api.sh` 走 Gemini API 出圖，`mk.py` 產生冬季設定）。各季日夜靜態圖 68 張已重拍，枯枝在預設大小會消失的毛病已修（`kyotoReliefCut`）。成品已給使用者看，合併與 push 等他回覆。重拍靜態圖要先拍到 repo 外或 `.shots/` 再搬進 `static/`，直接寫進 `src` 會讓開發伺服器重載、打斷拍圖。
+- **進行中：四季的函**，分支 `claude/four-seasons`（[ADR 0040](adr/0040-a-ward-may-have-a-relief-atlas-per-season.md)）。使用者 12-22：十一區全做、先不 push、東山第一版要改好才談合併（樹不可換種）。四季已全部接上：冬天的雪由程式算（使用者決定保留），枯枝、櫻的開花、梅與左近櫻的葉、山科兩棵楓都用出圖，形經使用者 12-22 看圖確認（`.shots/shiki/katachi.png`、`katachi-2.png`）。底版一律是秋；清水中間那棵由楓改種成櫻，上京與南區的底版也因此換了。工作檔在 `.shots/shiki/`（`api.sh` 走 Gemini API 出圖，`mk.py` 產生冬季設定）。各季日夜靜態圖 68 張已重拍，枯枝在預設大小會消失的毛病已修（`kyotoReliefCover`）。成品已給使用者看，合併與 push 等他回覆。重拍靜態圖要先拍到 repo 外或 `.shots/` 再搬進 `static/`，直接寫進 `src` 會讓開發伺服器重載、打斷拍圖。
 - 除此之外沒有未合併的分支、工作樹、開著的伺服器或開著的 PR。最新 commit 用 `git log -3 main origin/main` 查，部署用 `gh run list --workflow deploy.yml --limit 3` 查；push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ 。
 - **資料**：733 筆景點。歲時記 12-20 跑過稽核：90 天內要辦仍待公告 5 筆（EV-003、022、032、035、046），官方頁 12-14 查過都還沒有 2027 年日期。吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 
