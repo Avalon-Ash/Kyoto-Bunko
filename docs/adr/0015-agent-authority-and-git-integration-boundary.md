@@ -5,7 +5,7 @@
 
 ## 背景
 
-本專案同時由主代理、子代理與外部 IDE 代理協作，須避免多人覆寫同一檔案、未授權提交推送及跨模型反覆返工。子代理不得執行 Git 操作與主代理整合規則建立於 2026-10-28（`AGENTS.md` §1、`docs/AGENT_EXECUTION_PLAN.md` §4），定調類視覺工作歸主代理執行的「動手原則」與架構決策寫 ADR 之規則於 2026-11-17 定案，本檔取最新定案日 2026-11-17。
+本專案同時由主代理、子代理與外部 IDE 代理協作，須避免多人覆寫同一檔案、未授權提交推送及跨模型反覆返工。子代理不得執行 Git 操作與主代理整合規則建立於 2026-10-28（`AGENTS.md` §1、`docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md` §4），定調類視覺工作歸主代理執行的「動手原則」與架構決策寫 ADR 之規則於 2026-11-17 定案，本檔取最新定案日 2026-11-17。
 
 ## 決定
 
@@ -17,7 +17,7 @@
 ## 放棄的做法
 
 - 將前後相依的盤面定調視覺工作全數外派實作子代理：九區四名子代理耗用約 99 萬 token 後仍因著色器調整權限分離而反覆返工，遂於 2026-11-17 改採動手原則（`docs/plans/2026-11-17-finish.md` §2、§2.1、`docs/HANDOFF.md` §4.1）。
-- 複製 FFT 專案的自動化命令包裝器、hook 或建立 `.codex/config.toml` 覆寫使用者全域模型偏好：本專案維持文件合約與明確派工單，不宣稱存在未落地的自動阻擋機制（`docs/AGENT_EXECUTION_PLAN.md` §1–§2、§6）。
+- 複製 FFT 專案的自動化命令包裝器、hook 或建立 `.codex/config.toml` 覆寫使用者全域模型偏好：本專案維持文件合約與明確派工單，不宣稱存在未落地的自動阻擋機制（`docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md` §1–§2、§6）。
 
 ## 後果
 
@@ -28,7 +28,7 @@
 
 - `AGENTS.md`（§1–§5）
 - `docs/HANDOFF.md`（§1、§4.1）
-- `docs/AGENT_EXECUTION_PLAN.md`（§1–§2、§4、§6）
+- `docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md`（§1–§2、§4、§6）
 - `docs/plans/2026-11-17-finish.md`（§2、§2.1）
 - `docs/adr/README.md`、`scripts/check-adr.mjs`
 

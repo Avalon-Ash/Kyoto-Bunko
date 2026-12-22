@@ -72,7 +72,7 @@
 
 - [0001 景點結構層與雙語內容層分離](0001-schema-locale-separation.md)：`src/data/spots/` 只存機器可讀結構，名稱與描述放中日 locale，由 `spots-loader.ts` 裝配。
 - [0002 景點 ID 穩定與標籤登記表雙層機制](0002-spot-id-and-tag-registry.md)：`XX-NNN` 穩定不重編，篩選標籤限用 `TAG_REGISTRY`（上限 6 個），主副標籤白名單集中於 `type-tag-groups.ts`。
-- [0003 核心元數據與全域型別列為受保護檔案](0003-protected-metadata-files.md)：`tags.ts`、`types.ts`、`areas.ts`、`wards.ts`、`index.ts`、`src/types.ts` 未獲授權不可修改，跨市例外採 `municipalityId`。
+- [0003 核心元數據與全域型別列為受保護檔案](0003-protected-metadata-files.md)：`tags.ts`、`types.ts`、`areas.ts`、`wards.ts`、`index.ts`、`src/types.ts` 未獲授權不可修改，跨市例外採 `municipalityId`（已由 0039 取代）。
 - [0004 地圖座標集中管理、經緯度順序與禁止假座標](0004-map-coordinates-ssot-and-order.md)：座標集中於 `map-centers.ts`，GeoJSON `[lng, lat]` 與 Leaflet `[lat, lng]` 不混用，刪除假座標散射並以螢幕空間避讓標記。
 - [0005 導航網址共用 buildGoogleMapsUrl 與日文名錨點](0005-shared-google-maps-navigation.md)：全站共用 `buildGoogleMapsUrl`，以 `spot.jaName` 為唯一地理錨點並固定輸出 `maps/search/`。
 - [0006 靜態行政區邊界與詳細地圖維持 Leaflet 及 OSM 圖磚](0006-static-ward-boundaries-and-leaflet-tiles.md)：十一區 GeoJSON 由離線腳本靜態產出（前端與 CI 不呼叫 Nominatim），詳細地圖維持 Leaflet＋OSM 不導入 MapLibre。
@@ -108,3 +108,4 @@
 - [0036 從盒裡飛出的卷用盒子自己畫的那一支](0036-the-roll-leaves-the-box-in-its-own-picture.md)：開卷時剪下文箱畫面裡的中卷，由 `unroll.ts` 轉平、放大、讓給尾軸；修訂 0033 的紙帶與夜間象牙色紙層。
 - [0037 地圖群聚排不下時在螢幕空間合併，標記不離錨點超過一個印高](0037-crowded-map-clusters-merge-in-screen-space.md)：`placeMapLabels` 只在 `MAP_FULL_MAX_SHIFT` 內避讓，排不下的群聚由 `map-merge.ts` 合併成合計印（位置是螢幕重心，不是座標），點了放大拆開；地標讓位（補充 0004）。
 - [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）。
+- [0039 核心資料檔由檢查把關，鍵值異動才問使用者](0039-core-data-files-guarded-by-checks.md)：六個核心資料檔可以改，但嚴格驗證、lint、測試要過；新增、刪除、改名鍵值或型別欄位仍要問（取代 0003）。

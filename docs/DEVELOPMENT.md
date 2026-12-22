@@ -377,11 +377,12 @@ public/                 # 舊 seasonal.html 已移除；歲時記改在首頁第
 - **查核與防重約定**：進行任何餐飲或景點的編輯前，代理人必須**確保先對現有資料執行 `grep` 檢查**，防止建立重複的景點。
 - **食處查核規範**：所有與「食」相關（`T_FOOD` 或包含餐飲標籤）的資料新增、修改或遷入，**必須**與 [Tabelog](https://tabelog.com/) 進行事實查核，嚴禁使用已停業、地址變更或歇業中的舊資料。在使用搜尋工具查核時，**必須限定更準確的地域與店鋪關鍵字（如電話、官網、實體地址）**避免誤判！
 
-**封閉操作（需 Ash 人工審查，代理人禁止自行修改）**：
+**鍵值異動先問 Ash（ADR 0039）**：下列檔案的註解、顯示文字與排序可以改，但 `validate_data.js --strict`、`npm run lint`、`npm test` 要過；新增、刪除、改名鍵值要先問。
 - `TAG_REGISTRY` (`src/data/tags.ts`)：標籤白名單擴充。
 - `TYPES` (`src/data/types.ts`)：景點分類擴充。
 - `AREA_NAMES` / `WARD_NAMES` (`src/data/areas.ts`, `wards.ts`)：分區定義與地理映射邏輯。
-- `src/data/index.ts`：匯出模組的任何異動。
+- `src/data/index.ts`：匯出模組。
+- `src/types.ts`：型別欄位。
 
 ### 2. 結構層 Schema 錄入絕對禁則 (Zero-Trust)
 - **純粹空間節點**：`SpotSchema` 僅允許定義 `id`, `wardId`, `areaId`, `typeId`, `tagIds`，以及選填的 `reservationRequired`、`municipalityId`。

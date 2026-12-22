@@ -17,7 +17,7 @@
 
 ## 放棄的做法
 
-- 照搬 FFT 專案的測試或效能指令、或以 build 成功代替畫面驗收（`AGENTS.md` §5、`docs/AGENT_EXECUTION_PLAN.md` §1）。
+- 照搬 FFT 專案的測試或效能指令、或以 build 成功代替畫面驗收（`AGENTS.md` §5、`docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md` §1）。
 - 以 `npx tsc` 代替 `npm run lint`：未裝依賴時 `npx` 會下載同名錯誤套件 `tsc@2.0.4`（`docs/archive/2026-12-21-PLAN.md` §0）。
 - 以有損 webp 降級圖或整張平均像素差（如 0.11/255）證明重構無畫面差異：改以固定時鐘零雜訊逐像素比對或資料雜湊驗證（`docs/plans/2026-11-18-material-table.md` §3.1、§8.13）。
 
@@ -30,7 +30,7 @@
 
 - `AGENTS.md`（§2、§5）
 - `docs/archive/2026-12-21-PLAN.md`（§0 執行者守則）
-- `docs/AGENT_EXECUTION_PLAN.md`（§1）
+- `docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md`（§1）
 - `docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md`（§1、§6）
 - `docs/archive/2026-12-21-MAKIE_THREE_PLAN.md`（§4 硬規則）
 - `docs/plans/2026-11-18-material-table.md`（§2.3、§3.1）

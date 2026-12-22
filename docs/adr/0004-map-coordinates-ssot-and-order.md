@@ -17,7 +17,7 @@
 ## 放棄的做法
 
 - `map-centers.ts` 原有的 `getLatLng` 回退邏輯（無座標時以 ID 雜湊在分區中心周圍散射 ±0.005 度、查無分區時回傳京都車站）：會把未知位置畫成看似精確的座標或靜默錯置至車站，違反「未知資料不得當作精確值」，已於 2026-11-17 刪除（`docs/agent-runs/2026-11-17-data-cleanup.md` §1、`docs/plans/2026-11-16-r10-map-evaluation.md` A1）。
-- 為避免標記重疊而移動地理座標本身：因會使地理定位失真而改採螢幕空間避讓（`docs/AGENT_EXECUTION_PLAN.md` §3 T3.5、`src/lib/map-labels.ts`）。
+- 為避免標記重疊而移動地理座標本身：因會使地理定位失真而改採螢幕空間避讓（`docs/archive/2026-12-22-AGENT_EXECUTION_PLAN.md` §3 T3.5、`src/lib/map-labels.ts`）。
 
 ## 後果
 

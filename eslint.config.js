@@ -8,7 +8,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 const unused = {args: 'after-used', argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none'};
 
 export default [
-  {ignores: ['dist/**', 'node_modules/**', '.shots/**', '.claude/**', 'src/data/geo/ward-boundaries.ts']},
+  {ignores: ['dist/**', 'node_modules/**', '.shots/**', '.agent/**', '.claude/**', 'src/data/geo/ward-boundaries.ts']},
   js.configs.recommended,
   {
     // Recommended rules that are about taste, not correctness, or that misfire on patterns this code uses on purpose.
