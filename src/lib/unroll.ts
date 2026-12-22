@@ -28,8 +28,8 @@ const LEVEL_AT = .32, WIDE_AT = .46;
 const DOWN_AT = .94;
 /** Unitless cubic Bézier controls for the way up, from offset 0 to LEVEL_AT. */
 const LEVEL_EASE = 'cubic-bezier(.4,0,.4,1)';
-/** Unitless cubic Bézier controls for the paper coming down, from WIDE_AT to DOWN_AT: a slow start, so it is seen to be let down. */
-const OPEN_EASE = 'cubic-bezier(.45,0,.2,1)';
+/** Unitless cubic Bézier controls for the paper coming down, from WIDE_AT to DOWN_AT: near an even pace, let down by hand and not dropped. */
+const OPEN_EASE = 'cubic-bezier(.35,.1,.5,1)';
 /** The most a roll grows on its way up: past this its picture blurs. The tail roller, which is drawn sharp, takes over the widening. */
 const ROLL_GROWTH_MAX = 1.6;
 /** Fractions of MOVE_MS between which the roll's picture gives way to the tail roller lying in the same place. */

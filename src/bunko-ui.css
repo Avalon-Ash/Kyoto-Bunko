@@ -189,7 +189,7 @@
 .cabinet-frame .era-panel { bottom:calc(var(--era-bottom) + 6px); gap:0; }
 .cabinet-frame .era-panel>small, .cabinet-frame .era-scale { font-size:14px; }
 .cabinet-frame :is(.era-panel>small,.era-scale,.era-mode>button) { color:var(--entry-ink); } /* the muted ink sinks into the gold mist by day */
-.sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
 /* The season, bottom left, across from the lacquer's age: one strip of five on a slip of the page's own paper, so it reads on gold mist too. */
 .season-picker {
   position:absolute; z-index:1; left:18px; bottom:calc(var(--era-bottom) + 6px); display:flex; margin:0; padding:0;
