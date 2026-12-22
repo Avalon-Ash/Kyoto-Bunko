@@ -29,6 +29,7 @@
  * 開卷與歸來
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  * cabinetWard            : 首頁文箱現在是哪一區的盒子
+ * season                 : 訪客替盒子選的季節（null 表示依京都今天的日期，ADR 0041）
  * openWard(wardId)       : 文箱開該區的卷
  * openTag(tagId, chip?)  : 御秘帖索引（無 chip）或卷裡卡片上的標籤（有 chip）開全京都的標籤卷
  * goBack()               : 有 origin 回到那一區的卷並把焦點還給那顆標籤，否則回首頁原來的分頁
@@ -100,6 +101,8 @@ export function useKyotoEngine() {
   const [activeType, setActiveType] = useState<string>(start.place.type);
   const [activeTag, setActiveTag] = useState<string | null>(start.place.tag);
   const [cabinetWard, setCabinetWard] = useState<string>(start.address.ward ?? DEFAULT_CABINET);
+  // null: the season Kyoto is in today (docs/adr/0041).
+  const [season, setSeason] = useState(start.address.season);
   const [loaded, setLoaded] = useState<Loaded>({ lang, wards: [], spots: [] });
   const [savedIds, setSavedIds] = useState<string[]>(() => loadSavedSpots(VALID_SPOT_IDS));
   // The place the reader last opened from the home page, so returning to it can put focus back.
@@ -195,8 +198,8 @@ export function useKyotoEngine() {
     const entry: Entry = { behind: (window.history.state as Entry | null)?.behind, place: view.current };
     const ward = cabinetWard === DEFAULT_CABINET ? null : cabinetWard as WardKey;
     const { pathname, search, hash } = window.location;
-    window.history.replaceState(entry, '', pathname + writeAddress(search, { ward, volume: rawScope, lang }) + hash);
-  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, cabinetWard, lang]);
+    window.history.replaceState(entry, '', pathname + writeAddress(search, { ward, volume: rawScope, lang, season }) + hash);
+  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, cabinetWard, lang, season]);
 
   /** One history entry for a volume about to open; `left` is what coming back to this one restores. */
   const addEntry = useCallback((left: Partial<Place>) => {
@@ -299,6 +302,8 @@ export function useKyotoEngine() {
     mode,
     cabinetWard,
     setCabinetWard,
+    season,
+    setSeason,
     scope,
     origin: originScope,
     activeType,

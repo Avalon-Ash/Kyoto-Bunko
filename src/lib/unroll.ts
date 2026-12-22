@@ -17,9 +17,11 @@ export interface Box { left: number; top: number; width: number; height: number 
 export const UNROLL_MS = 1150;
 /** Fractions of UNROLL_MS at which the origin has risen, level, to the top of the view, and at which it has widened to it there. */
 const LEVEL_AT = .32, WIDE_AT = .46;
+/** Fraction of UNROLL_MS at which the paper is down: the tail roller rests, and the switch bar under it is uncovered in what is left. */
+const DOWN_AT = .94;
 /** Unitless cubic Bézier controls for the way up, from offset 0 to LEVEL_AT. */
 const LEVEL_EASE = 'cubic-bezier(.4,0,.4,1)';
-/** Unitless cubic Bézier controls for the paper coming down, from WIDE_AT to the end: a slow start, so it is seen to be let down. */
+/** Unitless cubic Bézier controls for the paper coming down, from WIDE_AT to DOWN_AT: a slow start, so it is seen to be let down. */
 const OPEN_EASE = 'cubic-bezier(.45,0,.2,1)';
 /** The most a roll grows on its way up: past this its picture blurs. The tail roller, which is drawn sharp, takes over the widening. */
 const ROLL_GROWTH_MAX = 1.6;
@@ -108,16 +110,17 @@ export function unrollKeyframes({ quad: origin, picture }: UnrollOrigin, view: B
   const width = distance(origin[0], origin[1]), thick = distance(origin[0], origin[3]);
   const levelWidth = picture ? Math.min(width * ROLL_GROWTH_MAX, view.width) : width;
   const level = topBand(view, levelWidth, thick), wide = topBand(view, view.width, thick);
-  // The tail roller lies along the band's lower edge: the clip leaves it whole.
-  const clipHeight = thick + tail.height / 2;
+  // The tail roller lies along the paper's lower edge: the clip leaves it whole, and shows nothing under it.
+  const under = tail.height / 2, clipHeight = thick + under, length = tail.top + under - view.top;
   const stages = [
     { quad: picture ? wound(origin) : origin, offset: 0, easing: LEVEL_EASE },
     { quad: level, clip: topBand(view, levelWidth, clipHeight), offset: LEVEL_AT, easing: 'ease-in-out' },
     { quad: wide, clip: topBand(view, view.width, clipHeight), offset: WIDE_AT, easing: OPEN_EASE },
+    { quad: topBand(view, view.width, length), clip: topBand(view, view.width, length + under), offset: DOWN_AT, easing: 'linear' },
     { quad: fullQuad(view), offset: 1, easing: 'linear' },
   ];
   const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
-    ({ offset, easing, transform: offset === 1 ? 'none' : edgePose(quad, edge, rest) }));
+    ({ offset, easing, transform: offset >= DOWN_AT ? 'none' : edgePose(quad, edge, rest) }));
   return {
     clip: stages.map(({ quad, clip = quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(clip, view) })),
     head: poses(head, 'top'),

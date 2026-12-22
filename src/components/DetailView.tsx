@@ -73,7 +73,7 @@ interface DetailViewProps {
  * paints each kind of gradient, blend and mask it builds a GPU pipeline for it (about 0.4 s in all, in the GPU process), and
  * that froze the first unroll. Here it happens while the cabinet is still loading. It wears the volume's own classes, so it follows them.
  */
-export const VolumePaintWarmup = () => <div className="volume-paint-warmup" aria-hidden="true">
+export const VolumePaintWarmup = () => <div inert className="volume-paint-warmup" aria-hidden="true">
   <div className="volume-hasso" />
   <header className="detail-header" />
   <div className="detail-content"><div className="spot-grid"><VolumeFoil edge="head" /></div></div>

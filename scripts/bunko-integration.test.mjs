@@ -223,6 +223,13 @@ test('the season: the last one asked for is the one shown, one that does not com
   controller.setSeason('winter');controller.goTo('W_KITA');
   await shows('winter');
   await until(()=>{env.frames();return controller.state().cabinet.id==='W_KITA'&&controller.state().bookState==='closed';});
+
+  // Of the wards picked from the list the last one counts, the one on show included.
+  controller.goTo('W_FUSHIMI');controller.goTo('W_KITA');
+  for(let i=0;i<20;i++){await settle();env.frames();}
+  assert.equal(controller.state().cabinet.id,'W_KITA');
+  controller.goTo('W_FUSHIMI');controller.goTo('W_HIGASHIYAMA');
+  await until(()=>{env.frames();return controller.state().cabinet.id==='W_HIGASHIYAMA'&&controller.state().bookState==='closed';});
   controller.destroy();
 });
 
@@ -230,6 +237,9 @@ test('with motion the lid answers the first tap at once, a second tap takes it b
   const env=environment(t,false,{layout:true,image:true}),{root}=env,opened=[],canvas=root.querySelector('#scene');
   const controller=mountBunko(root,{embedded:true,wardId:'W_KITA',season:'autumn',onOpenVolume:id=>opened.push(id)});
   const state=()=>controller.state().bookState,[x,y]=lidPoint();
+  // jsdom draws the still picture; the lid only answers while the live plate shows it moving.
+  const {dataset}=canvas;
+  Object.defineProperty(canvas,'dataset',{value:new Proxy(dataset,{get:(target,name)=>name==='renderer'?'three':target[/** @type {string} */ (name)]})});
   env.frames();
   const tap=time=>{pointer(env,'pointerdown',x,y,1,time);pointer(env,'pointerup',x,y,1,time+20);};
   tap(1000);
@@ -244,6 +254,7 @@ test('with motion the lid answers the first tap at once, a second tap takes it b
   await until(()=>{env.frames();return opened.length>0;});
   assert.deepEqual([opened,state()],[['W_KITA'],'reading']);
   assert.ok(Number(canvas.dataset.opening)<1);
+  await until(()=>{env.frames();return canvas.dataset.opening==='1.000';});
   controller.destroy();
 });
 

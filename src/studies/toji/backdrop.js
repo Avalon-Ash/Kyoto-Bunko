@@ -128,26 +128,50 @@ export function bandSegments(band) {
 }
 
 /**
- * Floating motes: by day, kirikane flakes that tumble down and glint as they turn; by moonlight, silver dust rising.
- * Pure data so tests can check counts, ranges and direction; mountBackdrop turns each into a small animated element.
+ * What floats behind the box (bunko.css .mote-<kind> draws it). size: smallest and largest, px. falls: comes down from the upper
+ * part; otherwise it rises from below. spins: tumbles as it goes.
+ */
+const MOTES = {
+  day: {size: [2.6, 6], falls: true, spins: true}, // kirikane flakes, glinting as they turn
+  night: {size: [2, 5], falls: false, spins: false}, // silver dust in the moonlight
+  petal: {size: [6, 10], falls: true, spins: true},
+  firefly: {size: [3, 5], falls: false, spins: false},
+  leaf: {size: [9, 14], falls: true, spins: true},
+  snow: {size: [2.5, 5.5], falls: true, spins: false},
+};
+/**
+ * The season shows behind every box, also one whose plate hardly changes with it (docs/adr/0041). A summer's day keeps the gold flakes.
+ * @param {boolean} night @param {import('../../data/events/seasons').Season | null} season @returns {keyof typeof MOTES}
+ */
+export function moteKind(night, season) {
+  if (season === 'spring') return 'petal';
+  if (season === 'autumn') return 'leaf';
+  if (season === 'winter') return 'snow';
+  if (season === 'summer' && night) return 'firefly';
+  return night ? 'night' : 'day';
+}
+
+/**
+ * Floating motes: pure data so tests can check counts, ranges and direction; mountBackdrop turns each into a small animated element.
+ * @param {number} width @param {number} height @param {keyof typeof MOTES} kind
  * @returns {{x:number, y:number, size:number, travel:number, sway:number, spin:number, duration:number, delay:number, peak:number}[]}
  */
-export function particleSpecs(width, height, night, seed = 7) {
-  const rand = random(seed ^ (night ? 0x6a09e667 : 0xbb67ae85));
+export function particleSpecs(width, height, kind, seed = 7) {
+  const {size: [least, most], falls, spins} = MOTES[kind];
+  const rand = random(seed ^ (falls ? 0xbb67ae85 : 0x6a09e667));
   const count = Math.round(Math.max(16, Math.min(32, width * height / 16000)));
   return Array.from({length: count}, () => {
     const duration = 14000 + rand() * 14000;
     return {
       x: rand() * width,
-      // Day flakes start in the upper part and fall; night dust starts low and rises.
-      y: night ? height * (.45 + rand() * .6) : height * (-.1 + rand() * .5),
-      size: night ? 2 + rand() * 3 : 2.6 + rand() * 3.4,
-      travel: (night ? -1 : 1) * height * (.35 + rand() * .45),
+      y: falls ? height * (-.1 + rand() * .5) : height * (.45 + rand() * .6),
+      size: least + rand() * (most - least),
+      travel: (falls ? 1 : -1) * height * (.35 + rand() * .45),
       sway: (rand() - .5) * 70,
-      spin: night ? 0 : (rand() < .5 ? -1 : 1) * (180 + rand() * 360),
+      spin: spins ? (rand() < .5 ? -1 : 1) * (180 + rand() * 360) : 0,
       duration,
       delay: -rand() * duration,
-      peak: night ? .5 + rand() * .4 : .65 + rand() * .3,
+      peak: falls ? .65 + rand() * .3 : .5 + rand() * .4,
     };
   });
 }
@@ -175,7 +199,7 @@ export const BACKDROP_PALETTE = {
 /**
  * Mounts the backdrop as the first child of `host` (the .stage): one paper canvas and one sprite canvas per band.
  * @param {HTMLElement} host
- * @param {{night:boolean, motion:boolean, wardId?:string}} options
+ * @param {{night:boolean, motion:boolean, wardId?:string, season?:import('../../data/events/seasons').Season|null}} options
  */
 export function mountBackdrop(host, options) {
   const doc = host.ownerDocument;
@@ -185,12 +209,28 @@ export function mountBackdrop(host, options) {
   host.prepend(layer);
   const paper = doc.createElement('canvas');
   layer.append(paper);
-  let night = options.night, motion = options.motion, wardId = options.wardId, size = null, grainTile = null, sprites = [];
+  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, grainTile = null, sprites = [];
   // Paper fibres and grain are the same sheet everywhere; pattern, mist and motes belong to the ward.
   const seed = 7;
   const context = canvas => { try { return canvas.getContext('2d'); } catch { return null; } };
 
-  function clearSprites() { for (const s of sprites) { s.animation?.cancel(); s.canvas.remove(); } sprites = []; }
+  /** @param {(sprite: any) => boolean} [which] */
+  function clearSprites(which = () => true) {
+    for (const s of sprites.filter(which)) { s.animation?.cancel(); s.canvas.remove(); }
+    sprites = sprites.filter(s => !which(s));
+  }
+  function addMotes() {
+    const kind = moteKind(night, season);
+    for (const spec of particleSpecs(size.width, size.height, kind, wardSeed(wardId))) {
+      const mote = doc.createElement('span');
+      mote.className = `mote mote-${kind}`;
+      Object.assign(mote.style, {left: `${spec.x}px`, top: `${spec.y}px`, width: `${spec.size}px`, height: `${spec.size}px`});
+      layer.append(mote);
+      sprites.push({canvas: mote, band: null, spec, animation: null});
+    }
+    layer.dataset.motes = String(sprites.filter(s => s.spec).length);
+    layer.dataset.mote = kind;
+  }
   function draw() {
     if (!size) return;
     const {width, height, dpr, keep} = size, p = BACKDROP_PALETTE[night ? 'night' : 'day'];
@@ -213,22 +253,15 @@ export function mountBackdrop(host, options) {
       layer.append(canvas);
       sprites.push({canvas, band, animation: null});
     }
-    for (const spec of particleSpecs(width, height, night, placed)) {
-      const mote = doc.createElement('span');
-      mote.className = night ? 'mote mote-night' : 'mote mote-day';
-      Object.assign(mote.style, {left: `${spec.x}px`, top: `${spec.y}px`, width: `${spec.size}px`, height: `${spec.size}px`});
-      layer.append(mote);
-      sprites.push({canvas: mote, band: null, spec, animation: null});
-    }
+    addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
-    layer.dataset.motes = String(sprites.filter(s => s.spec).length);
     layer.dataset.theme = night ? 'night' : 'day';
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
     animate();
   }
   function animate() {
     for (const [i, s] of sprites.entries()) {
-      if (typeof s.canvas.animate !== 'function') continue;
+      if (s.animation || typeof s.canvas.animate !== 'function') continue; // only what is new: the bands drift on when the motes change
       if (s.spec) {
         const {travel, sway, spin, duration, delay, peak} = s.spec;
         // rotateY makes a flake narrow to an edge and widen again, which reads as a glint of gold leaf.
@@ -268,6 +301,12 @@ export function mountBackdrop(host, options) {
       draw();
     },
     setNight(next) { if (next !== night) { night = next; draw(); } },
+    setSeason(next) {
+      if (next === season) return;
+      season = next;
+      if (!size) return;
+      clearSprites(s => Boolean(s.spec)); addMotes(); animate();
+    },
     /** Another cabinet: re-bake its pattern and mist, and let the new sheet breathe in rather than pop. */
     setWard(next) {
       if (next === wardId) return;

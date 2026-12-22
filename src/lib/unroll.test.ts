@@ -13,10 +13,11 @@ test('what was opened rises to the top of the view, widens there, and the paper 
   const { clip, head: headFrames, tail: tailFrames, words } = unrollKeyframes({ quad: origin }, view, head, tail);
 
   assert.deepEqual(points(clip[0].clipPath), origin.map(([x, y]) => [Number((x - view.left).toFixed(1)), Number(y.toFixed(1))]));
-  const band = 2 * halfThickness + tail.height / 2, [level, wide, open] = clip.slice(1).map(frame => points(frame.clipPath));
+  const band = 2 * halfThickness + tail.height / 2, [level, wide, down, open] = clip.slice(1).map(frame => points(frame.clipPath));
   assert.deepEqual([level[0][1], level[1][1], level[2][1], level[3][1]], [0, 0, band, band], 'level along the top edge');
   assert.ok(level[0][0] > 0 && level[0][0] + level[1][0] === view.width, 'in the middle, not yet as wide as the view');
   assert.deepEqual(wide, [[0, 0], [view.width, 0], [view.width, band], [0, band]]);
+  assert.equal(down[2][1], tail.top + tail.height, 'nothing shows under the roller on its way down');
   assert.deepEqual(open, [[0, 0], [view.width, 0], [view.width, view.height], [0, view.height]]);
   for (const roller of [headFrames, tailFrames]) {
     assert.deepEqual(roller.map(frame => frame.offset), clip.map(frame => frame.offset));

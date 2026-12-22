@@ -83,13 +83,13 @@
 .app-masthead { justify-content:space-between; padding:6px 12px 0; }
 .app-brand { gap:9px; }
 .app-brand h1 { margin:0; font:600 clamp(16px,4.8vw,20px)/1.5 var(--title-font); letter-spacing:.08em; }
-.app-brand p { display:none; margin:2px 0 0; font-size:12px; letter-spacing:.09em; color:var(--entry-muted); }
+.app-brand p { display:none; margin:2px 0 0; font-size:14px; letter-spacing:.06em; color:var(--entry-muted); }
 .app-seal { display:grid; place-items:center; width:27px; height:31px; border:1px solid var(--seal-paper); outline:1px solid var(--seal-ink); border-radius:2px; background:var(--seal-ink); color:var(--seal-paper); font:600 18px var(--title-font); transform:rotate(-3deg); }
 .bunko-tools .ui-button { border-color:transparent; background:transparent; padding:0 6px; }
 .bunko-tools .saved-tool-button { gap:3px; padding:0 7px; }
-.bunko-tools .saved-tool-count { font:600 12px/1 var(--font-numeric); color:var(--hira-gold); }
+.bunko-tools .saved-tool-count { font:600 14px/1 var(--font-numeric); color:var(--hira-gold); }
 .bunko-tools .saved-tool-button[data-saved-count="0"] .saved-tool-count { color:var(--entry-muted); font-weight:400; }
-.bunko-tools .ui-button:last-child { position:relative; padding-inline:12px 4px; letter-spacing:.05em; }
+.bunko-tools .ui-button:last-child { position:relative; padding-inline:12px 4px; font-size:14px; letter-spacing:.05em; }
 .bunko-tools .ui-button:last-child::before { content:""; position:absolute; left:0; height:18px; border-left:1px solid var(--entry-line); }
 .bunko-tools .ui-button:hover, .bunko-tools .ui-button[aria-pressed=true] { background:var(--entry-selected); color:var(--hira-gold); }
 .mode-tabs { align-items:stretch; }
@@ -156,23 +156,25 @@
 .cabinet-frame .stage-caption small, .cabinet-frame .bunko #cabinet-context { font-size:14px; line-height:18px; max-width:none; }
 .cabinet-frame #cabinet-context::after { content:"▾"; margin-left:.3em; color:var(--hira-gold); font-size:18px; line-height:0; }
 .cabinet-frame .track { top:var(--track-top); }
+.cabinet-frame .cabinet-verse { font-size:14px; }
 /* The list of wards, laid unseen over the ward's name: only its focus ring shows. */
 .ward-select {
-  position:absolute; left:50%; top:calc(var(--caption-top) - 8px); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:72px;
+  position:absolute; z-index:1; left:50%; top:calc(var(--caption-top) - 8px); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:72px;
   appearance:none; border:0; background:none; color:transparent; font:16px/1.4 var(--title-font); cursor:pointer;
 }
 .ward-select option { color:var(--entry-ink); background:var(--entry-panel); }
 .ward-select:focus-visible { outline:2px solid var(--hira-gold); outline-offset:0; }
 /* What the lid is for, in words; a tap on the lid does the same. */
 .open-box {
-  position:absolute; left:50%; top:calc(var(--track-top) + 24px); transform:translateX(-50%); min-height:44px; padding:0 20px; white-space:nowrap;
+  position:absolute; z-index:1; left:50%; top:calc(var(--track-top) + 24px); transform:translateX(-50%); min-height:44px; padding:0 20px; white-space:nowrap;
   border:1px solid color-mix(in srgb,var(--hira-gold) 65%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
   color:var(--entry-ink); font:16px/1 var(--title-font); letter-spacing:.12em; cursor:pointer;
 }
+.open-box[aria-disabled=true] { cursor:progress; }
 .open-box:hover { border-color:var(--hira-gold); background:var(--entry-panel); }
 .open-box:focus-visible { outline:2px solid var(--hira-gold); outline-offset:3px; }
 .cabinet-actions {
-  position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:center;
+  position:absolute; z-index:2; inset:0; display:flex; align-items:flex-start; justify-content:center;
   gap:var(--caption-width); padding-top:var(--switch-top); pointer-events:none;
 }
 .cabinet-actions button {
@@ -187,34 +189,36 @@
 .cabinet-frame .era-panel { bottom:var(--era-bottom); gap:0; }
 .cabinet-frame .era-panel>small, .cabinet-frame .era-scale { font-size:14px; }
 .sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-/* The season, bottom left, across from the lacquer's age. The one in force is in gold and underlined, as the age modes are. */
+/* The season, bottom left, across from the lacquer's age: one strip of five on a slip of the page's own paper, so it reads on gold mist too. */
 .season-picker {
-  position:absolute; left:18px; bottom:var(--era-bottom); display:flex; flex-wrap:wrap; margin:0; padding:0; border:0;
-  color:var(--entry-muted); font:14px/1.2 var(--title-font); text-shadow:0 0 2px var(--entry-paper),0 0 7px var(--entry-paper);
+  position:absolute; z-index:1; left:18px; bottom:calc(var(--era-bottom) + 6px); display:flex; margin:0; padding:0;
+  border:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
+  color:var(--entry-ink); font:16px/1.2 var(--title-font); white-space:nowrap;
 }
-.season-picker>p { flex-basis:100%; margin:0; padding:0 8px 2px; letter-spacing:.12em; }
-.season-picker[data-status=changing]>p { color:var(--hira-gold); animation:season-changing 1.6s ease-in-out infinite; }
-.season-picker[data-status=failed]>p { color:var(--entry-seal); }
-@keyframes season-changing { 50% { opacity:.45; } }
+.season-picker>p { position:absolute; left:0; right:0; bottom:100%; white-space:normal; margin:0; padding:0 2px 6px; font-size:14px; letter-spacing:.12em; text-shadow:0 0 2px var(--entry-paper),0 0 7px var(--entry-paper); }
+.season-picker[data-status=changing]>p { animation:season-changing 1.6s ease-in-out infinite; }
+@keyframes season-changing { 50% { opacity:.55; } }
 @media (prefers-reduced-motion:reduce) { .season-picker[data-status=changing]>p { animation:none; } }
 .kyoto-app[data-reduced-motion=true] .season-picker[data-status=changing]>p { animation:none; }
 .season-picker label { position:relative; display:grid; place-items:center; min-width:44px; height:44px; cursor:pointer; }
+.season-picker label[data-season=today] { padding:0 10px; border-right:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); }
 .season-picker input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
-.season-picker span { padding:6px 2px; border-bottom:1px solid transparent; font-size:16px; }
-.season-picker label[data-season=today] { padding:0 8px; }
-.season-picker label:hover { color:var(--entry-ink); }
-.season-picker input:checked+span { color:var(--entry-ink); border-bottom-color:var(--hira-gold); }
-.season-picker input:focus-visible+span { outline:2px solid var(--hira-gold); outline-offset:3px; }
+.season-picker span { padding:5px 2px 4px; border-bottom:2px solid transparent; }
+.season-picker label:is(:hover,:has(:checked)) { background:var(--entry-selected); }
+.season-picker input:checked+span { border-bottom-color:var(--hira-gold); }
+.season-picker label:has(:focus-visible) { outline:2px solid var(--hira-gold); outline-offset:-2px; }
 @media (max-width:700px) {
-  /* Beside the age on a phone: today on a line of its own, the four seasons under it. */
-  .season-picker { left:8px; width:min(176px,50vw - 12px); }
-  .season-picker label { min-width:25%; }
-  .season-picker label[data-season=today] { margin-right:50%; }
+  /* On a phone the strip stands beside the age's two buttons: 200px and 88px fit in 320. */
+  .season-picker { left:10px; }
+  .season-picker label { min-width:36px; }
+  .season-picker label[data-season=today] { padding:0 8px; }
   .cabinet-frame .bunko { --era-scale-w:104px; }
   .cabinet-frame { --switch-top:clamp(44px,10vh,100px); --track-top:calc(var(--switch-top) + 63px); }
 }
 @media (max-width:360px) {
   .cabinet-frame .bunko { --era-scale-w:96px; }
+  .season-picker { left:6px; }
+  .season-picker label { min-width:34px; }
 }
 @media (max-height:740px), (min-aspect-ratio:2/1), (min-width:540px) and (max-width:939px) {
   .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; --track-top:80px; }
@@ -224,10 +228,12 @@
   /* Wide and low: the box stands in the middle, so its name and the way in go down the left side, in the seal's place. */
   .cabinet-frame .seal { display:none; }
   .cabinet-frame .stage-caption { left:18px; transform:none; align-items:flex-start; }
-  .ward-select { left:10px; transform:none; }
+  /* Beside the arrows, not over them: from the left edge to the previous-ward button. */
+  .ward-select { left:10px; transform:none; width:min(218px,calc(50% - var(--caption-width)/2 - var(--switch-size) - 14px)); }
   .open-box { left:18px; top:calc(var(--caption-top) + 78px); transform:none; }
   /* The caption moves aside, leaving its space between the arrows for the ward markers. */
-  .cabinet-frame { --switch-top:6px; }
+  .cabinet-frame { --switch-top:6px; --caption-width:190px; min-height:216px; }
+  .cabinet-frame .bunko .stage { min-height:216px; }
   .cabinet-frame .track {
     --step:min(16px,3.6vw);
     top:calc(var(--switch-top) + var(--switch-size) / 2); transform:translateY(-50%);
@@ -236,16 +242,18 @@
   .cabinet-frame .cabinet-verse { bottom:calc(var(--era-bottom) + 136px); text-wrap:balance; }
 }
 
+@media (max-height:540px) and (max-width:600px) {
+  .cabinet-frame { --caption-width:176px; }
+  .cabinet-frame #cabinet-landmark { display:none; }
+}
 @media (max-height:540px) and (max-width:420px) {
   /* Low and narrow: name and way in stacked below the markers, the season in one row above the age. */
   .cabinet-frame { --caption-top:calc(var(--switch-top) + var(--switch-size)); }
   .cabinet-frame .stage-caption { left:50%; transform:translateX(-50%); align-items:center; }
-  .cabinet-frame #cabinet-landmark { display:none; }
-  .ward-select { left:50%; transform:translateX(-50%); height:52px; }
+  .ward-select { left:50%; transform:translateX(-50%); width:178px; height:52px; }
   .open-box { left:50%; top:calc(var(--caption-top) + 48px); transform:translateX(-50%); }
-  .season-picker { left:50%; width:max-content; flex-wrap:nowrap; bottom:calc(var(--era-bottom) + 44px); transform:translateX(-50%); }
+  .season-picker { left:50%; width:max-content; bottom:calc(var(--era-bottom) + 46px); transform:translateX(-50%); }
   .season-picker[data-status=idle]>p { display:none; }
-  .season-picker[data-status=idle] label { min-width:44px; margin:0; }
   .cabinet-frame .era-panel { flex-direction:row; align-items:center; gap:6px; right:50%; transform:translateX(50%); white-space:nowrap; }
   .cabinet-frame .era-panel>small { display:none; }
   .cabinet-frame .bunko { --era-scale-w:clamp(66px,calc(100vw - 254px),128px); }

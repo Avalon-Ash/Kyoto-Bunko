@@ -4,7 +4,6 @@ import { useKyotoEngine } from './hooks/useKyotoEngine';
 import { HomeView } from './components/HomeView';
 import { DetailView, VolumePaintWarmup, volumeTitle } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
-import { seasonFromSearch, type Season } from './data/events/seasons';
 
 /** Matches --entry-paper in theme.css so the browser chrome blends with the page. */
 const THEME_COLOR = { dark: '#1b2228', light: '#eee8db' };
@@ -12,8 +11,6 @@ const THEME_COLOR = { dark: '#1b2228', light: '#eee8db' };
 export default function App() {
   const engine = useKyotoEngine();
   const [preferences, setPreferences] = useState<BunkoPreferences>({ night: true, paused: false });
-  // null: the season Kyoto is in today. Kept while a volume is open; a new visit starts from today (docs/adr/0041).
-  const [season, setSeason] = useState<Season | null>(() => seasonFromSearch(window.location.search));
   const theme = preferences.night ? 'dark' : 'light';
   const lang = engine.lang === 'zh' ? 'zh-Hant' : 'ja';
   const reading = engine.scope !== null;
@@ -46,7 +43,7 @@ export default function App() {
           {(!reading || !pages.homeCovered) && (
             <HomeView key={pages.visit} engine={engine} cabinetWard={engine.cabinetWard} onCabinetWardChange={engine.setCabinetWard}
               cabinetPreferences={preferences} onCabinetPreferencesChange={setPreferences}
-              season={season} onSeasonChange={setSeason} inactive={reading} />
+              season={engine.season} onSeasonChange={engine.setSeason} inactive={reading} />
           )}
           <AnimatePresence>
             {reading && (

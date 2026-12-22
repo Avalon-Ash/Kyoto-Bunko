@@ -103,7 +103,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow()});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)
@@ -142,6 +142,7 @@ function slide(from,to,duration,rebound=false){
   return canvas.animate(travel.map(x=>({transform:'translateX('+x+'px)'})),timing);
 }
 function snapshotNeighbours(){
+  if(seasonStatus==='changing')return; // theirs are still last season's
   ghostsStale=false;
   if(!ghosts.length||!drawNeighbour||failed||!canvas.width)return;
   const own=cabinet.id;
@@ -210,7 +211,7 @@ async function makeReady(){
   catch(error){
     if(destroyed)return;
     console.warn('The plate could not be made ready:',error);
-    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';notify();}
+    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';backdrop.setSeason(seasonNow());notify();}
     if(!goal)return; // a cabinet is opened all the same, built on the spot
   }
   plateReady=true;schedule();
@@ -219,27 +220,35 @@ async function makeReady(){
 function chooseSeason(choice){
   if(choice===seasonChoice)return;
   seasonChoice=choice;seasonStatus='changing';notify();
+  backdrop.setSeason(seasonNow()); // answers at once; the plate follows when it is ready
+  queueSnapshot();
   void makeReady();
 }
 /** Straight to any cabinet; its plate is built in steps first, so the page does not stall on it. @param {string} id */
 function goTo(id){
-  if(id===cabinet.id||bookState!=='closed')return;
-  const near=[-1,1].find(direction=>adjacentCabinet(cabinet.id,direction).id===id);
-  if(near){void changeCabinet(near);return;}
-  goal=id;void makeReady();
+  goal=null; // the last one asked for counts
+  if(bookState==='closed'){
+    const near=[-1,1].find(direction=>adjacentCabinet(cabinet.id,direction).id===id);
+    if(near){void changeCabinet(near);return;}
+  }
+  if(bookState==='switching'||bookState==='closed'&&id!==cabinet.id){goal=id;void makeReady();return;}
+  options.onWardChange?.(cabinet.id); // it stays, or the lid is already opening
 }
 /** The plate made ready goes up: another cabinet as a cabinet does, the same one in another season under a veil that is drawn aside. */
 function putUpReady(){
   plateReady=false;
+  if(goal===cabinet.id){goal=null;options.onWardChange?.(cabinet.id);} // a switch under way brought it
   if(goal){void changeCabinet(CABINETS.findIndex(c=>c.id===goal)>CABINETS.indexOf(cabinet)?1:-1,undefined,0,cabinetFor(goal));return;}
   const veil=lidVeil();
   updateMesh?.();render?.(performance.now(),false);
   settleSeason();queueSnapshot();
   if(!veil)return;
   canvas.after(veil);
-  const pass=seasonPass=veil.animate([{maskPosition:'100% 0'},{maskPosition:'0% 0'}],{duration:FEEL.seasonPassMs,easing:'ease-in-out',fill:'forwards'});
+  const pass=seasonPass=veil.animate([{maskPosition:'0% 0'},{maskPosition:'100% 0'}],{duration:FEEL.seasonPassMs,easing:'ease-in-out',fill:'forwards'});
   void pass.finished.catch(()=>{}).then(()=>veil.remove());
 }
+/** The veil lies where the box rests: it is gone as soon as the box moves. */
+const endSeasonPass=()=>{seasonPass?.finish();seasonPass=null;};
 /** The plate on show is of the season chosen. */
 function settleSeason(){
   seasonOnShow=seasonChoice;
@@ -247,7 +256,7 @@ function settleSeason(){
 }
 /** The lid as it is drawn now, to lay over the next one; null when nothing should move. */
 function lidVeil(){
-  seasonPass?.finish();seasonPass=null;
+  endSeasonPass();
   if(still()||!render||!projection||typeof canvas.animate!=='function')return null;
   const veil=document.createElement('canvas'),ctx=veil.getContext('2d');
   if(!ctx)return null;
@@ -263,7 +272,7 @@ function lidVeil(){
 /** @param {number} direction @param {HTMLElement} [focusTarget] @param {number} [fromOffset] @param {typeof CABINETS[number]} [to] the cabinet to change to; without one, the next in that direction */
 async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(document.activeElement),fromOffset=0,to=undefined){
   if(bookState!=='closed')return;
-  goal=null;seasonPass?.finish();
+  goal=null;endSeasonPass();
   resetZoom(true);
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;canvas.dataset.dragging='false';syncTrack(0);
   bookState='switching';demoStart=0;trails=[];gesture=null;hover=false;tx=ty=px=py=0;syncBook();
@@ -360,7 +369,8 @@ function tick(time){
   // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
   // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The roll stays in the box until
   // the volume that carries its picture is there, so the box draws on until then; this frame has just drawn it without the roll.
-  if((rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
+  // The lid itself comes to rest: it would be seen hanging where it was cut short.
+  if(bookProgress!==bookTarget||(rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -376,7 +386,7 @@ function point(e){
   if(gesture&&gesture.id!==e.pointerId)return;
   if(gesture?.panning){movePan(e);return;}
   if(gesture&&!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX){
-    gesture.moved=true;
+    gesture.moved=true;endSeasonPass();
     if(ghostsStale)snapshotNeighbours(); // a drag shows them; a tap must not wait for them
   }
   canvas.dataset.pointerType=e.pointerType;
@@ -401,7 +411,7 @@ function syncBook(){
 }
 /** Where the middle roll lies on screen, from the plate's live projection (the box rests level once open); null without one. */
 function rollOnScreen(){
-  if(!projection||failed||still()||canvas.dataset.renderer!=='three')return null;
+  if(!projection||failed||still()||!live())return null;
   const r=canvas.getBoundingClientRect(),z=SCROLLS.rolls[MIDDLE_ROLL],{y,radius}=SCROLLS;
   const screen=p=>{const [nx,ny]=project(projection,p);return /** @type {[number,number]} */([r.left+(nx+1)/2*r.width,r.top+(1-ny)/2*r.height]);};
   const axis=/** @type {[[number,number],[number,number]]} */(SCROLLS.paper.map(x=>screen([x,y,z])));
@@ -455,14 +465,17 @@ function enterReading(){
 }
 function openBook(trigger){
   if(bookState!=='closed')return;
-  resetZoom();
+  resetZoom();endSeasonPass();
+  if(trigger&&trigger===document.activeElement&&trigger!==canvas)canvas.focus({preventScroll:true}); // the button goes while the lid moves; Enter and Escape on the box still answer
   returnFocus=trigger;bookState='opening';bookTarget=1;demoStart=0;trails=[];tx=ty=0;
   syncBook();
   // shortcut: timed for a full opening from shut; reopening a half-closed lid comes sooner, the whoosh stays on its middle.
   if(!failed)cue('open');
-  if(still()||failed){bookProgress=1;enterReading();}
+  if(still()||failed||!live()){bookProgress=1;enterReading();}
   schedule();
 }
+/** Whether the lid is drawn moving; the still picture's does not. */
+const live=()=>canvas.dataset.renderer==='three';
 /** The second press of a double tap: the lid that had begun to rise goes down again, and the box is zoomed as by any double tap. */
 function takeBackLid(){sound.stop();bookState='closed';bookTarget=0;syncBook();schedule();}
 function closeBook(){
@@ -488,7 +501,7 @@ function save(){
 }
 function syncMotion(){
   root.classList.toggle('reduce-motion',still());
-  if(still()){demoStart=0;trails=[];tx=ty=0;switchAnimation?.finish();dragAnimation?.cancel();placeTrack(0);dragOffset=0;syncTrack(0);}
+  if(still()){demoStart=0;trails=[];tx=ty=0;switchAnimation?.finish();dragAnimation?.cancel();endSeasonPass();placeTrack(0);dragOffset=0;syncTrack(0);}
   syncBook();schedule();
 }
 listen(media,'change',syncMotion);
@@ -501,7 +514,7 @@ const touches=new Map();let multiTouch=false;
 const frac=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];};
 const aspectNow=()=>canvas.clientWidth/Math.max(1,canvas.clientHeight);
 function setZoom(next,fx=.5,fy=.5,instant=false){
-  cancelTap();
+  cancelTap();endSeasonPass();
   const aspect=aspectNow(),z=clampZoom(next),anchor=planePoint(aspect,zoomTarget,panTX,panTY,fx,fy);
   zoomTarget=z;[panTX,panTY]=clampPan(aspect,z,...anchorPan(aspect,z,anchor,fx,fy));
   if(instant||still()){zoom=zoomTarget;panX=panTX;panY=panTY;}
@@ -516,6 +529,7 @@ function syncZoomUi(){
 }
 function startPinch(){
   const [a,b]=[...touches.values()],r=canvas.getBoundingClientRect(),mid=[((a.x+b.x)/2-r.left)/r.width,((a.y+b.y)/2-r.top)/r.height];
+  endSeasonPass();
   pinch={distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),zoom,anchor:planePoint(aspectNow(),zoom,panX,panY,...mid)};
   hover=false;tx=ty=0;trails=[];syncZoomUi();
 }
@@ -623,9 +637,9 @@ listen(canvas,'pointerup',e=>{
       const view=projection??cameraMatrix(canvas.clientWidth,canvas.clientHeight);
       const hit=onLid(...groundPoint(view,fx*2-1,1-fy*2));
       if(options.embedded&&!failed){
-        // The lid answers the first press at once; a second one takes it back (pointerdown). Without motion there is nothing to take
-        // back, so the volume waits for the second press instead.
-        if(hit&&still())lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
+        // The lid answers the first press at once; a second one takes it back (pointerdown). When it cannot be seen moving there is
+        // nothing to take back, so the volume waits for the second press instead.
+        if(hit&&(still()||!live()))lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
         else if(hit)openBook(canvas);
         lastTap=end;
       }else if(hit)openBook(canvas);

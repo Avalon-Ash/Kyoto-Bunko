@@ -53,8 +53,8 @@ export function BunkoEntrance(props: Props) {
   useEffect(()=>{controller.current?.setPreferences(props.preferences);},[props.preferences]);
   useEffect(()=>{controller.current?.setSeason(props.season);},[props.season]);
   const t = (key: string) => translate(key, props.lang);
+  // In the DOM the ways in come before the box and what is set on it, as they stand on the page.
   return <div className="cabinet-frame">
-    <div ref={root} className="bunko" data-embedded="true" />
     <div className="cabinet-actions">
       <button type="button" aria-label={t('bunko_prev')} onClick={e => controller.current?.changeCabinet(-1, e.currentTarget)}>
         <ChevronLeft />
@@ -68,9 +68,10 @@ export function BunkoEntrance(props: Props) {
       onChange={e => { setGoal(e.target.value); controller.current?.goTo(e.target.value); }}>
       {CABINETS.map(c => <option key={c.id} value={c.id}>{c.names[props.lang]}・{c.landmark.oldName[props.lang]}</option>)}
     </select>
-    <button type="button" className="open-box" onClick={e => controller.current?.openBook(e.currentTarget)}>
-      {t('bunko_open').replace('{n}', String(cabinetFor(props.wardId).count))}
+    <button type="button" className="open-box" aria-disabled={goal !== null} onClick={e => { if (goal === null) controller.current?.openBook(e.currentTarget); }}>
+      {goal === null ? t('bunko_open').replace('{n}', String(cabinetFor(props.wardId).count)) : t('bunko_fetching').replace('{name}', cabinetFor(goal).names[props.lang])}
     </button>
+    <div ref={root} className="bunko" data-embedded="true" />
     <SeasonPicker lang={props.lang} season={props.season} status={seasonStatus} onChange={props.onSeasonChange} />
   </div>;
 }
