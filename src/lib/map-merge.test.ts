@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeCrowdedClusters, type MergeItem, type MergedGroup } from './map-merge';
-import { placeMapLabels, mapLabelWidth, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_CLUSTER_HEIGHT, MAP_FULL_MAX_SHIFT, type Box, type LabelItem } from './map-labels';
+import { placeMapLabels, overlaps, mapSealWidth, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT, MAP_LANDMARK_ICON, MAP_FULL_MAX_SHIFT, type Box, type LabelItem } from './map-labels';
 
 // Approximate screen anchors read off a 540x820 "all Kyoto, hidden" map screenshot (+-10px);
 // they reproduce the crowding, they are not geographic data.
@@ -11,15 +11,20 @@ const counts = (i: number) => 1 + (i % 4);
 const mergedLabel = (m: MergeItem[]) => `${m[0].label}等 ${m.length} 組`;
 const SIZES = { 'desktop 540x820': { w: 540, h: 820, k: 1 }, 'phone 375x540': { w: 375, h: 540, k: 375 / 540 } };
 
-// Clusters are laid out first (most spots first): landmarks are decoration and yield to them.
+// Seals are laid out first, stepping around the landmark icons where they can (ClusterMap).
 const layoutOf = (items: MergeItem[], landmarks: [string, number, number][], k: number, w: number, h: number) => {
-  const marksOf = (gs: MergedGroup[]): LabelItem[] => [
-    ...gs.map(g => ({ id: g.key, x: g.x, y: g.y, width: mapLabelWidth(g.label), height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y })),
-    ...landmarks.map(([id, x, y]) => ({ id, x: x * k, y: y * k, width: mapLabelWidth(id), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y })),
-  ];
+  const half = MAP_LANDMARK_ICON / 2;
+  const icons = landmarks.map(([, x, y]) => ({ left: x * k - half, top: y * k - half, right: x * k + half, bottom: y * k + half }));
+  const marksOf = (gs: MergedGroup[]): LabelItem[] => gs.map(g => {
+    const width = mapSealWidth(g.label, String(g.count));
+    return { id: g.key, x: g.x, y: g.y, width, height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y, penalty: (box: Box) => {
+      const drawn = { ...box, top: box.top + (MAP_CLUSTER_HEIGHT - MAP_SEAL_HEIGHT) / 2, bottom: box.bottom - (MAP_CLUSTER_HEIGHT - MAP_SEAL_HEIGHT) / 2 };
+      return icons.some(icon => overlaps(drawn, icon, 0)) ? 1 : 0;
+    } };
+  });
   const groups = mergeCrowdedClusters(items, mergedLabel, gs => placeMapLabels(marksOf(gs), w, h));
   const marks = marksOf(groups);
-  return { items, groups, marks, placed: placeMapLabels(marks, w, h) };
+  return { items, groups, marks, icons, placed: placeMapLabels(marks, w, h) };
 };
 const layout = (w: number, h: number, k: number) =>
   layoutOf(CLUSTERS.map(([label, x, y], i) => ({ key: label, label, x: x * k, y: y * k, count: counts(i) })), LANDMARKS, k, w, h);
@@ -32,7 +37,6 @@ const apart = (a: Box, b: Box) => a.right <= b.left || b.right <= a.left || a.bo
 for (const [name, { w, h, k }] of Object.entries(SIZES)) {
   test(`merged layout, ${name}: no overlap, near anchors, nothing lost`, () => {
     const { items, groups, marks, placed } = layout(w, h, k);
-    // A landmark with no free spot is not drawn (ClusterMap); a cluster is always drawn and must have found one.
     for (const g of groups) assert.equal(placed[g.key].crowded, false, `${g.key} is crowded`);
     const drawn = marks.filter(m => !placed[m.id].crowded), boxes = drawn.map(m => boxOf(m, placed[m.id]));
     boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i < j) assert.ok(apart(a, b), `${drawn[i].id} overlaps ${drawn[j].id}`); }));
@@ -45,6 +49,14 @@ for (const [name, { w, h, k }] of Object.entries(SIZES)) {
     console.log(name, 'markers', groups.length,  'max shift', Math.max(...groups.map(g => Math.abs(placed[g.key].dx) + Math.abs(placed[g.key].dy))));
   });
 }
+
+test('a landmark icon exactly on a seal anchor is stepped around without merging', () => {
+  const { groups, icons, marks, placed } = layoutOf([{ key: 'a', label: '鷹峯・衣笠', x: 200, y: 300, count: 3 }], [['金閣寺', 200, 300]], 1, 375, 500);
+  assert.equal(groups.length, 1);
+  assert.ok(Math.abs(placed.a.dx) + Math.abs(placed.a.dy) <= MAP_FULL_MAX_SHIFT);
+  const box = boxOf(marks[0], placed.a);
+  assert.ok(apart({ ...box, top: box.top + 6, bottom: box.bottom - 6 }, icons[0]));
+});
 
 test('distant clusters stay separate; zooming in x4 splits everything', () => {
   const far: MergeItem[] = [{ key: 'a', label: 'a', x: 50, y: 50, count: 1 }, { key: 'b', label: 'b', x: 450, y: 700, count: 2 }];

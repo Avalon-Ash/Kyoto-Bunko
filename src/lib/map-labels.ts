@@ -1,14 +1,17 @@
-/** Screen-space label layout. Only icons move; geographical coordinates never do. */
+/** Screen-space label layout. Only names and seals move; geographical coordinates never do (ADR 0044). */
 /** Sizes of the map markers (px). index.css `.map-cluster` / `.map-landmark` mirror these; this file is the source. */
-export const MAP_ANCHOR_Y = 22; // distance from a marker's top edge to its geographic anchor
-export const MAP_LANDMARK_HEIGHT = 44;
-export const MAP_CLUSTER_HEIGHT = 70; // seal + caption
-/** Crowded clusters are merged (map-merge.ts) so that no marker has to sit farther than this from its anchor. Depends on MAP_CLUSTER_HEIGHT. */
-export const MAP_FULL_MAX_SHIFT = MAP_CLUSTER_HEIGHT;
-/** A landmark label may sit this far out: it names one surveyed point and a leader line ties it back, so it gives way widely. */
-export const MAP_LANDMARK_MAX_SHIFT = 4 * MAP_FULL_MAX_SHIFT;
-// A marker that finds no free spot within its limit stays by its anchor and is reported crowded.
-const SEARCH_MAX = MAP_LANDMARK_MAX_SHIFT, SEARCH_STEP = MAP_FULL_MAX_SHIFT / 3;
+export const MAP_FONT_SIZE = 14; // the smallest text the reader accepts
+export const MAP_CLUSTER_HEIGHT = 44; // touch box of a one-line seal; the drawn seal is MAP_SEAL_HEIGHT
+export const MAP_SEAL_HEIGHT = 32;
+export const MAP_ANCHOR_Y = MAP_CLUSTER_HEIGHT / 2; // a seal is centred on its anchor
+export const MAP_LANDMARK_HIT = 44;
+export const MAP_LANDMARK_ICON = 24;
+export const MAP_LANDMARK_SMALL_HIT = 24;
+export const MAP_LANDMARK_SMALL_ICON = 12;
+export const MAP_NAME_HEIGHT = 20;
+/** Crowded clusters are merged (map-merge.ts) so that no seal has to sit farther than this from its anchor (ADR 0037: 70px; kept when seals became one line). */
+export const MAP_FULL_MAX_SHIFT = 70;
+const SEARCH_STEP = MAP_FULL_MAX_SHIFT / 6;
 
 export interface LabelItem {
   id: string;
@@ -17,19 +20,19 @@ export interface LabelItem {
   width: number;
   height: number;
   anchorY: number;
-  /** Farthest walk |dx|+|dy| from the anchor; MAP_FULL_MAX_SHIFT when omitted. */
-  maxShift?: number;
+  /** Cost of a free spot (0 = ideal); a wish, never a reason to merge. */
+  penalty?: (box: Box) => number;
 }
 export interface LabelPlacement { dx: number; dy: number; crowded: boolean }
 export type Box = { left: number; top: number; right: number; bottom: number };
 /** Minimum clear space between two markers (px). */
 export const MAP_LABEL_GAP = 7;
-const overlaps = (a: Box, b: Box) => a.left < b.right + MAP_LABEL_GAP && a.right + MAP_LABEL_GAP > b.left && a.top < b.bottom + MAP_LABEL_GAP && a.bottom + MAP_LABEL_GAP > b.top;
+export const overlaps = (a: Box, b: Box, gap = MAP_LABEL_GAP) => a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
 
-// Candidate offsets: every grid cell whose walk |dx|+|dy| is within the widest limit, nearest first.
+// Candidate offsets: every grid cell whose walk |dx|+|dy| is within the limit, nearest first.
 const OFFSETS: [number, number][] = [];
-for (let x = -SEARCH_MAX; x <= SEARCH_MAX; x += SEARCH_STEP) for (let y = -SEARCH_MAX; y <= SEARCH_MAX; y += SEARCH_STEP) {
-  if (Math.abs(x) + Math.abs(y) <= SEARCH_MAX + 1e-9) OFFSETS.push([x, y]);
+for (let x = -MAP_FULL_MAX_SHIFT; x <= MAP_FULL_MAX_SHIFT; x += SEARCH_STEP) for (let y = -MAP_FULL_MAX_SHIFT; y <= MAP_FULL_MAX_SHIFT; y += SEARCH_STEP) {
+  if (Math.abs(x) + Math.abs(y) <= MAP_FULL_MAX_SHIFT + 1e-9) OFFSETS.push([x, y]);
 }
 OFFSETS.sort((a, b) => Math.abs(a[0]) + Math.abs(a[1]) - Math.abs(b[0]) - Math.abs(b[1]));
 
@@ -44,16 +47,15 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
       result[item.id] = { dx: 0, dy: 0, crowded: false };
       continue;
     }
-    let best: { box: Box; dx: number; dy: number; conflicts: number } | undefined;
-    const maxShift = (item.maxShift ?? MAP_FULL_MAX_SHIFT) + 1e-9;
+    let best: { box: Box; dx: number; dy: number; conflicts: number; penalty: number } | undefined;
     for (const [dx, dy] of OFFSETS) {
-      if (Math.abs(dx) + Math.abs(dy) > maxShift) break;
       const left = Math.max(6, Math.min(width - item.width - 6, item.x + dx - item.width / 2));
       const top = Math.max(6, Math.min(height - item.height - 6, item.y + dy - item.anchorY));
       const box = { left, top, right: left + item.width, bottom: top + item.height };
       const conflicts = occupied.filter(other => overlaps(box, other)).length;
-      if (!best || conflicts < best.conflicts) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts };
-      if (conflicts === 0) break;
+      const penalty = item.penalty?.(box) ?? 0;
+      if (!best || conflicts < best.conflicts || (conflicts === best.conflicts && penalty < best.penalty)) best = { box, dx: left + item.width / 2 - item.x, dy: top + item.anchorY - item.y, conflicts, penalty };
+      if (conflicts === 0 && penalty === 0) break;
     }
     if (best) {
       // A crowded item is merged away or left undrawn by the caller: it must not block the items after it.
@@ -64,5 +66,44 @@ export function placeMapLabels(items: LabelItem[], width: number, height: number
   return result;
 }
 
-export const mapLabelWidth = (text: string) => Math.min(240, Math.max(88, Array.from(text).length * 12 + 20));
+/** One line of CJK text is as wide as its characters; Latin text is narrower, so this never cuts. */
+export const mapTextWidth = (text: string) => Array.from(text).length * MAP_FONT_SIZE;
+const SEAL_CHROME = 30; // padding, border and the gap before the count
+export const mapSealWidth = (label: string, count: string) => mapTextWidth(label + count) + SEAL_CHROME;
+
+export type NameSide = 'right' | 'left' | 'below' | 'above';
+export interface LandmarkItem { id: string; x: number; y: number; nameWidth: number }
+export interface LandmarkPlacement { size: 'full' | 'small' | 'none'; side: NameSide | null }
+const NAME_GAP = 2;
+const square = (x: number, y: number, size: number): Box => ({ left: x - size / 2, top: y - size / 2, right: x + size / 2, bottom: y + size / 2 });
+/** Where a name goes beside a full icon; `.map-landmark.name-*` mirrors these. */
+function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): Box {
+  const half = MAP_LANDMARK_ICON / 2 + NAME_GAP, h = MAP_NAME_HEIGHT;
+  const left = side === 'right' ? x + half : side === 'left' ? x - half - w : x - w / 2;
+  const top = side === 'below' ? y + half : side === 'above' ? y - half - h : y - h / 2;
+  return { left, top, right: left + w, bottom: top + h };
+}
+
+/**
+ * Icons never move. `items` come most important first: where two would collide the later one is drawn
+ * small, or left out at this zoom. Names then take a free side, or are left out.
+ */
+export function placeLandmarks(items: LandmarkItem[], width: number, height: number, taken: Box[] = []): Record<string, LandmarkPlacement> {
+  const occupied = [...taken], result: Record<string, LandmarkPlacement> = {};
+  for (const item of items) {
+    const size = ([['full', MAP_LANDMARK_ICON], ['small', MAP_LANDMARK_SMALL_ICON]] as const)
+      .find(([, px]) => !occupied.some(other => overlaps(square(item.x, item.y, px), other, 0)));
+    result[item.id] = { size: size?.[0] ?? 'none', side: null };
+    if (size) occupied.push(square(item.x, item.y, size[1]));
+  }
+  for (const item of items) {
+    if (result[item.id].size !== 'full') continue;
+    const side = (['right', 'left', 'below', 'above'] as const).find(candidate => {
+      const box = nameBox(item, candidate);
+      return box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height && !occupied.some(other => overlaps(box, other, 0));
+    });
+    if (side) { result[item.id].side = side; occupied.push(nameBox(item, side)); }
+  }
+  return result;
+}
 export const escapeMapLabel = (text: string) => text.replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]!);

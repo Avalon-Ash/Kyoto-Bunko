@@ -6,7 +6,7 @@
  * 架構特徵與技術棧：
  * - 真實坐標映射：透過 `src/data/map-centers.ts` SSOT 獲取所有叢集站點/獨立景點的真實經緯度。
  * - 世界遺產與國寶標記 (Landmarks)：具備絕對經緯度（於 `SPOT_POSITIONS` 定義）的重要名勝，
- *   會特別渲染為「地標圖示加名稱 (Icon + Name)」 SVG 標記，而非一般的群集點。
+ *   圖示釘在實際位置，是可點的按鈕；名稱與分區印的排版見 `src/lib/map-labels.ts`（ADR 0044）。
  * - OSM GeoJSON 邊界：使用 src/data/geo/ward-boundaries.ts 靜態邊界（scripts/fetch-ward-geo.mjs 產生），並自動適應縮放。
  * - 響應式日夜主題：日輪使用 OSM 標準圖磚；夜巡同樣使用 OSM 圖磚，再以 CSS 濾鏡 (`.map-tiles-night`)
  *   轉為暗色漆黑調（CARTO dark_all 已要求 API key，故不再使用）。
@@ -23,10 +23,13 @@ import { WARD_BOUNDARIES } from '../data/geo/ward-boundaries';
 import { MapPin, ChevronDown, Plus, Minus, LocateFixed } from 'lucide-react';
 import { SpotCard } from './SpotCard';
 import { scopeKey } from '../lib/spot-scope';
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, Polyline, CircleMarker } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents, GeoJSON, AttributionControl } from 'react-leaflet';
 import L from 'leaflet';
-import { createOutsideMask } from '../lib/map-geometry';
-import { placeMapLabels, mapLabelWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_LANDMARK_HEIGHT, MAP_LANDMARK_MAX_SHIFT, MAP_CLUSTER_HEIGHT, type Box } from '../lib/map-labels';
+import { createOutsideMask, insideRings, pullInside, type Point } from '../lib/map-geometry';
+import type { WardGeometry } from '../data/geo/ward-boundaries';
+import type { FlatSpot } from '../types';
+import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, escapeMapLabel, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT,
+  MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_HIT, type Box, type LandmarkPlacement } from '../lib/map-labels';
 import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
@@ -40,8 +43,8 @@ interface ClusterMapProps {
 
 /** Leaflet paints with literal colours; these mirror the --hira-gold / --entry-accent tokens in theme.css. */
 const MAP_PALETTE = {
-  light: { line: '#80602e', halo: '#a98545', leader: '#6d532b', anchor: '#94482d', mask: '#302c20', maskOpacity: .35, ground: '#eee8db' },
-  dark: { line: '#d2bb89', halo: '#a98545', leader: '#d2bb89', anchor: '#e0a28a', mask: '#000', maskOpacity: .6, ground: '#1b2228' },
+  light: { line: '#80602e', halo: '#a98545', mask: '#302c20', maskOpacity: .35, ground: '#eee8db' },
+  dark: { line: '#d2bb89', halo: '#a98545', mask: '#000', maskOpacity: .6, ground: '#1b2228' },
 } as const;
 
 /** Stable identity for a view target, so re-renders (selection, theme) never snap the reader's pan and zoom back. */
@@ -74,26 +77,55 @@ function MapControls({center,bounds,reduced,t}: {center:[number,number];bounds:L
 }
 
 const createClusterIcon = (count: number, label: string, selected: boolean, dx: number, dy: number) => {
-  const width = mapLabelWidth(label);
+  const width = mapSealWidth(label, toChineseNumerals(count));
   return L.divIcon({
-    html: `<div class="map-cluster ${selected ? 'is-selected' : ''}"><span class="map-cluster-seal">${toChineseNumerals(count)}</span><span class="map-marker-caption">${escapeMapLabel(label)}</span></div>`,
+    html: `<div class="map-cluster ${selected ? 'is-selected' : ''}"><span class="map-cluster-seal"><span class="map-marker-caption">${escapeMapLabel(label)}</span><span class="map-cluster-count">${toChineseNumerals(count)}</span></span></div>`,
     className: 'map-cluster-icon', iconSize: [width, MAP_CLUSTER_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
   });
 };
 
-const createLandmarkIcon = (label: string, theme: 'light' | 'dark', dx: number, dy: number) => {
-  const width = mapLabelWidth(label);
+const createLandmarkIcon = (label: string, night: boolean, selected: boolean, { size, side }: LandmarkPlacement) => {
+  const hit = size === 'small' ? MAP_LANDMARK_SMALL_HIT : MAP_LANDMARK_HIT;
+  const classes = ['map-landmark', `is-${size}`, night && 'is-night', selected && 'is-selected', side && `name-${side}`].filter(Boolean).join(' ');
   return L.divIcon({
-    html: `<div class="map-landmark ${theme === 'dark' ? 'is-night' : ''}" title="${escapeMapLabel(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,2L5,6V7H19V6L12,2M8,8V12H16V8H8M4,13V14H20V13H4M6,15V19H18V15H6M3,20V22H21V20H3Z" /></svg><span>${escapeMapLabel(label)}</span></div>`,
-    className: 'map-landmark-icon', iconSize: [width, MAP_LANDMARK_HEIGHT], iconAnchor: [width / 2 - dx, MAP_ANCHOR_Y - dy],
+    html: `<div class="${classes}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,2L5,6V7H19V6L12,2M8,8V12H16V8H8M4,13V14H20V13H4M6,15V19H18V15H6M3,20V22H21V20H3Z" /></svg>${side ? `<span>${escapeMapLabel(label)}</span>` : ''}</div>`,
+    className: 'map-landmark-icon', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2],
   });
 };
 
-type MapCluster = { key: string; label: string; pos: [number, number]; spots: { id: string }[] };
-type MapLandmark = { id: string; name: string; pos: [number, number] };
-function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect }: {
-  clusters: MapCluster[]; landmarks: MapLandmark[]; selected: string | null;
-  theme: 'light' | 'dark'; reduced: boolean; t: (key: string) => string; onSelect: (key: string) => void;
+/** Which landmark keeps its place when two collide; anything else comes after these. */
+const LANDMARK_RANK = ['世界遺產', '國寶'];
+const landmarkRank = (spot: FlatSpot) => {
+  const rank = LANDMARK_RANK.findIndex(tag => spot.tagIds?.includes(tag));
+  return rank < 0 ? LANDMARK_RANK.length : rank;
+};
+
+/**
+ * What a seal pays for a spot, dearest first: drawing its area on the wrong side of another (north/south),
+ * its middle leaving the ward, each landmark icon it covers, a corner over the border (unavoidable when the
+ * ward is narrower than the seal). Never a reason to merge (LabelItem.penalty).
+ */
+const SEAL_COST = { swapped: 64, outside: 16, icon: 2, corner: 1 };
+
+/** Seals ride above every landmark; Leaflet otherwise stacks by latitude. */
+const SEAL_Z = 2000;
+const onActivate = (activate: () => void) => ({
+  click: activate,
+  keydown: (event: L.LeafletKeyboardEvent) => {
+    const key = event.originalEvent.key;
+    if (key === 'Enter' || key === ' ') {
+      event.originalEvent.preventDefault();
+      activate();
+    }
+  },
+});
+
+type MapCluster = { key: string; label: string; pos: [number, number]; spots: { id: string }[]; nearby: boolean };
+type MapLandmark = FlatSpot & { pos: [number, number] };
+type Selection = { key: string; at: [number, number] };
+function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t, onSelect }: {
+  clusters: MapCluster[]; landmarks: MapLandmark[]; geometry: WardGeometry | null; selected: string | null;
+  night: boolean; reduced: boolean; t: (key: string) => string; onSelect: (selection: Selection) => void;
 }) {
   const [, setRevision] = useState(0);
   const markerByCluster = useRef(new Map<string, L.Marker>());
@@ -117,73 +149,101 @@ function MapMarkers({ clusters, landmarks, selected, theme, reduced, t, onSelect
     const r = el.getBoundingClientRect();
     return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
   });
-  const landmarkItems = landmarks.map(spot => {
-    const point = map.latLngToContainerPoint(spot.pos);
-    return { id: `landmark-${spot.id}`, x: point.x, y: point.y, width: mapLabelWidth(spot.name), height: MAP_LANDMARK_HEIGHT, anchorY: MAP_ANCHOR_Y, maxShift: MAP_LANDMARK_MAX_SHIFT };
-  });
-  // Clusters first: landmarks are decoration and yield to them.
-  const layout = (gs: MergedGroup[]) => placeMapLabels([
-    ...gs.map(g => ({ id: `cluster-${g.key}`, x: g.x, y: g.y, width: mapLabelWidth(g.label), height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y })),
-    ...landmarkItems,
-  ], size.x, size.y, reserved);
-  // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
+  // The scroll's roller lies over the bottom of the map.
+  const roller = parseFloat(getComputedStyle(container).getPropertyValue('--roller-diameter')) || 0;
+  if (roller) reserved.push({ left: 0, top: size.y - roller, right: size.x, bottom: size.y });
+  const toScreen = (pos: [number, number]): Point => { const p = map.latLngToContainerPoint(pos); return [p.x, p.y]; };
+  const toLatLng = (point: Point): [number, number] => { const p = map.containerPointToLatLng(point); return [p.lat, p.lng]; };
+
+  // GeoJSON is [lng, lat]; Leaflet points are [lat, lng] (ADR 0004).
+  const rings = (!geometry ? [] : geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat())
+    .map(ring => ring.map(([lng, lat]) => toScreen([lat, lng])));
+  const sealFits = ({ left, top, right, bottom }: Box) => !rings.length ? 0
+    : !insideRings([(left + right) / 2, (top + bottom) / 2], rings) ? SEAL_COST.outside
+    : ([[left, top], [right, top], [left, bottom], [right, bottom]] as Point[]).every(p => insideRings(p, rings)) ? 0 : SEAL_COST.corner;
+  const sealBox = ([x, y]: Point, width: number): Box => ({ left: x - width / 2, top: y - MAP_SEAL_HEIGHT / 2, right: x + width / 2, bottom: y + MAP_SEAL_HEIGHT / 2 });
+
+  // The selected one first, then by rank: that is who keeps a full icon when icons collide.
+  const ordered = [...landmarks].sort((a, b) => Number(selected === `spot:${b.id}`) - Number(selected === `spot:${a.id}`) || landmarkRank(a) - landmarkRank(b));
+  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name) }; });
+  const half = MAP_LANDMARK_ICON / 2;
+  const icons: Box[] = marks.map(({ x, y }) => ({ left: x - half, top: y - half, right: x + half, bottom: y + half }));
+
   const clusterByKey = new Map(clusters.map(cluster => [cluster.key, cluster]));
+  const sealWidth = (g: { label: string; count: number }) => mapSealWidth(g.label, toChineseNumerals(g.count));
+  // Seals step around the icons where they can, and stay inside the ward; nearby towns are outside it by nature.
+  const layout = (gs: MergedGroup[]) => placeMapLabels(gs.map(g => {
+    const nearby = clusterByKey.get(g.key)?.nearby, width = sealWidth(g);
+    return { id: g.key, x: g.x, y: g.y, width, height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y, penalty: (box: Box) => {
+      const y = (box.top + box.bottom) / 2, drawn = sealBox([(box.left + box.right) / 2, y], width);
+      // Stepping past another seal's anchor would draw a southern area north of a northern one: worst of all.
+      const swapped = gs.some(o => o.key !== g.key && (o.y - g.y) * (y - o.y) > 0);
+      return (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * icons.filter(icon => overlaps(drawn, icon, 0)).length;
+    } };
+  }), size.x, size.y, reserved);
+  // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
   const groups = mergeCrowdedClusters(clusters.map(cluster => {
-    const point = map.latLngToContainerPoint(cluster.pos);
-    return { key: cluster.key, x: point.x, y: point.y, count: cluster.spots.length, label: cluster.label };
-  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)),
-    gs => { const placed = layout(gs); return Object.fromEntries(gs.map(g => [g.key, placed[`cluster-${g.key}`]])); })
-    .map(group => ({ ...group, pos: group.keys.length === 1 ? clusterByKey.get(group.key)!.pos : (() => { const p = map.containerPointToLatLng([group.x, group.y]); return [p.lat, p.lng] as [number, number]; })() }));
+    const count = cluster.spots.length;
+    let point = toScreen(cluster.pos);
+    if (!cluster.nearby) {
+      const width = sealWidth({ label: cluster.label, count });
+      point = pullInside(point, rings, p => sealFits(sealBox(p, width)) === 0);
+    }
+    return { key: cluster.key, x: point[0], y: point[1], count, label: cluster.label };
+  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout);
+  const placements = layout(groups);
+  const seals = groups.map(group => {
+    const { dx, dy } = placements[group.key];
+    return { group, dx, dy, pos: toLatLng([group.x, group.y]), at: [group.x + dx, group.y + dy] as Point };
+  });
+  const landmarkPlaces = placeLandmarks(marks, size.x, size.y, [...reserved, ...seals.map(s => sealBox(s.at, sealWidth(s.group)))]);
+
   const zoomToGroup = (keys: string[]) => {
     const bounds = L.latLngBounds(keys.map(key => clusterByKey.get(key)!.pos));
     const zoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom() + 1, map.getBoundsZoom(bounds, false, L.point(40, 40))));
     map.setView(bounds.getCenter(), zoom, { animate: !reduced });
   };
-  const entries = [
-    ...groups.map(group => ({ id: `cluster-${group.key}`, pos: group.pos })),
-    ...landmarks.map(spot => ({ id: `landmark-${spot.id}`, pos: spot.pos })),
-  ];
-  const placements = layout(groups);
   return <>
-    {entries.map(entry => {
-      const { dx, dy, crowded } = placements[entry.id];
-      if (crowded || Math.abs(dx) + Math.abs(dy) < 2) return null;
-      const anchor = map.latLngToContainerPoint(entry.pos);
-      const target = map.containerPointToLatLng([anchor.x + dx, anchor.y + dy]);
-      return <React.Fragment key={`leader-${entry.id}`}>
-        <Polyline positions={[entry.pos, target]} interactive={false} pathOptions={{ color: MAP_PALETTE[theme].leader, weight: 1, opacity: 0.7, dashArray: '3, 4' }} />
-        <CircleMarker center={entry.pos} radius={2.5} interactive={false} pathOptions={{ color: MAP_PALETTE[theme].anchor, weight: 1, fillOpacity: 1 }} />
-      </React.Fragment>;
+    {ordered.map((spot, index) => {
+      const place = landmarkPlaces[spot.id];
+      // Its icon would cover a more important one at this zoom: left out rather than moved.
+      if (place.size === 'none') return null;
+      const key = `spot:${spot.id}`;
+      return <Marker key={key} position={spot.pos} title={spot.name} zIndexOffset={SEAL_Z / 2 - index}
+        icon={createLandmarkIcon(spot.name, night, selected === key, place)}
+        eventHandlers={onActivate(() => onSelect({ key, at: spot.pos }))} />;
     })}
-    {landmarks.map(spot => {
-      const { dx, dy, crowded } = placements[`landmark-${spot.id}`];
-      // No free spot near its anchor at this zoom: leave the landmark out rather than print it over a cluster.
-      if (crowded) return null;
-      return <Marker key={`landmark-${spot.id}`} position={spot.pos} icon={createLandmarkIcon(spot.name, theme, dx, dy)} interactive={false} keyboard={false} />;
-    })}
-    {groups.map(group => {
-      const { dx, dy } = placements[`cluster-${group.key}`];
+    {seals.map(({ group, dx, dy, pos, at }) => {
       const activate = () => {
-        if (group.keys.length === 1) return onSelect(group.key);
+        if (group.keys.length === 1) return onSelect({ key: group.key, at: toLatLng(at) });
         // Zooming replaces this marker: hand focus to whichever marker holds its biggest member afterwards.
         refocus.current = group.key;
         zoomToGroup(group.keys);
       };
       // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
-      return <Marker key={group.keys.join('|')} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={group.pos} title={`${group.label} (${group.count})`}
-        icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy)}
-        eventHandlers={{
-          click: activate,
-          keydown: event => {
-            const key = event.originalEvent.key;
-            if (key === 'Enter' || key === ' ') {
-              event.originalEvent.preventDefault();
-              activate();
-            }
-          },
-        }} />;
+      return <Marker key={group.keys.join('|')} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
+        zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy)}
+        eventHandlers={onActivate(activate)} />;
     })}
   </>;
+}
+
+/** Room kept around the tapped place when the map pans it clear of the sheet. */
+const REVEAL_PAD = 48;
+function RevealSelected({ selection, sheet, reduced }: { selection: Selection | null; sheet: React.RefObject<HTMLDivElement | null>; reduced: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    const panel = sheet.current;
+    if (!selection || !panel) return;
+    // offset* ignore the slide-in transform. A full-width sheet covers the bottom, otherwise the right.
+    const bottomSheet = panel.offsetWidth > map.getSize().x * .9;
+    map.panInside(selection.at, {
+      paddingTopLeft: [REVEAL_PAD, REVEAL_PAD],
+      paddingBottomRight: bottomSheet ? [REVEAL_PAD, panel.offsetHeight + REVEAL_PAD] : [panel.offsetWidth + REVEAL_PAD, REVEAL_PAD],
+      animate: !reduced,
+    });
+  }, [selection, sheet, map, reduced]);
+  return null;
 }
 
 export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused }) => {
@@ -192,22 +252,29 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const systemReducedMotion = useReducedMotion();
   const reducedMotion = systemReducedMotion || paused;
-  const [selectedClusterKey, setSelectedClusterKey] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const selectedKey = selection?.key ?? null;
   // 切換行政區／分區時關閉面板。
   useEffect(() => {
-    setSelectedClusterKey(null);
+    setSelection(null);
   }, [volumeKey]);
 
   const mapTheme = night ? 'dark' : 'light';
   const palette = MAP_PALETTE[mapTheme];
   const panelRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const selectCluster = (key: string) => { openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setSelectedClusterKey(key); };
-  const closePanel = () => { setSelectedClusterKey(null); };
+  const select = (next: Selection) => {
+    // A pointer swap can leave focus inside the sheet: keep the earlier opener, which outlives it.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !panelRef.current?.contains(active)) openerRef.current = active;
+    setSelection(next);
+  };
+  const closePanel = () => { setSelection(null); };
   useEffect(() => {
-    if(selectedClusterKey) panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    else openerRef.current?.focus();
-  }, [selectedClusterKey]);
+    // preventScroll: the sheet is still sliding in from below the clipped map.
+    if (selectedKey) panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    else openerRef.current?.focus({ preventScroll: true });
+  }, [selectedKey]);
   const geoJsonData = useMemo(
     () => scope?.kind === 'ward' ? WARD_BOUNDARIES[scope.id] ?? null : null,
     [scope]
@@ -223,13 +290,6 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
   // Keep the Kyoto boundary, but do not dim legitimate nearby-city destinations.
   const outsideMask = useMemo(() => nearbyClusters.length ? null : createOutsideMask(geoJsonData), [geoJsonData, nearbyClusters.length]);
 
-  // 篩選後叢集消失時清除選取，避免空面板殘留。
-  useEffect(() => {
-    if (selectedClusterKey && !clusters.some(cluster => cluster.key === selectedClusterKey)) {
-      setSelectedClusterKey(null);
-    }
-  }, [clusters, selectedClusterKey]);
-
   const landmarks = useMemo(() => {
     return filteredSpots
       .filter(spot => SPOT_POSITIONS[spot.id] && !nearbyClusters.some(cluster => cluster.key === `spot:${spot.id}`))
@@ -239,9 +299,17 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
       }));
   }, [filteredSpots, nearbyClusters]);
 
-  const selectedSpots = useMemo(() => {
-    return clusters.find(c => c.key === selectedClusterKey)?.spots || [];
-  }, [clusters, selectedClusterKey]);
+  const selected = useMemo(() => {
+    const cluster = clusters.find(c => c.key === selectedKey);
+    if (cluster) return { title: cluster.label, spots: cluster.spots, count: cluster.spots.length };
+    const spot = landmarks.find(l => `spot:${l.id}` === selectedKey);
+    return spot ? { title: spot.name, spots: [spot], count: null } : null;
+  }, [clusters, landmarks, selectedKey]);
+
+  // 篩選後叢集消失時清除選取，避免空面板殘留。
+  useEffect(() => {
+    if (selectedKey && !selected) setSelection(null);
+  }, [selectedKey, selected]);
 
   // Center map on average or default Kyoto
   const mapCenter = useMemo<[number, number]>(() => {
@@ -276,13 +344,16 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
 
   return (
     <div className="cluster-map" data-theme={mapTheme}>
-      <div className="map-viewport" inert={selectedClusterKey ? true : undefined}>
+      <div className="map-viewport">
         <MapContainer 
           center={mapCenter} 
           zoom={12.5} 
           zoomControl={false}
+          attributionControl={false}
           style={{ height: '100%', width: '100%', background: palette.ground }}
         >
+          {/* Top left: the sheet, the roller and the nearby note all take the bottom or the right. */}
+          <AttributionControl position="topleft" />
           <TileLayer
             key={mapTheme}
             url={tileUrl}
@@ -303,8 +374,9 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
               style={{ className: 'ward-boundary-line', color: palette.line, weight: 1.5, opacity: 0.95, fill: false }} />
           </>}
 
-          <MapMarkers clusters={clusters} landmarks={landmarks} selected={selectedClusterKey}
-            theme={mapTheme} reduced={reducedMotion} t={t} onSelect={selectCluster} />
+          <MapMarkers clusters={clusters} landmarks={landmarks} geometry={geoJsonData} selected={selectedKey}
+            night={night} reduced={reducedMotion} t={t} onSelect={select} />
+          <RevealSelected selection={selection} sheet={panelRef} reduced={reducedMotion} />
         </MapContainer>
 
         {nearbyClusters.length > 0 && <div className="nearby-map-note" role="note">{t('nearby_map_note')}</div>}
@@ -316,7 +388,7 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
       </div>
 
       <AnimatePresence>
-        {selectedClusterKey && (
+        {selected && (
           <motion.div 
             initial={reducedMotion ? false : { y: '100%' }}
             animate={{ y: 0 }}
@@ -330,15 +402,16 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
             <div className="map-sheet-heading">
                <div className="map-sheet-title">
                  <MapPin size={18} />
-                 <h3 id="map-sheet-title">{clusters.find(c => c.key === selectedClusterKey)?.label} <small>({selectedSpots.length})</small></h3>
+                 <h3 id="map-sheet-title">{selected.title}{selected.count !== null && <small> ({selected.count})</small>}</h3>
                </div>
                <button type="button" onClick={closePanel} className="ui-button">
                  {t('btn_back_map')} <ChevronDown size={14} />
                </button>
             </div>
             
-            <div className="map-sheet-body">
-              {selectedSpots.map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t}
+            {/* Keyed: another marker swaps the content, which starts from its top. */}
+            <div className="map-sheet-body" key={selectedKey}>
+              {selected.spots.map(spot => <SpotCard key={spot.id} spot={spot} lang={lang} t={t}
                 saved={savedSet.has(spot.id)} onToggleSave={toggleSaved} />)}
             </div>
           </motion.div>
