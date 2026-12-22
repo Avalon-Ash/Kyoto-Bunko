@@ -86,7 +86,7 @@ export function sealHit({ left, top, right, bottom }: Box, others: Box[]): numbe
 }
 const square = (x: number, y: number, size: number): Box => ({ left: x - size / 2, top: y - size / 2, right: x + size / 2, bottom: y + size / 2 });
 /** Where a name goes beside a full icon; `.map-landmark.name-*` mirrors these. */
-function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): Box {
+export function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): Box {
   const half = MAP_LANDMARK_ICON / 2 + NAME_GAP, h = MAP_NAME_HEIGHT;
   const left = side === 'right' ? x + half : side === 'left' ? x - half - w : x - w / 2;
   const top = side === 'below' ? y + half : side === 'above' ? y - half - h : y - h / 2;

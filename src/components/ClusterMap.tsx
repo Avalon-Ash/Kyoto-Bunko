@@ -29,7 +29,7 @@ import { createOutsideMask, insideRings, pullInside, type Point } from '../lib/m
 import type { WardGeometry } from '../data/geo/ward-boundaries';
 import type { FlatSpot } from '../types';
 import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, escapeMapLabel, sealHit, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT,
-  MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_ICON, type Box, type LandmarkPlacement } from '../lib/map-labels';
+  MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_ICON, nameBox, type Box, type LandmarkPlacement } from '../lib/map-labels';
 import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
@@ -143,8 +143,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
     return () => cancelAnimationFrame(frame);
   });
   // The note is a sibling of the map element and mounts after the first render: lay out again once it exists.
-  // Again when the sheet opens or closes: the controls step aside for it.
-  useEffect(() => setRevision(v => v + 1), [selected]);
+  useEffect(() => setRevision(v => v + 1), []);
   const map = useMapEvents({
     zoomend: () => setRevision(v => v + 1), moveend: () => setRevision(v => v + 1), resize: () => setRevision(v => v + 1),
   });
@@ -205,10 +204,10 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
   });
   const sealBoxes = seals.map(s => sealBox(s.at, sealWidth(s.group)));
   const landmarkPlaces = placeLandmarks(marks, size.x, size.y, [...reserved, ...sealBoxes]);
-  const iconBoxes = marks.flatMap(({ id, x, y }) => {
-    const { size: drawn } = landmarkPlaces[id];
+  const landmarkBoxes = marks.flatMap(mark => {
+    const { size: drawn, side } = landmarkPlaces[mark.id];
     const r = drawn === 'full' ? half : drawn === 'small' ? MAP_LANDMARK_SMALL_ICON / 2 : 0;
-    return r ? [{ left: x - r, top: y - r, right: x + r, bottom: y + r }] : [];
+    return r ? [{ left: mark.x - r, top: mark.y - r, right: mark.x + r, bottom: mark.y + r }, ...(side ? [nameBox(mark, side)] : [])] : [];
   });
 
   const zoomToGroup = (keys: string[]) => {
@@ -237,7 +236,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
         zoomToGroup(group.keys);
       };
       // Keyed by membership: Leaflet fixes a marker's title when it is created, so a merge or split needs a new marker.
-      const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...iconBoxes]);
+      const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...landmarkBoxes]);
       return <Marker key={`${group.keys.join('|')}|${group.label}`} ref={marker => { if (marker) for (const key of group.keys) markerByCluster.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
         zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy, hit)}
         eventHandlers={onActivate(activate)} />;
@@ -257,9 +256,9 @@ function RevealSelected({ selection, sheet, reduced }: { selection: Selection | 
       // offset* ignore the slide-in transform. A full-width sheet covers the bottom, otherwise the right.
       const size = map.getSize(), bottomSheet = panel.offsetWidth > size.x * .9;
       const right = bottomSheet ? 0 : size.x - panel.offsetLeft, bottom = bottomSheet ? size.y - panel.offsetTop : 0;
-      // What stays visible; a sheet over the whole map leaves nowhere to pan to.
+      // What stays visible; with less than a marker's touch box left there is nowhere worth panning to.
       const w = size.x - right, h = size.y - bottom;
-      if (w <= 0 || h <= 0) return;
+      if (w < MAP_LANDMARK_HIT || h < MAP_LANDMARK_HIT) return;
       const x = Math.min(REVEAL_PAD, w / 2), y = Math.min(REVEAL_PAD, h / 2);
       map.panInside(selection.at, { paddingTopLeft: [x, y], paddingBottomRight: [right + x, bottom + y], animate: !reduced });
     };
