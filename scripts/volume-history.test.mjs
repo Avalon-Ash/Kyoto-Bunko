@@ -95,6 +95,15 @@ test('volumes are history entries', async t => {
   await traverse(() => engine.goBack());
   assert.deepEqual([open(), engine.mode, engine.query, engine.returnFocusId], [null, 'tag', '稻荷', 'FS-009']);
   assert.doesNotMatch(query(), /稻荷/);
+  // Words changed or cleared after coming back replace the entry's, so a reload does not bring the old ones.
+  for (const words of ['清水', '']) {
+    const length = window.history.length;
+    await run(() => engine.setQuery(words));
+    await act(() => root.unmount());
+    await mount();
+    assert.deepEqual([engine.query, engine.mode, window.history.length], [words, 'tag', length]);
+    assert.doesNotMatch(query(), /清水/);
+  }
   await run(() => engine.openSaved());
   assert.match(query(), /volume=saved/);
   const depth = window.history.length;

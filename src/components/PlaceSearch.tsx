@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { loadSpotsByWard, TYPE_NAMES, WARD_NAMES } from '../data/index';
 import { TAG_REGISTRY } from '../data/tags';
 import type { useKyotoEngine } from '../hooks/useKyotoEngine';
-import { matches, searchPlaces } from '../lib/place-search';
+import { matches, searchPlaces, tagMatches } from '../lib/place-search';
 import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 import { WARD_KEY_LIST } from '../lib/ward-keys';
 import type { FlatSpot } from '../types';
@@ -17,6 +17,8 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
   const [places, setPlaces] = useState(cache);
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(query !== '');
+  // What the box shows while an input method is still composing; the search waits for the finished word.
+  const [composing, setComposing] = useState<string | null>(null);
   const typed = query.trim() !== '';
 
   // Fetched when the reader reaches for the box, not with the page.
@@ -35,17 +37,24 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
   }, [wanted]);
 
   const found = useMemo(() => places ? searchPlaces(places, query) : [], [places, query]);
-  const tags = useMemo(() => Object.values(TAG_REGISTRY).filter(tag => matches([tag.label.zh, tag.label.ja], query)), [query]);
+  const tags = useMemo(() => Object.values(TAG_REGISTRY).filter(tag => tagMatches([tag.label.zh, tag.label.ja], query)), [query]);
   const unroll = (button: HTMLElement) => setUnrollOrigin({ quad: rectQuad(button.getBoundingClientRect()) });
-  const count = !typed ? '' : !places ? t('search_loading')
-    : found.length || tags.length ? t('search_count').replace('{n}', String(found.length)).replace('{m}', String(tags.length))
-      : t('search_none');
+  // A kind that found nothing is left out of the count.
+  const counted = ([['search_places', found.length], ['search_tags', tags.length]] as const)
+    .filter(([, n]) => n > 0).map(([key, n]) => t(key).replace('{n}', String(n)));
+  const count = !typed ? '' : !places ? t('search_loading') : counted.join(t('search_and')) || t('search_none');
 
   return <>
     <div className="place-search" role="search">
       <label htmlFor="place-search">{t('search_label')}</label>
-      <input id="place-search" type="search" value={query} placeholder={t('search_hint')} autoComplete="off" enterKeyHint="search"
-        onFocus={() => setWanted(true)} onChange={event => { setWanted(true); setQuery(event.target.value); }} />
+      {/* compositionend may come before or after the last input event (browsers differ): both orders end in setQuery. */}
+      <input id="place-search" type="search" value={composing ?? query} placeholder={t('search_hint')} autoComplete="off" enterKeyHint="search"
+        onFocus={() => setWanted(true)}
+        onChange={event => { setWanted(true); (composing === null ? setQuery : setComposing)(event.target.value); }}
+        onCompositionStart={event => setComposing(event.currentTarget.value)}
+        onCompositionEnd={event => { setComposing(null); setQuery(event.currentTarget.value); }}
+        // Results are already there: Enter only puts the phone's keyboard away. 229: an input method's own Enter.
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) event.currentTarget.blur(); }} />
       <p role="status">{count}</p>
       {typed && failed && <p role="alert">{t('search_failed')}</p>}
     </div>

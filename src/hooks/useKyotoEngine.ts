@@ -203,7 +203,7 @@ export function useKyotoEngine() {
     const ward = cabinetWard === DEFAULT_CABINET ? null : cabinetWard as WardKey;
     const { pathname, search, hash } = window.location;
     window.history.replaceState(entry, '', pathname + writeAddress(search, { ward, volume: rawScope, lang, season }) + hash);
-  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, cabinetWard, lang, season]);
+  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, query, cabinetWard, lang, season]);
 
   /** One history entry for a volume about to open; `left` is what coming back to this one restores. */
   const addEntry = useCallback((left: Partial<Place>) => {
