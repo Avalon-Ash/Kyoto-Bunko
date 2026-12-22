@@ -409,7 +409,10 @@
 .spot-grid { --entry-muted:var(--volume-muted); --entry-accent:var(--volume-accent-ink); --foil-band:32px; /* Bare paper above the first card and below the last line, where the foil lies. */ display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; padding:calc(var(--foil-band) - var(--spot-card-inset)) var(--page-gutter) var(--foil-band); position:relative; isolation:isolate; }
 .volume-foil {
   position:absolute; inset-inline:var(--volume-edge); width:calc(100% - 2 * var(--volume-edge)); z-index:-1; pointer-events:none;
-  mask-image:linear-gradient(var(--foil-direction),#000 calc(var(--foil-band) / 2),transparent var(--foil-band));
+  /* Five stops, though three draw nothing new: a browser has one GPU program for gradients of up to four and another for more, and
+     this mask is what warms the second one up for the volume (DetailView.tsx VolumePaintWarmup). Without it the first opening
+     after a browser start stops for another 0.1 s. */
+  mask-image:linear-gradient(var(--foil-direction),#000,#000 calc(var(--foil-band) / 4),#000 calc(var(--foil-band) / 2),transparent var(--foil-band),transparent);
 }
 .volume-foil[data-edge="head"] { top:0; --foil-direction:to bottom; }
 .volume-foil[data-edge="tail"] { bottom:0; --foil-direction:to top; }

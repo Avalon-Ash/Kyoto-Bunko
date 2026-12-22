@@ -203,9 +203,6 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     }
 
     let disposed = false;
-    // The volume's first paint takes a few frames' time. Hold the roll where it lies in the box until that is over, or the way up is skipped.
-    animations.forEach(animation => animation.pause());
-    let hold = requestAnimationFrame(() => { hold = requestAnimationFrame(() => animations.forEach(animation => animation.play())); });
     const complete = () => {
       if (disposed) return;
       entry.settled = true;
@@ -220,7 +217,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     }
     return () => {
       disposed = true;
-      cancelAnimationFrame(hold);
+
       animations.forEach(animation => animation.cancel());
       roll?.remove();
     };

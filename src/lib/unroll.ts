@@ -14,10 +14,17 @@ export interface UnrollOrigin { quad: Quad; picture?: HTMLCanvasElement }
 export interface Box { left: number; top: number; width: number; height: number }
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
-export const UNROLL_MS = 1150;
-/** Fractions of UNROLL_MS at which the origin has risen, level, to the top of the view, and at which it has widened to it there. */
+const MOVE_MS = 1150;
+/** The volume's first paint takes about this long (ms). The roll lies still in the box meanwhile, or its way up would be skipped. */
+const FIRST_PAINT_MS = 120;
+export const UNROLL_MS = FIRST_PAINT_MS + MOVE_MS;
+/** Frames timed over MOVE_MS, after a still FIRST_PAINT_MS. */
+const afterFirstPaint = <T extends Keyframe>(frames: T[]): T[] => frames.length
+  ? [{ ...frames[0], offset: 0 }, ...frames.map(frame => ({ ...frame, offset: (FIRST_PAINT_MS + (frame.offset ?? 0) * MOVE_MS) / UNROLL_MS }))]
+  : [];
+/** Fractions of MOVE_MS at which the origin has risen, level, to the top of the view, and at which it has widened to it there. */
 const LEVEL_AT = .32, WIDE_AT = .46;
-/** Fraction of UNROLL_MS at which the paper is down: the tail roller rests, and the switch bar under it is uncovered in what is left. */
+/** Fraction of MOVE_MS at which the paper is down: the tail roller rests, and the switch bar under it is uncovered in what is left. */
 const DOWN_AT = .94;
 /** Unitless cubic Bézier controls for the way up, from offset 0 to LEVEL_AT. */
 const LEVEL_EASE = 'cubic-bezier(.4,0,.4,1)';
@@ -25,9 +32,9 @@ const LEVEL_EASE = 'cubic-bezier(.4,0,.4,1)';
 const OPEN_EASE = 'cubic-bezier(.45,0,.2,1)';
 /** The most a roll grows on its way up: past this its picture blurs. The tail roller, which is drawn sharp, takes over the widening. */
 const ROLL_GROWTH_MAX = 1.6;
-/** Fractions of UNROLL_MS between which the roll's picture gives way to the tail roller lying in the same place. */
+/** Fractions of MOVE_MS between which the roll's picture gives way to the tail roller lying in the same place. */
 const ROLL_FADE = [.27, LEVEL_AT];
-/** Fractions of UNROLL_MS between which the words fade in: there by the time the paper that carries them comes down. */
+/** Fractions of MOVE_MS between which the words fade in: there by the time the paper that carries them comes down. */
 const WORDS_FADE = [.4, .58];
 export const VOLUME_FADE_MS = 220;
 
@@ -82,7 +89,9 @@ function edgePose(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
   const cx = (p[0] + r[0]) / 2, cy = (p[1] + r[1]) / 2;
   const dx = cx - (rest.left + rest.width / 2), dy = cy - (rest.top + rest.height / 2);
   const angle = Math.atan2(r[1] - p[1], r[0] - p[0]) * 180 / Math.PI;
-  const scale = distance(p, r) / Math.max(1, rest.width);
+  // Never past its own width: a layer animated above 1 is painted at that odd scale, with GPU pipelines nothing has warmed up
+  // (0.2 s at the first opening after a browser start, 2026-12-23).
+  const scale = Math.min(1, distance(p, r) / Math.max(1, rest.width));
   return `translate(${round(dx)}px, ${round(dy)}px) rotate(${round(angle)}deg) scaleX(${round(scale, 3)})`;
 }
 
@@ -122,11 +131,11 @@ export function unrollKeyframes({ quad: origin, picture }: UnrollOrigin, view: B
   const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
     ({ offset, easing, transform: offset >= DOWN_AT ? 'none' : edgePose(quad, edge, rest) }));
   return {
-    clip: stages.map(({ quad, clip = quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(clip, view) })),
-    head: poses(head, 'top'),
-    tail: poses(tail, 'bottom'),
-    roll: picture ? rollFrames(origin, level, picture, view) : [],
-    words: [{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FADE[0] }, { opacity: 1, offset: WORDS_FADE[1] }, { opacity: 1, offset: 1 }],
+    clip: afterFirstPaint(stages.map(({ quad, clip = quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(clip, view) }))),
+    head: afterFirstPaint(poses(head, 'top')),
+    tail: afterFirstPaint(poses(tail, 'bottom')),
+    roll: afterFirstPaint(picture ? rollFrames(origin, level, picture, view) : []),
+    words: afterFirstPaint([{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FADE[0] }, { opacity: 1, offset: WORDS_FADE[1] }, { opacity: 1, offset: 1 }]),
   };
 }
 

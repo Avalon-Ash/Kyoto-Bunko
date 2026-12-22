@@ -24,7 +24,7 @@ test('a card tag switches the open volume without replaying the entry animation'
     return this.matches('button[data-tag-id]') ? new window.DOMRect(16, 240, 80, 24)
       : new window.DOMRect(0, 0, window.innerWidth, window.innerHeight);
   };
-  const animate = t.mock.fn(() => ({ finished: Promise.resolve(), pause() {}, play() {}, cancel() {} }));
+  const animate = t.mock.fn(() => ({ finished: Promise.resolve(), cancel() {} }));
   window.Element.prototype.animate = animate;
 
   // Use Vite's SSR transform for the production spot loader's import.meta.glob, without listening on a port.

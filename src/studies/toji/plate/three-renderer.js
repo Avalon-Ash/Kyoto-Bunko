@@ -820,7 +820,7 @@ void main() {`)
       if (!ok || disposed || failed || !slot.entry) return;
       slot.compiled = true;
       onReady?.(); // its picture can be drawn now (drawNeighbour)
-    }, () => { if (slot.entry !== current) dropSlot(slot.entry.ward, slot); }); // its atlas did not come: built again if it is opened
+    }, () => { if (cache.get(slot.entry.ward) === slot && slot.entry !== current) dropSlot(slot.entry.ward, slot); }); // its atlas did not come: built again if it is opened
   }
 
   /**

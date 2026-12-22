@@ -10,7 +10,9 @@ test('what was opened rises to the top of the view, widens there, and the paper 
   const tail = { ...head, top: 740 };
   const halfThickness = 7;
   const origin = rollQuad([[235, 480], [365, 515]], halfThickness);
-  const { clip, head: headFrames, tail: tailFrames, words } = unrollKeyframes({ quad: origin }, view, head, tail);
+  const all = unrollKeyframes({ quad: origin }, view, head, tail);
+  for (const [still, first] of [all.clip, all.head, all.tail, all.words]) assert.deepEqual({ ...first, offset: 0 }, still, 'nothing moves during the first paint');
+  const [clip, headFrames, tailFrames] = [all.clip, all.head, all.tail].map(frames => frames.slice(1)) as [typeof all.clip, typeof all.head, typeof all.tail], { words } = all;
 
   assert.deepEqual(points(clip[0].clipPath), origin.map(([x, y]) => [Number((x - view.left).toFixed(1)), Number(y.toFixed(1))]));
   const band = 2 * halfThickness + tail.height / 2, [level, wide, down, open] = clip.slice(1).map(frame => points(frame.clipPath));
@@ -23,6 +25,8 @@ test('what was opened rises to the top of the view, widens there, and the paper 
     assert.deepEqual(roller.map(frame => frame.offset), clip.map(frame => frame.offset));
     assert.deepEqual(roller.map(frame => frame.easing), clip.map(frame => frame.easing));
     assert.match(roller[1].transform, /rotate\(0deg\)/);
+    // A layer that grows past its own size is painted at an odd scale, with pipelines the warm-up has not built.
+    for (const { transform } of roller) assert.ok(Number(/scaleX\(([\d.]+)\)/.exec(transform)?.[1] ?? 1) <= 1, transform);
     assert.equal(roller.at(-1)?.transform, 'none');
   }
   // No word is seen before the paper has its whole width, so none is cut at the sides.
@@ -35,7 +39,7 @@ test('the roll from the box keeps its shape on its way up, hides the paper, and 
   const head = { left: 104, top: 0, width: 1432, height: 6 }, tail = { ...head, top: 834, height: 12 };
   const quad = rollQuad([[700, 480], [960, 550]], 17);
   const picture = { style: { width: '290px', height: '38px' } } as HTMLCanvasElement;
-  const { clip, roll, tail: tailFrames } = unrollKeyframes({ quad, picture }, view, head, tail);
+  const all = unrollKeyframes({ quad, picture }, view, head, tail), clip = all.clip.slice(1), roll = all.roll.slice(1), tailFrames = all.tail.slice(1);
   const numbers = (frame: Keyframe) => [...String(frame.transform).matchAll(/-?[\d.]+/g)].map(Number);
 
   const [x, y, angle, sx, sy] = numbers(roll[0]);
