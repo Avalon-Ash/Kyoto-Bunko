@@ -11,7 +11,16 @@ import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../s
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
+import {relief, reliefSeasons} from '../src/studies/toji/plate/reliefs.js';
+import {setSeason} from '../src/studies/toji/plate/season.js';
 
+/** Every ward's plate, then every seasonal one; the season is set while its plate is in hand. */
+function* seasonalPlates() {
+  for (const [ward, build] of Object.entries(PLATES)) for (const season of [null, ...reliefSeasons(ward)]) {
+    setSeason(season);
+    try { yield /** @type {[string, typeof build]} */ ([ward, build]); } finally { setSeason(null); }
+  }
+}
 const p3bWards = ['W_KITA', 'W_UKYO', 'W_NISHIKYO', 'W_SAKYO', 'W_KAMIGYO', 'W_SHIMOGYO', 'W_NAKAGYO', 'W_YAMASHINA'];
 const inside = ([x, z], polygon) => {
   let hit = false;
@@ -281,7 +290,7 @@ test('vocab builders reject mismatched widths and empty arrays', () => {
 test('a relief piece stays on the lid and in its atlas, and packs its channel, height and material', async () => {
   const {reliefsByMaterial, reliefAtlasUrl} = await import('../src/studies/toji/plate/reliefs.js');
   let seen = 0;
-  for (const [ward, build] of Object.entries(PLATES)) {
+  for (const [ward, build] of seasonalPlates()) {
     const {parts} = preparePlate(build()), reliefs = parts.filter(p => p.relief);
     seen += reliefs.length;
     if (reliefs.length) assert.ok(existsSync(new URL(reliefAtlasUrl(ward))), `${ward} has its atlas`);
@@ -301,8 +310,19 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
   assert.ok(seen > 0);
 });
 
+test('a season swaps the pictures and may leave a piece out, but a name no season has is an error', () => {
+  const ids = () => PLATES.W_HIGASHIYAMA().filter(p => p.relief).map(p => p.id);
+  const own = ids();
+  try {
+    setSeason('spring'); assert.deepEqual(ids(), own, 'spring keeps the composition');
+    setSeason('winter'); assert.deepEqual(ids(), own.filter(id => !id.startsWith('momiji')), 'winter has no fallen leaves');
+    setSeason('summer'); assert.deepEqual(ids(), own, 'a season without its own atlas draws the ward\'s own plate');
+    assert.throws(() => relief('W_HIGASHIYAMA', 'maple-z', 0, 0), /no relief piece maple-z/);
+  } finally { setSeason(null); }
+});
+
 test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', () => {
-  for (const [ward, build] of Object.entries(PLATES)) {
+  for (const [ward, build] of seasonalPlates()) {
     const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird);
     const state = run(createLife(parts), 3, {light: [-200, 130]});
     for (const bird of birds) {

@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {pictureLayout} from '../src/studies/toji/plate/static-layout.js';
+import {reliefSeasons} from '../src/studies/toji/plate/reliefs.js';
+import {SEASONS} from '../src/data/events/seasons.ts';
 import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
 import {BASE_HALF, viewBox} from '../src/studies/toji/view.js';
 import {multiply, lookAt, ortho, project} from '../src/studies/toji/geometry.js';
@@ -36,13 +38,12 @@ test('the picture lands where the camera puts the plate, at any canvas shape, zo
   }
 });
 
-test('every ward has a day and a night picture: transparent webp, each within 150 KB, all within 2.5 MB', () => {
+test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', () => {
   const files = readdirSync(DIR).filter(name => name.endsWith('.webp')).sort();
-  assert.deepEqual(files, Object.keys(LANDMARK_STUDIES).flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
-  let total = 0;
+  assert.deepEqual(files, Object.keys(LANDMARK_STUDIES).flatMap(ward => [ward, ...reliefSeasons(ward).map(season => `${ward}-${season}`)]).flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
+  const sizeOf = name => statSync(new URL(name, DIR)).size;
   for (const name of files) {
-    const size = statSync(new URL(name, DIR)).size, head = readFileSync(new URL(name, DIR)).subarray(0, 32);
-    total += size;
+    const size = sizeOf(name), head = readFileSync(new URL(name, DIR)).subarray(0, 32);
     assert.ok(size <= 150 * 1024, `${name}: ${size} bytes`);
     assert.equal(head.subarray(0, 4).toString(), 'RIFF');assert.equal(head.subarray(8, 12).toString(), 'WEBP');
     assert.equal(head.subarray(12, 16).toString(), 'VP8X', `${name}: extended webp`);
@@ -50,5 +51,10 @@ test('every ward has a day and a night picture: transparent webp, each within 15
     // Canvas size minus one, 24 bits each: the reference frame.
     assert.equal((head[24] | head[25] << 8 | head[26] << 16) + 1, refW);assert.equal((head[27] | head[28] << 8 | head[29] << 16) + 1, refH);
   }
-  assert.ok(total <= 2.5 * 1024 * 1024, `total ${total} bytes`);
+  // A visit is in one season, so a seasonal picture stands in for its ward's own and is not added to it.
+  for (const season of SEASONS) {
+    const total = Object.keys(LANDMARK_STUDIES).map(ward => (reliefSeasons(ward).includes(season) ? `${ward}-${season}` : ward))
+      .flatMap(ward => ['day', 'night'].map(light => sizeOf(`${ward}.${light}.webp`))).reduce((a, b) => a + b, 0);
+    assert.ok(total <= 2.5 * 1024 * 1024, `${season}: ${total} bytes`);
+  }
 });

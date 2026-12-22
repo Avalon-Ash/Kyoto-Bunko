@@ -3,8 +3,11 @@
 // atlas's height. Material, light and motion are the plate's own (mat.js, three-pack.js).
 import {MAT, KIND, basePart} from './vocab.js';
 import {appendPartVertex} from './mesh-geometry.js';
+import {currentSeason} from './season.js';
 import fushimi from './reliefs/fushimi.js';
 import higashiyama from './reliefs/higashiyama.js';
+import higashiyamaSpring from './reliefs/higashiyama-spring.js';
+import higashiyamaWinter from './reliefs/higashiyama-winter.js';
 import kamigyo from './reliefs/kamigyo.js';
 import kita from './reliefs/kita.js';
 import minami from './reliefs/minami.js';
@@ -15,10 +18,16 @@ import shimogyo from './reliefs/shimogyo.js';
 import ukyo from './reliefs/ukyo.js';
 import yamashina from './reliefs/yamashina.js';
 
-/** Ward → its baked pieces. The atlas picture is reliefs/<name>.avif. */
+/**
+ * Ward → its baked pieces. The atlas picture is reliefs/<name>.avif. seasons: whole atlases that replace it in that season, so a
+ * visitor fetches one atlas whatever the season; a piece a season leaves out is not drawn.
+ */
 const ATLASES = Object.freeze({
   W_FUSHIMI: {name: 'fushimi', pieces: fushimi},
-  W_HIGASHIYAMA: {name: 'higashiyama', pieces: higashiyama},
+  W_HIGASHIYAMA: {name: 'higashiyama', pieces: higashiyama, seasons: {
+    spring: {name: 'higashiyama-spring', pieces: higashiyamaSpring},
+    winter: {name: 'higashiyama-winter', pieces: higashiyamaWinter},
+  }},
   W_KAMIGYO: {name: 'kamigyo', pieces: kamigyo},
   W_KITA: {name: 'kita', pieces: kita},
   W_MINAMI: {name: 'minami', pieces: minami},
@@ -29,7 +38,12 @@ const ATLASES = Object.freeze({
   W_UKYO: {name: 'ukyo', pieces: ukyo},
   W_YAMASHINA: {name: 'yamashina', pieces: yamashina},
 });
-export const reliefAtlasUrl = ward => ATLASES[ward] && new URL(`./reliefs/${ATLASES[ward].name}.avif`, import.meta.url).href;
+const atlasOf = ward => ATLASES[ward]?.seasons?.[currentSeason()] ?? ATLASES[ward];
+export const reliefAtlasUrl = ward => atlasOf(ward) && new URL(`./reliefs/${atlasOf(ward).name}.avif`, import.meta.url).href;
+/** The seasons a ward has an atlas of its own for. @returns {import('./season.js').Season[]} */
+export const reliefSeasons = ward => /** @type {any[]} */ (Object.keys(ATLASES[ward]?.seasons ?? {}));
+/** Whether any season of the ward has the piece: a name none has is a mistake in the composition. */
+const isKnown = (ward, piece) => [ATLASES[ward], ...Object.values(ATLASES[ward].seasons ?? {})].some(({pieces}) => piece in pieces);
 
 /** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py). */
 const CLASSES = ['gold', 'silver', 'dark', 'red'];
@@ -48,8 +62,13 @@ const MIST_LIFT = 12;
  * @param {{kind?: number, layer?: number, piece?: string, group?: string, attach?: string, order?: number, lift?: number, scale?: number, motionWith?: string, base?: number[]}} [opts]
  */
 export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z]} = {}) {
-  const {h: baked, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = ATLASES[ward].pieces[piece];
-  const h = baked * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
+  const baked = atlasOf(ward).pieces[piece];
+  if (!baked) {
+    if (!isKnown(ward, piece)) throw Error(`${ward}: no relief piece ${piece}`);
+    return [];
+  }
+  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = baked;
+  const h = height * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
   const w = h * aspect, left = x - foot * w, top = z - h, cuts = [0, ...bands, 1], storeys = fills.length;
   const layers = CLASSES.flatMap((name, channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (powder ? 0 : (CLASSES.length - channel) * LIFT_STEP)]] : []));
   const at = ([a, b]) => [left + a * w, top + b * h];

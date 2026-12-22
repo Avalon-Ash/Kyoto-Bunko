@@ -2,17 +2,21 @@
 // not load, the renderer threw, the context was lost) and for ?plate=static. Same interface as the three.js renderer, so
 // study.js treats it alike; the box simply does not move and the light cannot be moved over it.
 //
-// The pictures (./static/<ward>.<day|night>.webp, made by scripts/plate-fallback-shots.mjs) are the real plate at rest on a
+// The pictures (./static/<ward>[-<season>].<day|night>.webp, made by scripts/plate-fallback-shots.mjs) are the real plate at rest on a
 // transparent ground, one per ward and light. Each covers the reference view box REF_W x REF_H camera-plane units. A canvas
 // shows another box (view.js: its aspect, zoom and pan), so the picture is laid over the canvas as a CSS background sized and
 // placed to the same camera-plane rectangle; the canvas itself stays empty and keeps every gesture, focus and transition.
 // The files are bundled as ordinary assets (hashed, base-relative) and fetched only here, one ward and light at a time.
 import {pictureLayout} from './static-layout.js';
+import {currentSeason} from './season.js';
 
 export {pictureLayout};
 // Lazy: each entry resolves to the asset's URL; nothing is requested until a picture is wanted.
 const pictures = import.meta.glob('./static/*.webp', {query: '?url', import: 'default'});
-const keyOf = (ward, night) => `./static/${ward}.${night ? 'night' : 'day'}.webp`;
+const keyOf = (ward, night) => {
+  const key = name => `./static/${name}.${night ? 'night' : 'day'}.webp`, seasonal = key(`${ward}-${currentSeason()}`);
+  return seasonal in pictures ? seasonal : key(ward); // a season without its own pictures shows the ward's
+};
 
 const loaded = new Map(); // key → Promise of the picture's URL once it has decoded (null if it cannot load)
 function load(key) {

@@ -1,11 +1,12 @@
 """Builds a ward's relief atlas from picture + height + normal maps (docs/adr/0035).
 
-  python scripts/build-reliefs.py <ward> <source folder>
+  python scripts/build-reliefs.py <ward>[-<season>] <source folder>
 
 reliefs/<ward>.json lists the pieces; the folder holds <sheet>.png, <sheet>-height.png and <sheet>-normal.png, the same canvas
 for all three, several pieces to a sheet (box: the piece's part of the canvas). A piece's colours only say which material lies
 where: gold, silver, dark (lacquer) or red; mats names the plate's material for each. Writes reliefs/<ward>.avif (4:4:4: the
 channels are data, and halved chroma would smear them) and reliefs/<ward>.js (tiles, outlines, perches).
+<ward>-<season>.json holds only what differs from <ward>.json in that season (null: the piece is not there); its atlas is whole.
 Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = groove;
 cover of gold, silver, dark; height, cover of red.
 """
@@ -216,7 +217,7 @@ def piece(folder, name, spec, sheets):
         meta['fills'].append(outlines(band))
     if 'perch' in spec:
         # The nearest bare top edge of a branch to the point asked for.
-        wood, up = covers[1], round(PERCH_CLEAR * density)
+        wood, up = covers[CLASSES.index(spec.get('wood', 'silver'))], round(PERCH_CLEAR * density)
         bare = np.zeros_like(wood, bool)
         bare[up:] = (wood[up:] > .8) & (sum(covers)[:-up] < .2)
         zs, xs = np.nonzero(bare)
@@ -226,7 +227,10 @@ def piece(folder, name, spec, sheets):
 
 
 def main(ward, folder):
-    specs, sheets = json.loads((OUT / f'{ward}.json').read_text('utf8')), {}
+    read = lambda name: json.loads((OUT / f'{name}.json').read_text('utf8'))
+    base, _, season = ward.partition('-')
+    specs, sheets = {**read(base), **(read(ward) if season else {})}, {}
+    specs = {name: spec for name, spec in specs.items() if spec}
     built = {name: piece(Path(folder), name, spec, sheets) for name, spec in specs.items()}
     # Shelves: the tallest first, left to right.
     x = y = PAD

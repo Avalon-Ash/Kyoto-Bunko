@@ -11,6 +11,9 @@ import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
 import {createSound} from './sound.js';
+import {setSeason} from './plate/season.js';
+import {seasonOfMonth,SEASONS} from '../../data/events/seasons';
+import {tokyoToday} from '../../lib/seasonal-query';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
 // Cabinet timings, distances and feel coefficients: feel.js (one table, read by the expressions below).
@@ -581,6 +584,11 @@ const intersection=new IntersectionObserver(entries=>{visible=entries[0].isInter
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
 function init(settings){
+  // The plates follow Kyoto's own calendar; ?season= shows another.
+  if(typeof location!=='undefined'){
+    const asked=SEASONS.find(s=>s===new URLSearchParams(location.search).get('season'));
+    setSeason(asked??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null);
+  }
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
   render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};

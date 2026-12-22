@@ -17,7 +17,9 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
   // The traced (crisp) lobed rocks, after the Hatsune furnishings (Maki's definition of 2026-12-10): their
   // own bodies (olive, gold, silver: the powder; where a body has none, its bare lacquer shows), the dark ring of an inlay and its
   // pale core. The Minami rocks keep 30-33.
-  rockCrispOlive: 34, rockCrispGold: 35, rockCrispSilver: 36, rockCrispRing: 37, rockCrispCore: 38};
+  rockCrispOlive: 34, rockCrispGold: 35, rockCrispSilver: 36, rockCrispRing: 37, rockCrispCore: 38,
+  // The seasons' two: crushed eggshell (rankaku), the white of maki-e, for snow; and pink shell (sakuragai) for blossom.
+  rankaku: 39, sakuragai: 40};
 
 /**
  * MAT_LOOK: one row per material, one column per property. It is the only place a material's look on the lid is decided; the ground
@@ -142,6 +144,11 @@ export const MAT_LOOK = Object.freeze({
   // Red coral, cut and polished: a soft sheen, no metal. It does not age.
   [MAT.coral]: look({coat: 'none', recipe: 'coral', refColour: '#b9412d'},
     {name: 'coral', color: '#a3341f', paint: '#b0402e', metalness: 0, roughness: .55, clearcoat: .25, clearcoatRoughness: .3, flake: 0, coat: 'faint'}),
+  // Eggshell is a matte white with no metal in it; it does not age.
+  [MAT.rankaku]: look({coat: 'none', recipe: 'coral', refColour: '#e8e4d8'},
+    {name: 'rankaku', color: '#e6e2d8', paint: '#e6e2d8', metalness: 0, roughness: .6, clearcoat: .2, clearcoatRoughness: .3, flake: 0, coat: 'faint'}),
+  [MAT.sakuragai]: look({coat: 'none', recipe: 'aogai', refColour: '#dfb3ac'},
+    {name: 'sakuragai', color: '#dba9a2', paint: '#dfb3ac', metalness: .15, roughness: .3, clearcoat: .8, clearcoatRoughness: .1, flake: 0, coat: 'faint'}),
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the
   // unevenness come from the shader (PART_POWDER_GLSL), not from a normal map.
   [MAT.roofPowder]: look({},

@@ -11,8 +11,9 @@ export const DEV_STUDY_URL = `${DEV_ORIGIN}/toji-study/index.html`;
  * @param {URLSearchParams | string} [query]
  */
 export function studyUrl(query) {
-  const qs = query ? String(query).replace(/^\?/, '') : '';
-  return DEV_STUDY_URL + (qs ? '?' + qs : '');
+  const params = new URLSearchParams(query ? String(query).replace(/^\?/, '') : '');
+  if (!params.has('season')) params.set('season', 'autumn'); // the plates' own season, so a picture does not depend on the day it was taken
+  return `${DEV_STUDY_URL}?${params}`;
 }
 
 /** The CHROME_PATH environment variable when set, else the usual Windows install. */

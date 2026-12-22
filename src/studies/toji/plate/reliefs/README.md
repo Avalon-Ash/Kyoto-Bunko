@@ -2,7 +2,7 @@
 
 本資料夾每區三個檔：`<區>.json`（哪一件取自哪張圖的哪一格、多高、各色用哪種材質）由人寫；`<區>.avif`（法線、高度、材質覆蓋的圖集）與 `<區>.js`（外框、落腳點）由 `scripts/build-reliefs.py` 產生，不手改。做法與理由見 `docs/adr/0035-plate-forms-from-generated-relief-maps.md`。
 
-來源圖由 Nano Banana 3（Gemini API）在 2026-12-19 生成，沒有使用任何人的照片或作品當輸入。每張彩圖各轉一張高度圖與一張法線圖（同畫布、同輪廓）。同一句提示詞重跑不會得到同一張圖，所以**圖檔本身是正本**：PNG 共 93 張、約 380 MB，不進 git，放在這台機器的 `C:\Git\_asset_staging\kyoto_reliefs\`，同處還有出圖腳本與編排腳本。下表的 SHA-256 用來核對。
+來源圖由 Nano Banana 3（Gemini API）在 2026-12-19 生成，沒有使用任何人的照片或作品當輸入。每張彩圖各轉一張高度圖與一張法線圖（同畫布、同輪廓）。同一句提示詞重跑不會得到同一張圖，所以**圖檔本身是正本**：PNG 共 102 張（其中 9 張是 2026-12-22 的東山春、冬）、約 380 MB，不進 git，放在這台機器的 `C:\Git\_asset_staging\kyoto_reliefs\`，同處還有出圖腳本與編排腳本。下表的 SHA-256 用來核對。
 
 重建一區：
 
@@ -26,6 +26,9 @@ python scripts/build-reliefs.py minami C:\Git\_asset_staging\kyoto_reliefs
 | g-ukyo | 16:9 | 45bb2f573dda96c6beee7b97ea9f0294af6c0349408815079df0923d4b32b117 | 1200c0fa1a9808e513cc53b5a9d56ce14400c5b033ed579f193b8be3b5fb85dc | 4d6ef93a438991c241728691170b2ae7c2149398f5591a167437b64fcc609815 |
 | hi-main | 16:9 | 7f0de5d455b69c070098ba6aef4995988b3c5e819194e2c503aea768b900136e | 732f729ea26c4cb03d5d0bf243d4c4fa10a77c3e079a8c5f29bb0b2e0008c9dc | beffc3a3fe4c934be9dc8f63f5310005a7d6e263528c3a6c0925a9987f0e60a3 |
 | hi-near | 16:9 | 3fde74e4ea3e620e9695173b427fc136aefe932964e535bab6e2e3d3821635ae | 4fd996b501ced516523c0d6f1e27e6be9d24245db14725ff4a19ff1eefee5f0b | 9a4fa1b83ba08c914b674c6aad171021709830ba4a453516ba0170c60a9b72d9 |
+| hi-near-haru | 16:9 | 11cbbded0cd85452cbf3c22c85f3514f2f3de6cecb328cf1f905c65595409291 | 3f32de1e06fc584f91174eff130577c3650c869b14c5d32c7bd47de9e025e7a7 | a8e0894e097ac4c90f20688d755c02664d8cba78a582a2f86786b36d1def7009 |
+| hi-near-fuyu | 16:9 | 6d10524e1b23e217630704246c6ef929c3b56368f636716cb7519ed8d67a056a | a929e5cccb290fe69feba317f81f7d5d193191972152faa56c77041977a9b56d | da0e40670f690a0e76ba4e73fc2150bc6a091f8a7a4099457297f4815fd6183b |
+| hi-main-fuyu | 16:9 | bec369e855864900e822769b9b29782a4c2feb7e1bef549e83e428e88e430849 | cc02b4bc5854961d94a89c8887e726ac5c0d0c8178ef99f81046cf111019ab0f | b24243b2f4b0bd5d07e9012a391821709c7d3ac9670edb8c323f4d13ec86ef96 |
 | ka-main | 16:9 | 74f43495597bfcd06557ad48f39f4409e17ad666b2066d09658b209bf74ec546 | dc0f72b7af374921b397cade581e44ba20934b54714a40be79fd7d06a39e403c | a6c46c0581d0500f38accd0cf0b4483b1e5fec42714a2266c1308d7c09a0442e |
 | ka-near | 16:9 | 1b72ec4764234031b7a5a9eae2da2adc119a96e00d90acd708099a5a90f698d7 | bcbc48aa25d853c64c6bcc62ac60954c9c5d6a6ccf7ad2a0ff52bcb7b992f54a | e4a9f82e327fab740f5e85ec17090826f20b37c8e175961b2b7ab047cd83d443 |
 | ki-main | 16:9 | 901d087acf4ba99999e95201d4120545a6565a62b717f1a2be354ace43cc3fba | 7a49a3d12889f998851a346197c70030bf36dd5e7ea386616b168485a91d12e8 | 64f14389ec4e49e37196046aba32b76235e95b567af1a5bc7e36c793abe93ff1 |
@@ -71,6 +74,14 @@ python scripts/build-reliefs.py minami C:\Git\_asset_staging\kyoto_reliefs
 轉法線圖：
 
 > Convert the input image into a tangent-space NORMAL MAP (OpenGL convention: R = +X right, G = +Y up, B = +Z toward the viewer). Keep the exact same canvas, framing and silhouettes, pixel-aligned. Flat background is exactly RGB(128,128,255). The hills and bands are very low soft rounded swellings with a few broad folds running down the slopes. No powder grain, no colour, no light or shadow, no text.
+
+換季的圖（以原圖當輸入，同一張版面重畫；春以純紅標粉色的花，冬以純紅標雪，`hi-main-fuyu` 的雪是銀色）：
+
+> The input is a flat orthographic scan of separate takamaki-e lacquer motifs in raised relief on a pure plain black background. Redraw the same sheet in another season. Keep the same canvas, the same layout, and every motif at the same place, size and foot level. Colours are only these flat material colours: warm yellow GOLD, pale neutral SILVER, very dark brown-black LACQUER, and, only where asked, flat pure RED (a marker colour). Every shape is BIG, SIMPLE and BOLD because it will be shown very small. Even diffuse light, no cast shadows, no glare, no ground line, no frame, no text. The background stays pure plain black. $3
+
+- **hi-near-haru**：SPRING. Each of the three maple trees in the upper row becomes a mountain CHERRY tree in full bloom with the same lean and the same trunk position: trunk and branches GOLD, blossoms in big bold rounded clouds made of large five-petal flowers, about two thirds of the blossom clouds pale SILVER and one third flat pure RED in whole separate clouds, no maple leaves; keep one bare gold branch showing. In the lower row replace the left low rock group by one long low bank of five overlapping rounded CHERRY tree crowns in full bloom, about three times as wide as tall, alternating pale SILVER crowns and flat pure RED crowns, with a few short GOLD branches showing inside. Leave the other rock as it is.
+- **hi-near-fuyu**：WINTER after snowfall. The snow is painted in flat pure RED everywhere on this sheet (a marker colour). Upper row: the first and the third tree lose all their leaves: only the bare SILVER trunk and a few thick bold bare SILVER branches, with thick smooth RED snow lying along the upper side of the branches; the middle tree becomes a low spreading PINE with a SILVER trunk and four bold GOLD needle pads, each pad with a thick smooth RED cap of snow on its upper third. Lower row: both rocks stay dark LACQUER with a few gold flecks and get a thick smooth RED cap of snow on their tops.
+- **hi-main-fuyu**：WINTER after snowfall. The hall and its stage keep exactly the same architecture. Smooth thick pale SILVER snow covers the lower half of the great roof along the eaves, the roof ridge, and the top of the stage railing; the rest of the roof stays GOLD. All pillars and beams of the stage stay GOLD and carry no snow. The windows stay flat pure RED. The small pagoda stays SILVER.
 
 各張圖接在開頭後面的內容（`$2`、`$3` 的位置）：
 

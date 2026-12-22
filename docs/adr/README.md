@@ -109,3 +109,4 @@
 - [0037 地圖群聚排不下時在螢幕空間合併，標記不離錨點超過一個印高](0037-crowded-map-clusters-merge-in-screen-space.md)：`placeMapLabels` 只在 `MAP_FULL_MAX_SHIFT` 內避讓，排不下的群聚由 `map-merge.ts` 合併成合計印（位置是螢幕重心，不是座標），點了放大拆開；地標讓位（補充 0004）。
 - [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）。
 - [0039 核心資料檔由檢查把關，鍵值異動才問使用者](0039-core-data-files-guarded-by-checks.md)：六個核心資料檔可以改，但嚴格驗證、lint、測試要過；新增、刪除、改名鍵值或型別欄位仍要問（取代 0003）。
+- [0040 一區可以每季各有一張浮雕圖集，季節在進盒前定一次](0040-a-ward-may-have-a-relief-atlas-per-season.md)：`season.js` 由 `study.js` 寫一次；`reliefs.js` 的 `seasons` 整張替換，構圖不讀季節；沒登記的季節畫原本的盤面（提議，修訂 0035 的「一區一張」）。
