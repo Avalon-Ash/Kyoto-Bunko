@@ -50,17 +50,19 @@ import { loadSavedSpots, moveSavedSpot, saveSavedSpots, toggleSavedSpot } from '
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
 
-const TYPE_ORDER: Record<string, number> = Object.fromEntries(Object.values(TYPES).map(type => [type.id, type.sortOrder]));
+/** The tabs' order, except that stations and bus stops close the list: a volume opens on what the ward is known for. */
+const CARD_ORDER: Record<string, number> = { ...Object.fromEntries(Object.values(TYPES).map(type => [type.id, type.sortOrder])), T_HUB: Infinity };
 const TOTAL_COUNT = Object.values(getWardStats()).reduce((a, b) => a + b, 0);
 const VALID_SPOT_IDS = new Set(loadAllSchemasSync().map(spot => spot.id));
 
 /** Sentinel returnFocusId when a volume was opened from the toolbar's saved itinerary button on Home. */
 export const SAVED_TOOL_FOCUS_ID = '__saved__';
 
-/** Category order first, then the reader's collation. */
+/** Card order first, then the reader's collation. */
 function sortSpots(spots: FlatSpot[], lang: Lang): FlatSpot[] {
   const collator = new Intl.Collator(lang === 'zh' ? 'zh-TW' : 'ja-JP');
-  return spots.sort((a, b) => ((TYPE_ORDER[a.typeId] ?? 9) - (TYPE_ORDER[b.typeId] ?? 9)) || collator.compare(a.name, b.name));
+  const rank = (spot: FlatSpot) => CARD_ORDER[spot.typeId] ?? 9;
+  return spots.sort((a, b) => (rank(a) - rank(b)) || collator.compare(a.name, b.name));
 }
 
 /** A tag chip on a card that the reader followed out of a volume; coming back focuses it again. */
