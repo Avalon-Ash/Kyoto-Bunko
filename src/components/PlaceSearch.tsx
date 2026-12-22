@@ -65,23 +65,25 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
       <p role="status">{count}</p>
       {typed && failed && <p role="alert">{t('search_failed')}</p>}
     </div>
-    {/* While composing, a press on a result keeps the focus: losing it commits the word and the list changes under the finger. */}
-    {!typed ? children : <div className="search-results" onMouseDown={composing === null ? undefined : event => event.preventDefault()}>
-      {tags.length > 0 && <ul className="index-tags" aria-label={t('tag_filter')}>{tags.map(tag => <li key={tag.id}>
-        <button type="button" data-tag-id={tag.id} onClick={event => { unroll(event.currentTarget); openTag(tag.id); }}>
-          <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? 0}</small>
-        </button>
-      </li>)}</ul>}
-      <ul className="search-places">{found.map(place => {
-        const [shown, other] = lang === 'ja' ? [place.jaName ?? place.name, place.name] : [place.name, place.jaName ?? place.name];
-        return <li key={place.id}>
-          <button type="button" data-spot-id={place.id} onClick={event => { unroll(event.currentTarget); openPlace(place.wardId, place.id); }}>
-            {/* A match on the other language's name shows that name too, or the result would look unasked for. */}
-            <span>{shown}{!matches([shown], query) && <span lang={lang === 'ja' ? 'zh-Hant' : 'ja'}>{other}</span>}</span>
-            <small>{t(place.wardId, WARD_NAMES)}・{t(place.typeId, TYPE_NAMES)}</small>
+    {/* While composing, a press below the box keeps the focus: losing it commits the word and the list changes under the finger. */}
+    <div style={{ display: 'contents' }} onMouseDown={composing === null ? undefined : event => event.preventDefault()}>
+      {!typed ? children : <div className="search-results">
+        {tags.length > 0 && <ul className="index-tags" aria-label={t('tag_filter')}>{tags.map(tag => <li key={tag.id}>
+          <button type="button" data-tag-id={tag.id} onClick={event => { unroll(event.currentTarget); openTag(tag.id); }}>
+            <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? 0}</small>
           </button>
-        </li>;
-      })}</ul>
-    </div>}
+        </li>)}</ul>}
+        <ul className="search-places">{found.map(place => {
+          const [shown, other] = lang === 'ja' ? [place.jaName ?? place.name, place.name] : [place.name, place.jaName ?? place.name];
+          return <li key={place.id}>
+            <button type="button" data-spot-id={place.id} onClick={event => { unroll(event.currentTarget); openPlace(place.wardId, place.id); }}>
+              {/* A match on the other language's name shows that name too, or the result would look unasked for. */}
+              <span>{shown}{!matches([shown], query) && <span lang={lang === 'ja' ? 'zh-Hant' : 'ja'}>{other}</span>}</span>
+              <small>{t(place.wardId, WARD_NAMES)}・{t(place.typeId, TYPE_NAMES)}</small>
+            </button>
+          </li>;
+        })}</ul>
+      </div>}
+    </div>
   </>;
 }
