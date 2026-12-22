@@ -110,3 +110,4 @@
 - [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）。
 - [0039 核心資料檔由檢查把關，鍵值異動才問使用者](0039-core-data-files-guarded-by-checks.md)：六個核心資料檔可以改，但嚴格驗證、lint、測試要過；新增、刪除、改名鍵值或型別欄位仍要問（取代 0003）。
 - [0040 盤面隨京都的季節變，物件本身不變](0040-a-ward-may-have-a-relief-atlas-per-season.md)：樹種、位置、枝幹與幹的材質四季不變；每季改什麼在 `reliefs/<季>.js`，只下載當季；雪由 `build-reliefs.py` 從形算出（修訂 0035 的「一區一張」）。
+- [0041 季節可以在畫面上切換，不必重新載入](0041-the-visitor-may-change-the-season.md)：換季走 `renderer.js` 的 `prepare`，新盤在背後建好、圖到齊才換，後選的蓋過先選的，載不到就留在原來那一季；快取只有手上這一季（修訂 0040 的「建 renderer 前寫一次」）。

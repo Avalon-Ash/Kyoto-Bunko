@@ -162,11 +162,36 @@
 }
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); background-color:var(--entry-paper); }
-.cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption) { visibility:hidden; }
-.cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:12px; }
+.cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker) { visibility:hidden; }
+.cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:14px; }
 .cabinet-frame .era-range { height:44px; }
 .cabinet-frame .era-panel { bottom:var(--era-bottom); gap:0; }
+.cabinet-frame .era-panel>small, .cabinet-frame .era-scale { font-size:14px; }
+.sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* The season, bottom left, across from the lacquer's age. The one in force is in gold and underlined, as the age modes are. */
+.season-picker {
+  position:absolute; left:18px; bottom:var(--era-bottom); display:flex; flex-wrap:wrap; margin:0; padding:0; border:0;
+  color:var(--entry-muted); font:14px/1.2 var(--title-font); text-shadow:0 0 2px var(--entry-paper),0 0 7px var(--entry-paper);
+}
+.season-picker>p { flex-basis:100%; margin:0; padding:0 8px 2px; letter-spacing:.12em; }
+.season-picker[data-status=changing]>p { color:var(--hira-gold); animation:season-changing 1.6s ease-in-out infinite; }
+.season-picker[data-status=failed]>p { color:var(--entry-seal); }
+@keyframes season-changing { 50% { opacity:.45; } }
+@media (prefers-reduced-motion:reduce) { .season-picker[data-status=changing]>p { animation:none; } }
+.kyoto-app[data-reduced-motion=true] .season-picker[data-status=changing]>p { animation:none; }
+.season-picker label { position:relative; display:grid; place-items:center; min-width:44px; height:44px; cursor:pointer; }
+.season-picker input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.season-picker span { padding:6px 2px; border-bottom:1px solid transparent; font-size:16px; }
+.season-picker label[data-season=today] { padding:0 8px; }
+.season-picker label:hover { color:var(--entry-ink); }
+.season-picker input:checked+span { color:var(--entry-ink); border-bottom-color:var(--hira-gold); }
+.season-picker input:focus-visible+span { outline:2px solid var(--hira-gold); outline-offset:3px; }
 @media (max-width:700px) {
+  /* Beside the age on a phone: today on a line of its own, the four seasons under it. */
+  .season-picker { left:8px; width:min(176px,50vw - 12px); }
+  .season-picker label { min-width:25%; }
+  .season-picker label[data-season=today] { margin-right:50%; }
+  .cabinet-frame .bunko { --era-scale-w:104px; }
   .cabinet-frame { --switch-top:clamp(44px,10vh,100px); }
   .cabinet-frame .track { top:calc(var(--switch-top) + 58px); }
 }

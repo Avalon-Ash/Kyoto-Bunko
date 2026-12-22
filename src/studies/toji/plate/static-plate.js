@@ -13,8 +13,8 @@ import {currentSeason} from './season.js';
 export {pictureLayout};
 // Lazy: each entry resolves to the asset's URL; nothing is requested until a picture is wanted.
 const pictures = import.meta.glob('./static/*.webp', {query: '?url', import: 'default'});
-const keyOf = (ward, night) => {
-  const key = name => `./static/${name}.${night ? 'night' : 'day'}.webp`, seasonal = key(`${ward}-${currentSeason()}`);
+const keyOf = (ward, night, season) => {
+  const key = name => `./static/${name}.${night ? 'night' : 'day'}.webp`, seasonal = key(`${ward}-${season}`);
   return seasonal in pictures ? seasonal : key(ward); // a season without its own pictures shows the ward's
 };
 
@@ -42,7 +42,8 @@ function load(key) {
  * @param {boolean} [night] the light the first frame will have, so the right picture is fetched first
  */
 export function createStaticPlate(canvas, onReady, night = false) {
-  let ward = '', disposed = false;
+  // The season on show, taken up with a cabinet (setWard) and not when it changes, so the picture on show stays until the next is here.
+  let ward = '', season = currentSeason(), disposed = false;
   const asked = new Set();
   const urls = new Map(), settled = new Set(); // key → URL for the decoded pictures; keys that finished loading, found or not
   const want = (key, notify = true) => {
@@ -55,7 +56,7 @@ export function createStaticPlate(canvas, onReady, night = false) {
   };
   /** Lays ward's picture over `target` (the canvas or a neighbour's). Returns false while the picture is still loading. */
   function paint(target, id, dark, zoom = 1, cx = 0, cy = 0) {
-    const url = want(keyOf(id, dark)), width = target.clientWidth, height = target.clientHeight;
+    const url = want(keyOf(id, dark, season)), width = target.clientWidth, height = target.clientHeight;
     if (!url || !width || !height) { target.style.backgroundImage = ''; return false; }
     const l = pictureLayout(width, height, zoom, cx, cy), s = target.style;
     s.backgroundImage = `url("${url}")`; s.backgroundRepeat = 'no-repeat';
@@ -65,13 +66,19 @@ export function createStaticPlate(canvas, onReady, night = false) {
   return {
     kind: 'static',
     /** True until the current cabinet's picture has loaded (or failed to). */
-    loading: () => !settled.has(keyOf(ward, night)),
-    setWard(id) { ward = id; want(keyOf(id, night)); return true; },
+    loading: () => !settled.has(keyOf(ward, night, season)),
+    setWard(id) { ward = id; season = currentSeason(); want(keyOf(id, night, season)); return true; },
     /** The pictures of the next cabinets, so a change finds them ready. */
-    prefetch(ids) { for (const id of ids) want(keyOf(id, night), false); },
+    prefetch(ids) { for (const id of ids) want(keyOf(id, night, season), false); },
+    /** Fetches a cabinet's picture in the season in hand; setWard(id) then shows it at once. Rejects when it does not come. */
+    async prepare(id) {
+      const key = keyOf(id, night, currentSeason()), url = await load(key);
+      if (!url) throw new Error(`No picture: ${key}`);
+      settled.add(key); urls.set(key, url);
+    },
     paint,
     draw(f) {
-      night = f.night; canvas.dataset.renderer = 'static';
+      night = f.night; canvas.dataset.renderer = 'static'; canvas.dataset.season = season ?? '';
       canvas.dataset.picture = paint(canvas, ward, night, f.zoom, f.panX, f.panY) ? ward : '';
     },
     poke: () => '',

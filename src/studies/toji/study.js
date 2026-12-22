@@ -11,8 +11,8 @@ import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
 import {createSound} from './sound.js';
-import {setSeason} from './plate/season.js';
-import {seasonOfMonth,SEASONS} from '../../data/events/seasons';
+import {currentSeason,setSeason} from './plate/season.js';
+import {seasonOfMonth} from '../../data/events/seasons';
 import {tokyoToday} from '../../lib/seasonal-query';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
@@ -23,7 +23,10 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  * The React home drives it through options and the returned controller; the standalone study page wraps it
  * with its own controls (study-chrome.js) through the same controller and onState.
  * @typedef {{language: import('../../types').Lang, night: boolean, paused: boolean, still: boolean, systemReduced: boolean,
- * flat: boolean, failed: boolean, demo: boolean, ground: number, bookState: string, cabinet: typeof CABINETS[number]}} BunkoState
+ * flat: boolean, failed: boolean, demo: boolean, ground: number, bookState: string, cabinet: typeof CABINETS[number],
+ * season: import('../../data/events/seasons').Season|null, seasonStatus: 'idle'|'changing'|'failed'}} BunkoState
+ * season: the visitor's choice, null for the season Kyoto is in today. seasonStatus: 'changing' until its plate is on show; 'failed':
+ * it did not come, and season is again the choice that is on show.
  */
 /**
  * The middle handscroll in the open box, on screen (client px): its axis from the paper's left end to its right end, and the
@@ -33,7 +36,7 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  */
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
- * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean,
+ * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
  * onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
  * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
  * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
@@ -55,6 +58,11 @@ let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,d
 let trails=[];
 let bookState='closed',bookProgress=0,bookTarget=0,bookReadyAt=0,gesture=null,returnFocus=null;
 let cabinet=cabinetFor(options.wardId??DEFAULT_CABINET),switchAnimation=null,updateMesh;
+// The season the visitor chose (null: today's in Kyoto), and the choice on show. They differ while the other season's plate is made ready.
+let seasonChoice=options.season??null,seasonOnShow=seasonChoice,/** @type {BunkoState['seasonStatus']} */seasonStatus='idle';
+const seasonNow=()=>seasonChoice??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null;
+// A plate made ready beside the one on show (renderer.js prepare): a season chosen, a cabinet further along the track, or both.
+let prepare=null,plateReady=false,/** @type {string|null} */goal=null,/** @type {Animation|null} */seasonPass=null;
 if(import.meta.env.DEV)window.__kyotoCabinetIds=CABINETS.map(c=>c.id);
 let dragOffset=0,dragAnimation=null,kick=0;
 // Close-up: current and target zoom/pan; a pinch or pan writes both, the tick eases current toward target.
@@ -182,7 +190,7 @@ function syncTrack(offset=0){
 function syncNight(){root.classList.toggle('night',night);}
 function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h));}
 /** @returns {BunkoState} */
-const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.matches,flat,failed,demo:Boolean(demoStart),ground,bookState,cabinet});
+const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.matches,flat,failed,demo:Boolean(demoStart),ground,bookState,cabinet,season:seasonChoice,seasonStatus});
 const notify=()=>{if(!destroyed)options.onState?.(snapshot());};
 function syncCabinet(){
   const name=cabinet.names[language];
@@ -195,9 +203,68 @@ function syncCabinet(){
   canvas.dataset.ward=cabinet.id;
   syncTrack(dragOffset);
 }
-/** @param {number} direction @param {HTMLElement} [focusTarget] @param {number} [fromOffset] */
-async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(document.activeElement),fromOffset=0){
+/** Makes the chosen season (and the cabinet asked for) ready; tick puts it up once the lid is shut and no hand is on the box. */
+async function makeReady(){
+  plateReady=false;
+  if(!prepare)return;
+  try{if(!await prepare(seasonNow(),goal??undefined)||destroyed)return;}
+  catch(error){
+    if(destroyed)return;
+    console.warn('The plate could not be made ready:',error);
+    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';notify();}
+    if(!goal)return; // a cabinet is opened all the same, built on the spot
+  }
+  plateReady=true;schedule();
+}
+/** @param {import('../../data/events/seasons').Season|null} choice */
+function chooseSeason(choice){
+  if(choice===seasonChoice)return;
+  seasonChoice=choice;seasonStatus='changing';notify();
+  void makeReady();
+}
+/** Straight to any cabinet; its plate is built in steps first, so the page does not stall on it. @param {string} id */
+function goTo(id){
+  if(id===cabinet.id||bookState!=='closed')return;
+  const near=[-1,1].find(direction=>adjacentCabinet(cabinet.id,direction).id===id);
+  if(near){void changeCabinet(near);return;}
+  goal=id;void makeReady();
+}
+/** The plate made ready goes up: another cabinet as a cabinet does, the same one in another season under a veil that is drawn aside. */
+function putUpReady(){
+  plateReady=false;
+  if(goal){void changeCabinet(CABINETS.findIndex(c=>c.id===goal)>CABINETS.indexOf(cabinet)?1:-1,undefined,0,cabinetFor(goal));return;}
+  const veil=lidVeil();
+  updateMesh?.();render?.(performance.now(),false);
+  settleSeason();queueSnapshot();
+  if(!veil)return;
+  canvas.after(veil);
+  const pass=seasonPass=veil.animate([{maskPosition:'100% 0'},{maskPosition:'0% 0'}],{duration:FEEL.seasonPassMs,easing:'ease-in-out',fill:'forwards'});
+  void pass.finished.catch(()=>{}).then(()=>veil.remove());
+}
+/** The plate on show is of the season chosen. */
+function settleSeason(){
+  seasonOnShow=seasonChoice;
+  if(seasonStatus==='changing'){seasonStatus='idle';notify();}
+}
+/** The lid as it is drawn now, to lay over the next one; null when nothing should move. */
+function lidVeil(){
+  seasonPass?.finish();seasonPass=null;
+  if(still()||!render||!projection||typeof canvas.animate!=='function')return null;
+  const veil=document.createElement('canvas'),ctx=veil.getContext('2d');
+  if(!ctx)return null;
+  render(performance.now(),false); // the drawing buffer is only readable in the task that drew it
+  veil.width=canvas.width;veil.height=canvas.height;ctx.drawImage(canvas,0,0);
+  const {backgroundImage,backgroundSize,backgroundPosition,backgroundRepeat}=canvas.style; // the still picture
+  // Only the lid changes; the box and its half-clear shadow would show twice.
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>project(projection,[x*LID_HALF_X,0,z*LID_HALF_Z])).map(([x,y])=>`${(x+1)*50}% ${(1-y)*50}%`);
+  Object.assign(veil.style,{backgroundImage,backgroundSize,backgroundPosition,backgroundRepeat,clipPath:`polygon(${corners})`});
+  veil.className='season-veil';veil.setAttribute('aria-hidden','true');
+  return veil;
+}
+/** @param {number} direction @param {HTMLElement} [focusTarget] @param {number} [fromOffset] @param {typeof CABINETS[number]} [to] the cabinet to change to; without one, the next in that direction */
+async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(document.activeElement),fromOffset=0,to=undefined){
   if(bookState!=='closed')return;
+  goal=null;seasonPass?.finish();
   resetZoom(true);
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;canvas.dataset.dragging='false';syncTrack(0);
   bookState='switching';demoStart=0;trails=[];gesture=null;hover=false;tx=ty=px=py=0;syncBook();
@@ -209,15 +276,16 @@ async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(do
   const distance=options.embedded?Math.max(FEEL.switchFadeMinPx,canvas.clientWidth*FEEL.switchFadeWidthRatio):FEEL.switchFadeStudyPx;
   // On the home the whole track slides and the neighbour arrives as itself; elsewhere the box fades out and in.
   if(ghosts.length&&ghostsStale)snapshotNeighbours();
-  // The neighbours' pictures not ready (a switch soon after the last one): the box fades out and in instead of sliding.
-  const together=Boolean(ghosts.length&&!ghostsStale&&!still()&&render&&typeof canvas.animate==='function');
+  // The neighbours' pictures not ready (a switch soon after the last one), or a cabinet that is no neighbour: the box fades out and in instead of sliding.
+  const together=Boolean(!to&&ghosts.length&&!ghostsStale&&!still()&&render&&typeof canvas.animate==='function');
   if(together){
     const gap=spacing();
     switchAnimation=slide(fromOffset,-direction*gap,FEEL.slideBaseMs+FEEL.slideExtraMs*(1-Math.min(1,Math.abs(fromOffset)/gap)));
     await switchAnimation.finished.catch(()=>{});
   }else await animate([{opacity:1,transform:`translateX(${fromOffset}px)`},{opacity:0,transform:`translateX(${-direction*Math.max(distance,Math.abs(fromOffset))}px)`}]);
   if(destroyed)return;
-  cabinet=adjacentCabinet(cabinet.id,direction);kick=still()?0:direction;options.onWardChange?.(cabinet.id);updateMesh?.();backdrop.setWard(cabinet.id);
+  cabinet=to??adjacentCabinet(cabinet.id,direction);kick=still()?0:direction;options.onWardChange?.(cabinet.id);updateMesh?.();backdrop.setWard(cabinet.id);
+  if(currentSeason()===seasonNow())settleSeason(); // built in the season asked for, ahead of makeReady
   lift=flat?FEEL.liftFlat:still()?FEEL.liftStill:1;
   // Commit the new mesh before its label is revealed, even when a quiet tab defers RAF.
   render?.(performance.now(),false);syncCabinet();schedule();
@@ -269,6 +337,7 @@ function tick(time){
   if(bookProgress===1&&bookState==='opening'){bookState='unrolling';bookReadyAt=time+(still()?0:FEEL.unrollMs);syncBook();}
   if(bookState==='unrolling'&&(time>=bookReadyAt||still()))enterReading();
   if(destroyed)return;
+  if(plateReady&&bookState==='closed'&&!gesture)putUpReady();
   if(bookProgress===0&&bookState==='closing'){bookState='closed';syncBook();cue('close');returnFocus?.focus({preventScroll:true});}
   const target=flat?FEEL.liftFlat:still()?FEEL.liftStill:autoPlaying?FEEL.liftEmbedded+Math.sin(idlePhase*FEEL.idleLiftFreq)*FEEL.idleLiftAmp:(hover||demoStart||bookState==='switching')?1:options.embedded?FEEL.liftEmbedded:FEEL.liftRest;
   const ease=1-Math.exp(-dt/FEEL.lightEaseMs);
@@ -584,24 +653,21 @@ const intersection=new IntersectionObserver(entries=>{visible=entries[0].isInter
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
 function init(settings){
-  // The plates follow Kyoto's own calendar; ?season= shows another.
-  if(typeof location!=='undefined'){
-    const asked=SEASONS.find(s=>s===new URLSearchParams(location.search).get('season'));
-    setSeason(asked??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null);
-  }
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
-  updateMesh=()=>renderer.setMesh(cabinet.id);drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
+  updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
   render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();
+  if(seasonStatus==='changing'||goal)void makeReady(); // asked of the renderer this one replaces
 }
-function failure(error){failed=true;render=null;updateMesh=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
+function failure(error){failed=true;render=null;updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
 // A lost context leaves the still picture; if the browser restores the context, three.js is tried again.
 listen(canvas,'webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(frame);frame=0;dispose?.();try{init({static:true});syncMotion();}catch(error){failure(error);}});
 listen(canvas,'webglcontextrestored',()=>{dispose?.();try{init();syncMotion();}catch(e){failure(e);}});
 listen(window,'pagehide',event=>{cancelAnimationFrame(frame);frame=0;if(!event.persisted)dispose?.();});
 listen(window,'pageshow',event=>{if(event.persisted)schedule();});
+setSeason(seasonNow());
 try{init();}catch(e){failure(e);}
 syncNight();syncLanguage();syncMotion();syncBackdrop();
 return {
@@ -611,14 +677,16 @@ return {
     syncNight();syncMotion();schedule();
   },
   setLanguage(next){if(!destroyed&&next!==language){activity();language=next;syncLanguage();}},
+  setSeason(choice){if(!destroyed)chooseSeason(choice);},
+  goTo(id){if(!destroyed)goTo(id);},
   /** The home and study page buttons use the same switch as gestures and keys. */
   changeCabinet:(direction,focusTarget)=>changeCabinet(direction,focusTarget),
   openBook,closeBook,setFlat,demo,setGround,save,state:snapshot,
   destroy(){
     if(destroyed)return;destroyed=true;
     cancelTap();events.abort();intersection.disconnect();resize.disconnect();clearTimeout(ghostTimer);ghostAnimations.forEach(a=>a.cancel());ghosts.forEach(ghost=>ghost.remove());
-    switchAnimation?.cancel();dragAnimation?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
-    dispose?.();backdrop.destroy();sound.destroy();render=null;updateMesh=null;
+    switchAnimation?.cancel();dragAnimation?.cancel();seasonPass?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
+    dispose?.();backdrop.destroy();sound.destroy();render=null;updateMesh=prepare=null;
   },
 };
 }

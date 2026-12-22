@@ -139,8 +139,10 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
  *   a[i] = (sway, stand, rise, glow)   b[i] = (dx, dz, lift, group number)
  * sway: rotation in the part's own plane about its anchor; stand: 0 lying in the lacquer, 1 fully raised;
  * rise: how awake its gold and relief are; lift: extra height off the lid.
+ * @param {any[]} parts
+ * @param {{stateOf: (id: string) => any} | null} [before] the same ward's life in another season: its pieces go on from the pose they stood in
  */
-export function createLife(parts) {
+export function createLife(parts, before = null) {
   const a = new Float32Array(MAX_PARTS * 4), b = new Float32Array(MAX_PARTS * 4);
   const groups = new Map();
   for (const p of parts) {
@@ -152,7 +154,7 @@ export function createLife(parts) {
     g.radius = Math.max(...g.members.map(p => Math.hypot(p.centre[0] - g.centre[0], p.centre[1] - g.centre[1]) + p.radius * .5));
     g.orders = Math.max(...g.members.map(p => p.order)) + 1;
   }
-  const state = parts.map((p, i) => ({wake: spring(.12), stand: spring(STAND_REST), glow: spring(), dx: spring(), dz: spring(), sway: spring(), lift: spring(), phase: (i * 2.399) % 6.283}));
+  const state = parts.map((p, i) => before?.stateOf(p.id) ?? {wake: spring(.12), stand: spring(STAND_REST), glow: spring(), dx: spring(), dz: spring(), sway: spring(), lift: spring(), phase: (i * 2.399) % 6.283});
   const byId = new Map(parts.map(p => [p.id, p]));
   const motionLinks = [];
   for (const p of parts) {
@@ -285,5 +287,6 @@ export function createLife(parts) {
     a[1] = 0; a[2] = .35 + .65 * body;
     return {a, b, under};
   }
-  return {update, act, a, b, state, groups};
+  const stateOf = id => byId.has(id) ? state[parts.indexOf(byId.get(id))] : undefined;
+  return {update, act, a, b, state, stateOf, groups};
 }

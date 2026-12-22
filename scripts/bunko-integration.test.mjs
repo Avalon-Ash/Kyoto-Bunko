@@ -17,7 +17,7 @@ before(async()=>{
 });
 after(async()=>{await server?.close();});
 
-/** options.layout: the canvas has a 375 x 300 box and the page is visible, so frames run (jsdom has neither); options.image: pictures decode (a stub Image); options.contexts: what getContext returns per type; options.search: location.search. */
+/** options.layout: the canvas has a 375 x 300 box and the page is visible, so frames run (jsdom has neither); options.image: pictures decode (a stub Image; a function says which addresses do); options.contexts: what getContext returns per type; options.search: location.search. */
 function environment(t,reduced=false,options={}){
   const dom=new JSDOM('<!doctype html><html lang="zh-Hant"><head><title>Main site</title></head><body><div class="bunko"></div></body></html>',{url:'http://localhost/'});
   const {window}=dom,root=window.document.querySelector('.bunko');root.innerHTML=stage;
@@ -33,7 +33,7 @@ function environment(t,reduced=false,options={}){
     requestAnimationFrame:callback=>{pendingFrames.set(++frame,callback);return frame;},
     cancelAnimationFrame:id=>pendingFrames.delete(id)};
   if(options.search!==undefined)globals.location={search:options.search};
-  if(options.image)globals.Image=class{set src(value){this._src=value;queueMicrotask(()=>/** @type {{onload?: () => void}} */ (this).onload?.());}get src(){return this._src;}};
+  if(options.image)globals.Image=class{set src(value){this._src=value;const image=/** @type {{onload?: () => void, onerror?: () => void}} */ (this),ok=options.image===true||options.image(value);queueMicrotask(()=>ok?image.onload?.():image.onerror?.());}get src(){return this._src;}};
   const originals=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
   for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
   t.after(()=>{dom.window.close();for(const [key,descriptor] of originals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
@@ -134,7 +134,7 @@ const showing=async(env,canvas,name)=>until(()=>{env.frames();return canvas.styl
 
 test('still picture: laid over the canvas by the camera, follows ward and light, and the lid still opens',async t=>{
   const env=environment(t,false,{layout:true,image:true}),{root}=env,opened=[],canvas=root.querySelector('#scene');
-  const controller=mountBunko(root,{embedded:true,wardId:'W_MINAMI',paused:true,onOpenVolume:id=>opened.push(id)});
+  const controller=mountBunko(root,{embedded:true,wardId:'W_MINAMI',season:'autumn',paused:true,onOpenVolume:id=>opened.push(id)});
   await showing(env,canvas,'W_MINAMI.night');
   const layout=pictureLayout(375,300);
   assert.deepEqual([px(canvas.style.backgroundSize.split(' ')[0]),px(canvas.style.backgroundSize.split(' ')[1]),px(canvas.style.backgroundPosition.split(' ')[0]),px(canvas.style.backgroundPosition.split(' ')[1])].map(v=>Math.round(v*100)),
@@ -158,7 +158,7 @@ test('still picture takes over when three.js cannot start, when the context is l
   // A context that is not WebGL2 makes three.js throw; the cabinet must keep working on the picture.
   let env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}}});
   let canvas=env.root.querySelector('#scene'),opened=[];
-  let controller=mountBunko(env.root,{embedded:true,wardId:'W_KITA',paused:true,onOpenVolume:id=>opened.push(id)});
+  let controller=mountBunko(env.root,{embedded:true,wardId:'W_KITA',season:'autumn',paused:true,onOpenVolume:id=>opened.push(id)});
   await until(()=>canvas.dataset.renderer==='static',20000);
   await showing(env,canvas,'W_KITA.night');
   await controller.changeCabinet(1);
@@ -170,7 +170,7 @@ test('still picture takes over when three.js cannot start, when the context is l
   // A lost context while three.js is still loading: the picture, at once, without asking for a context again.
   env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}}});
   canvas=env.root.querySelector('#scene');
-  controller=mountBunko(env.root,{embedded:true,wardId:'W_SAKYO',paused:true});
+  controller=mountBunko(env.root,{embedded:true,wardId:'W_SAKYO',season:'autumn',paused:true});
   const asked=env.contexts.length;
   canvas.dispatchEvent(new env.window.Event('webglcontextlost',{cancelable:true}));
   assert.equal(canvas.dataset.renderer,'static');assert.equal(env.contexts.length,asked);
@@ -180,13 +180,50 @@ test('still picture takes over when three.js cannot start, when the context is l
 
   // ?plate=static never touches WebGL. The picture is the season's; a season that leaves the ward alone shows the ward's own.
   for(const [season,name] of [['winter','W_FUSHIMI-winter.night'],['summer','W_FUSHIMI.night']]){
-    env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}},search:`?plate=static&season=${season}`});
+    env=environment(t,false,{layout:true,image:true,contexts:{webgl2:{}},search:'?plate=static'});
     canvas=env.root.querySelector('#scene');
-    controller=mountBunko(env.root,{embedded:true,wardId:'W_FUSHIMI',paused:true});
+    controller=mountBunko(env.root,{embedded:true,wardId:'W_FUSHIMI',paused:true,season});
     assert.equal(canvas.dataset.renderer,'static');assert.deepEqual(env.contexts,[]);
     await showing(env,canvas,name);
     controller.destroy();
   }
+});
+
+test('the season: the last one asked for is the one shown, one that does not come leaves the one on show, and the lid goes first',async t=>{
+  const missing=name=>name.includes('W_HIGASHIYAMA-spring');
+  const env=environment(t,false,{layout:true,image:name=>!missing(name),search:'?plate=static'}),{root}=env,canvas=root.querySelector('#scene'),states=[];
+  const controller=mountBunko(root,{embedded:true,wardId:'W_HIGASHIYAMA',paused:true,season:'autumn',onState:state=>states.push(state)});
+  const shows=season=>until(()=>{env.frames();return canvas.dataset.season===season&&controller.state().seasonStatus!=='changing';});
+  await shows('autumn');
+  assert.ok(states.every(state=>state.seasonStatus==='idle'),'the first season is no change');
+
+  controller.setSeason('winter');
+  assert.deepEqual([controller.state().season,controller.state().seasonStatus],['winter','changing'],'says so at once');
+  assert.equal(canvas.dataset.season,'autumn','the picture on show stays until the next one is here');
+  controller.setSeason('summer');controller.setSeason('autumn');controller.setSeason('winter');
+  await shows('winter');
+  assert.ok(canvas.style.backgroundImage.includes('W_HIGASHIYAMA-winter'));
+  for(let i=0;i<20;i++){await settle();env.frames();}
+  assert.equal(canvas.dataset.season,'winter','no earlier choice arrives late');
+
+  controller.setSeason('spring');
+  await until(()=>controller.state().seasonStatus==='failed');
+  env.frames();
+  assert.deepEqual([controller.state().season,canvas.dataset.season],['winter','winter'],'back to the season on show');
+  assert.ok(canvas.style.backgroundImage.includes('W_HIGASHIYAMA-winter'));
+
+  // An open lid is not swapped under the reader's hand.
+  controller.openBook(canvas);controller.setSeason('summer');
+  for(let i=0;i<20;i++){await settle();env.frames();}
+  assert.equal(canvas.dataset.season,'winter');
+  controller.closeBook();
+  await shows('summer');
+
+  // A cabinet far along the track, asked for while a season is on its way: both arrive.
+  controller.setSeason('winter');controller.goTo('W_KITA');
+  await shows('winter');
+  await until(()=>{env.frames();return controller.state().cabinet.id==='W_KITA'&&controller.state().bookState==='closed';});
+  controller.destroy();
 });
 
 test('unmount during a cabinet animation cannot change the next mount or notify the old host',async t=>{

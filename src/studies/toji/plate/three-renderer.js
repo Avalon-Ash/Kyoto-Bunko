@@ -26,6 +26,7 @@ import {
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl} from './reliefs.js';
+import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime} from './room.js';
@@ -522,6 +523,42 @@ void main() {`)
     for (const tex of textures) tex.dispose();
   }
 
+  /** The slot on show. After newSeason the cache may not hold it any more: it stays on show until the next plate takes over, which frees it. */
+  let shown = null;
+  function freeShown() {
+    if (shown && cache.get(shown.entry.ward) !== shown) disposeResources(shown.entry.group, shown.entry.textures);
+    shown = null;
+  }
+
+  /** season.js holds another season: a build under way would mix the two, so the cache keeps nothing but plates of the season in hand. */
+  function newSeason() {
+    pausePrefetch();
+    cancelForeground();
+    for (const [w, slot] of cache) {
+      if (slot === shown) cache.delete(w);
+      else dropSlot(w, slot);
+    }
+    if (shown?.season === currentSeason()) cache.set(shown.entry.ward, shown); // back to the season on show
+  }
+
+  /**
+   * Builds and compiles `ward` in tasks, its pictures loaded, while the plate on show stays; setWard(ward) then puts it up at once.
+   * Resolves early when another cabinet or season took over meanwhile. Rejects when it cannot be built or its atlas does not come.
+   */
+  async function prepare(ward) {
+    pausePrefetch();
+    const slot = slotFor(ward);
+    try {
+      await finishBuildInTasks(slot, measureBuild(ward));
+      if (!slot.entry || disposed || failed) return;
+      warmEntry(slot);
+      await Promise.all([slot.warmed, slot.entry.reliefReady]);
+    } catch (error) {
+      if (cache.get(ward) === slot && slot !== shown) dropSlot(ward, slot);
+      throw error;
+    }
+  }
+
   function dropSlot(ward, slot) {
     cache.delete(ward);
     if (slot.entry) disposeResources(slot.entry.group, slot.entry.textures);
@@ -671,7 +708,7 @@ void main() {`)
   function slotFor(ward) {
     let slot = cache.get(ward);
     if (!slot) {
-      slot = {gen: buildWard(ward), entry: null, warmed: false, buildMs: 0};
+      slot = {gen: buildWard(ward), entry: null, warmed: null, buildMs: 0, season: currentSeason()};
       cache.set(ward, slot);
     }
     return slot;
@@ -702,12 +739,16 @@ void main() {`)
   function activate(slot, started, prefetched) {
     const {entry, buildMs} = slot;
     bind(entry);
+    const before = plate?.ward === entry.ward ? life : null;
+    if (shown !== slot) freeShown();
+    shown = slot;
     current = entry;
     plate = {...entry.plate, frames: 0};
-    life = createLife(entry.plate.parts);
+    life = createLife(entry.plate.parts, before);
     if (compiled && entry.reliefReady) void reliefsReady(entry).then(ok => { if (ok && entry === current) onReady?.(); });
     compileScene();
     canvas.dataset.ward = entry.ward; // data-renderer turns 'three' at the first frame drawn (draw)
+    canvas.dataset.season = slot.season ?? '';
     canvas.dataset.parts = String(entry.stats.parts);
     canvas.dataset.boxVertices = String(entry.stats.boxVertices); canvas.dataset.blank = '';
     canvas.dataset.bakeMs = (performance.now() - started).toFixed(0);
@@ -725,14 +766,15 @@ void main() {`)
     dropSlot(ward, slot);
   }
 
+  /** @returns {import('./ward-build.js').MeasureStep | undefined} */
+  const measureBuild = ward => import.meta.env.DEV ? (step, start, end) => {
+    performance.measure(`toji:ward:${ward}:${step}`, {start, end});
+  } : undefined;
+
   async function buildFirstWard(request, started) {
     const {ward, slot} = request;
-    /** @type {import('./ward-build.js').MeasureStep | undefined} */
-    const measure = import.meta.env.DEV ? (step, start, end) => {
-      performance.measure(`toji:ward:${ward}:${step}`, {start, end});
-    } : undefined;
     try {
-      await finishBuildInTasks(slot, measure);
+      await finishBuildInTasks(slot, measureBuild(ward));
       if (foreground !== request || failed) return;
       return activate(slot, started, false);
     } catch (error) {
@@ -773,9 +815,8 @@ void main() {`)
 
   function warmEntry(slot) {
     if (!slot.entry || slot.warmed) return;
-    slot.warmed = true;
     for (const tex of slot.entry.textures) renderer.initTexture(tex);
-    void Promise.all([compilePrograms(slot.entry.group, scene), slot.entry.reliefReady]).then(([ok]) => {
+    slot.warmed = Promise.all([compilePrograms(slot.entry.group, scene), slot.entry.reliefReady]).then(([ok]) => {
       if (!ok || disposed || failed || !slot.entry) return;
       slot.compiled = true;
       onReady?.(); // its picture can be drawn now (drawNeighbour)
@@ -947,7 +988,7 @@ void main() {`)
 
   built = true;
   return {
-    setWard, prefetch, draw, drawNeighbour, poke, active: () => Boolean(plate),
+    setWard, prefetch, prepare, newSeason, draw, drawNeighbour, poke, active: () => Boolean(plate),
     /** True during the first build and compile, or while a failure waits for the still picture. */
     loading: () => failed || Boolean(foreground || (plate && !compiled)),
     dispose() {
@@ -955,6 +996,7 @@ void main() {`)
       pausePrefetch();
       cancelForeground();
       freePlate();
+      freeShown();
       evict(new Set());
       if (cordMesh) cordMesh.geometry.dispose();
       for (const d of disposables.splice(0)) d.dispose?.();

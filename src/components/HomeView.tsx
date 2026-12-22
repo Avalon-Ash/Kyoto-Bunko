@@ -8,6 +8,7 @@ import { BunkoTools } from './BunkoTools';
 import { CardFontWarmup } from './CardFontWarmup';
 import { MakieIcon } from './MakieIcon';
 import type { MakieMotif } from '../lib/makie-icons';
+import type { Season } from '../data/events/seasons';
 import { NAV_MODES, type NavMode } from '../lib/nav-modes';
 import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 
@@ -23,10 +24,12 @@ interface HomeViewProps {
   onCabinetWardChange: (ward: string) => void;
   cabinetPreferences: BunkoPreferences;
   onCabinetPreferencesChange: (value: BunkoPreferences) => void;
+  season: Season | null;
+  onSeasonChange: (season: Season | null) => void;
   inactive: boolean;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, inactive }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabinetWardChange, cabinetPreferences, onCabinetPreferencesChange, season, onSeasonChange, inactive }) => {
   const { lang, mode, t, toggleLang, openWard, openTag, openSaved, savedIds, tagCounts, totalCount, returnFocusId } = engine;
   const homeRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -51,7 +54,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   const renderMode: Record<NavMode, () => React.JSX.Element> = {
     ward: () => (
       <>
-        <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences}
+        <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences} season={season} onSeasonChange={onSeasonChange}
           onWardChange={onCabinetWardChange} onOpenVolume={openWard} />
         <CardFontWarmup ward={cabinetWard} lang={lang} />
       </>
