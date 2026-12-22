@@ -47,10 +47,17 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
   return <>
     <div className="place-search" role="search">
       <label htmlFor="place-search">{t('search_label')}</label>
-      {/* compositionend may come before or after the last input event (browsers differ): both orders end in setQuery. */}
+      {/* compositionend may come before or after the last input event (browsers differ): both orders end in setQuery.
+          The clear cross can end a composition with no compositionend, so each input event says itself whether it is composing. */}
       <input id="place-search" type="search" value={composing ?? query} placeholder={t('search_hint')} autoComplete="off" enterKeyHint="search"
         onFocus={() => setWanted(true)}
-        onChange={event => { setWanted(true); (composing === null ? setQuery : setComposing)(event.target.value); }}
+        onChange={event => {
+          setWanted(true);
+          const { value } = event.target;
+          if ((event.nativeEvent as InputEvent).isComposing) return setComposing(value);
+          setComposing(null);
+          setQuery(value);
+        }}
         onCompositionStart={event => setComposing(event.currentTarget.value)}
         onCompositionEnd={event => { setComposing(null); setQuery(event.currentTarget.value); }}
         // Results are already there: Enter only puts the phone's keyboard away. 229: an input method's own Enter.
@@ -58,7 +65,8 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
       <p role="status">{count}</p>
       {typed && failed && <p role="alert">{t('search_failed')}</p>}
     </div>
-    {!typed ? children : <div className="search-results">
+    {/* While composing, a press on a result keeps the focus: losing it commits the word and the list changes under the finger. */}
+    {!typed ? children : <div className="search-results" onMouseDown={composing === null ? undefined : event => event.preventDefault()}>
       {tags.length > 0 && <ul className="index-tags" aria-label={t('tag_filter')}>{tags.map(tag => <li key={tag.id}>
         <button type="button" data-tag-id={tag.id} onClick={event => { unroll(event.currentTarget); openTag(tag.id); }}>
           <span>{tag.label[lang]}</span><small>{tagCounts[tag.id] ?? 0}</small>

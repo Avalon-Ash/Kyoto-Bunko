@@ -34,18 +34,37 @@ test('the place search waits for the composition to end', async t => {
   const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
   const fire = event => act(() => { input.dispatchEvent(event); });
   const compose = type => fire(new window.CompositionEvent(type, { bubbles: true }));
-  const type = async value => { setValue.call(input, value); await fire(new window.Event('input', { bubbles: true })); };
+  const type = async (value, isComposing = false) => { setValue.call(input, value); await fire(new window.InputEvent('input', { bubbles: true, isComposing })); };
 
   // Chrome and Safari send the last input before compositionend, Firefox after it.
   for (const inputLast of [false, true]) {
     await type('');
     await compose('compositionstart');
-    await type('ㄑㄧㄥ');
+    await type('ㄑㄧㄥ', true);
     assert.deepEqual([searched, input.value, !!document.querySelector('#index')], ['', 'ㄑㄧㄥ', true]);
     if (inputLast) { setValue.call(input, '清'); await compose('compositionend'); await type('清'); }
-    else { await type('清'); await compose('compositionend'); }
+    else { await type('清', true); await compose('compositionend'); }
     assert.deepEqual([searched, input.value, !!document.querySelector('#index')], ['清', '清', false]);
   }
+
+  // A tap on a result must not end the composition first (the list would change under the finger).
+  const pressResults = async () => {
+    const down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(() => { document.querySelector('.search-results').dispatchEvent(down); });
+    return down.defaultPrevented;
+  };
+  assert.equal(await pressResults(), false);
+  await compose('compositionstart');
+  await type('清てら', true);
+  assert.equal(await pressResults(), true);
+
+  // The clear cross empties the box without any compositionend: the search must not stay stuck.
+  setValue.call(input, '');
+  await fire(new window.Event('input', { bubbles: true }));
+  assert.deepEqual([searched, input.value], ['', '']);
+  await type('cafe');
+  assert.deepEqual([searched, input.value], ['cafe', 'cafe']);
+  await type('清');
 
   // Enter puts the phone's keyboard away, except while it is choosing a composed word.
   const enter = isComposing => fire(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing }));
