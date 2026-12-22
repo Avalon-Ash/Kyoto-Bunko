@@ -5,6 +5,7 @@
   "jomei-mon": {"snow": 4, "roof": ["gold", 0, 1]},
   "sakura-fall": null,
   "tachibana-fall": null,
+  "sakon-sakura": {"sheet": "sakura-kare", "box": [0.543, 0.254, 0.946, 0.946], "h": 85.6, "mats": {"gold": "gold"}, "snow": 1.8},
   "ukon-tachibana": {"snow": 2},
   "court-grass": {"snow": 3},
   "rock-south-west-end": {"snow": 10},

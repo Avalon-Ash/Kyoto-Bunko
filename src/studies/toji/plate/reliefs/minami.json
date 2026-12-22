@@ -9,7 +9,7 @@
   "kondo": {"sheet": "m-temple", "box": [0.484, 0.551, 0.944, 0.912], "h": 100, "rise": 9, "line": false, "hue": 1.5, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer", "red": "lamp"}, "base": 0.7},
   "uguisu": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
   "uguisu-left": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mirror": true, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
-  "plum": {"sheet": "m-small", "box": [0.235, 0.298, 0.407, 0.673], "h": 46, "rise": 3, "line": false, "hue": 2, "mats": {"gold": "gold", "silver": "hyomonSilver", "dark": "lacquer"}},
+  "plum": {"sheet": "ume-ha", "box": [0.614, 0.112, 0.976, 0.839], "h": 46.1, "rise": 3, "line": false, "hue": 2, "mats": {"gold": "gold", "dark": "lacquer"}},
   "grass-1": {"sheet": "m-small", "box": [0.413, 0.408, 0.613, 0.657], "h": 24, "rise": 2, "line": false, "mats": {"silver": "hyomonSilver"}},
   "grass-2": {"sheet": "m-small", "box": [0.619, 0.398, 0.796, 0.657], "h": 24, "rise": 2, "line": false, "mats": {"gold": "gold"}},
   "grass-3": {"sheet": "m-small", "box": [0.813, 0.393, 0.974, 0.657], "h": 24, "rise": 2, "line": false, "hue": 3, "mats": {"silver": "hyomonSilver", "gold": "gold"}},

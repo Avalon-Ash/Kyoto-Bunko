@@ -314,7 +314,7 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
 
 test('a season swaps the pictures and may leave a piece out, but a name no season has is an error', async () => {
   const parts = async season => { setSeason(season); await loadSeason(); return PLATES.W_HIGASHIYAMA().filter(p => p.relief); };
-  const own = await parts(null), ids = list => list.map(p => p.id), leafless = ids(own).filter(id => !id.startsWith('momiji'));
+  const own = await parts(null), ids = list => list.map(p => p.id), leafless = ids(own).filter(id => !/^momiji|fall/.test(id));
   try {
     assert.deepEqual(ids(await parts('autumn')), ids(own), 'a season that does not change the ward draws its own plate');
     for (const season of /** @type {const} */ (['summer', 'winter'])) assert.deepEqual(ids(await parts(season)), leafless, `${season} has no fallen leaves`);

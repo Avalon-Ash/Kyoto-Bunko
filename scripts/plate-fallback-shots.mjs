@@ -4,7 +4,7 @@
 // Usage: node scripts/plate-fallback-shots.mjs [outDir] [themes] [wards] [season]
 //   outDir  default src/studies/toji/plate/static          themes  comma list of day,night (default day,night)
 //   wards   comma list of ward ids (default all eleven)    Needs the dev server on 127.0.0.1:3000 (npm run dev) and Chrome.
-//   season  spring|summer|winter for a ward with an atlas of its own in that season (default: the ward's own plate)
+//   season  spring|summer|winter for a ward that season changes (default: the ward's own plate, which is autumn)
 // Files: <WARD>[-<season>].<theme>.webp. Quality steps down until a file is within BUDGET bytes.
 import {spawnSync} from 'node:child_process';
 import {writeFileSync, mkdirSync, mkdtempSync, rmSync} from 'node:fs';

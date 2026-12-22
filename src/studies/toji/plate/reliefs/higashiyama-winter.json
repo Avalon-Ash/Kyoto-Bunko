@@ -2,9 +2,10 @@
   "yasaka-tower": {"snow": 3, "eaves": true},
   "butai": {"snow": 5, "roof": ["gold", 0, 1], "snowTo": 0.565},
   "maple-a": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}, "h": 99.5},
+  "sakura": {"sheet": "sakura-kare", "box": [0.054, 0.273, 0.44, 0.924], "h": 78.4, "mats": {"silver": "silver"}, "snow": 1.8},
   "maple-c": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}, "h": 83.3},
   "momiji-west": null,
-  "momiji-east": null,
+  "sakura-fall": null,
   "rock-butai-foot": {"snow": 10},
   "rock-east-bank": {"snow": 7}
 }

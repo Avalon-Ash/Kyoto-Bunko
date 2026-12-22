@@ -7,7 +7,7 @@
   "rock-pagoda-bank": {"snow": 13},
   "pagoda": {"snow": 5, "roof": ["gold", 0, 1], "snowTo": 0.88},
   "kondo": {"snow": 5, "roof": ["gold", 0, 1]},
-  "plum": {"snow": 4},
+  "plum": {"sheet": "m-small", "box": [0.235, 0.298, 0.407, 0.673], "h": 46, "mats": {"gold": "gold", "silver": "hyomonSilver", "dark": "lacquer"}, "snow": 2},
   "grass-1": {"snow": 3},
   "grass-2": {"snow": 3},
   "grass-3": {"snow": 3}

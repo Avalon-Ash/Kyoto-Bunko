@@ -4,5 +4,6 @@
   "rock-shore-stone": {"snow": 5},
   "near-leaves": null,
   "west-pine": {"snow": 7},
-  "ridge-pine": {"snow": 7}
+  "ridge-pine": {"snow": 7},
+  "near-maple": {"sheet": "kare", "box": [0.108, 0.541, 0.39, 0.966], "h": 98.1, "mats": {"silver": "silver"}, "snow": 1.8}
 }

@@ -1,7 +1,5 @@
 {
-  "maple-a": {"sheet": "hi-near-haru", "box": [0.05, 0.11, 0.377, 0.634], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
-  "maple-b": {"sheet": "hi-near-haru", "box": [0.354, 0.236, 0.651, 0.637], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
-  "maple-c": {"sheet": "hi-near-haru", "box": [0.65, 0.11, 0.95, 0.634], "mats": {"gold": "gold", "silver": "sakuragai", "red": "hyomonSilver"}, "wood": "gold"},
-  "momiji-west": {"box": [0.045, 0.16, 0.318, 0.445], "h": 40, "mats": {"silver": "sakuragai"}, "hue": null},
-  "momiji-east": {"box": [0.045, 0.16, 0.318, 0.445], "h": 40, "mats": {"silver": "sakuragai"}, "hue": null}
+  "sakura": {"sheet": "sakura-hana", "box": [0.031, 0.241, 0.479, 0.925], "h": 82.4, "mats": {"silver": "silver", "red": "sakuragai"}},
+  "momiji-west": null,
+  "sakura-fall": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 24, "hue": null, "mats": {"silver": "sakuragai"}}
 }
