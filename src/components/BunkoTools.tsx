@@ -27,7 +27,7 @@ export function BunkoTools({ lang, preferences, onChange, onLanguage, savedCount
         <span className="saved-tool-count" aria-hidden="true">{savedCount}</span>
       </button>
     )}
-    <button type="button" className="ui-button icon-button" aria-label={themeLabel} title={themeLabel}
+    <button type="button" className="ui-button icon-button" data-tool="theme" aria-label={themeLabel} title={themeLabel}
       onClick={() => onChange({ ...preferences, night: !preferences.night })}>
       {preferences.night ? <Sun size={18} /> : <Moon size={18} />}
     </button>
@@ -36,7 +36,7 @@ export function BunkoTools({ lang, preferences, onChange, onLanguage, savedCount
       onClick={() => onChange({ ...preferences, paused: !preferences.paused })}>
       {preferences.paused ? <Play size={16} /> : <Pause size={16} />}
     </button>
-    <button type="button" className="ui-button" onClick={onLanguage}
+    <button type="button" className="ui-button" data-tool="language" onClick={onLanguage}
       aria-label={translate('lang_switch_label', lang)}>{translate('lang_switch', lang)}</button>
   </div>;
 }

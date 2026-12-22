@@ -22,8 +22,8 @@ export const README_SHOTS = [
 ];
 /** The page opens in the night theme and Chinese (App.tsx, useKyotoEngine.ts) and keeps neither between visits. */
 const DEFAULT_NIGHT = true, DEFAULT_LANG = 'zh';
-/** BunkoTools.tsx: the theme button first, the language button third. */
-const THEME_BUTTON = `.bunko-tools button:nth-child(1)`, LANG_BUTTON = `.bunko-tools button:nth-child(3)`;
+/** BunkoTools.tsx names its buttons with data-tool. */
+const THEME_BUTTON = `.bunko-tools [data-tool=theme]`, LANG_BUTTON = `.bunko-tools [data-tool=language]`;
 /** DetailView.tsx: the view-switch list button first, the map button second. */
 const VOLUME_LIST_BUTTON = `.view-switch button:nth-child(1)`, VOLUME_MAP_BUTTON = `.view-switch button:nth-child(2)`;
 /** study.js syncCabinet: "#cabinet-context" is "<wardName> · NN / 11" (wardName comes from WARD_NAMES). */
