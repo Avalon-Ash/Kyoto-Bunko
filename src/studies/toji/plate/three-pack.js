@@ -400,7 +400,8 @@ float kyotoReliefCover(){
  *                A dark line is a gap where no powder was laid (kakiwari) and shows the lacquer below.
  *   shishiai     one side slopes away into the ground and both are coated and ground out together (togidashi), so the film stays on where it is low.
  * A material's `stack` (mat.js): grain, a grain's width in plate units; cover, the share the coarse grains hide; fill, how far finer gold fills the
- * gaps between them (1 tsumemaki, 0 bare lacquer); film, how far the piece is shishiai (0 takamaki-e); bare, how far its dark lines show the
+ * gaps between them (1 tsumemaki, 0 bare lacquer); film, how far the piece is shishiai (0 takamaki-e); polish, how far its face is a mirror
+ * of metal once ground (1), or stays satin or white (less); bare, how far its dark lines show the
  * lacquer (white things, sand and snow, stay pale). Here, what follows from the form:
  *   level, wide  mips of the atlas read as the height round a point, near and far (3 is 8 texels, 2.3 plate units)
  *   edge, wideEdge  the difference from it, in plate units, at which a point is a ridge or a hollow
@@ -422,7 +423,7 @@ export const STACK = {level: STACK_LEVEL, wide: 5.2, wideEdge: 1.6, edge: .5, fi
 export const RELIEF_STACK_GLSL = `
 const vec3 K_BODY=vec3(.045,.022,.012); // the lacquer a piece is raised in, seen where no powder lies
 uniform vec4 uStack; // grain, cover, fill, film
-uniform float uStackBare;
+uniform vec2 uStackFinish; // bare, polish
 float kyotoReliefLevel(vec2 uv,float mip){ // the height round this point, smoothed; the lid beside the piece counts as height 0, so an outline is a ridge
   vec2 e=exp2(mip-.6)/vec2(textureSize(uRelief,0)); float sum=0.;
   for(int i=0;i<4;i++) sum+=textureLod(uRelief,uv+e*vec2(i<2?-1.:1.,i%2==0?-1.:1.)+vec2(0.,2./3.),mip).r;
@@ -440,7 +441,7 @@ vec3 kyotoStack(float groove){
 vec2 kyotoStackLines(float line,float groove){
   vec2 size=vec2(textureSize(uRelief,0)); float shrink=smoothstep(1.2,3.,max(length(dFdx(vReliefUv)*size),length(dFdy(vReliefUv)*size)));
   float drawn=mix(smoothstep(.06,.42,line),min(line*1.4,1.),shrink);
-  return vec2(drawn,mix(smoothstep(.16,.55,groove),groove*.9,shrink)*(1.-drawn)*uStackBare);
+  return vec2(drawn,mix(smoothstep(.16,.55,groove),groove*.9,shrink)*(1.-drawn)*uStackFinish.x);
 }
 // Round powder: xy the slope of the grain at this point, z whether there is one, w its own tone.
 vec4 kyotoGrains(vec2 p,float cover){

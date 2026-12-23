@@ -68,7 +68,7 @@ def main(name, folder, spp=256):
     ward, _, season = name.partition('-')
     site = json.loads(subprocess.run(['node', str(ROOT / 'scripts/relief-places.mjs'), f'W_{ward.upper()}', *([season] if season else [])], capture_output=True, text=True, check=True).stdout)
     LIGHT_MAX, LID_TEXEL = site['light']['max'], site['light']['lidTexel']
-    B, sheets, tmp = baker(), {}, ROOT / '.shots/bake'
+    B, sheets, tmp = baker(), {}, ROOT / '.shots/bake' / name
     tmp.mkdir(parents=True, exist_ok=True)
     read = lambda n: json.loads((RELIEFS / f'{n}.json').read_text('utf8'))
     specs = read(ward)
