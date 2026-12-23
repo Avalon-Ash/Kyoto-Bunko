@@ -433,8 +433,9 @@ vec2 kyotoStackLines(float line,float groove){
 }
 // Round powder: xy the slope of the grain at this point, z whether there is one, w its own tone.
 vec4 kyotoGrains(vec2 p,float cover){
-  vec2 g=p/uStack.x,id=floor(g),f=g-id,best=vec2(0.),own=vec2(0.); float near=9.;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)),h=kyotoHash2(id+o),r=o+.15+.7*h-f; float d=dot(r,r); if(d<near){near=d;best=r;own=kyotoHash2(id+o+7.7);} }
+  // The four cells round the point are enough: a grain in any other is .65 of a cell away or more, past its own edge (.66). Fewer turns, quicker compile.
+  vec2 g=p/uStack.x-.5,id=floor(g),f=g-id+.5,best=vec2(0.),own=vec2(0.); float near=9.;
+  for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1),float(i>>1)),h=kyotoHash2(id+o),r=o+.15+.7*h-f; float d=dot(r,r); if(d<near){near=d;best=r;own=kyotoHash2(id+o+7.7);} }
   float d=sqrt(near),shut=smoothstep(.9,1.,cover); // powder laid close enough has no gaps, and is ground flat
   return vec4(-best*2.*(1.-shut),mix(step(own.x,cover)*(1.-smoothstep(.5,.66,d)),1.,shut),mix(own.y,.5,shut));
 }
@@ -444,9 +445,9 @@ vec4 kyotoFoil(vec2 p,out vec2 tilt){
   vec2 toUv=vec2(length(vec2(ux.x,uy.x)),length(vec2(ux.y,uy.y)))/max(vec2(length(vec2(px.x,py.x)),length(vec2(px.y,py.y))),1e-5);
   tilt=vec2(0.); vec4 hit=vec4(0.); vec2 at=p;
   if(vReliefKiri<=0.||vReliefChannel<.5)return hit; // foliage and other gold carry none
-  vec2 g=floor(p/${glslFloat(KIRI.group)}); float aa=max(uPx,.05)*.6;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-    vec2 id=g+vec2(float(i),float(j)); if(kyotoHash(id+4.7)>vReliefKiri)continue;
+  vec2 g=floor(p/${glslFloat(KIRI.group)}-.5); float aa=max(uPx,.05)*.6; // four cells: a group in any other has its middle .7 of a cell away or more, past its reach
+  for(int i=0;i<4;i++){
+    vec2 id=g+vec2(float(i&1),float(i>>1)); if(kyotoHash(id+4.7)>vReliefKiri)continue;
     vec2 c=(id+.2+.6*kyotoHash2(id))*${glslFloat(KIRI.group)}; float a=(kyotoHash(id+2.2)-.5)*1.1; mat2 turn=mat2(cos(a),-sin(a),sin(a),cos(a));
     vec2 n=vec2(2.+floor(kyotoHash(id+9.1)*2.99),2.+floor(kyotoHash(id+5.3)*1.99)),s=turn*(p-c)/${glslFloat(KIRI.pitch)}+n*.5,k=floor(s);
     if(k.x<0.||k.y<0.||k.x>=n.x||k.y>=n.y)continue;
