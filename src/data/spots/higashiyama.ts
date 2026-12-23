@@ -96,7 +96,6 @@ export const HIGASHIYAMA_SCHEMA: SpotSchema[] = [
   { id: 'HY-073', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '老舖', '豆腐'] },
 
 
-  { id: 'HY-076', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '涮涮鍋'] },
   { id: 'HY-077', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '壽喜燒'], reservationRequired: true },
   { id: 'HY-079', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '蕎麥', '老舖'] },
   { id: 'HY-081', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['洋菓子', '名物'] },
