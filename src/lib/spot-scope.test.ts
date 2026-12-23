@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { WARD_KEYS } from '../data/wards';
 import { TYPES } from '../data/types';
 import { TAG_REGISTRY } from '../data/tags';
-import { ALL_TYPES, countTypes, filterSpots, inScope, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type ScopedSpot, type SpotScope } from './spot-scope';
+import { ALL_TYPES, countTypes, filterSpots, inScope, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type ScopedSpot, type SpotScope, countWards } from './spot-scope';
 import { WARD_KEY_LIST } from './ward-keys';
 import type { WardKey } from '../types';
 
@@ -83,4 +83,15 @@ test('a saved volume holds only its saved IDs, loads no wards when empty, and pr
   assert.equal(matched.length, pick.length);
   assert.deepEqual(ids(orderSavedSpots(matched, savedOrder)), savedOrder);
   assert.equal(countTypes(all, scope)[ALL_TYPES], pick.length);
+});
+
+test('countWards lists only the wards the saved itinerary reaches, in the cabinet order, with counts', () => {
+  const spots = [
+    { id: 'a', wardId: 'W_FUSHIMI', typeId: 'T_TEMPLE' },
+    { id: 'b', wardId: 'W_HIGASHIYAMA', typeId: 'T_TEMPLE' },
+    { id: 'c', wardId: 'W_HIGASHIYAMA', typeId: 'T_FOOD' },
+    { id: 'd', wardId: 'W_KITA', typeId: 'T_FOOD' },
+  ];
+  assert.deepEqual(countWards(spots, { kind: 'saved', ids: ['a', 'b', 'c'] }), [['W_HIGASHIYAMA', 2], ['W_FUSHIMI', 1]]);
+  assert.deepEqual(countWards(spots, { kind: 'saved', ids: [] }), []);
 });

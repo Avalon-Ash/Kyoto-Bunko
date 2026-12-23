@@ -13,6 +13,7 @@
  * - scope         : 開著的卷（`SpotScope`：一個區、全京都的一個標籤，或本機收藏「栞」；null 表示在首頁）。ADR 0032、0038
  * - origin        : 從卷內開啟另一卷（如區卷／栞點卡片標籤，或從卷內開栞）時，記下來源卷與篩選，「歸、」回到它
  * - savedIds      : 本機收藏的景點 ID 順序（讀寫委派給 src/lib/saved-spots.ts，ADR 0038）
+ * - activeWard    : 栞裡的行政區 Tab（null 表示全部）；收藏不到兩區時不生效。只記在瀏覽紀錄，不寫進網址
  * - activeType    : 卷裡的類型 Tab（ALL_TYPES 或具體 typeId）
  * - activeTag     : 卷裡的標籤 Tab（null 表示未篩選）；只管篩選，不決定範圍
  * - loaded        : 已載入的景點與它們來自哪幾區（區卷載一區，標籤卷載十一區；已載入的不重載）
@@ -49,7 +50,7 @@ import { Lang, FlatSpot, WardKey } from '../types';
 import { loadSpotsByWard, loadAllSchemasSync, getTagCounts, getWardStats } from '../data/index';
 import { isWardKey } from '../lib/ward-keys';
 import { DEFAULT_NAV_MODE, type NavMode } from '../lib/nav-modes';
-import { ALL_TYPES, countTypes, filterSpots, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
+import { ALL_TYPES, countTypes, countWards, filterSpots, inScope, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
 import { loadSavedSpots, moveSavedSpot, saveSavedSpots, toggleSavedSpot } from '../lib/saved-spots';
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
@@ -82,7 +83,7 @@ export interface ChipRef { spotId: string; tagId: string }
 interface Origin { scope: Volume; type: string; tag: string | null; chip: ChipRef | null }
 interface Loaded { lang: Lang; wards: readonly WardKey[]; spots: FlatSpot[] }
 /** What a history entry keeps besides its address. from: the card that led here (a tag on it, an event's venue, a search result); it leads the list. */
-interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; chip: ChipRef | null; from: string | null; focus: string | null; mode: NavMode; almanac?: AlmanacView; query?: string }
+interface Place { scope: Volume | null; origin: Origin | null; type: string; tag: string | null; ward?: WardKey | null; chip: ChipRef | null; from: string | null; focus: string | null; mode: NavMode; almanac?: AlmanacView; query?: string }
 /** behind: the entry before this one is ours, so 「歸、」 is the browser's Back. */
 interface Entry { behind?: boolean; place?: Place }
 
@@ -105,6 +106,7 @@ export function useKyotoEngine() {
   const [origin, setOrigin] = useState<Origin | null>(start.place.origin);
   const [activeType, setActiveType] = useState<string>(start.place.type);
   const [activeTag, setActiveTag] = useState<string | null>(start.place.tag);
+  const [chosenWard, setChosenWard] = useState<WardKey | null>(start.place.ward ?? null);
   const [cabinetWard, setCabinetWard] = useState<string>(start.address.ward ?? DEFAULT_CABINET);
   // null: the season Kyoto is in today (docs/adr/0041).
   const [season, setSeason] = useState(start.address.season);
@@ -157,6 +159,7 @@ export function useKyotoEngine() {
     setOrigin(null);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
+    setChosenWard(null);
     setQuery('');
     setMode(newMode);
   };
@@ -178,31 +181,45 @@ export function useKyotoEngine() {
     });
   }, []);
 
+  // Only 栞 has a ward tab. A choice that no longer holds (the last place in it unsaved, or one ward left) is all wards.
+  const wardCounts = useMemo(() => scope?.kind === 'saved' ? countWards(loadedSpots, scope) : [], [loadedSpots, scope]);
+  const activeWard = isLoading || (wardCounts.length > 1 && wardCounts.some(([id]) => id === chosenWard)) ? chosenWard : null;
+  const wardSpots = useMemo(
+    () => activeWard ? loadedSpots.filter(spot => inScope(spot, { kind: 'ward', id: activeWard })) : loadedSpots,
+    [loadedSpots, activeWard]
+  );
+  /** The ward tab sits above the type and tag tabs: choosing one starts those afresh. */
+  const chooseWard = useCallback((ward: WardKey | null) => {
+    setChosenWard(ward);
+    setActiveType(ALL_TYPES);
+    setActiveTag(null);
+  }, []);
+
   const typeCounts = useMemo(() => {
     // Keep the last counts only while the next place is loading, so tabs do not flash to zero.
     if (isLoading) return previousTypeCounts.current;
     if (!scope) return {};
-    const counts = countTypes(loadedSpots, scope);
+    const counts = countTypes(wardSpots, scope);
     if (Object.keys(counts).length > 0) previousTypeCounts.current = counts;
     return counts;
-  }, [loadedSpots, isLoading, scope]);
+  }, [wardSpots, isLoading, scope]);
 
   const filteredSpots = useMemo(() => {
     if (!scope) return [];
-    const matched = filterSpots(loadedSpots, scope, activeType, activeTag);
+    const matched = filterSpots(wardSpots, scope, activeType, activeTag);
     // The saved itinerary keeps the reader's own order.
     if (scope.kind === 'saved') return orderSavedSpots(matched, scope.ids);
     const onTheLid = scope.kind === 'ward' ? MAKIE_LANDMARKS.find(item => item.wardId === scope.id)?.spotId : undefined;
     return readingOrder(sortSpots(matched, lang), [cameFrom ?? undefined, onTheLid]);
-  }, [scope, activeType, activeTag, lang, loadedSpots, cameFrom]);
+  }, [scope, activeType, activeTag, lang, wardSpots, cameFrom]);
 
-  const localTags = useMemo(() => scope ? tagsInScope(loadedSpots, scope, activeType) : [], [loadedSpots, scope, activeType]);
+  const localTags = useMemo(() => scope ? tagsInScope(wardSpots, scope, activeType) : [], [wardSpots, scope, activeType]);
 
   const tagCounts = useMemo<Record<string, number>>(() => getTagCounts(), []);
 
   // Navigation callbacks read the open volume through a ref so card handlers stay referentially stable.
   const view = useRef<Place>(start.place);
-  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, chip: returnChip, from: cameFrom, focus: returnFocusId, mode, almanac, query };
+  view.current = { scope: rawScope, origin, type: activeType, tag: activeTag, ward: chosenWard, chip: returnChip, from: cameFrom, focus: returnFocusId, mode, almanac, query };
 
   // The current history entry mirrors the state, so a reload and a way back through history show it again.
   // Replacing only: entries are added where the reader opens a volume.
@@ -211,7 +228,7 @@ export function useKyotoEngine() {
     const ward = cabinetWard === DEFAULT_CABINET ? null : cabinetWard as WardKey;
     const { pathname, search, hash } = window.location;
     window.history.replaceState(entry, '', pathname + writeAddress(search, { ward, volume: rawScope, lang, season }) + hash);
-  }, [rawScope, origin, activeType, activeTag, returnChip, cameFrom, returnFocusId, mode, almanac, query, cabinetWard, lang, season]);
+  }, [rawScope, origin, activeType, activeTag, chosenWard, returnChip, cameFrom, returnFocusId, mode, almanac, query, cabinetWard, lang, season]);
 
   /** One history entry for a volume about to open; `left` is what coming back to this one restores. */
   const addEntry = useCallback((left: Partial<Place>) => {
@@ -230,6 +247,7 @@ export function useKyotoEngine() {
       setOrigin(place.origin);
       setActiveType(place.type);
       setActiveTag(place.tag);
+      setChosenWard(place.ward ?? null);
       setReturnChip(place.chip);
       setCameFrom(place.from);
       setReturnFocusId(place.focus);
@@ -246,6 +264,7 @@ export function useKyotoEngine() {
     setRawScope(next);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
+    setChosenWard(null);
     setReturnChip(null);
     setCameFrom(from);
   }, []);
@@ -290,6 +309,7 @@ export function useKyotoEngine() {
     setRawScope(null);
     setActiveType(ALL_TYPES);
     setActiveTag(null);
+    setChosenWard(null);
   }, []);
 
   /** Opens the saved itinerary volume ("栞"), or returns if it is already open. */
@@ -340,6 +360,9 @@ export function useKyotoEngine() {
     typeCounts,
     activeTag,
     setActiveTag,
+    activeWard,
+    wardCounts,
+    chooseWard,
     localTags,
     tagCounts,
     returnFocusId,

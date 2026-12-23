@@ -70,6 +70,14 @@ export function countTypes(spots: readonly ScopedSpot[], scope: SpotScope): Reco
   return counts;
 }
 
+/** The wards the in-scope spots are in, in the cabinet's order, each with how many. */
+export function countWards(spots: readonly ScopedSpot[], scope: SpotScope): [WardKey, number][] {
+  const base = spots.filter(spot => inScope(spot, scope));
+  return WARD_KEY_LIST
+    .map((id): [WardKey, number] => [id, base.filter(spot => inScope(spot, { kind: 'ward', id })).length])
+    .filter(([, count]) => count > 0);
+}
+
 /** The tags the in-scope spots of the chosen type carry, in first-seen order; a tag volume leaves out its own tag. */
 export function tagsInScope(spots: readonly ScopedSpot[], scope: SpotScope, type: string): string[] {
   const tags = new Set<string>();
