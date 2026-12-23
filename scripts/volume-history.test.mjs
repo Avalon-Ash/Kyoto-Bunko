@@ -85,6 +85,25 @@ test('volumes are history entries', async t => {
   await run(() => engine.openTag('喫茶'));
   await traverse(() => engine.goBack());
   assert.deepEqual([open(), engine.mode, engine.returnFocusId], [null, 'tag', '喫茶']);
+  // A search result opens its ward with that card leading; Back shows the same words again (not written in the address).
+  await run(() => engine.setQuery('稻荷'));
+  const searching = window.history.length;
+  // (one entry, which takes the place of the tag volume's still ahead: the length does not change)
+  await run(() => engine.openWard('W_FUSHIMI', { spotId: 'FS-009', focus: 'FS-009' }));
+  await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+  assert.deepEqual([open(), engine.filteredSpots[0]?.id, window.history.length], ['W_FUSHIMI', 'FS-009', searching]);
+  await traverse(() => engine.goBack());
+  assert.deepEqual([open(), engine.mode, engine.query, engine.returnFocusId], [null, 'tag', '稻荷', 'FS-009']);
+  assert.doesNotMatch(query(), /稻荷/);
+  // Words changed or cleared after coming back replace the entry's, so a reload does not bring the old ones.
+  for (const words of ['清水', '']) {
+    const length = window.history.length;
+    await run(() => engine.setQuery(words));
+    await act(() => root.unmount());
+    await mount();
+    assert.deepEqual([engine.query, engine.mode, window.history.length], [words, 'tag', length]);
+    assert.doesNotMatch(query(), /清水/);
+  }
   await run(() => engine.openSaved());
   assert.match(query(), /volume=saved/);
   const depth = window.history.length;
