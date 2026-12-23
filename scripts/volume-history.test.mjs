@@ -95,6 +95,22 @@ test('volumes are history entries', async t => {
   await traverse(() => engine.goBack());
   assert.equal(open(), 'W_KITA');
 
+  // An almanac venue: its card leads the volume, through a reload, and the way back keeps the reader's season and event.
+  await traverse(() => engine.goBack());
+  await run(() => engine.switchMode('seasonal'));
+  await run(() => engine.setAlmanac({ browse: 'autumn', range: null }));
+  await run(() => engine.openWard('W_KITA', { spotId: 'KT-015', focus: 'EV-012/KT-015' }));
+  await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+  assert.equal(engine.filteredSpots[0]?.id, 'KT-015');
+  await act(() => root.unmount());
+  await mount();
+  await act(() => new Promise(resolve => setTimeout(resolve, 500)));
+  assert.equal(engine.filteredSpots[0]?.id, 'KT-015');
+  await traverse(() => engine.goBack());
+  assert.deepEqual([open(), engine.mode, engine.almanac.browse, engine.returnFocusId], [null, 'seasonal', 'autumn', 'EV-012/KT-015']);
+  await run(() => engine.switchMode('ward'));
+  assert.deepEqual([engine.almanac.browse, engine.returnFocusId], ['year', null]);
+
   // Opened from an address: 「歸、」 closes onto the box without leaving.
   await act(() => root.unmount());
   window.history.pushState(null, '', '?volume=W_SAKYO&season=spring&lang=ja');
