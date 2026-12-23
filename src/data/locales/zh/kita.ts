@@ -60,5 +60,5 @@ export const KITA_ZH: Record<string, SpotLocale> = {
   'KT-078': { name: "STARDUST", desc: "隱身於京町家內的純素咖啡選物空間。極具宗教感的留白美學與精緻甜點，為旅人提供洗滌心靈的靜謐時刻。", tags: "喫茶 隱密 打卡" },
   'KT-079': { name: "FUGLEN KYOTO", desc: "來自挪威奧斯陸。位於紫竹的復古空間，在經典拿鐵中品味北歐的極簡生活美學。", tags: "喫茶 現代 打卡" },
   'KT-080': { name: "北山站", desc: "地鐵烏丸線車站，京都府立植物園位於車站南側。", tags: "地鐵" },
-  'KT-081': { name: "Roastery DAUGHTER / Antiques SON", desc: "WIFE&HUSBAND 的烘豆所，2026 年 6 月搬到北大路站附近。一樓烘豆、賣豆，也能喝咖啡，二樓是古物店。", tags: "喫茶 購物 打卡" },
+  'KT-081': { name: "Roastery DAUGHTER", desc: "WIFE&HUSBAND 的烘豆所，2026 年 6 月搬到北大路站附近。一樓烘豆、賣豆，也能喝咖啡，二樓是古物店 Antiques SON。", tags: "喫茶 購物 打卡" },
 };

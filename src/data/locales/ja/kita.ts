@@ -61,5 +61,5 @@ export const KITA_JA: Record<string, SpotLocale> = {
   'KT-078': { name: "STARDUST", desc: "築100年以上の町家を改装したヴィーガンカフェ。静寂に包まれた空間で、厳選された茶葉と体に優しいお菓子を楽しめる究極の隠れ家。", tags: "喫茶 穴場 映え" },
   'KT-079': { name: "FUGLEN KYOTO", desc: "ノルウェー・オスロ発。紫竹のミッドセンチュリーな空間で、果実味溢れる北欧スタイルのコーヒーを堪能。", tags: "食事 喫茶 近代 映え" },
   'KT-080': { name: "北山駅", desc: "地下鉄烏丸線の駅。京都府立植物園は駅の南側にある。", tags: "地下鉄" },
-  'KT-081': { name: "Roastery DAUGHTER / Antiques SON", desc: "WIFE&HUSBANDの焙煎所。2026年6月に北大路駅近くへ移転。1階で豆を焙煎・販売し、コーヒーも飲める。2階は古道具店。", tags: "喫茶 ショッピング 映え" },
+  'KT-081': { name: "Roastery DAUGHTER", desc: "WIFE&HUSBANDの焙煎所。2026年6月に北大路駅近くへ移転。1階で豆を焙煎・販売し、コーヒーも飲める。2階は古道具店Antiques SON。", tags: "喫茶 ショッピング 映え" },
 };
