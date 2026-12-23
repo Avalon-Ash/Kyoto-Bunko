@@ -1,5 +1,5 @@
 {
-  "sakura": {"sheet": "sakura-hana", "box": [0.031, 0.241, 0.479, 0.925], "h": 82.4, "mats": {"silver": "silver", "red": "sakuragai"}},
+  "sakura": {"sheet": "sakura-hana", "box": [0.031, 0.241, 0.479, 0.925], "h": 82.4, "mats": {"silver": "silver", "red": "sakuragai"}, "kiri": 0.6},
   "momiji-west": null,
   "sakura-fall": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 24, "hue": null, "mats": {"silver": "sakuragai"}}
 }

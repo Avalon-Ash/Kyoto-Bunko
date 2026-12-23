@@ -6,7 +6,7 @@
   "goeido-lantern-west": {"snow": 4, "eaves": true},
   "ginkgo-fall": null,
   "ginkgo-fall-east": null,
-  "great-ginkgo": {"sheet": "kare", "box": [0.092, 0.044, 0.411, 0.478], "h": 128.4, "mats": {"silver": "silver"}, "snow": 1.8, "close": null},
+  "great-ginkgo": {"sheet": "kare", "box": [0.092, 0.044, 0.411, 0.478], "h": 128.4, "mats": {"silver": "silver"}, "snow": 1.8, "close": null, "kiri": 0.6},
   "east-pine": {"snow": 7},
   "rock-ginkgo-stone": {"snow": 7},
   "rock-east-stone": {"snow": 6}

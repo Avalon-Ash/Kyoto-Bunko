@@ -270,7 +270,7 @@ def piece(folder, name, spec, sheets):
         solid, low = solid[:, ::-1], low[:, ::-1]
     foot = np.nonzero(solid[-max(2, round(th * .02)):].max(0) > .5)[0]
     meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
-            'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {})}
+            'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {}), **({'kiri': spec['kiri']} if 'kiri' in spec else {})}
     cuts = [0, *spec.get('bands', []), 1]
     for a, b in zip(cuts, cuts[1:]):
         band = solid.copy()

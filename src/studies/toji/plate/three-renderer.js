@@ -15,7 +15,7 @@ import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
-import {MESH_COAT} from './mat.js';
+import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
 import {
@@ -40,6 +40,9 @@ const COAT_ON = Number.isFinite(COAT_PARAM) && COAT_PARAM > 0 ? Math.min(1, COAT
 const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
+/** Cut foil laid on a built-up piece is the plate's own kirikane and kirigin (mat.js). */
+const foilGlsl = (name, mat) => { const {r, g, b} = new THREE.Color(lookOf(mat).mesh.color); return `const vec3 ${name}=vec3(${[r, g, b].map(v => v.toFixed(4)).join(',')});\n`; };
+const FOIL_GLSL = foilGlsl('K_FOIL_GOLD', MAT.kirikane) + foilGlsl('K_FOIL_SILVER', MAT.kirigin);
 /** The lacquer on a built-up piece (kyotoStack): what fixes the powder of takamaki-e, a pale coat; over a shishiai slope, the ground's own amber. */
 const STACK_COAT = `
 {
@@ -263,7 +266,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}${stack ? RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
@@ -281,14 +284,20 @@ float kyotoDull = max(kyotoLay.y, uStack.w * (1. - kyotoLay.x)); // where the ch
 vec2 kyotoLines = kyotoStackLines(kyotoLine, kyotoGroove);
 float kyotoDrawn = kyotoLines.x, kyotoBare = kyotoLines.y;
 float kyotoGold = mix(mix(mix(uStack.z, 1., kyotoCover), mix(uStack.z, 1., kyotoGrain.z), kyotoSeen) * (1. - kyotoBare), 1., kyotoDrawn);
+vec2 kyotoFoilTilt; vec4 kyotoCut = kyotoFoil(vRest, kyotoFoilTilt);
+vec3 kyotoFoilN = normalize(mix(kyotoFormN, normalize(vNormal), .5) + kyotoFoilTilt.x * vTreeTanX + kyotoFoilTilt.y * vTreeTanZ);
 kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (.25 + .75 * kyotoDull) * (1. - kyotoDrawn));
 vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
 kyotoMetal = mix(kyotoMetal, mix(kyotoMetal, vec3(max(kyotoMetal.r, max(kyotoMetal.g, kyotoMetal.b))), .22) * 1.5, ${STACK.pale.toFixed(3)} * kyotoDrawn);
 diffuseColor.rgb = mix(K_BODY, kyotoMetal, kyotoGold);
-kyotoLay.z *= 1. - kyotoDrawn;` : 'diffuseColor.rgb *= 1. - kyotoGroove * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
+kyotoGold *= 1. - .85 * kyotoCut.y;
+diffuseColor.rgb = mix(diffuseColor.rgb, K_BODY, .85 * kyotoCut.y);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(K_FOIL_GOLD, K_FOIL_SILVER, kyotoCut.z) * (.88 + .24 * kyotoCut.w), kyotoCut.x);
+kyotoFormN = normalize(mix(kyotoFormN, kyotoFoilN, kyotoCut.x));
+kyotoLay.z *= (1. - kyotoDrawn) * (1. - kyotoCut.x);` : 'diffuseColor.rgb *= 1. - kyotoGroove * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
-        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor *= kyotoGold;' : ''}`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor = mix(metalnessFactor * kyotoGold, .95, kyotoCut.x);\nroughnessFactor = mix(roughnessFactor, .24, kyotoCut.x);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
