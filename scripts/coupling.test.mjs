@@ -160,3 +160,11 @@ test('coupling #6: each coat and density literal round-trips to its source value
     for (const [i, v] of edgeValues.entries()) assert.equal(Number(match[i + 1]), v, name + ' edge component ' + i);
   }
 });
+
+// A browser builds one GPU program for gradients of up to four stops and another for more. The strips' fade needs the second (its
+// stops start and end inside the strip, so the browser adds two), and only the foil's mask in VolumePaintWarmup builds it early.
+test('the foil mask still warms the GPU program the volume needs at its first opening', () => {
+  const css = code(read('src/bunko-ui.css')), rule = /\.volume-foil \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  const stops = /mask-image:linear-gradient\(var\(--foil-direction\),(.*)\);/.exec(rule)?.[1].split(/,(?![^(]*\))/) ?? [];
+  assert.ok(stops.length > 4, `${stops.length} stops`);
+});

@@ -57,6 +57,8 @@
   position:relative; z-index:6; overflow:visible; pointer-events:none;
   filter:drop-shadow(0 3px 3px var(--entry-shadow));
 }
+/* Lines sinking under the roller fade into the paper instead of being sliced; the map has no lines to fade. */
+.detail-content:not(.is-map)+.scroll-roller::before { content:""; position:absolute; inset:auto calc(var(--volume-edge) - var(--roller-margin)) 100%; height:calc(var(--roller-diameter) * 1px); background:linear-gradient(transparent,var(--volume-paper)); }
 .roller-paper {
   position:absolute; inset:0 calc(var(--volume-edge) - var(--roller-margin));
   transform:scaleY(var(--roller-scale)); border-radius:3px;
@@ -71,7 +73,7 @@
 .roller-end::before { inset:34% 0; }
 .roller-end::after { inset:6% 0 6% 32%; box-shadow:inset 0 0 0 1px var(--volume-gold-shade); }
 .roller-end:last-child { left:auto; right:0; transform:scale(-1,var(--roller-scale)); }
-.volume-note { grid-column:1/-1; margin:22px 0 0; font-size:11px; line-height:1.8; letter-spacing:.03em; color:var(--entry-muted); }
+.volume-note { grid-column:1/-1; margin:22px 0 0; font-size:14px; line-height:1.8; letter-spacing:.03em; color:var(--entry-muted); }
 .ui-status { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; min-height:220px; padding:32px 20px; color:var(--entry-muted); text-align:center; grid-column:1/-1; }
 
 /* A single masthead with the three indexes between the seal and the tools on wide screens. */
@@ -81,13 +83,13 @@
 .app-masthead { justify-content:space-between; padding:6px 12px 0; }
 .app-brand { gap:9px; }
 .app-brand h1 { margin:0; font:600 clamp(16px,4.8vw,20px)/1.5 var(--title-font); letter-spacing:.08em; }
-.app-brand p { display:none; margin:2px 0 0; font-size:12px; letter-spacing:.09em; color:var(--entry-muted); }
+.app-brand p { display:none; margin:2px 0 0; font-size:14px; letter-spacing:.06em; color:var(--entry-muted); }
 .app-seal { display:grid; place-items:center; width:27px; height:31px; border:1px solid var(--seal-paper); outline:1px solid var(--seal-ink); border-radius:2px; background:var(--seal-ink); color:var(--seal-paper); font:600 18px var(--title-font); transform:rotate(-3deg); }
 .bunko-tools .ui-button { border-color:transparent; background:transparent; padding:0 6px; }
 .bunko-tools .saved-tool-button { gap:3px; padding:0 7px; }
-.bunko-tools .saved-tool-count { font:600 12px/1 var(--font-numeric); color:var(--hira-gold); }
+.bunko-tools .saved-tool-count { font:600 14px/1 var(--font-numeric); color:var(--hira-gold); }
 .bunko-tools .saved-tool-button[data-saved-count="0"] .saved-tool-count { color:var(--entry-muted); font-weight:400; }
-.bunko-tools .ui-button:last-child { position:relative; padding-inline:12px 4px; letter-spacing:.05em; }
+.bunko-tools .ui-button:last-child { position:relative; padding-inline:12px 4px; font-size:14px; letter-spacing:.05em; }
 .bunko-tools .ui-button:last-child::before { content:""; position:absolute; left:0; height:18px; border-left:1px solid var(--entry-line); }
 .bunko-tools .ui-button:hover, .bunko-tools .ui-button[aria-pressed=true] { background:var(--entry-selected); color:var(--hira-gold); }
 .mode-tabs { align-items:stretch; }
@@ -141,6 +143,7 @@
   --switch-size:44px;
   --era-bottom:max(4px,env(safe-area-inset-bottom));
   --caption-top:calc(var(--switch-top) - 26px);
+  --track-top:calc(var(--switch-top) + 71px);
   --caption-gap:5px;
   --caption-width:clamp(142px,42vw,230px);
   position:relative; height:100%; min-height:280px; overflow:hidden;
@@ -150,10 +153,28 @@
   align-items:center; gap:var(--caption-gap); text-shadow:0 0 6px var(--entry-paper);
 }
 .cabinet-frame #cabinet-place { font-size:clamp(22px,6vw,30px); letter-spacing:.15em; padding-left:.15em; }
-.cabinet-frame .stage-caption small { font-size:12px; line-height:18px; max-width:none; }
-.cabinet-frame .track { top:calc(var(--switch-top) + 68px); }
+.cabinet-frame .stage-caption small, .cabinet-frame .bunko #cabinet-context { font-size:14px; line-height:18px; max-width:none; }
+.cabinet-frame #cabinet-context::after { content:"▾"; margin-left:.3em; color:var(--hira-gold); font-size:18px; line-height:0; }
+.cabinet-frame .track { top:var(--track-top); }
+.cabinet-frame .cabinet-verse { font-size:14px; }
+/* The list of wards, laid unseen over the ward's name: only its focus ring shows. */
+.ward-select {
+  position:absolute; z-index:1; left:50%; top:calc(var(--caption-top) - 8px); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:72px;
+  appearance:none; border:0; background:none; color:transparent; font:16px/1.4 var(--title-font); cursor:pointer;
+}
+.ward-select option { color:var(--entry-ink); background:var(--entry-panel); }
+.ward-select:focus-visible { outline:2px solid var(--hira-gold); outline-offset:0; }
+/* What the lid is for, in words; a tap on the lid does the same. */
+.open-box {
+  position:absolute; z-index:1; left:50%; top:calc(var(--track-top) + 24px); transform:translateX(-50%); min-height:44px; padding:0 20px; white-space:nowrap;
+  border:1px solid color-mix(in srgb,var(--hira-gold) 65%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
+  color:var(--entry-ink); font:16px/1 var(--title-font); letter-spacing:.12em; cursor:pointer;
+}
+.open-box[aria-disabled=true] { cursor:progress; }
+.open-box:hover { border-color:var(--hira-gold); background:var(--entry-panel); }
+.open-box:focus-visible { outline:2px solid var(--hira-gold); outline-offset:3px; }
 .cabinet-actions {
-  position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:center;
+  position:absolute; z-index:2; inset:0; display:flex; align-items:flex-start; justify-content:center;
   gap:var(--caption-width); padding-top:var(--switch-top); pointer-events:none;
 }
 .cabinet-actions button {
@@ -162,26 +183,58 @@
 }
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); background-color:var(--entry-paper); }
-.cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption) { visibility:hidden; }
-.cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:12px; }
+.cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
+.cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:14px; }
 .cabinet-frame .era-range { height:44px; }
-.cabinet-frame .era-panel { bottom:var(--era-bottom); gap:0; }
+.cabinet-frame .era-panel { bottom:calc(var(--era-bottom) + 6px); gap:0; }
+.cabinet-frame .era-panel>small, .cabinet-frame .era-scale { font-size:14px; }
+.cabinet-frame :is(.era-panel>small,.era-scale,.era-mode>button) { color:var(--entry-ink); } /* the muted ink sinks into the gold mist by day */
+
+/* The season, bottom left, across from the lacquer's age: one strip of five on a slip of the page's own paper, so it reads on gold mist too. */
+.season-picker {
+  position:absolute; z-index:1; left:18px; bottom:calc(var(--era-bottom) + 6px); display:flex; margin:0; padding:0;
+  border:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
+  color:var(--entry-ink); font:16px/1.2 var(--title-font); white-space:nowrap;
+}
+.season-picker>p { position:absolute; left:0; right:0; bottom:100%; white-space:normal; margin:0; padding:0 2px 6px; font-size:14px; letter-spacing:.12em; text-shadow:0 0 2px var(--entry-paper),0 0 7px var(--entry-paper); }
+.season-picker[data-status=changing]>p { animation:season-changing 1.6s ease-in-out infinite; }
+@keyframes season-changing { 50% { opacity:.55; } }
+@media (prefers-reduced-motion:reduce) { .season-picker[data-status=changing]>p { animation:none; } }
+.kyoto-app[data-reduced-motion=true] .season-picker[data-status=changing]>p { animation:none; }
+.season-picker label { position:relative; display:grid; place-items:center; min-width:44px; height:44px; cursor:pointer; }
+.season-picker label[data-season=today] { padding:0 10px; border-right:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); }
+.season-picker input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.season-picker span { padding:5px 2px 4px; border-bottom:2px solid transparent; }
+.season-picker label:is(:hover,:has(:checked)) { background:var(--entry-selected); }
+.season-picker input:checked+span { border-bottom-color:var(--hira-gold); }
+.season-picker label:has(:focus-visible) { outline:2px solid var(--hira-gold); outline-offset:-2px; }
 @media (max-width:700px) {
-  .cabinet-frame { --switch-top:clamp(44px,10vh,100px); }
-  .cabinet-frame .track { top:calc(var(--switch-top) + 58px); }
+  /* On a phone the strip stands beside the age's two buttons: 200px and 88px fit in 320. */
+  .season-picker { left:10px; }
+  .season-picker label { min-width:36px; }
+  .season-picker label[data-season=today] { padding:0 8px; }
+  .cabinet-frame .bunko { --era-scale-w:104px; }
+  .cabinet-frame { --switch-top:clamp(44px,10vh,100px); --track-top:calc(var(--switch-top) + 63px); }
 }
 @media (max-width:360px) {
   .cabinet-frame .bunko { --era-scale-w:96px; }
+  .season-picker { left:6px; }
+  .season-picker label { min-width:34px; }
 }
 @media (max-height:740px), (min-aspect-ratio:2/1), (min-width:540px) and (max-width:939px) {
-  .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; }
+  .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; --track-top:80px; }
   .cabinet-frame #cabinet-place { font-size:20px; }
-  .cabinet-frame .track { top:76px; }
 }
 @media (max-height:540px), (min-aspect-ratio:2/1) {
-  .cabinet-frame .stage-caption { top:auto; bottom:12px; left:18px; transform:none; align-items:flex-start; }
-  /* The caption moves down, leaving its space between the arrows for the ward markers. */
-  .cabinet-frame { --switch-top:6px; }
+  /* Wide and low: the box stands in the middle, so its name and the way in go down the left side, in the seal's place. */
+  .cabinet-frame .seal { display:none; }
+  .cabinet-frame .stage-caption { left:18px; transform:none; align-items:flex-start; }
+  /* Beside the arrows, not over them: from the left edge to the previous-ward button. */
+  .ward-select { left:10px; transform:none; width:min(218px,calc(50% - var(--caption-width)/2 - var(--switch-size) - 14px)); }
+  .open-box { left:18px; top:calc(var(--caption-top) + 78px); transform:none; }
+  /* The caption moves aside, leaving its space between the arrows for the ward markers. */
+  .cabinet-frame { --switch-top:6px; --caption-width:190px; min-height:216px; }
+  .cabinet-frame .bunko .stage { min-height:216px; }
   .cabinet-frame .track {
     --step:min(16px,3.6vw);
     top:calc(var(--switch-top) + var(--switch-size) / 2); transform:translateY(-50%);
@@ -190,9 +243,18 @@
   .cabinet-frame .cabinet-verse { bottom:calc(var(--era-bottom) + 136px); text-wrap:balance; }
 }
 
+@media (max-height:540px) and (max-width:600px) {
+  .cabinet-frame { --caption-width:176px; }
+  .cabinet-frame #cabinet-landmark { display:none; }
+}
 @media (max-height:540px) and (max-width:420px) {
-  /* Stack the caption below the markers when it cannot sit beside the age controls. */
-  .cabinet-frame .stage-caption { top:calc(var(--switch-top) + var(--switch-size)); bottom:auto; left:50%; transform:translateX(-50%); align-items:center; }
+  /* Low and narrow: name and way in stacked below the markers, the season in one row above the age. */
+  .cabinet-frame { --caption-top:calc(var(--switch-top) + var(--switch-size)); }
+  .cabinet-frame .stage-caption { left:50%; transform:translateX(-50%); align-items:center; }
+  .ward-select { left:50%; transform:translateX(-50%); width:178px; height:52px; }
+  .open-box { left:50%; top:calc(var(--caption-top) + 48px); transform:translateX(-50%); }
+  .season-picker { left:50%; width:max-content; bottom:calc(var(--era-bottom) + 46px); transform:translateX(-50%); }
+  .season-picker[data-status=idle]>p { display:none; }
   .cabinet-frame .era-panel { flex-direction:row; align-items:center; gap:6px; right:50%; transform:translateX(50%); white-space:nowrap; }
   .cabinet-frame .era-panel>small { display:none; }
   .cabinet-frame .bunko { --era-scale-w:clamp(66px,calc(100vw - 254px),128px); }
@@ -211,6 +273,19 @@
 .index-tags { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr)); gap:6px; }
 .index-tags button { display:flex; align-items:center; justify-content:space-between; gap:4px; min-height:44px; padding:6px 9px; background:var(--entry-surface); border-bottom:1px solid var(--entry-line); font-size:14px; text-align:left; }
 .index-tags small { color:var(--hira-gold); font:14px var(--font-numeric); }
+.place-search { margin-bottom:20px; }
+.place-search label { display:block; margin-bottom:6px; font-size:14px; }
+.place-search input { width:100%; min-height:48px; padding:8px 12px; border:1px solid var(--entry-line); background:var(--entry-surface); color:inherit; font-family:inherit; font-size:16px; }
+.place-search input::-webkit-search-cancel-button { appearance:none; width:32px; height:32px; cursor:pointer; background:currentColor; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center/14px no-repeat; }
+.place-search p { margin:8px 0 0; font-size:14px; color:var(--entry-muted); }
+.place-search p:empty { margin:0; }
+.search-results ul { margin:0 0 16px; padding:0; list-style:none; }
+.search-results .index-tags button { width:100%; }
+.search-places { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:6px; }
+.search-places button { display:flex; flex-direction:column; justify-content:center; width:100%; height:100%; min-height:56px; padding:8px 12px; background:var(--entry-surface); border-bottom:1px solid var(--entry-line); text-align:left; font-size:16px; }
+.search-places button:hover { border-color:var(--hira-gold); background:var(--entry-selected); }
+.search-places span span { display:block; font-size:14px; }
+.search-places small { font-size:14px; color:var(--entry-muted); }
 .index-tags button:hover { border-color:var(--hira-gold); background:var(--entry-selected); }
 @media (max-width:700px) {
   .seasonal-index .cover-art { width:min(38%,calc(100% - 190px)); top:16px; bottom:auto; }
@@ -244,21 +319,22 @@
 .seasonal-results { display:grid; gap:0 40px; margin:0; padding:0; list-style:none; }
 .seasonal-entry { min-width:0; padding:20px 0; border-bottom:1px solid var(--entry-line); overflow-wrap:anywhere; }
 .seasonal-entry h3 { font-size:20px; margin-bottom:4px; }
-.seasonal-entry h3+p { color:var(--hira-gold); font-size:14px; }
+.seasonal-entry h3+p { display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; font-size:14px; }
 .seasonal-entry p { margin:0 0 5px; }
 .seasonal-status { display:flex; flex-wrap:wrap; gap:4px 8px; font-size:12px; }
 .seasonal-status span { border-left:2px solid var(--entry-accent); padding-left:8px; color:var(--entry-accent); }
 .seasonal-dates { display:flex; flex-wrap:wrap; gap:4px 6px; margin:2px 0 6px; padding:0; list-style:none; font-variant-numeric:tabular-nums; }
 .seasonal-dates li { padding:2px 6px; background:var(--entry-selected); font-size:14px; }
 .seasonal-time { font-variant-numeric:tabular-nums; }
-.seasonal-official { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--hira-gold); text-decoration:underline; text-underline-offset:3px; }
+.seasonal-venue { padding:0; border:0; background:none; font:inherit; text-align:left; cursor:pointer; }
+.seasonal-official, .seasonal-venue { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--hira-gold); text-decoration:underline; text-underline-offset:3px; }
 
 
 /* Detail: scroll the filters natively and reserve a bottom navigation row. */
 /* One left/right gutter for every row of a volume (header rows, cards, view switch); wider from 701px. */
 .detail-view, .volume-paint-warmup {
   --volume-safe-top:env(safe-area-inset-top);
-  --roller-diameter:17; /* Painted height in px. Keep map attribution above the overhang. */
+  --roller-diameter:17; /* Painted height in px; the map sheet ends or pads above it. */
   --volume-end-space:6; /* px of layout space per end, moved from the former upper roller to the hasso. */
   --roller-margin:4px; /* The roller's horizontal layout margin. */
   --volume-edge:12px; /* Painted edge only. The gold spindle reaches into this margin. */
@@ -280,6 +356,8 @@
 .detail-header { --sheet-color:var(--volume-cover); --entry-muted:var(--volume-muted); flex-shrink:0; position:relative; border-bottom:1px solid transparent; }
 /* Paint the gold rule in the header's reserved border pixel. */
 .detail-header::after { content:""; position:absolute; inset-inline:var(--volume-edge); bottom:-1px; border-bottom:1px solid var(--volume-cover-rule); pointer-events:none; }
+/* A traditional glyph the title font lacks falls back to a 500 face; keep it that, not a smeared fake bold. */
+.detail-view { font-synthesis-weight:none; }
 .volume-cover, .spot-grid { max-width:var(--reading-width); margin-inline:auto; }
 .volume-cover { --art-ground:var(--volume-cover); position:relative; isolation:isolate; }
 .volume-cover .cover-art { position:static; flex:0 1 300px; min-width:0; align-self:end; height:auto; }
@@ -295,22 +373,22 @@
 .detail-compact-bar>* { min-height:0; overflow:hidden; }
 .detail-header[data-header-collapsed="true"] .detail-compact-bar { grid-template-rows:1fr; padding-bottom:6px; opacity:1; }
 .detail-compact-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:600 15px/1.4 var(--title-font); letter-spacing:.06em; color:var(--entry-ink); }
-.detail-compact-count { flex-shrink:0; font:12px var(--font-numeric); color:var(--entry-muted); }
+.detail-compact-count { flex-shrink:0; font:14px var(--font-numeric); color:var(--entry-muted); }
 .detail-collapsible { display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .2s ease, opacity .15s ease; }
 .detail-collapsible-inner { overflow:hidden; min-height:0; }
 .detail-header[data-header-collapsed="true"] .detail-collapsible { grid-template-rows:0fr; opacity:0; }
 .saved-route-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px var(--page-gutter); border-bottom:1px solid var(--entry-line); }
-.saved-route-button { border-color:var(--volume-cover-rule); color:var(--volume-gold-ink); text-decoration:none; font-weight:600; }
+.saved-route-button { border-color:var(--volume-cover-rule); color:var(--volume-gold-ink); text-decoration:none; font-weight:500; font-size:14px; }
 .saved-route-button:hover:not(:disabled) { background:var(--entry-selected); border-color:var(--volume-gold-ink); }
-.saved-route-note { margin:0; font-size:12px; line-height:1.5; color:var(--entry-muted); }
+.saved-route-note { margin:0; font-size:14px; line-height:1.5; color:var(--entry-muted); }
 .saved-route-bar[data-route-truncated="true"] .saved-route-note { color:var(--volume-accent-ink); }
 .saved-empty p { max-width:34ch; margin:0; line-height:1.8; }
 .detail-heading { border-bottom:1px solid var(--entry-line); padding-block:3px; gap:12px; }
 .detail-heading>div { flex-shrink:0; max-width:calc(100% - 90px); display:flex; align-items:center; gap:12px; }
-.detail-heading .ui-kicker { margin:0; border:1px solid currentColor; padding:3px 6px; font:600 11px var(--title-font); letter-spacing:.1em; color:var(--volume-accent-ink); white-space:nowrap; }
+.detail-heading .ui-kicker { margin:0; border:1px solid currentColor; padding:3px 6px; font:600 14px var(--title-font); letter-spacing:.1em; color:var(--volume-accent-ink); white-space:nowrap; }
 .detail-heading h2 { margin:0; font:600 24px/1.4 var(--title-font); letter-spacing:.08em; overflow-wrap:anywhere; }
 .detail-heading h2:focus { outline:none; }
-.detail-heading small { font-size:13px; white-space:nowrap; color:var(--entry-muted); }
+.detail-heading small { font-size:14px; white-space:nowrap; color:var(--entry-muted); }
 .detail-heading strong { color:var(--volume-gold-ink); font:19px var(--font-numeric); }
 .filter-strip { --step-width:44px; position:relative; margin-inline:var(--volume-edge); }
 .filter-strip+.filter-strip { border-top:1px solid var(--entry-line); }
@@ -322,19 +400,19 @@
 .filter-strip[data-before=true]>[role=group] { --fade-start:calc(var(--step-width) - 6px); }
 .filter-strip[data-after=true]>[role=group] { --fade-end:calc(var(--step-width) - 6px); }
 .filter-items { display:flex; align-items:center; gap:4px; width:max-content; padding:3px calc(var(--page-gutter) - var(--volume-edge)); }
-.filter-strip button { min-width:var(--step-width); min-height:var(--step-width); font-size:13px; }
+.filter-strip button { min-width:var(--step-width); min-height:var(--step-width); font-size:14px; }
 .filter-step { position:absolute; top:50%; translate:0 -50%; display:grid; place-items:center; color:var(--volume-gold-ink); z-index:1; }
 .filter-step:last-child { right:0; }
 .filter-step:disabled { visibility:hidden; }
 .filter-step svg { width:20px; height:20px; }
 .filter-items button { display:flex; align-items:center; gap:6px; padding:4px 10px; color:var(--entry-muted); }
 .type-selector button>.hira-icon { width:19px; height:19px; }
-.type-selector button small { font:13px var(--font-numeric); }
-.type-selector button[aria-pressed=true] { font-weight:600; }
+.type-selector button small { font:14px var(--font-numeric); }
+.type-selector button[aria-pressed=true] { font-weight:500; }
 .tag-selector .filter-items { gap:6px; }
 .tag-selector button { position:relative; padding-inline:12px; }
 .tag-selector button::before { content:""; position:absolute; inset:5px 0; border:1px solid var(--entry-line); border-radius:3px; }
-.tag-selector button[aria-pressed=true] { color:var(--volume-gold-ink); font-weight:600; }
+.tag-selector button[aria-pressed=true] { color:var(--volume-gold-ink); font-weight:500; }
 .tag-selector button[aria-pressed=true]::before { border-color:currentColor; background:var(--entry-selected); }
 @media (max-width:700px) {
   .volume-cover .cover-art { flex-basis:138px; }
@@ -342,11 +420,13 @@
   .detail-heading>div { gap:8px; }
 }
 .detail-content { --sheet-color:var(--volume-paper); flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; background-attachment:scroll,local; }
-.spot-grid { --entry-muted:var(--volume-muted); --entry-accent:var(--volume-accent-ink); display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; padding:0 var(--page-gutter) 24px; position:relative; isolation:isolate; }
+.spot-grid { --entry-muted:var(--volume-muted); --entry-accent:var(--volume-accent-ink); --foil-band:32px; /* Bare paper above the first card and below the last line, where the foil lies. */ display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; padding:calc(var(--foil-band) - var(--spot-card-inset)) var(--page-gutter) var(--foil-band); position:relative; isolation:isolate; }
 .volume-foil {
   position:absolute; inset-inline:var(--volume-edge); width:calc(100% - 2 * var(--volume-edge)); z-index:-1; pointer-events:none;
-  /* The rim is bare paper. Fade before the first text and again before the first row's controls. */
-  mask-image:linear-gradient(var(--foil-direction),#000 10px,rgb(0 0 0 / var(--volume-foil-over-text)) var(--spot-card-inset),rgb(0 0 0 / var(--volume-foil-over-controls)) calc(2 * var(--spot-card-inset)),transparent);
+  /* Five stops, though three draw nothing new: a browser has one GPU program for gradients of up to four and another for more, and
+     this mask is what warms the second one up for the volume (DetailView.tsx VolumePaintWarmup). Without it the first opening
+     after a browser start stops for another 0.1 s. */
+  mask-image:linear-gradient(var(--foil-direction),#000,#000 calc(var(--foil-band) / 4),#000 calc(var(--foil-band) / 2),transparent var(--foil-band),transparent);
 }
 .volume-foil[data-edge="head"] { top:0; --foil-direction:to bottom; }
 .volume-foil[data-edge="tail"] { bottom:0; --foil-direction:to top; }
@@ -359,37 +439,33 @@
 
 
 /* One entry layout for theme results, detail lists and map sheets. */
-/* A card is a grid: the Maps link sits beside the title instead of taking a row of its own. */
-.spot-entry { position:relative; isolation:isolate; min-width:0; display:grid; align-content:start; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; padding:var(--spot-card-inset) 0; border-bottom:1px solid var(--entry-line); color:var(--entry-ink); }
+.spot-entry { position:relative; isolation:isolate; min-width:0; display:grid; align-content:start; grid-template-columns:minmax(0,1fr); padding:var(--spot-card-inset) 0; border-bottom:1px solid var(--entry-line); color:var(--entry-ink); }
 .spot-grid>.spot-entry { --hira-gold:var(--volume-gold-ink); border-bottom-color:var(--volume-card-rule); }
-.spot-entry>* { grid-column:1/-1; }
-.spot-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:var(--entry-muted); }
-.spot-place { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; }
-.spot-order-badge { display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--hira-gold); border-radius:3px; color:var(--hira-gold); font:600 11px/1.4 var(--font-numeric); letter-spacing:.04em; }
-.spot-meta small { font:10px var(--font-numeric); letter-spacing:.05em; white-space:nowrap; }
-.spot-entry h3 { grid-column:1; display:flex; align-items:start; gap:10px; margin:6px 0; font:600 20px/1.55 var(--title-font); letter-spacing:.04em; overflow-wrap:anywhere; }
+.spot-place { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:14px; color:var(--entry-muted); }
+.spot-order-badge { display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--hira-gold); border-radius:3px; color:var(--hira-gold); font:600 14px/1.4 var(--font-numeric); letter-spacing:.04em; }
+/* The buttons sit beside the title; a title too long for that takes the whole line and pushes them below it. */
+.spot-title { display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; margin:6px 0; }
+.spot-title h3 { flex:1 1 auto; max-width:100%; }
+.spot-entry h3 { display:flex; align-items:start; gap:10px; margin:0; font:600 20px/1.55 var(--title-font); letter-spacing:.04em; overflow-wrap:anywhere; word-break:keep-all; text-wrap:balance; }
 /* CardFontWarmup: laid out, never painted or seen; the narrow width only bounds the layout. */
 .card-font-warmup { position:absolute; top:0; left:0; width:320px; height:0; overflow:hidden; visibility:hidden; contain:strict; pointer-events:none; }
-.spot-entry h3 .hira-icon { width:22px; height:22px; margin-top:5px; }
+.spot-entry h3 .hira-icon { flex-shrink:0; width:22px; height:22px; margin-top:5px; }
 .spot-description { font-size:15px; line-height:1.85; white-space:pre-line; overflow-wrap:anywhere; margin:0 0 6px; }
-.spot-tags { display:flex; align-items:center; flex-wrap:wrap; gap:0 5px; font-size:13px; color:var(--entry-muted); }
+.spot-tags { display:flex; align-items:center; flex-wrap:wrap; gap:0 5px; font-size:14px; color:var(--entry-muted); }
 .spot-tags>span { padding-right:6px; }
 .spot-tags>button { position:relative; min-height:44px; min-width:44px; padding:0 10px; font:inherit; color:inherit; }
 .spot-tags>button::before { content:""; position:absolute; inset:7px 0; border:1px solid var(--entry-line); border-radius:3px; }
 .spot-tags>button:hover::before, .spot-tags>button[data-active=true]::before { border-color:currentColor; background:var(--entry-selected); }
 .spot-tags .spot-kind, .spot-tags>button:hover, .spot-tags [data-active=true] { color:var(--hira-gold); }
 .spot-tags .reservation { color:var(--entry-accent); }
-.spot-actions { grid-column:2; grid-row:2; align-self:center; display:flex; align-items:center; gap:6px; }
+.spot-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
 .spot-save-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; padding:0; border:1px solid var(--entry-line); border-radius:4px; background:transparent; color:var(--entry-muted); }
 .spot-save-button:hover { background:var(--entry-selected); border-color:var(--hira-gold); color:var(--hira-gold); }
 .spot-save-button[aria-pressed="true"] { border-color:var(--hira-gold); background:var(--entry-selected); color:var(--hira-gold); }
-.spot-navigation { display:flex; align-items:center; justify-content:center; gap:4px; min-width:44px; min-height:44px; padding:0 8px; color:var(--hira-gold); border:1px solid var(--entry-line); border-radius:4px; font-size:13px; text-decoration:none; }
-/* The label stays for screen readers; on screen the map icon and the arrow carry it. */
-.spot-navigation .nav-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.spot-navigation .hira-icon { width:21px; height:21px; }
+.spot-navigation { display:flex; align-items:center; justify-content:center; gap:4px; min-width:44px; min-height:44px; padding:0 8px; color:var(--hira-gold); border:1px solid var(--entry-line); border-radius:4px; text-decoration:none; }
 .spot-navigation:hover { background:var(--entry-selected); }
 .spot-order-controls { display:flex; align-items:center; gap:8px; margin-top:10px; }
-.spot-move-button { min-height:44px; padding:6px 12px; font-size:13px; }
+.spot-move-button { min-height:44px; padding:6px 12px; font-size:14px; }
 
 /* Card gloss and tilt (R8). Position comes from CSS variables that SpotCard writes on pointer events only;
    the gloss is a soft pool of the gold token behind the text, never a bright spot. Reduced motion never sets the
@@ -419,22 +495,23 @@
 
 /* Map fits the remaining viewport; its sheet never covers the return tools. */
 .detail-content.is-map { overflow:hidden; padding:0; }
-.cluster-map { height:100%; min-height:180px; position:relative; overflow:hidden; isolation:isolate; background:var(--entry-paper); }
+.cluster-map { height:100%; position:relative; overflow:hidden; isolation:isolate; background:var(--entry-paper); }
 /* Isolated so Leaflet's controls (z-index 800) stay under the cluster sheet instead of printing over its cards. */
 .map-viewport { height:100%; position:relative; isolation:isolate; }
+.cluster-map { --map-credit-height:21px; --map-controls-column:68px; /* .map-controls: 12px in from the edge, a 44px button, the gap beside it */ }
 .map-controls { position:absolute; top:12px; right:12px; display:flex; flex-direction:column; gap:4px; z-index:450; }
 .map-controls button { background:var(--entry-paper); }
 .map-empty-layer { position:absolute; inset:0; z-index:400; display:flex; align-items:center; justify-content:center; pointer-events:none; }
 .map-empty { background:var(--entry-paper); border:1px solid var(--entry-line); border-radius:4px; padding:14px 20px; }
-.map-sheet { position:absolute; inset:12% 0 0; z-index:500; display:flex; flex-direction:column; border-top:1px solid var(--hira-gold); border-radius:12px 12px 0 0; background:var(--entry-paper); box-shadow:0 -8px 32px #0003; overflow:hidden; }
+.map-sheet { position:absolute; inset:auto 0 0; max-height:60%; z-index:500; display:flex; flex-direction:column; border-top:1px solid var(--hira-gold); border-radius:12px 12px 0 0; background:var(--entry-paper); box-shadow:0 -8px 32px #0003; overflow:hidden; }
 .map-sheet-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; padding:10px 16px; border-bottom:1px solid var(--entry-line); background:var(--entry-surface); }
 .map-sheet-title { display:flex; align-items:center; gap:8px; min-width:0; }
 .map-sheet-title>svg { flex-shrink:0; color:var(--hira-gold); }
 .map-sheet-title h3 { margin:0; font:500 17px/1.5 var(--title-font); overflow-wrap:anywhere; }
-.map-sheet-title small { color:var(--entry-muted); font-size:12px; }
-.map-sheet-heading>button { font-size:12px; flex-shrink:0; padding:8px; }
-.map-sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:0 20px 20px; }
-.kyoto-app .leaflet-bottom .leaflet-control-attribution { margin-bottom:calc(var(--roller-diameter) * 1px); background:var(--entry-paper); color:var(--entry-muted); font:10px/1.5 sans-serif; max-width:100%; }
+.map-sheet-title small { color:var(--entry-muted); font-size:14px; }
+.map-sheet-heading>button { font-size:14px; flex-shrink:0; padding:8px; }
+.map-sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:0 20px calc(var(--roller-diameter) * 1px + 8px); }
+.kyoto-app .leaflet-container .leaflet-control-attribution { background:var(--entry-paper); color:var(--entry-muted); font:14px/var(--map-credit-height) sans-serif; max-width:100%; }
 .kyoto-app .leaflet-control-attribution a { color:var(--hira-gold); }
 .kyoto-app .leaflet-container { font-family:var(--font-serif); }
 
@@ -457,12 +534,19 @@
   .detail-heading strong { font-size:23px; }
   .filter-items { gap:8px; }
   .filter-items button { font-size:14px; }
-  .spot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding-top:8px; padding-bottom:36px; }
+  .spot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .view-switch { justify-content:center; }
   .view-switch button { max-width:240px; }
-  .map-sheet { inset:16px 16px 16px auto; width:min(440px,48%); border:1px solid var(--entry-line); border-radius:6px; }
+  .map-sheet { inset:16px var(--map-controls-column) auto auto; max-height:calc(100% - 32px - var(--roller-diameter) * 1px); width:min(440px,48%); border:1px solid var(--entry-line); border-radius:6px; }
   .map-sheet-body { padding:0 24px 24px; }
   .spot-entry h3 { font-size:23px; }
 }
+/* A map view folds the header only on a low window (header-collapse.ts): there the sheet takes all the map's height down to the roller. */
+.detail-view:has(>.detail-content.is-map) :is(.detail-collapsible,.detail-compact-bar) { transition:none; } /* the map measures its final height at once */
+/* A wide sheet stands beside the credit; a phone's starts under it. */
+.detail-view[data-header-collapsed="true"] .map-sheet { top:8px; bottom:calc(var(--roller-diameter) * 1px); max-height:none; }
+.detail-view[data-header-collapsed="true"] .map-sheet-heading { padding-block:0; }
+.detail-view[data-header-collapsed="true"] .map-sheet-body { padding-bottom:8px; }
+@media (max-width:700px) { .detail-view[data-header-collapsed="true"] .map-sheet { top:var(--map-credit-height); } }
 @media (prefers-reduced-motion:reduce) { .kyoto-app * { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
 .kyoto-app[data-reduced-motion="true"] * { scroll-behavior:auto!important; animation:none!important; transition:none!important; }

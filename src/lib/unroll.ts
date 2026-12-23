@@ -1,7 +1,8 @@
 /**
  * The volume unrolls from home (docs/adr/0033): the middle handscroll in the open box, or a tag in the index.
- * The volume straightens as a band, then opens into the whole view. The hasso and tail roller follow its edges.
- * From the box the band is the roll itself, in the box's own picture of it; the paper opens from behind the roll, which becomes the tail.
+ * What was opened rises to the top of the view and widens to it, then the paper is let down from there as a hanging scroll is
+ * (docs/adr/0042): the words are uncovered line by line, never cut at the sides. The hasso and tail roller follow the edges.
+ * From the box it is the roll itself, in the box's own picture of it, that rises; it becomes the tail roller and goes down with the paper.
  * DetailView plays the keyframes with the Web Animations API (clip-path, transform and opacity only, ADR 0008).
  */
 
@@ -13,23 +14,28 @@ export interface UnrollOrigin { quad: Quad; picture?: HTMLCanvasElement }
 export interface Box { left: number; top: number; width: number; height: number }
 
 /** The whole unroll (ms). Longer than a plain fade: the eye follows a roll across the screen. */
-export const UNROLL_MS = 780;
-/** Fraction of UNROLL_MS at which the origin has leveled. */
-const LEVEL_AT = .38;
-/** Unitless cubic Bézier controls for the origin-to-band phase, from offset 0 to LEVEL_AT. */
-const LEVEL_EASE = 'cubic-bezier(.35,0,.45,1)';
-/** Unitless cubic Bézier controls for the band-to-view phase, from LEVEL_AT to the end: a slow start, so the band is seen to open. */
-const OPEN_EASE = 'cubic-bezier(.5,0,.2,1)';
-/** Fraction of the origin-to-view width difference covered by LEVEL_AT, so rectangular tags also move. */
-const LEVEL_WIDTH_SHARE = .5;
-/** Fraction of the way from the origin's centre to the view's centre the band travels while it levels: the roll leaves the box. */
-const LEVEL_LIFT_SHARE = .6;
-/** The most a roll grows while it comes up out of the box: past this its picture blurs and it turns into a log on a wide view. */
+const MOVE_MS = 1150;
+/** The volume's first paint takes about this long (ms). The roll lies still in the box meanwhile, or its way up would be skipped. */
+const FIRST_PAINT_MS = 120;
+export const UNROLL_MS = FIRST_PAINT_MS + MOVE_MS;
+/** Frames timed over MOVE_MS, after a still FIRST_PAINT_MS. */
+const afterFirstPaint = <T extends Keyframe>(frames: T[]): T[] => frames.length
+  ? [{ ...frames[0], offset: 0 }, ...frames.map(frame => ({ ...frame, offset: (FIRST_PAINT_MS + (frame.offset ?? 0) * MOVE_MS) / UNROLL_MS }))]
+  : [];
+/** Fractions of MOVE_MS at which the origin has risen, level, to the top of the view, and at which it has widened to it there. */
+const LEVEL_AT = .32, WIDE_AT = .46;
+/** Fraction of MOVE_MS at which the paper is down: the tail roller rests, and the switch bar under it is uncovered in what is left. */
+const DOWN_AT = .94;
+/** Unitless cubic Bézier controls for the way up, from offset 0 to LEVEL_AT. */
+const LEVEL_EASE = 'cubic-bezier(.4,0,.4,1)';
+/** Unitless cubic Bézier controls for the paper coming down, from WIDE_AT to DOWN_AT: near an even pace, let down by hand and not dropped. */
+const OPEN_EASE = 'cubic-bezier(.35,.1,.5,1)';
+/** The most a roll grows on its way up: past this its picture blurs. The tail roller, which is drawn sharp, takes over the widening. */
 const ROLL_GROWTH_MAX = 1.6;
-/** Fractions of UNROLL_MS between which the roll's picture gives way to the tail roller, before the stretch to the view's width shows. */
-const ROLL_FADE = [.54, .68];
-/** Fraction of UNROLL_MS at which the words begin to fade in, after the band has leveled at LEVEL_AT. */
-const WORDS_FROM = .5;
+/** Fractions of MOVE_MS between which the roll's picture gives way to the tail roller lying in the same place. */
+const ROLL_FADE = [.27, LEVEL_AT];
+/** Fractions of MOVE_MS between which the words fade in: there by the time the paper that carries them comes down. */
+const WORDS_FADE = [.4, .58];
 export const VOLUME_FADE_MS = 220;
 
 /** A rectangle as a quad (a pressed tag, a button). */
@@ -68,14 +74,10 @@ const wound = ([a, b, c, d]: Quad): Quad => {
   return [left, right, right, left];
 };
 
-/** The straightened roll keeps the origin's thickness. It is lifted from the thing that opened it toward the middle of the view. */
-function levelBand(q: Quad, box: Box, growthMax = Infinity): Quad {
-  const width = distance(q[0], q[1]);
-  const halfWidth = Math.min(width + (box.width - width) * LEVEL_WIDTH_SHARE, width * growthMax) / 2;
-  const halfHeight = distance(q[0], q[3]) / 2;
-  const lift = (from: number, to: number) => from + (to - from) * LEVEL_LIFT_SHARE;
-  const x = lift((q[0][0] + q[2][0]) / 2, box.left + box.width / 2), y = lift((q[0][1] + q[2][1]) / 2, box.top + box.height / 2);
-  return rectQuad({ left: x - halfWidth, top: y - halfHeight, right: x + halfWidth, bottom: y + halfHeight });
+/** A band along the top of the view, `width` wide about its middle. */
+function topBand(box: Box, width: number, height: number): Quad {
+  const left = box.left + (box.width - width) / 2;
+  return rectQuad({ left, top: box.top, right: left + width, bottom: box.top + height });
 }
 
 /**
@@ -87,44 +89,53 @@ function edgePose(q: Quad, edge: 'top' | 'bottom', rest: Box): string {
   const cx = (p[0] + r[0]) / 2, cy = (p[1] + r[1]) / 2;
   const dx = cx - (rest.left + rest.width / 2), dy = cy - (rest.top + rest.height / 2);
   const angle = Math.atan2(r[1] - p[1], r[0] - p[0]) * 180 / Math.PI;
-  const scale = distance(p, r) / Math.max(1, rest.width);
+  // Never past its own width: a layer animated above 1 is painted at that odd scale, with GPU pipelines nothing has warmed up
+  // (0.2 s at the first opening after a browser start, 2026-12-23).
+  const scale = Math.min(1, distance(p, r) / Math.max(1, rest.width));
   return `translate(${round(dx)}px, ${round(dy)}px) rotate(${round(angle)}deg) scaleX(${round(scale, 3)})`;
 }
 
 const round = (v: number, places = 1) => Number(v.toFixed(places));
 
-/** The roll's picture: from where it lay, growing evenly as it levels, then down the paper's lower edge to the tail roller's place and size. */
-function rollFrames(origin: Quad, level: Quad, picture: HTMLCanvasElement, view: Box, tail: Box): Keyframe[] {
+/** The roll's picture: from where it lay to the top of the view, turning level and growing evenly; there it gives way to the tail roller. */
+function rollFrames(origin: Quad, level: Quad, picture: HTMLCanvasElement, view: Box): Keyframe[] {
   const size = [parseFloat(picture.style.width), parseFloat(picture.style.height)];
-  const width = distance(origin[0], origin[1]), growth = distance(level[0], level[1]) / width;
+  const growth = distance(level[0], level[1]) / distance(origin[0], origin[1]);
   const pose = (cx: number, cy: number, angle: number, sx: number, sy: number) =>
     `translate(${round(cx - view.left - size[0] / 2)}px, ${round(cy - view.top - size[1] / 2)}px) rotate(${round(angle, 2)}deg) scale(${round(sx, 3)}, ${round(sy, 3)})`;
-  const centre = (q: Quad): Point => [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2];
+  const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const lying = middle(origin[0], origin[2]), up = pose(...middle(level[3], level[2]), 0, growth, growth); // on the lower edge, where the tail roller lies
   const angle = Math.atan2(origin[1][1] - origin[0][1], origin[1][0] - origin[0][0]) * 180 / Math.PI;
   return [
-    { offset: 0, easing: LEVEL_EASE, transform: pose(...centre(origin), angle, 1, 1) },
-    { offset: LEVEL_AT, easing: OPEN_EASE, transform: pose(...centre(level), 0, growth, growth) },
+    { offset: 0, easing: LEVEL_EASE, transform: pose(...lying, angle, 1, 1) },
     { offset: ROLL_FADE[0], opacity: 1 },
     { offset: ROLL_FADE[1], opacity: 0 },
-    { offset: 1, opacity: 0, transform: pose(tail.left + tail.width / 2, tail.top + tail.height / 2, 0, tail.width / width, tail.height / size[1]) },
+    { offset: LEVEL_AT, opacity: 0, transform: up },
+    { offset: 1, opacity: 0, transform: up },
   ];
 }
 
 export function unrollKeyframes({ quad: origin, picture }: UnrollOrigin, view: Box, head: Box, tail: Box) {
-  const level = levelBand(origin, view, picture ? ROLL_GROWTH_MAX : undefined);
+  const width = distance(origin[0], origin[1]), thick = distance(origin[0], origin[3]);
+  const levelWidth = picture ? Math.min(width * ROLL_GROWTH_MAX, view.width) : width;
+  const level = topBand(view, levelWidth, thick), wide = topBand(view, view.width, thick);
+  // The tail roller lies along the paper's lower edge: the clip leaves it whole, and shows nothing under it.
+  const under = tail.height / 2, clipHeight = thick + under, length = tail.top + under - view.top;
   const stages = [
     { quad: picture ? wound(origin) : origin, offset: 0, easing: LEVEL_EASE },
-    { quad: picture ? wound(level) : level, offset: LEVEL_AT, easing: OPEN_EASE },
+    { quad: level, clip: topBand(view, levelWidth, clipHeight), offset: LEVEL_AT, easing: 'ease-in-out' },
+    { quad: wide, clip: topBand(view, view.width, clipHeight), offset: WIDE_AT, easing: OPEN_EASE },
+    { quad: topBand(view, view.width, length), clip: topBand(view, view.width, length + under), offset: DOWN_AT, easing: 'linear' },
     { quad: fullQuad(view), offset: 1, easing: 'linear' },
   ];
   const poses = (rest: Box, edge: 'top' | 'bottom') => stages.map(({ quad, offset, easing }) =>
-    ({ offset, easing, transform: offset === 1 ? 'none' : edgePose(quad, edge, rest) }));
+    ({ offset, easing, transform: offset >= DOWN_AT ? 'none' : edgePose(quad, edge, rest) }));
   return {
-    clip: stages.map(({ quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(quad, view) })),
-    head: poses(head, 'top'),
-    tail: poses(tail, 'bottom'),
-    roll: picture ? rollFrames(origin, level, picture, view, tail) : [],
-    words: [{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FROM, easing: 'ease-out' }, { opacity: 1, offset: 1 }],
+    clip: afterFirstPaint(stages.map(({ quad, clip = quad, offset, easing }) => ({ offset, easing, clipPath: clipPolygon(clip, view) }))),
+    head: afterFirstPaint(poses(head, 'top')),
+    tail: afterFirstPaint(poses(tail, 'bottom')),
+    roll: afterFirstPaint(picture ? rollFrames(origin, level, picture, view) : []),
+    words: afterFirstPaint([{ opacity: 0, offset: 0 }, { opacity: 0, offset: WORDS_FADE[0] }, { opacity: 1, offset: WORDS_FADE[1] }, { opacity: 1, offset: 1 }]),
   };
 }
 

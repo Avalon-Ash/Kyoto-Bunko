@@ -5,17 +5,21 @@
  * Filtering lives in useKyotoEngine; this component only narrows the tag chips to the groups a type
  * allows (TYPE_TAG_GROUP_MAP in src/data/type-tag-groups.ts) and drops a tag the new type cannot have.
  */
-import React, { useRef, useMemo, useState, useCallback } from 'react';
+import React, { useRef, useMemo, useState, useCallback, useSyncExternalStore } from 'react';
+
+import { loadAllSchemasSync } from '../data/spots-loader';
+import { wardHasAreas } from '../lib/spot-order';
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
 import { Bookmark, ChevronLeft, List, Filter, Map, Navigation } from 'lucide-react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
+import { mapStaysWhileLoading } from '../lib/map-mount';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
 import { ALL_TYPES, scopeKey, type SpotScope } from '../lib/spot-scope';
 import { DEFAULT_NAV_MODE, navModeLabelKey } from '../lib/nav-modes';
 import { buildGoogleMapsRoute, GOOGLE_MAPS_MAX_ROUTE_STOPS, GOOGLE_MAPS_MIN_ROUTE_STOPS, GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS } from '../lib/google-maps';
-import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, type HeaderScrollState } from '../lib/header-collapse';
+import { INITIAL_HEADER_SCROLL, stepHeaderCollapse, watchLowWindow, isLowWindow, type HeaderScrollState } from '../lib/header-collapse';
 import type { Lang } from '../types';
 
 const WARD_STATS = getWardStats();
@@ -36,7 +40,7 @@ const ClusterMap = React.lazy(() =>
   import('./ClusterMap').then(module => ({ default: module.ClusterMap }))
 );
 
-function volumeTitle(
+export function volumeTitle(
   scope: SpotScope,
   lang: Lang,
   t: (key: string, dict?: Record<string, Partial<Record<Lang, string>>>) => string
@@ -70,7 +74,7 @@ interface DetailViewProps {
  * paints each kind of gradient, blend and mask it builds a GPU pipeline for it (about 0.4 s in all, in the GPU process), and
  * that froze the first unroll. Here it happens while the cabinet is still loading. It wears the volume's own classes, so it follows them.
  */
-export const VolumePaintWarmup = () => <div className="volume-paint-warmup" aria-hidden="true">
+export const VolumePaintWarmup = () => <div inert className="volume-paint-warmup" aria-hidden="true">
   <div className="volume-hasso" />
   <header className="detail-header" />
   <div className="detail-content"><div className="spot-grid"><VolumeFoil edge="head" /></div></div>
@@ -84,6 +88,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     returnChip, chipReturned, filteredSpots, typeCounts,
   } = engine;
   const volumeKey = scopeKey(scope);
+  /** The last volume whose spots were all in. */
+  const loadedVolume = useRef<string | null>(null);
+  if (!isLoading) loadedVolume.current = volumeKey;
   const isPresent = useIsPresent();
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = Boolean(preferences.paused || systemReducedMotion);
@@ -103,7 +110,10 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   if (collapseState.key !== collapseResetKey) {
     setCollapseState({ key: collapseResetKey, scroll: INITIAL_HEADER_SCROLL });
   }
-  const headerCollapsed = viewMode === 'card' && collapseState.key === collapseResetKey && collapseState.scroll.collapsed;
+  const lowWindow = useSyncExternalStore(watchLowWindow, isLowWindow);
+  // On a low window the map has no room under the full header: it folds as it does when the list is scrolled.
+  const mapCollapsed = viewMode === 'map' && lowWindow;
+  const headerCollapsed = mapCollapsed || (viewMode === 'card' && collapseState.key === collapseResetKey && collapseState.scroll.collapsed);
 
   const expandHeader = useCallback(() => {
     setCollapseState(prev => prev.scroll.collapsed
@@ -211,10 +221,14 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     }
     return () => {
       disposed = true;
+
       animations.forEach(animation => animation.cancel());
       roll?.remove();
     };
   }, [isPresent, onEntryComplete, volumeKey, reduceMotion]);
+
+  const volumeWard = scope?.kind === 'ward' ? scope.id : undefined;
+  const showArea = useMemo(() => !volumeWard || wardHasAreas(loadAllSchemasSync(), volumeWard), [volumeWard]);
 
   // A long list mounts the first screens at once and the rest one batch per frame.
   // Keyed on scope+filters (not array identity) so reordering/unsaving inside a 30+ item 栞 never unmounts cards.
@@ -295,11 +309,12 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
           <BunkoTools lang={lang} preferences={preferences} onChange={onPreferencesChange} onLanguage={toggleLang}
             savedCount={savedIds.length} savedActive={isSavedVolume} onOpenSaved={openSaved ? () => openSaved() : undefined} />
         </div>
-        <div className="detail-compact-bar" aria-hidden="true">
+        {/* It repeats the full title for the eye; on a low window's map, where that is out of reach, it is the title. */}
+        <div className="detail-compact-bar" aria-hidden={mapCollapsed ? undefined : true}>
           <span className="detail-compact-name">{title}</span>
           {!isLoading && <small className="detail-compact-count">{total} {t('unit_spot')}</small>}
         </div>
-        <div className="detail-collapsible" onFocus={expandHeader}>
+        <div className="detail-collapsible" onFocus={expandHeader} inert={mapCollapsed}>
           <div ref={collapsibleRef} className="detail-collapsible-inner">
             <div className="detail-heading">
               <div><p className="ui-kicker">{kicker}</p>
@@ -357,13 +372,15 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
       </div>
     </header>
     <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`} onScroll={handleListScroll}>
-      {isLoading ? <div className="ui-status" role="status">{t('loading')}</div>
+      {/* A map already drawn stays up while its own volume loads the other language, so its open sheet survives. */}
+      {isLoading && !(viewMode === 'map' && mapStaysWhileLoading(loadedVolume.current, volumeKey, filteredSpots.length)) ? <div className="ui-status" role="status">{t('loading')}</div>
         : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>
         : <main className="spot-grid" data-enter={list.animate ? "" : undefined} aria-label={title}>
           {filteredSpots.slice(0, shown).map((spot, index) => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
             scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag}
+            volumeWard={volumeWard} showArea={showArea}
             saved={savedSet.has(spot.id)} onToggleSave={toggleSaved}
             orderIndex={canReorder ? index : undefined}
             orderTotal={canReorder ? filteredSpots.length : undefined}

@@ -23,15 +23,25 @@
 
 /* Map labels are pixel-sized so they match the collision boxes computed in map-labels.ts at every zoom. */
 .map-cluster-icon, .map-landmark-icon { background: none; border: 0; }
-.map-cluster { width: 100%; height: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
-.map-cluster-seal { display: flex; align-items: center; justify-content: center; width: 54px; height: 44px; border: 1px solid var(--hira-gold); border-radius: 3px; background: var(--entry-surface); color: var(--entry-ink); font: 500 12px var(--font-serif); box-shadow: 0 2px 6px #0003; }
-.map-marker-caption { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--entry-line); border-radius: 3px; padding: 2px 6px; background: var(--entry-paper); color: var(--entry-ink); font: 12px/16px var(--font-serif); }
+.map-cluster { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.map-cluster-seal { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px; white-space: nowrap; border: 1px solid var(--hira-gold); border-radius: 3px; background: var(--entry-surface); color: var(--entry-ink); font: 500 14px var(--font-serif); box-shadow: 0 2px 6px #0003; }
+.map-cluster-count { padding-left: 7px; border-left: 1px solid var(--entry-line); }
+.map-cluster.is-selected .map-cluster-count { border-color: currentColor; }
 .map-cluster.is-selected .map-cluster-seal { background: var(--hira-gold); color: var(--entry-paper); box-shadow: none; }
 .map-cluster-icon:focus-visible { outline: 2px solid var(--hira-gold); outline-offset: 3px; border-radius: 3px; }
-.map-landmark { width: 100%; height: 44px; display: flex; flex-direction: column; align-items: center; color: #4d442e; pointer-events: none; }
-.map-landmark svg { height: 24px; width: 24px; fill: currentColor; filter: drop-shadow(0 1px 1px #fff9); }
-.map-landmark span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 12px/20px var(--font-serif); text-shadow: 1px 1px #f9efdb, -1px -1px #f9efdb, 1px -1px #f9efdb, -1px 1px #f9efdb; }
+.map-landmark { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #4d442e; cursor: pointer; }
+.map-landmark svg { flex-shrink: 0; height: 24px; width: 24px; fill: currentColor; filter: drop-shadow(0 1px 1px #fff9); }
+.map-landmark.is-small svg { height: 12px; width: 12px; }
+.map-landmark.is-selected svg { border-radius: 50%; background: var(--hira-gold); fill: var(--entry-paper); }
+/* Names sit against the 24px icon inside its 44px box, on the side map-labels.ts found free. */
+.map-landmark span { position: absolute; white-space: nowrap; font: 700 14px/20px var(--font-serif); text-shadow: 1px 1px #f9efdb, -1px -1px #f9efdb, 1px -1px #f9efdb, -1px 1px #f9efdb; }
+/* From the middle: the touch box is not always the same size. 14px = half the 24px icon plus a 2px gap. */
+.map-landmark.name-right span { left: calc(50% + 14px); top: calc(50% - 10px); }
+.map-landmark.name-left span { right: calc(50% + 14px); top: calc(50% - 10px); }
+.map-landmark.name-below span { top: calc(50% + 14px); left: 50%; transform: translateX(-50%); }
+.map-landmark.name-above span { bottom: calc(50% + 14px); left: 50%; transform: translateX(-50%); }
+.map-landmark-icon:focus-visible { outline: 2px solid var(--hira-gold); outline-offset: 0; border-radius: 3px; }
 .map-landmark.is-night { color: var(--hira-gold); }
 .map-landmark.is-night span { text-shadow: 1px 1px #090909, -1px -1px #090909, 1px -1px #090909, -1px 1px #090909; }
 .map-landmark.is-night svg { filter: drop-shadow(0 1px 1px #000); }
-.nearby-map-note { position: absolute; bottom: 26px; left: 12px; z-index: 400; max-width: calc(100% - 24px); padding: 5px 9px; border: 1px solid var(--entry-line); border-radius: 4px; background: var(--entry-paper); color: var(--entry-ink); font-size: 12px; pointer-events: none; }
+.nearby-map-note { position: absolute; bottom: calc(var(--roller-diameter, 0) * 1px + 6px); left: 12px; z-index: 400; max-width: calc(100% - 24px); padding: 5px 9px; border: 1px solid var(--entry-line); border-radius: 4px; background: var(--entry-paper); color: var(--entry-ink); font-size: 14px; pointer-events: none; }

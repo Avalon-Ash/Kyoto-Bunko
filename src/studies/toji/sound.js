@@ -26,6 +26,8 @@ export function createSound() {
   let context = null;
   /** @type {Map<string, AudioBuffer>} */
   const buffers = new Map();
+  /** @type {AudioBufferSourceNode|null} */
+  let last = null;
   const supported = typeof fetch === 'function' && typeof AudioContext === 'function' && typeof OfflineAudioContext === 'function';
   if (supported) {
     // The kit's rate; a buffer source resamples to whatever rate the playing context runs at.
@@ -56,7 +58,10 @@ export function createSound() {
       source.buffer = buffer;
       source.connect(context.destination);
       source.start(context.currentTime + cueDelay(cue));
+      last = source;
     },
+    /** Silences the last cue: its moment is not coming after all. */
+    stop() { last?.stop(); last = null; },
     destroy() {context?.close().catch(() => {});context = null;},
   };
 }

@@ -1,0 +1,314 @@
+id	name	type	status	lat	lng	wikidata	second	distance_m	address	address_url
+FS-001	稲荷駅 (JR)	T_HUB	station, GSI label only	34.9668268486111	135.770665089722					
+FS-002	伏見稲荷駅 (京阪)	T_HUB	station, GSI label only	34.9690989555556	135.765945548611					
+FS-003	中書島駅	T_HUB	station, GSI label only	34.9267018055556	135.760284388889					
+FS-004	伏見桃山駅	T_HUB	station, GSI label only	34.9323768722222	135.764536932778					
+FS-005	丹波橋駅	T_HUB	station, GSI label only	34.9388553225	135.762829134444					
+FS-008	城南宮	T_TEMPLE	adopted	34.951119	135.746556	Q11426034	address	44	京都市伏見区中島鳥羽離宮町7番地	https://www.jonangu.com/
+FS-009	東光山 長建寺	T_TEMPLE	adopted	34.928391	135.760635	Q11652982	address	0	京都市伏見区東柳町511	https://ja.kyoto.travel/
+FS-013	伏見十石舟	T_NATURE	open: no address found							https://kyoto-fushimi.or.jp/
+FS-014	月桂冠大倉記念館	T_MODERN	open: sources disagree			Q11516157	address	128	京都市伏見区南浜町247番地	https://www.gekkeikan.co.jp/enjoy/museum/
+FS-016	奥社奉拝所	T_TEMPLE	open: no second source						京都市伏見区深草藪之内町68番地	https://inari.jp/
+FS-017	根上がり松	T_TEMPLE	open: no address found							
+FS-019	伏見桃山城	T_MODERN	verified, not on the map (no icon for this type yet)	34.939501	135.77686	Q1196273	gsi label	15	京都市伏見区桃山町大蔵45	
+FS-023	伏見桃山陵	T_TEMPLE	open: sources disagree			Q10885331	gsi label	383		https://www.kunaicho.go.jp/ryobo/guide/122/index.html
+FS-024	乃木神社 (伏見)	T_TEMPLE	adopted	34.93225	135.77647222222222	Q11368831	gsi label	4	京都市伏見区桃山町板倉周防32	http://nogi-jinja.jp/web/
+FS-025	御香宮神社	T_TEMPLE	adopted	34.93448449667955	135.7675012110432	Q6540880	address	46	京都市伏見区御香宮門前町174	https://gokounomiya.kyoto.jp/
+FS-026	宝塔寺	T_TEMPLE	adopted	34.96349722	135.77528611	Q1652745	gsi label	91	京都市伏見区深草宝塔寺山町32	https://houtouji.jp/
+FS-027	瑞光寺	T_TEMPLE	adopted	34.96122222222222	135.77497222222223	Q11573864	address	24	京都市伏見区深草坊町4番地	https://zuikouji.jiin.com/
+FS-028	墨染寺	T_TEMPLE	open: sources disagree			Q11429422	address	37033	京都市伏見区墨染町741番地	https://www.city.kyoto.lg.jp/hokenfukushi/cmsfiles/contents/0000325/325514/r080331tokuteibunkazai.pdf
+FS-029	藤森神社	T_TEMPLE	adopted	34.95136111111111	135.77169444444445	Q11624431	gsi label	13	京都市伏見区深草鳥居崎町609	https://fujinomorijinjya.or.jp/
+FS-032	三棲閘門資料館	T_MODERN	open: no address found							
+FS-033	西岸寺（油掛地蔵）	T_TEMPLE	adopted	34.93194444444445	135.75927777777778	Q24869172	address	30	京都市伏見区下油掛町898	https://ja.kyoto.travel/
+FS-035	荒木神社	T_TEMPLE	open: sources disagree			Q120324086	address	67739	京都市伏見区深草開土口町12-3	https://arakijinja.jp/
+FS-037	伏見港公園	T_NATURE	open: no address found							
+FS-042	三栖閘門	T_MODERN	open: no address found							
+FS-049	京都競馬場	T_MODERN	open: sources disagree			Q6452200	gsi label	116	京都市伏見区葭島渡場島町32	https://www.jra.go.jp/facilities/race/kyoto/access/
+FS-066	京セラ本社 (京セラギャラリー)	T_MODERN	open: no second source						京都市伏見区竹田鳥羽殿町6番地	https://www.kyocera.co.jp/company/csr/facility/gallery/
+FS-067	下鳥羽公園	T_NATURE	open: no address found							
+FS-068	上鳥羽口駅	T_HUB	open: no address found							
+FS-069	竹田駅	T_HUB	station, GSI label only	34.9560897777778	135.756134138889					
+HY-001	祇園四条駅	T_HUB	station, GSI label only	35.0034252777778	135.772070361111					
+HY-002	三条京阪駅	T_HUB	station, GSI label only	35.0092791944444	135.774269777778					
+HY-012	高台寺	T_TEMPLE	open: no second source						京都市東山区高台寺下河原町526	https://www.kodaiji.com/
+HY-013	圓徳院	T_TEMPLE	adopted	35.00058333	135.77938889	Q11422904	address	32	京都市東山区下河原町530	https://www.kodaiji.com/entoku-in/
+HY-014	安井金比羅宮	T_TEMPLE	adopted	34.999916666666664	135.7757777777778	Q11450246	address	35	京都市東山区東大路松原上ル下弁天町70	http://www.yasui-konpiragu.or.jp/
+HY-016	養源院	T_TEMPLE	adopted	34.98786111	135.77363889	Q11666843	gsi label	2	京都市東山区三十三間堂廻り町656	https://yougenin.jp/
+HY-017	京都国立博物館	T_MODERN	verified, not on the map (no icon for this type yet)	34.989993	135.773121	Q147286	gsi label	87	京都市東山区茶屋町527	https://www.kyohaku.go.jp/
+HY-018	東山駅	T_HUB	station, GSI label only	35.0094334888889	135.779796513333					
+HY-019	白川一本橋	T_NATURE	open: no address found							
+HY-020	円山公園	T_NATURE	verified, not on the map (no icon for this type yet)	35.00333333	135.78138889	Q1108695	gsi label	67	京都市東山区円山町473他	https://ja.kyoto.travel/tourism/1169/
+HY-021	法観寺	T_TEMPLE	adopted	34.99855	135.77924167	Q11555353	address	40	京都市東山区八坂通下河原東入八坂上町388番地	https://www.city.kyoto.lg.jp/
+HY-022	霊山歴史館	T_MODERN	verified, not on the map (no icon for this type yet)	34.99894444	135.78263889	Q3329667	gsi label	11	京都市東山区清閑寺霊山町1	https://www.ryozen-museum.or.jp/guide/
+HY-023	京都霊山護国神社	T_TEMPLE	open: sources disagree			Q3201026	address	133	京都市東山区清閑寺霊山町1	https://gokoku.or.jp/
+HY-024	地主神社	T_TEMPLE	adopted	34.995239	135.785144	Q10928238	address	42	京都市東山区清水一丁目317	https://www.jishujinja.or.jp/access/
+HY-025	音羽の滝	T_NATURE	open: sources disagree			Q140571034	address	229	京都市東山区清水1丁目294	https://www.kiyomizudera.or.jp/access.php
+HY-026	六波羅蜜寺	T_TEMPLE	open: no second source						京都市東山区ロクロ町81-1	https://rokuhara.or.jp/access
+HY-027	六道珍皇寺	T_TEMPLE	open: no second source						京都市東山区大和大路通四条下ル4丁目小松町595	https://www.rokudou.jp/
+HY-029	京都ゑびす神社	T_TEMPLE	adopted	34.999861	135.771722	Q65248501	address	20	京都市東山区大和大路通四条下ル小松町125	https://www.kyoto-ebisu.jp/access.html
+HY-030	仲源寺	T_TEMPLE	adopted	35.003575	135.77327778	Q11378564	address	67	京都市東山区四条通大和大路東入祇園町南側585	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=539
+HY-031	辰巳大明神	T_TEMPLE	open: no address found							
+HY-036	方広寺	T_TEMPLE	open: no address found							
+HY-037	耳塚	T_TEMPLE	open: no address found							
+HY-039	臥雲橋	T_NATURE	open: no address found							
+HY-040	通天橋	T_NATURE	verified, not on the map (no icon for this type yet)	34.97728	135.77367	Q101034230	address	22	京都市東山区本町15丁目778	https://tofukuji.jp/
+HY-041	光明院	T_TEMPLE	open: sources disagree			Q65248956	address	52999	京都市東山区本町15丁目809	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=283
+HY-042	泉涌寺	T_TEMPLE	adopted	34.97805556	135.78055556	Q1060966	gsi label	70	京都市東山区泉涌寺山内町27	https://mitera.org/
+HY-043	今熊野観音寺	T_TEMPLE	adopted	34.979706	135.780842	Q11630596	address	33	京都市東山区泉涌寺山内町32番地	https://www.kannon.jp/access/
+HY-044	雲龍院	T_TEMPLE	adopted	34.9771	135.78	Q3551943	address	81	京都市東山区泉涌寺山内町36	https://www.unryuin.jp/
+HY-045	瀧尾神社	T_TEMPLE	adopted	34.98256139	135.77063917	Q54153288	address	2	京都市東山区本町11丁目718	https://www.city.kyoto.lg.jp/
+HY-046	崇徳天皇御廟	T_TEMPLE	open: no address found							
+HY-049	洗玉澗	T_NATURE	open: no address found							
+HY-096	将軍塚青龍殿	T_TEMPLE	open: no second source						京都市山科区厨子奥花鳥町28	https://www.shogunzuka.com/
+HY-100	蹴上駅	T_HUB	open: no address found							
+KG-002	今出川駅	T_HUB	station, GSI label only	35.0299702327778	135.759366344444					
+KG-004	廬山寺	T_TEMPLE	adopted	35.02458333	135.76834722	Q11064894	address	83	京都市上京区寺町通広小路上ル北之辺町397	https://www7a.biglobe.ne.jp/~rozanji/
+KG-005	清浄華院	T_TEMPLE	adopted	35.02516667	135.76844444	Q11561286	address	22	京都市上京区寺町通広小路上ル北之辺町395	https://www2.jozan.jp/
+KG-006	梨木神社	T_TEMPLE	adopted	35.025	135.76736111111111	Q11538748	gsi label	29	京都市上京区寺町通広小路上ル染殿町680	https://ja.kyoto.travel/tourism/single.php?category_id=1&tourism_id=435
+KG-008	京都御苑	T_NATURE	verified, not on the map (no icon for this type yet)	35.023289	135.763306	Q843854	gsi label	15	京都市上京区京都御苑3	https://www.env.go.jp/garden/kyotogyoen/index.html
+KG-009	同志社大学 (今出川校区)	T_MODERN	verified, not on the map (no icon for this type yet)	35.029737	135.760725	Q921088	address	54	京都市上京区今出川通烏丸東入玄武町601番地	https://www.doshisha.ed.jp/
+KG-013	白峯神宮	T_TEMPLE	adopted	35.0303	135.753	Q705635	address	30	京都市上京区今出川通堀川東入飛鳥井町261番地	https://shiraminejingu.or.jp/
+KG-014	妙顯寺	T_TEMPLE	open: sources disagree			Q135114922	address	421969	京都市上京区妙顕寺前町514	https://shikaishodo-myokenji.org/
+KG-015	本法寺	T_TEMPLE	open: no second source						京都市上京区小川通寺之内上ル本法寺前町617番地	https://eishouzan.honpouji.nichiren-shu.jp/
+KG-016	一条戻橋	T_MODERN	open: no address found							
+KG-017	西陣織會館	T_MODERN	open: no second source						京都市上京区西堀川通元誓願寺上ル竪門前町414番地	
+KG-020	護王神社	T_TEMPLE	open: sources disagree			Q11632526	address	553	京都市上京区烏丸通下長者町下ル桜鶴円町385	https://www.gooujinja.or.jp/
+KG-021	近衛邸跡	T_TEMPLE	open: no second source						京都市上京区京都御苑3	https://www.env.go.jp/garden/kyotogyoen/
+KG-022	縣井	T_TEMPLE	open: no second source						京都市上京区京都御苑3	https://www.env.go.jp/garden/kyotogyoen/
+KG-023	上御靈神社	T_TEMPLE	adopted	35.03653	135.761685	Q11359018	address	29	京都市上京区上御霊前通烏丸東入上御霊竪町495番地	
+KG-026	大將軍八神社	T_TEMPLE	open: no second source						京都市上京区一条通御前通西入西町48	https://www.daishogun.or.jp/
+KG-027	妙蓮寺	T_TEMPLE	adopted	35.034583	135.749944	Q11447007	gsi label	13	京都市上京区寺之内通大宮東入ル妙蓮寺前町875	https://myorenji.or.jp/
+KG-028	雨寶院	T_TEMPLE	open: no second source						京都市上京区智恵光院通上立売通上ル聖天町9の3番地	https://www.uhoin.com/
+KG-030	千本ゑんま堂	T_TEMPLE	adopted	35.03503333	135.74036111	Q11487153	address	20	京都市上京区千本通蘆山寺上ル閻魔前町34	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=237
+KG-031	釘拔地藏 (石像寺)	T_TEMPLE	open: no second source						京都市上京区千本通上立売上る花車町503	https://kunishitei.bunka.go.jp/heritage/detail/201/03155
+KG-032	幸神社	T_TEMPLE	open: sources disagree			Q135068807	address	3242	京都市上京区寺町通今出川上る西入幸神町303	
+KG-034	清荒神 (護浄院)	T_TEMPLE	open: no second source						京都市上京区荒神口通寺町東入荒神町122	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=288
+KG-035	樂美術館	T_MODERN	verified, not on the map (no icon for this type yet)	35.0255218	135.753475	Q125002905	address	20	京都市上京区油小路通一条下る油橋詰町87-1番地	
+KG-036	菅原院天滿宮神社	T_TEMPLE	open: no second source						京都市上京区烏丸通下立売下る堀松町408	https://sugawarain.jp/
+KG-038	阿弥陀寺	T_TEMPLE	open: sources disagree			Q11657419	address	108	京都市上京区寺町通今出川上る鶴山町14	https://www.city.kyoto.lg.jp/kamigyo/page/0000012283.html
+KG-039	首途八幡宮	T_TEMPLE	adopted	35.030417	135.746306	Q17225038	address	37	京都市上京区智恵光院通今出川上ル桜井町102-1	http://www.nishijin.net/kadodehachimangu/
+KG-040	宥清寺	T_TEMPLE	adopted	35.02708333	135.73769444	Q11453117	address	21	京都市上京区一条通七本松西入る滝ヶ鼻町1005-1	https://honmon-butsuryushu.or.jp/yuseiji1
+KG-045	織成館	T_MODERN	open: no second source						京都市上京区浄福寺通上立売上る大黒町693	
+KG-047	京都府庁旧本館	T_MODERN	open: no address found							
+KG-048	九條池	T_NATURE	open: no address found							
+KG-049	拾翠亭	T_NATURE	open: sources disagree			Q109357893	address	831	京都市上京区京都御苑3	https://fng.or.jp/kyoto/place/history/shusui-tei/
+KG-083	鞍馬口駅	T_HUB	station, GSI label only	35.037337605	135.759308463611					
+KT-001	北野白梅町駅	T_HUB	station, GSI label only	35.0276765	135.730693633889					
+KT-002	金閣寺道	T_HUB	open: no address found							
+KT-004	立命館大学前	T_HUB	open: no address found							
+KT-007	今宮神社	T_TEMPLE	adopted	35.04577778	135.74205278	Q500955	address	11	京都市北区紫野今宮町21	http://www.imamiyajinja.org/
+KT-008	平野神社	T_TEMPLE	adopted	35.032448	135.732271	Q738971	address	15	京都市北区平野宮本町1	https://www.hiranojinja.com/
+KT-009	立命館大学 (衣笠キャンパス)	T_MODERN	verified, not on the map (no icon for this type yet)	35.032579	135.724041	Q1152190	address	94	京都市北区等持院北町56-1	https://www.ritsumei.ac.jp/access/kinugasa/
+KT-010	北大路駅	T_HUB	station, GSI label only	35.0447629169444	135.758703803611					
+KT-013	北大路バスターミナル	T_HUB	open: no address found							
+KT-014	上賀茂神社前 (バス停)	T_HUB	open: no address found							
+KT-016	建勲神社	T_TEMPLE	adopted	35.03861111	135.74305556	Q3195151	address	13	京都市北区紫野北舟岡町49	https://kenkun-jinja.org/
+KT-017	光悦寺	T_TEMPLE	adopted	35.0533861	135.73035	Q11388400	address	10	京都市北区鷹峯光悦町29	
+KT-018	源光庵	T_TEMPLE	adopted	35.05481388888889	135.73172222222223	Q11564007	address	56	京都市北区鷹峯北鷹峯町47	https://genkouan.or.jp/
+KT-019	常照寺	T_TEMPLE	open: sources disagree			Q11481457	address	163	京都市北区鷹峯北鷹峯町1番地	https://josho-ji.jp/
+KT-020	船岡山公園	T_NATURE	verified, not on the map (no icon for this type yet)	35.03933285358468	135.74224061381167	Q142347098	address	77	京都市北区紫野北舟岡町42他	https://www.city.kyoto.lg.jp/kensetu/page/0000082745.html
+KT-024	志明院	T_TEMPLE	adopted	35.136083	135.709333	Q54152983	gsi label	27	京都市北区雲ケ畑出谷町261	https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=235
+KT-025	神光院	T_TEMPLE	adopted	35.06030556	135.74363889	Q11588753	address	27	京都市北区西賀茂神光院町120	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=376
+KT-027	船岡温泉	T_MODERN	verified, not on the map (no icon for this type yet)	35.036911	135.744578	Q11614050	address	8	京都市北区紫野南舟岡町82-1	
+KT-032	堂本印象美術館	T_MODERN	open: sources disagree			Q11375242	address	143	京都市北区平野上柳町26-3	
+KT-033	等持院	T_TEMPLE	adopted	35.03155	135.72346944	Q3138637	gsi label	15	京都市北区等持院北町63番地	https://toujiin.jp/
+KT-034	正伝寺	T_TEMPLE	adopted	35.06236111	135.73688889	Q11545356	address	33	京都市北区西賀茂北鎮守庵町72	http://shodenji-kyoto.jp/
+KT-035	深泥池	T_NATURE	verified, not on the map (no icon for this type yet)	35.057778	135.768722	Q11560138	gsi label	97		
+KT-036	社家町	T_MODERN	open: no address found							
+KT-038	船山	T_NATURE	open: sources disagree			Q17987571	gsi label	173668		
+KT-041	高桐院	T_TEMPLE	adopted	35.04305556	135.74333333	Q3076987	address	54	京都市北区紫野大徳寺町73-1	https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=282
+KT-042	龍源院	T_TEMPLE	adopted	35.04209167	135.74608611	Q3454075	address	79	京都市北区紫野大徳寺町82-1	https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=483
+KT-069	久我神社	T_TEMPLE	adopted	35.05203	135.747964	Q11369376	address	26	京都市北区紫竹下竹殿町47	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=544
+KT-070	敷地神社 (わら天神宮)	T_TEMPLE	adopted	35.03638888888889	135.73152777777779	Q11499684	address	44	京都市北区衣笠天神森町10	http://waratenjin.com/
+KT-071	しょうざんリゾート京都	T_MODERN	open: no second source						京都市北区衣笠鏡石町47	
+KT-075	御薗橋	T_NATURE	verified, not on the map (no icon for this type yet)	35.05725	135.751	Q11489312	gsi label	8		
+KT-080	北山駅	T_HUB	station, GSI label only	35.0512133888889	135.765653027778					
+MN-002	伏見稲荷大社 御旅所	T_TEMPLE	open: sources disagree			Q135173654	address	9191	京都市南区西九条池ノ内町98	https://ja.kyoto.travel/komafuda/detail.php?id=162
+MN-004	京都市営地下鉄 十条駅	T_HUB	open: no address found							
+MN-005	西大路駅	T_HUB	station, GSI label only	34.9812633611111	135.732095472222					
+MN-006	羅生門跡	T_TEMPLE	open: no second source						京都市南区唐橋羅城門町1-2	
+MN-007	任天堂 本社	T_MODERN	open: no second source						京都市南区上鳥羽鉾立町11番地1	
+MN-008	六孫王神社	T_TEMPLE	adopted	34.984619	135.74495	Q11392320	address	43	京都市南区八条町509	http://www.rokunomiya.ecnet.jp/
+MN-009	吉祥院天満宮	T_TEMPLE	adopted	34.97336111111111	135.73441666666668	Q11414206	address	13	京都市南区吉祥院政所町3	https://ja.kyoto.travel/tourism/single.php?category_id=7&tourism_id=2486
+MN-010	正覚山 実相寺	T_TEMPLE	open: no second source						京都市南区上鳥羽鍋ヶ渕町524	https://www.kamitoba-jissouji.net/
+MN-023	八条大宮 (バス)	T_HUB	open: no address found							
+MN-029	西大路九条 (バス)	T_HUB	open: no address found							
+MN-030	十条大宮 (バス)	T_HUB	open: no address found							
+MN-044	綾戸國中神社	T_TEMPLE	adopted	34.963888888889	135.71583333333	Q11607305	address	74	京都市南区久世上久世町446	https://ja.kyoto.travel/tourism/single.php?category_id=24&tourism_id=2593
+MN-045	蔵王堂光福寺	T_TEMPLE	open: no second source						京都市南区久世上久世町826	https://70a38e.wixsite.com/my-site-1
+MN-056	鳥羽水環境保全センター 藤棚	T_NATURE	open: no second source						京都市南区上鳥羽塔ノ森梅ノ木1	https://www.city.kyoto.lg.jp/suido/page/0000350273.html
+MN-057	京都テルサ	T_MODERN	open: sources disagree			Q101084167	address	131	京都市南区東九条下殿田町70番地	
+MN-058	近鉄 十条駅	T_HUB	open: no address found							
+MN-078	DRUM TAO THEATER KYOTO	T_MODERN	open: no second source						京都市南区東九条西山王町31 京都アバンティビル9階	
+NK-001	二条城前駅	T_HUB	station, GSI label only	35.0119196819444	135.750288506667					
+NK-002	京都市役所前駅	T_HUB	station, GSI label only	35.0109048611111	135.768982166667					
+NK-003	烏丸御池駅	T_HUB	station, GSI label only	35.0104161241667	135.759621417222					
+NK-008	京都文化博物館	T_MODERN	verified, not on the map (no icon for this type yet)	35.009166666667	135.76222222222	Q11375592	address	19	京都市中京区高倉通三条上る東片町623-1	
+NK-009	二条駅	T_HUB	station, GSI label only	35.0109921388889	135.741810666667					
+NK-010	神泉苑	T_TEMPLE	adopted	35.011380555556	135.74837222222	Q11590468	address	49	京都市中京区御池通神泉苑町東入る門前町167	https://www.shinsenen.org/
+NK-011	壬生寺	T_TEMPLE	adopted	35.0016	135.74333889	Q1082935	gsi label	29	京都市中京区壬生梛ノ宮町31	https://www.mibudera.com/
+NK-012	頂法寺 六角堂	T_TEMPLE	adopted	35.007222	135.760278	Q599378	gsi label	48	京都市中京区六角通東洞院西入堂之前町248	https://www.ikenobo.jp/rokkakudo/
+NK-017	高瀬川 一之船入	T_NATURE	verified, not on the map (no icon for this type yet)	35.012278	135.769806	Q11671936	gsi label	43		https://www2.city.kyoto.lg.jp/somu/rekishi/fm/ishibumi/html/na124.html
+NK-020	八木邸	T_TEMPLE	open: no second source						京都市中京区壬生梛ノ宮町24	http://www.mibu-yagike.jp/
+NK-021	前川邸	T_TEMPLE	open: no second source						京都市中京区壬生賀陽御所町49	https://kyu-maekawatei.com/
+NK-022	瑞泉寺	T_TEMPLE	open: sources disagree			Q106836799	address	108170	京都市中京区木屋町通り三条下ル石屋町114-1	http://zuisenji-temple.net/
+NK-024	御金神社	T_TEMPLE	adopted	35.011833333333335	135.75497222222222	Q11489342	address	33	京都市中京区西洞院通御池上ル押西洞院町614	https://mikane-jinja.or.jp/
+NK-025	中京郵便局	T_MODERN	verified, not on the map (no icon for this type yet)	35.008944	135.761222	Q11362998	gsi label	8	京都市中京区三条通東洞院東入菱屋町30	https://map.japanpost.jp/p/search/dt/300144153000/
+NK-026	三条大橋	T_NATURE	open: no address found							
+NK-027	鴨川 散策路	T_NATURE	open: no address found							
+NK-028	先斗町歌舞練場	T_MODERN	open: no second source						京都市中京区先斗町通三条下ル橋下町130	
+NK-029	錦天滿宮	T_TEMPLE	open: no second source						京都市中京区新京極通り四条上る中之町537番地	https://nishikitenmangu.or.jp/
+NK-037	矢田寺	T_TEMPLE	adopted	35.00886111111111	135.76725	Q65275830	address	61	京都市中京区寺町通三条上る天性寺前町523番地	https://ja.kyoto.travel/tourism/single01.php?tourism_id=1817
+NK-038	誠心院	T_TEMPLE	adopted	35.006722	135.767528	Q116085694	address	5	京都市中京区新京極通六角下ル中筋町487	https://www.seishinin.or.jp/
+NK-039	誓願寺	T_TEMPLE	open: no second source						京都市中京区新京極通三条下ル桜之町453	https://ja.kyoto.travel/tourism/single.php?tourism_id=387
+NK-041	1928ビル	T_MODERN	verified, not on the map (no icon for this type yet)	35.008472	135.766528	Q11185497	address	9	京都市中京区三条通御幸町東入弁慶石町56番地	
+NK-042	三条通 近代建築群	T_MODERN	open: no address found							
+NK-052	鴨川 納涼床	T_NATURE	open: no address found							
+NK-053	神泉苑 法成橋	T_NATURE	open: no second source						京都市中京区御池通神泉苑町東入る門前町167	https://www.shinsenen.org/
+NK-054	高瀬川 桜並木	T_NATURE	open: no address found							
+NK-055	二条城 清流園	T_NATURE	open: sources disagree			Q140532068	address	187	京都市中京区二条通堀川西入二条城町541	https://nijo-jocastle.city.kyoto.lg.jp/access/
+NK-125	丸太町駅	T_HUB	station, GSI label only	35.0164548961111	135.7595605925					
+NK-140	大宮駅 (阪急)	T_HUB	station, GSI label only	35.0053863511111	135.749358100278					
+NS-001	阪急 嵐山駅	T_HUB	station, GSI label only	35.0101460308333	135.682210140556					
+NS-002	松尾大社駅	T_HUB	station, GSI label only	35.000213295	135.688340301111					
+NS-003	上桂駅	T_HUB	station, GSI label only	34.9899738611111	135.694354444444					
+NS-004	洛西口駅	T_HUB	station, GSI label only	34.9636445463889	135.703369492222					
+NS-005	桂駅東口 (バス)	T_HUB	open: no address found							
+NS-007	松尾大社	T_TEMPLE	open: sources disagree			Q710302	address	221	京都市西京区嵐山宮町3	https://ja.kyoto.travel/tourism/single.php?id=466
+NS-008	大原野神社	T_TEMPLE	adopted	34.96027778	135.65611111	Q3594020	gsi label	16	京都市西京区大原野南春日町1152	https://oharano-jinja.jp/
+NS-009	勝持寺 (花の寺)	T_TEMPLE	adopted	34.960694444444	135.65166666667	Q11400336	gsi label	8	京都市西京区大原野南春日町1194	http://www.shoujiji.jp/
+NS-010	正法寺	T_TEMPLE	adopted	34.956916666667	135.6555	Q11123495	address	84	京都市西京区大原野南春日町1102	https://kyoto-shoboji.com/
+NS-011	桂駅	T_HUB	station, GSI label only	34.9788859208333	135.703308298056					
+NS-012	善峯寺	T_TEMPLE	adopted	34.938172	135.644203	Q169621	address	52	京都市西京区大原野小塩町1372	https://ja.kyoto.travel/tourism/single.php?category=2&id=479
+NS-013	十輪寺	T_TEMPLE	adopted	34.94438888888889	135.65719444444446	Q11405174	gsi label	7	京都市西京区大原野小塩町481	
+NS-015	地蔵院 (竹の寺)	T_TEMPLE	adopted	34.99041666666667	135.686	Q11424695	address	50	京都市西京区山田北ノ町23	https://www.takenotera-jizoin.jp/
+NS-017	法輪寺	T_TEMPLE	adopted	35.010236111111	135.676975	Q3146371	address	98	京都市西京区嵐山虚空蔵山町68-3	
+NS-018	嵐山東公園	T_NATURE	open: no address found							https://www.pref.kyoto.jp/koen-annai/ara.html
+NS-022	京都市洛西竹林公園	T_NATURE	verified, not on the map (no icon for this type yet)	34.959236	135.687122	Q140270053	address	77	京都市西京区大枝北福西町2丁目300-3	https://chikurin-park.com/
+NS-023	浄住寺	T_TEMPLE	adopted	34.989139	135.687806	Q11556781	address	92	京都市西京区山田開キ町9	https://jojuji.org/
+NS-026	法輪寺展望台	T_MODERN	open: no second source						京都市西京区嵐山虚空蔵山町68-3	
+NS-030	金蔵寺	T_TEMPLE	open: sources disagree			Q11647853	gsi label	348106	京都市西京区大原野石作町1639	
+NS-031	遊龍の松	T_NATURE	open: no second source						京都市西京区大原野小塩町1372	https://www.yoshiminedera.com/
+NS-032	お酒の資料館	T_MODERN	open: sources disagree			Q140274367	address	318	京都市西京区嵐山宮町3	https://ja.kyoto.travel/tourism/single01.php?category_id=8&tourism_id=1810
+NS-033	三鈷寺	T_TEMPLE	open: sources disagree			Q11358227	address	113	京都市西京区大原野石作町1323	https://sankoji-kyoto.com/
+NS-038	京都桂温泉 仁左衛門の湯	T_MODERN	open: no second source						京都市西京区樫原盆山5	http://www.nizaemon.com/
+NS-054	京都大学 桂キャンパス	T_MODERN	open: sources disagree			Q104521337	gsi label	191		https://www.kyoto-u.ac.jp/ja/about/profile/campus/yoshida-uji-katsura
+NS-086	嵐山モンキーパーク いわたやま	T_NATURE	open: no second source						京都市西京区嵐山中尾下町61	http://www.monkeypark.jp/
+SG-001	京都駅	T_HUB	open: no address found							
+SG-002	四条烏丸	T_HUB	open: no address found							
+SG-007	梅小路公園	T_NATURE	verified, not on the map (no icon for this type yet)	34.986528	135.745556	Q11538444	gsi label	23	京都市下京区観喜寺町56-3	https://www.kyoto-ga.jp/umekouji/
+SG-008	京都鉄道博物館	T_MODERN	open: sources disagree			Q24014029	gsi label	140		https://meguri.bunka.go.jp/museum/2ixje793dcxcvuly
+SG-009	京都水族館	T_MODERN	verified, not on the map (no icon for this type yet)	34.987556	135.747611	Q11375621	address	21	京都市下京区観喜寺町35-1	https://www.kyoto-aquarium.com/
+SG-010	京都河原町駅	T_HUB	station, GSI label only	35.0037254722222	135.768622416667					
+SG-011	五条駅	T_HUB	station, GSI label only	34.9952505277778	135.759784444444					
+SG-013	梅小路京都西駅	T_HUB	station, GSI label only	34.9888355544444	135.743312665833					
+SG-014	佛光寺	T_TEMPLE	adopted	35.000808	135.762111	Q2413893	gsi label	70	京都市下京区新開町397	https://bukkoji.or.jp/
+SG-015	涉成園	T_TEMPLE	open: no address found							https://www.higashihonganji.or.jp/about/guide/shoseien/
+SG-019	龍谷ミュージアム	T_MODERN	verified, not on the map (no icon for this type yet)	34.99111111	135.75336111	Q30933052	gsi label	7	京都市下京区西中筋通正面下る丸屋町117番地	https://museum.ryukoku.ac.jp/facilities/index.html
+SG-020	京都市学校歴史博物館	T_MODERN	verified, not on the map (no icon for this type yet)	35.00075	135.765694	Q11375001	gsi label	11	京都市下京区御幸町通仏光寺下る橘町437	https://www.edu.city.kyoto.jp/rekihaku/
+SG-021	文子天満宮	T_TEMPLE	adopted	34.992666666667	135.7615	Q17191862	address	19	京都市下京区間之町通花屋町下る天神町400番地	https://ayakotenmangu.or.jp/
+SG-024	島原 大門	T_TEMPLE	open: no address found							
+SG-025	角屋	T_MODERN	verified, not on the map (no icon for this type yet)	34.992111	135.743139	Q11630696	address	11	京都市下京区西新屋敷揚屋町32	https://sumiyaho.sakura.ne.jp/
+SG-026	輪違屋	T_MODERN	open: no address found							https://kyoto-irodoru.city.kyoto.lg.jp/shimogyo/
+SG-027	杉本家住宅	T_MODERN	open: no second source						京都市下京区綾小路通新町西入ル矢田町116番地	https://www.sugimotoke.or.jp/
+SG-037	京都駅ビル 空中径路	T_MODERN	open: no second source						京都市下京区烏丸通塩小路下ル東塩小路町901番地	https://www.pref.kyoto.jp/passport/
+SG-038	鴨川 七条エリア	T_NATURE	open: no address found							
+SG-043	興正寺	T_TEMPLE	adopted	34.9898	135.752017	Q11613411	address	22	京都市下京区七条上ル花園町70	https://www.koshoji.or.jp/access
+SG-054	市比売神社	T_TEMPLE	open: no second source						京都市下京区市姫通下寺町東入本塩竈町593	
+SG-064	京都駅ビル	T_MODERN	open: no second source						京都市下京区烏丸通塩小路下ル東塩小路町901番地	https://www.pref.kyoto.jp/passport/
+SK-001	京阪 出町柳駅	T_HUB	station, GSI label only	35.03087775	135.773546861111					
+SK-003	鴨川デルタ	T_NATURE	open: no address found							
+SK-007	哲学の道	T_NATURE	open: sources disagree			Q1510488	gsi label	361		
+SK-009	岡崎公園	T_NATURE	verified, not on the map (no icon for this type yet)	35.01422222	135.78286111	Q11472816	gsi label	23		https://www.city.kyoto.lg.jp/kensetu/page/0000082743.html
+SK-010	京都大学	T_MODERN	verified, not on the map (no icon for this type yet)	35.026212	135.780842	Q336264	address	12	京都市左京区吉田本町36番地1	https://www.i.kyoto-u.ac.jp/
+SK-014	瑠璃光院	T_TEMPLE	open: sources disagree			Q54152981	address	349	京都市左京区上高野東山55	
+SK-015	叡山電車 出町柳駅	T_HUB	station, GSI label only	35.03087775	135.773546861111					
+SK-017	河合神社	T_TEMPLE	open: sources disagree			Q135038782	address	442	京都市左京区下鴨泉川町59	https://www.shimogamo-jinja.or.jp/
+SK-019	金戒光明寺	T_TEMPLE	adopted	35.01963889	135.78802778	Q6134090	gsi label	20	京都市左京区黒谷町121	https://www.kurodani.jp/
+SK-020	法然院	T_TEMPLE	adopted	35.023972	135.797417	Q11555257	gsi label	28	京都市左京区鹿ヶ谷御所ノ段町30番地	http://www.honen-in.jp/
+SK-022	蹴上インクライン	T_MODERN	open: no address found							https://ja.kyoto.travel/tourism/single01.php?category_id=8&tourism_id=719
+SK-024	寂光院	T_TEMPLE	open: sources disagree			Q911985	gsi label	166	京都市左京区大原草生町676	https://www.jakkoin.jp/access.html
+SK-025	宝泉院	T_TEMPLE	adopted	35.121347	135.834006	Q11452598	address	87	京都市左京区大原勝林院町187番地	http://hosenin.net/
+SK-026	実光院	T_TEMPLE	adopted	35.12058333	135.83413889	Q29407942	address	48	京都市左京区大原勝林院町187	https://jikkoin.com/
+SK-027	詩仙堂	T_TEMPLE	adopted	35.043744	135.796241	Q3028486	address	38	京都市左京区一乗寺門口町27番地	https://kyoto-shisendo.net/
+SK-029	円光寺	T_TEMPLE	adopted	35.04508889	135.79703611	Q3054422	address	22	京都市左京区一乗寺小谷町13番地	https://www.enkouji.jp/
+SK-030	修学院離宮	T_TEMPLE	open: sources disagree			Q2223611	gsi label	190		https://kyoto-gosho.kunaicho.go.jp/shugakuin-rikyu
+SK-037	比叡山頂 展望台	T_MODERN	open: no address found							
+SK-039	ケーブル八瀬駅	T_HUB	station, GSI label only	35.0667533377778	135.808850512778					
+SK-041	蓮華寺	T_TEMPLE	adopted	35.064055555555555	135.7999722222222	Q11621739	address	18	京都市左京区上高野八幡町1	
+SK-043	三宅八幡宮	T_TEMPLE	adopted	35.06836111111111	135.79408333333333	Q11354999	gsi label	37	京都市左京区上高野三宅町22	https://www.miyake-hachiman.com/
+SK-044	妙満寺	T_TEMPLE	open: sources disagree			Q10943057	address	237	京都市左京区岩倉幡枝町91番地	https://myomanji.jp/
+SK-045	円通寺	T_TEMPLE	adopted	35.0645	135.76894444	Q10927539	address	19	京都市左京区岩倉幡枝町389	https://www.kyoto-entsuji-teien.com/
+SK-046	京都市動物園	T_MODERN	verified, not on the map (no icon for this type yet)	35.012853	135.786006	Q6452176	address	16	京都市左京区岡崎法勝寺町22	
+SK-047	無鄰菴	T_TEMPLE	adopted	35.0116	135.7872	Q3328153	address	33	京都市左京区南禅寺草川町31番地	https://murin-an.jp/
+SK-048	泉屋博古館	T_MODERN	verified, not on the map (no icon for this type yet)	35.0176	135.7929	Q3478488	gsi label	7	京都市左京区鹿ヶ谷下宮ノ前町24	https://www.sen-oku.or.jp/kyoto
+SK-049	駒井家住宅	T_MODERN	verified, not on the map (no icon for this type yet)	35.03552778	135.78883333	Q11668303	address	14	京都市左京区北白川伊織町64	https://www.national-trust.or.jp/protection/index.php?c=protection_view&pk=1490651710
+SK-053	宝ヶ池公園	T_NATURE	open: sources disagree			Q10956279	address	635	京都市左京区上高野流田町8	https://www.city.kyoto.lg.jp/kensetu/page/0000082746.html
+SK-054	国立京都国際会館	T_MODERN	verified, not on the map (no icon for this type yet)	35.061111111111	135.78333333333	Q1795135	address	63	京都市左京区岩倉大鷺町422番地	https://www.icckyoto.or.jp/
+SK-057	京都市京セラ美術館	T_MODERN	verified, not on the map (no icon for this type yet)	35.01283611	135.78356944	Q3330657	address	43	京都市左京区岡崎円勝寺町124	https://kyotocity-kyocera.museum/
+SK-063	藤井斉成会有鄰館	T_MODERN	verified, not on the map (no icon for this type yet)	35.011694	135.781278	Q11622794	address	95	京都市左京区岡崎円勝寺町44	https://ja.kyoto.travel/tourism/single01.php?category_id=8&tourism_id=1787
+SK-064	京都伝統産業ミュージアム	T_MODERN	open: no second source						京都市左京区岡崎成勝寺町9番地の1	https://kmtc.jp/
+SK-081	山村都市交流の森 (花背交流の森)	T_NATURE	open: no second source						京都市左京区花脊八桝町250	https://ja.kyoto.travel/tourism/single.php?category_id=7&accessibility_id=&id=727
+SK-140	京都府立植物園	T_NATURE	open: no address found							https://www.pref.kyoto.jp/plant/
+SK-141	京都府立陶板名画の庭	T_MODERN	open: no address found							http://www.kyoto-toban-hp.or.jp/
+SK-142	賀茂川 半木の道	T_NATURE	open: no address found							
+UK-001	嵐電 嵐山駅	T_HUB	station, GSI label only	35.0153290555556	135.678124166667					
+UK-002	西院駅	T_HUB	station, GSI label only	35.0034595244444	135.731629210278					
+UK-008	渡月橋	T_NATURE	verified, not on the map (no icon for this type yet)	35.012806	135.677722	Q11561923	gsi label	24		
+UK-009	東映太秦映画村	T_MODERN	verified, not on the map (no icon for this type yet)	35.016389	135.708333	Q11103541	address	56	京都市右京区太秦東蜂岡町10	https://eigamura.com/
+UK-010	JR 嵯峨嵐山駅	T_HUB	station, GSI label only	35.0215777558333	135.681446022222					
+UK-011	トロッコ嵯峨駅	T_HUB	station, GSI label only	35.0186432547222	135.680312755833					
+UK-012	常寂光寺	T_TEMPLE	open: sources disagree			Q11060322	address	139	京都市右京区嵯峨小倉山小倉町3	https://www.jojakko-ji.or.jp/access
+UK-013	落柿舎	T_TEMPLE	adopted	35.020611	135.670889	Q11620650	address	29	京都市右京区嵯峨小倉山緋明神町20	https://ja.kyoto.travel/tourism/single02.php?category_id=9&tourism_id=373
+UK-014	祇王寺	T_TEMPLE	open: sources disagree			Q11588451	address	289	京都市右京区嵯峨鳥居本小坂町32	https://www.giouji.or.jp
+UK-015	野宮神社	T_TEMPLE	open: no second source						京都市右京区嵯峨野宮町1	https://nonomiya.com/
+UK-016	化野念仏寺	T_TEMPLE	adopted	35.026806	135.664522	Q2824122	address	52	京都市右京区嵯峨鳥居本化野町17	https://www.nenbutsuji.jp
+UK-017	嵯峨鳥居本	T_TEMPLE	open: no address found							https://www.city.kyoto.lg.jp/tokei/page/0000281308.html
+UK-020	法金剛院	T_TEMPLE	adopted	35.019158	135.715939	Q11143738	address	64	京都市右京区花園扇野町49	http://houkongouin.com/
+UK-021	JR 花園駅	T_HUB	station, GSI label only	35.0185463333333	135.717723222222					
+UK-022	車折神社	T_TEMPLE	adopted	35.01583333333333	135.68916666666667	Q11637305	gsi label	35	京都市右京区嵯峨朝日町23番地	https://www.kurumazakijinja.or.jp/access
+UK-025	西明寺	T_TEMPLE	open: sources disagree			Q11628431	address	238	京都市右京区梅ヶ畑槇尾町1	https://www.saimyoji.or.jp/access
+UK-026	栂ノ尾 (JRバス)	T_HUB	open: no address found							
+UK-028	トロッコ列車 沿線	T_NATURE	open: no address found							https://www.sagano-kanko.co.jp/
+UK-029	保津川下り	T_NATURE	open: no address found							https://www.hozugawakudari.jp/
+UK-030	嵐山公園 中之島	T_NATURE	open: sources disagree			Q852067	gsi label	39535		https://www.pref.kyoto.jp/koen-annai/ara.html
+UK-031	嵐山公園 亀山地区	T_NATURE	open: no address found							https://www.pref.kyoto.jp/koen-annai/ara.html
+UK-032	二尊院	T_TEMPLE	adopted	35.0212	135.668	Q3096514	address	13	京都市右京区嵯峨二尊院門前長神町27	https://nisonin.jp/
+UK-033	宝厳院	T_TEMPLE	open: sources disagree			Q11452346	address	137	京都市右京区嵯峨天龍寺芒ノ馬場町36	https://hogonin.jp/
+UK-034	弘源寺	T_TEMPLE	open: sources disagree			Q135707477	address	528439	京都市右京区嵯峨天龍寺芒ノ馬場町65	https://kogenji.jp/
+UK-035	大河内山荘	T_NATURE	verified, not on the map (no icon for this type yet)	35.017269444444	135.66934722222	Q8081591	address	45	京都市右京区嵯峨小倉山田渕山町8	https://ja.kyoto.travel/tourism/single01.php?category_id=8&tourism_id=693
+UK-036	鹿王院	T_TEMPLE	adopted	35.01666667	135.68444444	Q11677239	address	49	京都市右京区嵯峨北堀町24	https://rokuouin.com/
+UK-038	蛇塚古墳	T_TEMPLE	adopted	35.011972	135.700167	Q11625508	gsi label	28		
+UK-040	あだしの竹林	T_NATURE	open: no second source						京都市右京区嵯峨鳥居本化野町17	https://nenbutsuji.jp/
+UK-041	蚕ノ社	T_TEMPLE	adopted	35.014535	135.713489	Q11518370	address	12	京都市右京区太秦森ケ東町50番地	https://konoshima.org/
+UK-042	広沢池	T_NATURE	verified, not on the map (no icon for this type yet)	35.02711	135.69009	Q11485497	gsi label	42		https://ja.kyoto.travel/tourism/single01.php?category_id=10&tourism_id=172
+UK-043	直指庵	T_TEMPLE	adopted	35.0335	135.677028	Q11581754	address	74	京都市右京区北嵯峨北ノ段町3番地	http://www5e.biglobe.ne.jp/~jikisian/
+UK-044	愛宕神社	T_TEMPLE	open: sources disagree			Q713021	gsi label	247	京都市右京区嵯峨愛宕町1	http://atagojinjya.jp/
+UK-045	清滝川	T_NATURE	verified, not on the map (no icon for this type yet)	35.030921	135.650898	Q18336828	gsi label	37		
+UK-050	斎宮神社	T_TEMPLE	open: no second source						京都市右京区嵯峨野宮ノ元町34	
+UK-055	嵯峨嵐山文華館	T_MODERN	verified, not on the map (no icon for this type yet)	35.013611111111	135.67388888889	Q60987195	gsi label	14	京都市右京区嵯峨天龍寺芒ノ馬場町11	https://www.samac.jp/
+UK-056	福田美術館	T_MODERN	open: sources disagree			Q102045484	address	144	京都市右京区嵯峨天龍寺芒ノ馬場町3-16	https://fukuda-art-museum.jp/access
+UK-057	京都嵐山オルゴール博物館	T_MODERN	open: sources disagree			Q140268804	address	107	京都市右京区嵯峨天龍寺立石町1-38	https://www.orgel-hall.com/
+UK-058	19世紀ホール	T_MODERN	open: no address found							https://www.sagano-kanko.co.jp/
+YS-001	山科駅 (JR/地下鉄)	T_HUB	open: no address found							
+YS-002	御陵駅	T_HUB	station, GSI label only	34.9963940280556	135.801774784722					
+YS-003	小野駅	T_HUB	station, GSI label only	34.9611877491667	135.812724859167					
+YS-007	大石神社	T_TEMPLE	adopted	34.97	135.795556	Q140190518	address	54	京都市山科区西野山桜ノ馬場町116	https://ooishijinja.com/
+YS-011	天智天皇 山科陵	T_TEMPLE	open: no address found							https://www.kunaicho.go.jp/ryobo/guide/038/
+YS-012	本圀寺	T_TEMPLE	open: sources disagree			Q11093340	address	191	京都市山科区御陵大岩6	https://temple.nichiren.or.jp/5011092-honkokuji/
+YS-013	山科本願寺跡	T_TEMPLE	open: no address found							https://www2.city.kyoto.lg.jp/somu/rekishi/fm/ishibumi/html/ya014.html
+YS-014	元慶寺	T_TEMPLE	adopted	34.98863	135.80116	Q3095172	address	39	京都市山科区北花山河原町13	
+YS-015	岩屋寺	T_TEMPLE	open: sources disagree			Q11474383	address	139	京都市山科区西野山桜ノ馬場町96	https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=529
+YS-016	諸羽神社	T_TEMPLE	adopted	34.994444	135.820833	Q63148084	address	30	京都市山科区四ノ宮中在寺町17	https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=528
+YS-020	徳林庵	T_TEMPLE	adopted	34.99144444444445	135.82197222222223	Q118556903	address	29	京都市山科区四ノ宮泉水町16	
+YS-025	椥辻駅	T_HUB	station, GSI label only	34.9726698888889	135.8149075					
+YS-026	東野駅	T_HUB	station, GSI label only	34.9819600236111	135.816721735278					
+YS-027	四宮駅	T_HUB	station, GSI label only	34.9916595675	135.823810684444					
+YS-028	山科疏水 遊歩道	T_NATURE	open: no address found							
+YS-033	岩屋神社	T_TEMPLE	adopted	34.97	135.82611111111112	Q11049290	address	29	京都市山科区大宅中小路町67	https://www.iwayanomori.org/shrine/
+YS-034	花山稲荷神社	T_TEMPLE	open: no second source						京都市山科区西野山欠ノ上町65番地	https://kwazan-inari.jp/
+YS-041	牛尾山	T_NATURE	open: no address found							
+YS-042	隨心院 梅園	T_TEMPLE	open: no second source						京都市山科区小野御霊町35	https://www.zuishinin.or.jp/
+YS-043	勸修寺 冰室池	T_TEMPLE	open: no second source						京都市山科区勧修寺仁王堂町27-6	https://kajuji.or.jp/
+YS-044	毘沙門堂 敷紅葉	T_TEMPLE	open: no second source						京都市山科区安朱稲荷山町18番地	https://www.bishamon.or.jp/
+YS-075	京都市東部文化会館	T_MODERN	open: no second source						京都市山科区椥辻西浦町1番地の8	https://www.kyoto-ongeibun.jp/toubu/

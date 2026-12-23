@@ -40,8 +40,6 @@
   --volume-foil-dust-alpha:.45;
   --volume-foil-cut-alpha:.65;
   --volume-foil-large-alpha:.8;
-  --volume-foil-over-text:46%;
-  --volume-foil-over-controls:26%;
 }
 :root, .kyoto-app {
   --seal-ink:#a8402f; --seal-paper:#fff8ee;
@@ -68,8 +66,6 @@
   --volume-foil-dust-alpha:.6;
   --volume-foil-cut-alpha:.76;
   --volume-foil-large-alpha:.9;
-  --volume-foil-over-text:17%;
-  --volume-foil-over-controls:8%;
 }
 :lang(ja) { --font-serif:"Shippori Mincho B1","Noto Serif JP",serif; }
 html { background:var(--entry-paper); color:var(--entry-ink); }

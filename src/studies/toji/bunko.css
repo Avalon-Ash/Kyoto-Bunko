@@ -16,6 +16,8 @@
 /* The cabinets either side on the track: still pictures that travel with the box (study.js). */
 .bunko .stage>canvas.neighbour { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; filter:none; cursor:default; opacity:0; }
 .bunko .stage>canvas.neighbour:not([data-plate="true"]) { filter:drop-shadow(8px 18px 13px #35271644); }
+/* The season before, drawn aside from the lid as the next one comes (study.js putUpReady). */
+.bunko .stage>canvas.season-veil { position:absolute; left:0; top:0; filter:none; pointer-events:none; mask:linear-gradient(105deg,#000 38%,transparent 62%) 0 0/300% 100% no-repeat; }
 /* A makie plate lays its own shadow on what it stands on. */
 .bunko canvas[data-plate="true"] { filter:none; }
 .bunko .loading { position:absolute; inset:0; display:grid; place-content:center; background:var(--panel); padding:40px; text-align:center; line-height:2; }
@@ -75,6 +77,11 @@
 .bunko .stage>.backdrop>.mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }
 .bunko .stage>.backdrop>.mote-day { background:linear-gradient(135deg,#f6dd96,#c99a46 55%,#8f6526); box-shadow:0 0 3px #f0d48a88; }
 .bunko .stage>.backdrop>.mote-night { border-radius:50%; background:radial-gradient(circle,#f2f6f8 0,#c8d4d9 45%,#c8d4d900 72%); box-shadow:0 0 6px 1px #d8e4e866; }
+/* The season's own: cherry-shell petals, fireflies, vermilion maple leaves, snow (backdrop.js moteKind). */
+.bunko .stage>.backdrop>.mote-petal { border-radius:90% 0 90% 10%; background:linear-gradient(135deg,#fff1ef,#efb7b8 70%,#d98f96); }
+.bunko .stage>.backdrop>.mote-firefly { border-radius:50%; background:#eaf7a0; box-shadow:0 0 8px 3px #cfe96a99; }
+.bunko .stage>.backdrop>.mote-leaf { background:linear-gradient(150deg,#e08a3c,#b8372a 60%,#7f2019); clip-path:polygon(50% 0,59% 26%,82% 12%,76% 38%,100% 46%,74% 58%,80% 82%,55% 68%,52% 100%,47% 68%,20% 82%,26% 58%,0 46%,24% 38%,18% 12%,41% 26%); }
+.bunko .stage>.backdrop>.mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
 .bunko .stage>.backdrop[data-still="true"]>.mote { visibility:hidden; }
 
 /* Close-up: the one quiet way back to the full cabinet. */

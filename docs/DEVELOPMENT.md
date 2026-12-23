@@ -282,7 +282,10 @@ src/
     ├── saved-spots.ts  # 收藏行程「栞」本機儲存與排序純邏輯（ADR 0038）
     ├── google-maps.ts  # Google Maps 單點搜尋與多站路線查詢組裝（ADR 0005、0038）
     ├── header-collapse.ts # 卷清單往下捲收起頁首與篩選列的純狀態機
-    ├── unroll.ts       # 展卷起點交接與關鍵幀（ADR 0033、0036）
+    ├── page-address.ts # 網址參數的讀寫（ADR 0043）
+    ├── place-search.ts # 御秘帖用名稱找地點的比對（中日文、新舊字）
+    ├── spot-order.ts   # 卷裡卡片的先後
+    ├── unroll.ts       # 展卷起點交接與關鍵幀（ADR 0033、0036、0042）
     ├── batch-render.ts # 長列表分批渲染
     ├── card-fx.ts      # 卡片傾斜與進場動畫規則
     └── volume-foil.ts  # 卷面金箔邊緣配置

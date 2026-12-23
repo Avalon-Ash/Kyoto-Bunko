@@ -1,7 +1,7 @@
 // UI renewal regressions (docs/archive/2026-12-21-UI_RENEWAL_ARCHITECTURE.md §6). Written by the main agent; implementers must not edit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutBands, cabinetKeepout, centreZone, bandSegments, particleSpecs, spanX, bandMargin, random, BACKDROP_PALETTE, MAX_BANDS} from '../src/studies/toji/backdrop.js';
+import {layoutBands, cabinetKeepout, centreZone, bandSegments, particleSpecs, moteKind, spanX, bandMargin, random, BACKDROP_PALETTE, MAX_BANDS} from '../src/studies/toji/backdrop.js';
 import {ortho, lookAt, multiply, project} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
 import {buildBox} from '../src/studies/toji/plate/box.js';
@@ -112,15 +112,20 @@ test('mist stays behind the lacquer: capped strength, day gold, night silver and
   assert.ok(Math.abs(nr - nb) < 20, 'night band is neutral silver');
 });
 
-test('motes: gold flakes tumble down by day, silver dust rises by moonlight, in bounded numbers', () => {
-  for (const [w, h] of STAGES) for (const night of [false, true]) {
-    const motes = particleSpecs(w, h, night);
+test('motes: each season has its own, what falls comes from above and what rises from below, in bounded numbers', () => {
+  const RISING = ['night', 'firefly'];
+  assert.deepEqual([moteKind(false, null), moteKind(true, null)], ['day', 'night']);
+  assert.deepEqual(/** @type {const} */ (['spring', 'summer', 'autumn', 'winter']).map(season => moteKind(true, season)), ['petal', 'firefly', 'leaf', 'snow']);
+  assert.equal(moteKind(false, 'summer'), 'day', 'no fireflies in daylight');
+  for (const [w, h] of STAGES) for (const kind of /** @type {const} */ (['day', 'night', 'petal', 'firefly', 'leaf', 'snow'])) {
+    const motes = particleSpecs(w, h, kind);
     assert.ok(motes.length >= 16 && motes.length <= 32, `${w}x${h} ${motes.length}`);
     for (const m of motes) {
-      assert.ok(night ? m.travel < 0 && m.spin === 0 : m.travel > 0 && Math.abs(m.spin) >= 180);
+      assert.ok(RISING.includes(kind) ? m.travel < 0 && m.y >= h * .45 : m.travel > 0 && m.y <= h * .4, kind);
+      assert.ok(kind === 'snow' || RISING.includes(kind) ? m.spin === 0 : Math.abs(m.spin) >= 180, kind);
       assert.ok(m.x >= 0 && m.x <= w && m.duration >= 14000 && m.duration <= 28000 && m.delay <= 0 && -m.delay <= m.duration);
-      assert.ok(m.peak > 0 && m.peak <= 1 && m.size > 0 && m.size <= 6);
+      assert.ok(m.peak > 0 && m.peak <= 1 && m.size > 0 && m.size <= 14);
     }
   }
-  assert.deepEqual(particleSpecs(375, 698, true), particleSpecs(375, 698, true));
+  assert.deepEqual(particleSpecs(375, 698, 'night'), particleSpecs(375, 698, 'night'));
 });

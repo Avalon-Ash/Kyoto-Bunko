@@ -10,7 +10,7 @@
 import {multiply, lookAt, ortho} from './geometry.js';
 import {viewBox, renderDpr} from './view.js';
 import {createStaticPlate} from './plate/static-plate.js';
-import {loadSeason} from './plate/season.js';
+import {currentSeason, loadSeason, setSeason} from './plate/season.js';
 import {adjacentCabinet} from './collection';
 import {EYE, TARGET, NEAR, FAR} from './plate/camera.js';
 import {cancelBuild, finishBuildInTasks} from './plate/ward-build.js';
@@ -64,10 +64,15 @@ export function createRenderer(canvas, wardId, onReady, options = {}) {
     canvas.dataset.renderer = 'static';
     setMesh(ward);
   };
+  /** The season of the last picture put up, to go back to when another one does not come. */
+  let shownSeason = currentSeason();
+  let prepares = 0;
+  /** What is drawing: the plate, or until three.js can draw the still picture standing in for it. */
+  const drawing = () => plate?.kind !== 'static' && pending() ? placeholder : plate;
   /** The step a failed ward build reports, in tasks or in the call (ADR 0027). */
   const BUILD_WARD_STEP = 'build ward';
   const setMesh = id => {
-    ward = id;
+    ward = id; shownSeason = currentSeason();
     if (loading) { canvas.dataset.plate = 'false'; return; }
     const source = plate;
     const isCurrent = () => !disposed && plate === source && ward === id;
@@ -140,6 +145,42 @@ export function createRenderer(canvas, wardId, onReady, options = {}) {
   };
   return {
     setMesh,
+    /**
+     * Gets a cabinet ready in `season` while the picture on show stays, and resolves true once setMesh can put it up at once
+     * (docs/adr/0041). `id`: the cabinet; without one, whichever is on show by then. False: a later prepare took over. Rejects when
+     * something did not come; the season on show is then the one in hand again.
+     * @param {import('../../data/events/seasons').Season | null} season
+     * @param {string} [id]
+     */
+    async prepare(season, id) {
+      const turn = ++prepares, mine = () => !disposed && turn === prepares;
+      try {
+        await loadSeason(season);
+        if (!mine()) return false;
+        if (season !== currentSeason()) {
+          setSeason(season);
+          if (plate && plate.kind !== 'static') {
+            plate.newSeason();
+            if (pending()) setMesh(ward); // the first plate starts over, in this season
+          }
+        }
+        for (;;) {
+          const source = drawing(), wanted = id ?? ward;
+          if (source && source === placeholder) await placeholder.prepare(wanted).then(() => placeholder?.setWard(wanted), () => {}); // no picture to stand in: the plate comes all the same
+          else await source?.prepare(wanted);
+          if (!mine()) return false;
+          if (source === drawing() && wanted === (id ?? ward)) return true; // else three.js got ready, or the cabinet changed: once more
+        }
+      } catch (error) {
+        if (!mine()) return false;
+        if (currentSeason() !== shownSeason) {
+          setSeason(shownSeason);
+          if (plate && plate.kind !== 'static') plate.newSeason();
+          setMesh(ward);
+        }
+        throw error;
+      }
+    },
     /** True while the first live frame is in preparation, or the still picture has not arrived. */
     loading: pending,
     /** 'webgl' (preparing the first live frame), 'three' or 'static'. */

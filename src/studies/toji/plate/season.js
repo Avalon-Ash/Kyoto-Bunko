@@ -1,6 +1,6 @@
-// The season the plates are drawn in. study.js sets it once, before the renderer starts; null (node) and a ward the season does
-// not change both draw the ward's own plate, which is the autumn one. What a season changes is in reliefs/<season>.js, fetched by
-// loadSeason, so a visit carries one season's tables and not four.
+// The season the plates are built in. study.js sets the first one, before the renderer starts; renderer.js prepare() sets a later one
+// (docs/adr/0041). null (node) and a ward the season does not change both draw the ward's own plate, which is the autumn one. What a
+// season changes is in reliefs/<season>.js, fetched by loadSeason, so a visit carries only the seasons it has shown.
 
 /** @typedef {import('../../../data/events/seasons').Season} Season */
 /**
@@ -20,9 +20,8 @@ let season = null;
 /** @param {Season | null} next */
 export const setSeason = next => { season = next; };
 export const currentSeason = () => season;
-/** Fetches what the current season changes; await it before the first plate is built. */
-export async function loadSeason() {
-  const wanted = season;
+/** Fetches what a season changes; await it before a plate is built in it. @param {Season | null} [wanted] */
+export async function loadSeason(wanted = season) {
   if (wanted) loaded[wanted] ??= (await TABLES[wanted]?.())?.default;
 }
 /** What the current season does to the ward; undefined when nothing. @param {string} ward @returns {WardSeason | undefined} */

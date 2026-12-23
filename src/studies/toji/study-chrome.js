@@ -4,6 +4,7 @@ import {BUNKO_STAGE} from './template';
 import {mountBunko} from './study.js';
 import {swipeDirection} from './interaction.js';
 import {CABINETS,adjacentCabinet,volumeTitle} from './collection';
+import {seasonFromSearch} from '../../data/events/seasons';
 
 const words={
   zh:{back:'京都御秘帖',language:'日本語',night:'月光',day:'暖日',save:'保存畫面',title:'一座京都，藏於文庫。',intro:'一區一函，一函一景。左右換盒，點蓋開盒；掠過山水建築，端詳金銀浮雕的光影。',flat:'平面對照',relief:'互動浮雕',edition:'初音調度意象・局部習作',ready:'掠過盒面移光；左右換函，點蓋開盒。',playing:'正在演示：隆起 → 左右視差 → 金粉軌跡',flatStatus:'平面對照：相同構圖與材質，深度壓平',still:'減少動態：部品平伏不立起，光仍隨指尖',switching:'正在換函…',opening:'提蓋，展開{volume}…',closing:'收卷合蓋…',reading:'{volume}已展開；再按一次合蓋。',failed:'無法啟用 WebGL。請使用支援硬體加速的瀏覽器開啟此展示頁。',demo:'演示一次 ↗',motion:'減少動態',openBook:'開盒・展卷',ground:'地蒔 / GROUND',materialTitle:'同一片金地，三種表情。',nashiji:'梨地',nashijiDesc:'細粒，透漆的深淺',dense:'濃梨地',denseDesc:'密蒔，更厚實的金色',gyobu:'刑部梨地',gyobuDesc:'箔底，大而不規則的片粒',note:'沿水岸看螺鈿變色，屋脊是切金、切銀意象。金粒附著漆面，軌跡是光的餘韻。',scope:'十一行政區各有一函。各函以代表地標與庭園構成簡化浮雕，並非建築測繪或歷史復原；依初音調度意象創作。景點書卷請從首頁進入。',source:'參考：德川美術館・初音蒔繪料紙箱 ↗',cabinet:'之函',count:'藏 {n} 處',previous:'上一函',next:'下一函',nav:'文庫選區；左右方向鍵或在此橫滑換函',exhibit:'京都十一區文庫',pageTitle:'{name}文庫｜京都御秘帖'},
@@ -57,7 +58,7 @@ export function mountStudy(root){
     }
     $('cabinet-nav').setAttribute('aria-label',t.nav);
     root.querySelector('.exhibit').setAttribute('aria-label',t.exhibit);
-    const key=bookState==='switching'?'switching':bookState==='opening'||bookState==='unrolling'?'opening':bookState==='closing'?'closing':bookState==='reading'?'reading':state.failed?'failed':state.still?'still':state.flat?'flatStatus':state.demo?'playing':'ready';
+    const key=bookState==='switching'?'switching':bookState==='opening'?'opening':bookState==='closing'?'closing':bookState==='reading'?'reading':state.failed?'failed':state.still?'still':state.flat?'flatStatus':state.demo?'playing':'ready';
     $('status').textContent=fill(t[key],{volume:volumeTitle(cabinet.id,state.language)});
     openButton.textContent=`${t.openBook} ↗`;
     for(const id of ['save','open-book','previous-cabinet','next-cabinet','flat','relief'])/** @type {HTMLButtonElement} */($(id)).disabled=busy;
@@ -68,7 +69,7 @@ export function mountStudy(root){
     root.querySelectorAll('[data-material]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.getAttribute('data-material'))===state.ground)));
   }
 
-  controller=mountBunko(root,{onState:render});
+  controller=mountBunko(root,{onState:render,season:seasonFromSearch(globalThis.location?.search??'')});
   const preferences=change=>{const {night,paused}=controller.state();controller.setPreferences({night,paused,...change});};
   $('language').onclick=()=>controller.setLanguage(controller.state().language==='zh'?'ja':'zh');
   $('night').onclick=()=>preferences({night:!controller.state().night});

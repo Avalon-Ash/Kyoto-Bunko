@@ -11,8 +11,8 @@ import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
 import {createSound} from './sound.js';
-import {setSeason} from './plate/season.js';
-import {seasonOfMonth,SEASONS} from '../../data/events/seasons';
+import {currentSeason,setSeason} from './plate/season.js';
+import {seasonOfMonth} from '../../data/events/seasons';
 import {tokyoToday} from '../../lib/seasonal-query';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
@@ -23,7 +23,10 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  * The React home drives it through options and the returned controller; the standalone study page wraps it
  * with its own controls (study-chrome.js) through the same controller and onState.
  * @typedef {{language: import('../../types').Lang, night: boolean, paused: boolean, still: boolean, systemReduced: boolean,
- * flat: boolean, failed: boolean, demo: boolean, ground: number, bookState: string, cabinet: typeof CABINETS[number]}} BunkoState
+ * flat: boolean, failed: boolean, demo: boolean, ground: number, bookState: string, cabinet: typeof CABINETS[number],
+ * season: import('../../data/events/seasons').Season|null, seasonStatus: 'idle'|'changing'|'failed'}} BunkoState
+ * season: the visitor's choice, null for the season Kyoto is in today. seasonStatus: 'changing' until its plate is on show; 'failed':
+ * it did not come, and season is again the choice that is on show.
  */
 /**
  * The middle handscroll in the open box, on screen (client px): its axis from the paper's left end to its right end, and the
@@ -33,7 +36,7 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  */
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
- * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean,
+ * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
  * onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
  * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
  * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
@@ -53,8 +56,13 @@ const sound=createSound();
 const cue=(/** @type {keyof typeof import('./sound.js').CUES} */ name)=>{if(!still())sound.play(name);};
 let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,demoStart=0;
 let trails=[];
-let bookState='closed',bookProgress=0,bookTarget=0,bookReadyAt=0,gesture=null,returnFocus=null;
+let bookState='closed',bookProgress=0,bookTarget=0,gesture=null,returnFocus=null;
 let cabinet=cabinetFor(options.wardId??DEFAULT_CABINET),switchAnimation=null,updateMesh;
+// The season the visitor chose (null: today's in Kyoto), and the choice on show. They differ while the other season's plate is made ready.
+let seasonChoice=options.season??null,seasonOnShow=seasonChoice,/** @type {BunkoState['seasonStatus']} */seasonStatus='idle';
+const seasonNow=()=>seasonChoice??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null;
+// A plate made ready beside the one on show (renderer.js prepare): a season chosen, a cabinet further along the track, or both.
+let prepare=null,plateReady=false,/** @type {string|null} */goal=null,/** @type {Animation|null} */seasonPass=null;
 if(import.meta.env.DEV)window.__kyotoCabinetIds=CABINETS.map(c=>c.id);
 let dragOffset=0,dragAnimation=null,kick=0;
 // Close-up: current and target zoom/pan; a pinch or pan writes both, the tick eases current toward target.
@@ -95,7 +103,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow()});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)
@@ -134,6 +142,7 @@ function slide(from,to,duration,rebound=false){
   return canvas.animate(travel.map(x=>({transform:'translateX('+x+'px)'})),timing);
 }
 function snapshotNeighbours(){
+  if(seasonStatus==='changing')return; // theirs are still last season's
   ghostsStale=false;
   if(!ghosts.length||!drawNeighbour||failed||!canvas.width)return;
   const own=cabinet.id;
@@ -182,22 +191,88 @@ function syncTrack(offset=0){
 function syncNight(){root.classList.toggle('night',night);}
 function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h));}
 /** @returns {BunkoState} */
-const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.matches,flat,failed,demo:Boolean(demoStart),ground,bookState,cabinet});
+const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.matches,flat,failed,demo:Boolean(demoStart),ground,bookState,cabinet,season:seasonChoice,seasonStatus});
 const notify=()=>{if(!destroyed)options.onState?.(snapshot());};
 function syncCabinet(){
   const name=cabinet.names[language];
   $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
   $('cabinet-place').textContent=cabinet.landmark.oldName[language];
-  const count=options.embedded?'  ·  '+cabinet.count+' '+translate('unit_spot',language):'';
-  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language]+count;
+  $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language];
   $('cabinet-verse').textContent=WARD_ART[cabinet.id].verse[language];
   canvas.setAttribute('aria-label',translate(options.embedded?'bunko_canvas_home':'bunko_canvas_study',language).replace('{name}',name));
   canvas.dataset.ward=cabinet.id;
   syncTrack(dragOffset);
 }
-/** @param {number} direction @param {HTMLElement} [focusTarget] @param {number} [fromOffset] */
-async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(document.activeElement),fromOffset=0){
+/** Makes the chosen season (and the cabinet asked for) ready; tick puts it up once the lid is shut and no hand is on the box. */
+async function makeReady(){
+  plateReady=false;
+  if(!prepare)return;
+  try{if(!await prepare(seasonNow(),goal??undefined)||destroyed)return;}
+  catch(error){
+    if(destroyed)return;
+    console.warn('The plate could not be made ready:',error);
+    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';backdrop.setSeason(seasonNow());notify();}
+    if(!goal)return; // a cabinet is opened all the same, built on the spot
+  }
+  plateReady=true;schedule();
+}
+/** @param {import('../../data/events/seasons').Season|null} choice */
+function chooseSeason(choice){
+  if(choice===seasonChoice)return;
+  seasonChoice=choice;seasonStatus='changing';notify();
+  backdrop.setSeason(seasonNow()); // answers at once; the plate follows when it is ready
+  queueSnapshot();
+  void makeReady();
+}
+/** Straight to any cabinet; its plate is built in steps first, so the page does not stall on it. @param {string} id */
+function goTo(id){
+  goal=null; // the last one asked for counts
+  if(bookState==='closed'){
+    const near=[-1,1].find(direction=>adjacentCabinet(cabinet.id,direction).id===id);
+    if(near){void changeCabinet(near);return;}
+  }
+  if(bookState==='switching'||bookState==='closed'&&id!==cabinet.id){goal=id;void makeReady();return;}
+  options.onWardChange?.(cabinet.id); // it stays, or the lid is already opening
+}
+/** The plate made ready goes up: another cabinet as a cabinet does, the same one in another season under a veil that is drawn aside. */
+function putUpReady(){
+  plateReady=false;
+  if(goal===cabinet.id){goal=null;options.onWardChange?.(cabinet.id);} // a switch under way brought it
+  if(goal){void changeCabinet(CABINETS.findIndex(c=>c.id===goal)>CABINETS.indexOf(cabinet)?1:-1,undefined,0,cabinetFor(goal));return;}
+  const veil=lidVeil();
+  updateMesh?.();render?.(performance.now(),false);
+  settleSeason();queueSnapshot();
+  if(!veil)return;
+  canvas.after(veil);
+  const pass=seasonPass=veil.animate([{maskPosition:'0% 0'},{maskPosition:'100% 0'}],{duration:FEEL.seasonPassMs,easing:'ease-in-out',fill:'forwards'});
+  void pass.finished.catch(()=>{}).then(()=>veil.remove());
+}
+/** The veil lies where the box rests: it is gone as soon as the box moves. */
+const endSeasonPass=()=>{seasonPass?.finish();seasonPass=null;};
+/** The plate on show is of the season chosen. */
+function settleSeason(){
+  seasonOnShow=seasonChoice;
+  if(seasonStatus==='changing'){seasonStatus='idle';notify();}
+}
+/** The lid as it is drawn now, to lay over the next one; null when nothing should move. */
+function lidVeil(){
+  endSeasonPass();
+  if(still()||!render||!projection||typeof canvas.animate!=='function')return null;
+  const veil=document.createElement('canvas'),ctx=veil.getContext('2d');
+  if(!ctx)return null;
+  render(performance.now(),false); // the drawing buffer is only readable in the task that drew it
+  veil.width=canvas.width;veil.height=canvas.height;ctx.drawImage(canvas,0,0);
+  const {backgroundImage,backgroundSize,backgroundPosition,backgroundRepeat}=canvas.style; // the still picture
+  // Only the lid changes; the box and its half-clear shadow would show twice.
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>project(projection,[x*LID_HALF_X,0,z*LID_HALF_Z])).map(([x,y])=>`${(x+1)*50}% ${(1-y)*50}%`);
+  Object.assign(veil.style,{backgroundImage,backgroundSize,backgroundPosition,backgroundRepeat,clipPath:`polygon(${corners})`});
+  veil.className='season-veil';veil.setAttribute('aria-hidden','true');
+  return veil;
+}
+/** @param {number} direction @param {HTMLElement} [focusTarget] @param {number} [fromOffset] @param {typeof CABINETS[number]} [to] the cabinet to change to; without one, the next in that direction */
+async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(document.activeElement),fromOffset=0,to=undefined){
   if(bookState!=='closed')return;
+  goal=null;endSeasonPass();
   resetZoom(true);
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;canvas.dataset.dragging='false';syncTrack(0);
   bookState='switching';demoStart=0;trails=[];gesture=null;hover=false;tx=ty=px=py=0;syncBook();
@@ -209,15 +284,16 @@ async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(do
   const distance=options.embedded?Math.max(FEEL.switchFadeMinPx,canvas.clientWidth*FEEL.switchFadeWidthRatio):FEEL.switchFadeStudyPx;
   // On the home the whole track slides and the neighbour arrives as itself; elsewhere the box fades out and in.
   if(ghosts.length&&ghostsStale)snapshotNeighbours();
-  // The neighbours' pictures not ready (a switch soon after the last one): the box fades out and in instead of sliding.
-  const together=Boolean(ghosts.length&&!ghostsStale&&!still()&&render&&typeof canvas.animate==='function');
+  // The neighbours' pictures not ready (a switch soon after the last one), or a cabinet that is no neighbour: the box fades out and in instead of sliding.
+  const together=Boolean(!to&&ghosts.length&&!ghostsStale&&!still()&&render&&typeof canvas.animate==='function');
   if(together){
     const gap=spacing();
     switchAnimation=slide(fromOffset,-direction*gap,FEEL.slideBaseMs+FEEL.slideExtraMs*(1-Math.min(1,Math.abs(fromOffset)/gap)));
     await switchAnimation.finished.catch(()=>{});
   }else await animate([{opacity:1,transform:`translateX(${fromOffset}px)`},{opacity:0,transform:`translateX(${-direction*Math.max(distance,Math.abs(fromOffset))}px)`}]);
   if(destroyed)return;
-  cabinet=adjacentCabinet(cabinet.id,direction);kick=still()?0:direction;options.onWardChange?.(cabinet.id);updateMesh?.();backdrop.setWard(cabinet.id);
+  cabinet=to??adjacentCabinet(cabinet.id,direction);kick=still()?0:direction;options.onWardChange?.(cabinet.id);updateMesh?.();backdrop.setWard(cabinet.id);
+  if(currentSeason()===seasonNow())settleSeason(); // built in the season asked for, ahead of makeReady
   lift=flat?FEEL.liftFlat:still()?FEEL.liftStill:1;
   // Commit the new mesh before its label is revealed, even when a quiet tab defers RAF.
   render?.(performance.now(),false);syncCabinet();schedule();
@@ -266,9 +342,10 @@ function tick(time){
   }
   years=manualYears!==null?manualYears:demoStart?Math.min(1,(time-demoStart)/FEEL.demoAgeMs)*HATSUNE_NOW:autoPlaying?HATSUNE_NOW*(.5-.5*Math.cos(idlePhase*FEEL.idleAgeFreq)):null;syncEra();
   bookProgress=progressToward(bookProgress,bookTarget,dt,still());
-  if(bookProgress===1&&bookState==='opening'){bookState='unrolling';bookReadyAt=time+(still()?0:FEEL.unrollMs);syncBook();}
-  if(bookState==='unrolling'&&(time>=bookReadyAt||still()))enterReading();
+  // The roll leaves as soon as the lid is out of its way; with no volume to hand over to, the lid opens all the way first.
+  if(bookState==='opening'&&bookProgress>=(options.onOpenVolume?FEEL.handOverAt:1))enterReading();
   if(destroyed)return;
+  if(plateReady&&bookState==='closed'&&!gesture)putUpReady();
   if(bookProgress===0&&bookState==='closing'){bookState='closed';syncBook();cue('close');returnFocus?.focus({preventScroll:true});}
   const target=flat?FEEL.liftFlat:still()?FEEL.liftStill:autoPlaying?FEEL.liftEmbedded+Math.sin(idlePhase*FEEL.idleLiftFreq)*FEEL.idleLiftAmp:(hover||demoStart||bookState==='switching')?1:options.embedded?FEEL.liftEmbedded:FEEL.liftRest;
   const ease=1-Math.exp(-dt/FEEL.lightEaseMs);
@@ -290,9 +367,10 @@ function tick(time){
   canvas.dataset.bookState=bookState;canvas.dataset.opening=bookProgress.toFixed(3);
   canvas.dataset.mode=flat?'flat':'relief';canvas.dataset.lift=lift.toFixed(3);canvas.dataset.trails=String(trails.length);canvas.dataset.still=String(still());canvas.dataset.zoom=zoom.toFixed(3);canvas.dataset.pan=`${panX.toFixed(1)},${panY.toFixed(1)}`;
   // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
-  // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The frame that takes the
-  // roll out has drawn by then.
-  if((zoom!==zoomTarget||panX!==panTX||panY!==panTY||bookProgress!==bookTarget||bookState==='unrolling'||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
+  // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The roll stays in the box until
+  // the volume that carries its picture is there, so the box draws on until then; this frame has just drawn it without the roll.
+  // The lid itself comes to rest: it would be seen hanging where it was cut short.
+  if(bookProgress!==bookTarget||(rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -307,7 +385,10 @@ function point(e){
   if(pinch){movePinch(e);return;}
   if(gesture&&gesture.id!==e.pointerId)return;
   if(gesture?.panning){movePan(e);return;}
-  if(gesture&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX)gesture.moved=true;
+  if(gesture&&!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>TAP_SLOP_PX){
+    gesture.moved=true;endSeasonPass();
+    if(ghostsStale)snapshotNeighbours(); // a drag shows them; a tap must not wait for them
+  }
   canvas.dataset.pointerType=e.pointerType;
   if(options.embedded&&gesture?.moved){
     sampleDrag(gesture.samples,e.clientX,e.timeStamp);
@@ -324,13 +405,13 @@ function setGround(value){ground=value;notify();schedule();}
 function syncBook(){
   backdrop.setMotion(!still()&&(bookState==='closed'||bookState==='switching'));
   $('stage').dataset.bookState=bookState;
-  canvas.setAttribute('aria-expanded',String(['opening','unrolling','reading'].includes(bookState)));
+  canvas.setAttribute('aria-expanded',String(['opening','reading'].includes(bookState)));
   canvas.setAttribute('aria-disabled',String(!['closed','reading'].includes(bookState)));
   notify();
 }
 /** Where the middle roll lies on screen, from the plate's live projection (the box rests level once open); null without one. */
 function rollOnScreen(){
-  if(!projection||failed||still()||canvas.dataset.renderer!=='three')return null;
+  if(!projection||failed||still()||!live())return null;
   const r=canvas.getBoundingClientRect(),z=SCROLLS.rolls[MIDDLE_ROLL],{y,radius}=SCROLLS;
   const screen=p=>{const [nx,ny]=project(projection,p);return /** @type {[number,number]} */([r.left+(nx+1)/2*r.width,r.top+(1-ny)/2*r.height]);};
   const axis=/** @type {[[number,number],[number,number]]} */(SCROLLS.paper.map(x=>screen([x,y,z])));
@@ -373,6 +454,7 @@ function rollPicture(screen,axis,r){
   }
   return picture;
 }
+/** The middle roll is on its way out: drawn in the box until the volume that carries its picture covers the page. */
 let rollTaken=false;
 function enterReading(){
   bookState='reading';syncBook();
@@ -383,14 +465,19 @@ function enterReading(){
 }
 function openBook(trigger){
   if(bookState!=='closed')return;
-  resetZoom();
+  resetZoom();endSeasonPass();
+  if(trigger&&trigger===document.activeElement&&trigger!==canvas)canvas.focus({preventScroll:true}); // the button goes while the lid moves; Enter and Escape on the box still answer
   returnFocus=trigger;bookState='opening';bookTarget=1;demoStart=0;trails=[];tx=ty=0;
   syncBook();
   // shortcut: timed for a full opening from shut; reopening a half-closed lid comes sooner, the whoosh stays on its middle.
   if(!failed)cue('open');
-  if(still()||failed){bookProgress=1;enterReading();}
+  if(still()||failed||!live()){bookProgress=1;enterReading();}
   schedule();
 }
+/** Whether the lid is drawn moving; the still picture's does not. */
+const live=()=>canvas.dataset.renderer==='three';
+/** The second press of a double tap: the lid that had begun to rise goes down again, and the box is zoomed as by any double tap. */
+function takeBackLid(){sound.stop();bookState='closed';bookTarget=0;syncBook();schedule();}
 function closeBook(){
   if(bookState==='closed'||bookState==='closing')return;
   rollTaken=false;bookState='closing';bookTarget=0;syncBook();
@@ -398,7 +485,7 @@ function closeBook(){
   schedule();
 }
 // Not while the page holding the box is inert: a volume is unrolling over it and Escape belongs to the volume.
-listen(document,'keydown',e=>{if(e.key==='Escape'&&!coveredByVolume()&&['opening','unrolling','reading'].includes(bookState)){e.preventDefault();closeBook();}});
+listen(document,'keydown',e=>{if(e.key==='Escape'&&!coveredByVolume()&&['opening','reading'].includes(bookState)){e.preventDefault();closeBook();}});
 function save(){
   if(!render)return;
   // Export the same visible scene at its current size; no separate evidence renderer.
@@ -414,7 +501,7 @@ function save(){
 }
 function syncMotion(){
   root.classList.toggle('reduce-motion',still());
-  if(still()){demoStart=0;trails=[];tx=ty=0;switchAnimation?.finish();dragAnimation?.cancel();placeTrack(0);dragOffset=0;syncTrack(0);}
+  if(still()){demoStart=0;trails=[];tx=ty=0;switchAnimation?.finish();dragAnimation?.cancel();endSeasonPass();placeTrack(0);dragOffset=0;syncTrack(0);}
   syncBook();schedule();
 }
 listen(media,'change',syncMotion);
@@ -427,7 +514,7 @@ const touches=new Map();let multiTouch=false;
 const frac=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];};
 const aspectNow=()=>canvas.clientWidth/Math.max(1,canvas.clientHeight);
 function setZoom(next,fx=.5,fy=.5,instant=false){
-  cancelTap();
+  cancelTap();endSeasonPass();
   const aspect=aspectNow(),z=clampZoom(next),anchor=planePoint(aspect,zoomTarget,panTX,panTY,fx,fy);
   zoomTarget=z;[panTX,panTY]=clampPan(aspect,z,...anchorPan(aspect,z,anchor,fx,fy));
   if(instant||still()){zoom=zoomTarget;panX=panTX;panY=panTY;}
@@ -442,6 +529,7 @@ function syncZoomUi(){
 }
 function startPinch(){
   const [a,b]=[...touches.values()],r=canvas.getBoundingClientRect(),mid=[((a.x+b.x)/2-r.left)/r.width,((a.y+b.y)/2-r.top)/r.height];
+  endSeasonPass();
   pinch={distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),zoom,anchor:planePoint(aspectNow(),zoom,panX,panY,...mid)};
   hover=false;tx=ty=0;trails=[];syncZoomUi();
 }
@@ -491,11 +579,11 @@ listen(canvas,'pointerdown',e=>{
       return;
     }
   }
+  if(bookState==='opening'&&isDoubleTap(lastTap,{x:e.clientX,y:e.clientY,time:e.timeStamp}))takeBackLid();
   // With no reader to hand over to, a second press puts the lid back.
   if(bookState==='reading'&&!options.onOpenVolume&&e.button===0){closeBook();return;}
   if(e.button!==0||bookState!=='closed'||gesture||multiTouch)return;
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;
-  if(ghostsStale)snapshotNeighbours();
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,samples:[{x:e.clientX,time:e.timeStamp}],moved:false,panning:isZoomed(zoomTarget),panX,panY};
   if(options.embedded||gesture.panning)canvas.setPointerCapture(e.pointerId);
   hover=true;demoStart=0;notify();point(e);
@@ -549,9 +637,11 @@ listen(canvas,'pointerup',e=>{
       const view=projection??cameraMatrix(canvas.clientWidth,canvas.clientHeight);
       const hit=onLid(...groundPoint(view,fx*2-1,1-fy*2));
       if(options.embedded&&!failed){
-        // Wait for the second press before handing a single lid tap to the reader.
+        // The lid answers the first press at once; a second one takes it back (pointerdown). When it cannot be seen moving there is
+        // nothing to take back, so the volume waits for the second press instead.
+        if(hit&&(still()||!live()))lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
+        else if(hit)openBook(canvas);
         lastTap=end;
-        if(hit)lidTimer=setTimeout(()=>openBook(canvas),DOUBLE_TAP_MS);
       }else if(hit)openBook(canvas);
     }
   }
@@ -584,24 +674,21 @@ const intersection=new IntersectionObserver(entries=>{visible=entries[0].isInter
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
 function init(settings){
-  // The plates follow Kyoto's own calendar; ?season= shows another.
-  if(typeof location!=='undefined'){
-    const asked=SEASONS.find(s=>s===new URLSearchParams(location.search).get('season'));
-    setSeason(asked??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null);
-  }
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
-  updateMesh=()=>renderer.setMesh(cabinet.id);drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken,px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
+  updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
+  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();
+  if(seasonStatus==='changing'||goal)void makeReady(); // asked of the renderer this one replaces
 }
-function failure(error){failed=true;render=null;updateMesh=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
+function failure(error){failed=true;render=null;updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
 // A lost context leaves the still picture; if the browser restores the context, three.js is tried again.
 listen(canvas,'webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(frame);frame=0;dispose?.();try{init({static:true});syncMotion();}catch(error){failure(error);}});
 listen(canvas,'webglcontextrestored',()=>{dispose?.();try{init();syncMotion();}catch(e){failure(e);}});
 listen(window,'pagehide',event=>{cancelAnimationFrame(frame);frame=0;if(!event.persisted)dispose?.();});
 listen(window,'pageshow',event=>{if(event.persisted)schedule();});
+setSeason(seasonNow());
 try{init();}catch(e){failure(e);}
 syncNight();syncLanguage();syncMotion();syncBackdrop();
 return {
@@ -611,14 +698,16 @@ return {
     syncNight();syncMotion();schedule();
   },
   setLanguage(next){if(!destroyed&&next!==language){activity();language=next;syncLanguage();}},
+  setSeason(choice){if(!destroyed)chooseSeason(choice);},
+  goTo(id){if(!destroyed)goTo(id);},
   /** The home and study page buttons use the same switch as gestures and keys. */
   changeCabinet:(direction,focusTarget)=>changeCabinet(direction,focusTarget),
   openBook,closeBook,setFlat,demo,setGround,save,state:snapshot,
   destroy(){
     if(destroyed)return;destroyed=true;
     cancelTap();events.abort();intersection.disconnect();resize.disconnect();clearTimeout(ghostTimer);ghostAnimations.forEach(a=>a.cancel());ghosts.forEach(ghost=>ghost.remove());
-    switchAnimation?.cancel();dragAnimation?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
-    dispose?.();backdrop.destroy();sound.destroy();render=null;updateMesh=null;
+    switchAnimation?.cancel();dragAnimation?.cancel();seasonPass?.cancel();endDrag();cancelAnimationFrame(frame);frame=0;
+    dispose?.();backdrop.destroy();sound.destroy();render=null;updateMesh=prepare=null;
   },
 };
 }

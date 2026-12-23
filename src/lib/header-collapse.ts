@@ -76,3 +76,12 @@ export function stepHeaderCollapse(prev: HeaderScrollState, sample: HeaderScroll
 
   return { collapsed: prev.collapsed, lastScrollTop: scrollTop, lastClientHeight: clientHeight, travel };
 }
+
+/** A window this low leaves the map too little height under the full header. */
+const lowWindow = () => window.matchMedia('(max-height: 540px)');
+export const isLowWindow = () => lowWindow().matches;
+export function watchLowWindow(changed: () => void) {
+  const query = lowWindow();
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+}

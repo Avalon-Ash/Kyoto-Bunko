@@ -21,8 +21,8 @@ The interface is in Traditional Chinese and Japanese.
 | | |
 |---|---|
 | **京洛文庫 · The Boxes** | One box per ward. Open a lid to read the ward's places, filtered by type and tag, as cards or on a map. Tap a tag on a card to see that theme across the whole city. |
-| **御秘帖 · The Secret Book** | Search by theme across the whole city: matcha, ramen, World Heritage, autumn leaves, quiet old shops, anime pilgrimage spots. |
-| **歲時記 · The Almanac** | The year's festivals and seasonal events, month by month, with the places they happen. |
+| **御秘帖 · The Secret Book** | Look a place up by name, or search by theme across the whole city: matcha, ramen, World Heritage, autumn leaves, quiet old shops, anime pilgrimage spots. |
+| **歲時記 · The Almanac** | The year's festivals and seasonal events, month by month; tap a venue to open its card. |
 
 Every place opens in Google Maps with one tap.
 
@@ -53,7 +53,7 @@ Every place opens in Google Maps with one tap.
 
 ## Features
 
-- **Eleven maki-e boxes.** Each lid is a hand-arranged composition: raised forms are relief pieces baked from generated height and normal maps, with flat inlays of cut gold, silver and mother-of-pearl for the details. Light follows your finger or cursor, and pieces stand up as the light passes.
+- **Eleven maki-e boxes.** Each lid is a hand-arranged composition: raised forms are relief pieces baked from generated height and normal maps, with flat inlays of cut gold, silver and mother-of-pearl for the details. Light follows your finger or cursor, and pieces stand up as the light passes. The lids follow Kyoto's seasons, or show the one you pick beside the box.
 - **Moonlight and daylight themes**, a language switch, and a reduced-motion mode that lays every piece flat while keeping the light.
 - **733 places** in seven types: transport hubs, temples and shrines, shops and tea houses, modern sites, landscapes, food, and anime and game locations. Food listings are checked against Tabelog whenever they're added or changed.
 - **Mobile first.** One-finger brushing, swipes between boxes, pinch to zoom, plus full keyboard control (arrows, Enter, `+`/`−`).
