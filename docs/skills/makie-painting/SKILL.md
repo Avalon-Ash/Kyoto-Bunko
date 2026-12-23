@@ -59,7 +59,7 @@ description: 與引擎無關的蒔繪畫法（技法分層、使用者的設計�
 4. 看起來不像，連兩輪（數字達標也算）：停手，照 `art-benchmark`「停滯就換做法」先分清錯在哪一層，再換做法。型不對就改用出圖轉高度與法線（`gemini-api-call` 的 `relief-maps.md`），不再調輪廓的數字。
 5. 誰動手、派給哪個模型照 `dispatch` skill，本 skill 不重述。
 
-**派工給外部代理時**（子代理、Codex、Gemini 讀不到 `~/.claude/skills/`）：技法部分把 [prompt.md](prompt.md) 整段貼進派工單；構圖、審圖再加相關的 R 條與 review §2 的問題。不要只寫 skill 名稱。
+**派工給外部代理時**（子代理、Codex、Gemini 讀不到 `~/.claude/skills/`）：定方向的包只給技法名詞（從 [prompt.md](prompt.md) 挑這次用到的：研出、高蒔繪、梨子地、切金…）、參考圖、使用者原話和目標，不附做法；照核准基準量產時才把 prompt.md 整段貼進去，請人審圖再加相關的 R 條與 review §2 的問題。不要只寫 skill 名稱。
 
 ## 參考檔
 
