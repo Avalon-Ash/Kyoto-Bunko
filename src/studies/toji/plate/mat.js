@@ -80,8 +80,8 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   bare       a crisp body's colour where it carries no powder (its share of cut gold is 0): the bare lacquer; null otherwise.
  *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood; null none.
  *   scatter    a powder's grains face every way: the share of its light that does not mirror the room (it lowers metalness).
- *   stack      round powder on raised lacquer: {grain: a grain's width in plate units, cover: the share of the body it hides}; three-pack.js STACK builds the
- *              layers from the form. null: sheet, cast metal, shell or bare lacquer.
+ *   stack      powder on raised lacquer: {grain, cover, fill, film, bare}, read by three-pack.js STACK, which says what each is. film 0 is takamaki-e (nothing
+ *              laid over the powder), 1 shishiai togidashi (rocks: the slope stays under the ground's lacquer). null: sheet, cast metal, shell, bare lacquer.
  *   wood       what is drawn as wood in this material is 'silver' (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
@@ -113,13 +113,13 @@ export const MAT_LOOK = Object.freeze({
   [MAT.gyobu]: look({...HILL, recipe: 'gyobu', refColour: '#c99a48'},
     {name: 'gyobu', aged: {color: '#bfa468', roughness: .55}, color: '#c29a46', paint: '#8a6a2c', metalness: .85, roughness: .45, clearcoat: .5, clearcoatRoughness: .1, flake: .7}),
   [MAT.gold]: look({coat: 'inlayEdge', recipe: 'gold', refColour: '#e0b050'},
-    {name: 'gold', stack: {grain: .64, cover: .92}, brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
+    {name: 'gold', stack: {grain: .6, cover: .72, fill: .5, film: 0, bare: 1}, brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
   // T3: railings read dull grey under the grey room; a whiter, smoother silver with a thin coat keeps them silver.
   // Age: silver and sheet silver stand for white things (sand, a fox, blossom, an eave's edge), so they dull a little but stay
   // pale and keep their polish (a rougher silver only mirrors the dim room and goes dark);
   // roomGain makes up for the quieter day an aged box sits in, which would otherwise grey them. The dark, sulphided silver is the shade of rocks, trunks and banks, which the shaders lay themselves.
   [MAT.silver]: look({coat: 'half', tone: 'silver', recipe: 'hirame', refColour: '#a8a8a4'},
-    {name: 'silver', stack: {grain: .72, cover: 1}, aged: {color: '#d9d6cc', roughness: .27, metalness: .7, clearcoat: .2, roomGain: 1.4}, roomGain: 1, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
+    {name: 'silver', stack: {grain: .6, cover: 1, fill: 1, film: 0, bare: 0.25}, aged: {color: '#d9d6cc', roughness: .27, metalness: .7, clearcoat: .2, roomGain: 1.4}, roomGain: 1, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
   [MAT.kirikane]: look({coat: 'inlayEdge', foil: true, recipe: 'foil', refColour: '#f0c860'},
     {name: 'kirikane', brushBend: GOLD_BRUSH_BEND, aged: {color: '#dcc892', roughness: agedGoldRoughness(.52)}, color: '#f2c65e', paint: '#e0b650', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   [MAT.kirigin]: look({coat: 'inlayEdge', foil: true, tone: 'silver', recipe: 'foil', refColour: '#c8c8c4'},
@@ -154,7 +154,7 @@ export const MAT_LOOK = Object.freeze({
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the
   // unevenness come from the shader (PART_POWDER_GLSL), not from a normal map.
   [MAT.roofPowder]: look({},
-    {name: 'roofPowder', stack: {grain: .64, cover: .92}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
+    {name: 'roofPowder', stack: {grain: .6, cover: .84, fill: .8, film: 0, bare: 1}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
   [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
@@ -172,11 +172,11 @@ export const MAT_LOOK = Object.freeze({
   // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
   // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
-    {name: 'rockLobeOlive', stack: {grain: .85, cover: .7}, ...rockPowder.olive, lobe: 'body'}),
+    {name: 'rockLobeOlive', stack: {grain: .85, cover: .7, fill: .22, film: 1, bare: 1}, ...rockPowder.olive, lobe: 'body'}),
   [MAT.rockLobeGold]: look({refColour: '#9a7a44'},
-    {name: 'rockLobeGold', stack: {grain: .85, cover: .74}, ...rockPowder.gold, lobe: 'body'}),
+    {name: 'rockLobeGold', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1}, ...rockPowder.gold, lobe: 'body'}),
   [MAT.rockLobeSilver]: look({tone: 'silver', refColour: '#8e8a7e'},
-    {name: 'rockLobeSilver', stack: {grain: .85, cover: .74}, ...rockPowder.silver, lobe: 'body'}),
+    {name: 'rockLobeSilver', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1}, ...rockPowder.silver, lobe: 'body'}),
   [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},
     {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0, lobe: 'floor'}),
   // On traced rocks the olive powder fades into the warm bare lacquer of the original.

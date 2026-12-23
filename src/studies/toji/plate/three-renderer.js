@@ -40,12 +40,12 @@ const COAT_ON = Number.isFinite(COAT_PARAM) && COAT_PARAM > 0 ? Math.min(1, COAT
 const COAT_DEFINE = COAT_ON > 0 ? '#define KYOTO_COAT_ON\n' : '';
 /** Scales what lies under the coat (the base's four light terms) by the film's transmittance T. */
 const coatApply = (lift, cls) => `\n{\n  vec3 kyotoCoatNW = inverseTransformDirection(normal, viewMatrix);\n  vec3 kyotoCoatTT = kyotoCoatPart(kyotoCoatNW, ${lift}, ${cls});\n  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;\n  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;\n}`;
-/** The film over a built-up piece, as thick as the form leaves it (kyotoStack): the same amber as the ground's. */
-const stackCoat = film => `
+/** The lacquer on a built-up piece (kyotoStack): what fixes the powder of takamaki-e, a pale coat; over a shishiai slope, the ground's own amber. */
+const STACK_COAT = `
 {
   vec3 kyotoCoatNW = inverseTransformDirection(normalize(vNormal), viewMatrix);
-  vec3 kyotoCoatTT = kyotoCoatT(${film}, kyotoLay.x, clamp(dot(kyotoCoatNW,uCoatV),0.,1.), clamp(dot(kyotoCoatNW,uCoatL),0.,1.));
-  float kyotoOpen = 1. - ${STACK.shut.toFixed(3)} * kyotoLay.z;
+  vec3 kyotoCoatTT = kyotoCoatT(mix(K_COAT_AT, K_COAT_AS, uStack.w), kyotoLay.z, clamp(dot(kyotoCoatNW,uCoatV),0.,1.), clamp(dot(kyotoCoatNW,uCoatL),0.,1.));
+  float kyotoOpen = 1. - ${STACK.shut.toFixed(3)} * kyotoLay.y;
   reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT * kyotoOpen;
   reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT * kyotoOpen;
 }`;
@@ -252,12 +252,12 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   };
   /** A relief piece: its form is the atlas's; wood (spec.wood) darkens where it turns from the light, the rest keeps its colour. */
   const patchReliefMaterial = (material, spec, powder = false) => {
-    const wood = spec.wood === 'silver', stack = powder ? null : spec.stack, film = spec.coat === 'top' && !wood ? 'K_COAT_AS' : 'K_COAT_AT';
+    const wood = spec.wood === 'silver', stack = powder ? null : spec.stack;
     tag(material, spec, MATERIAL_KIND.relief);
     material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material);
-      if (stack) shader.uniforms.uStack = {value: new THREE.Vector2(stack.grain, stack.cover)};
+      if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackBare: {value: stack.bare}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
@@ -268,24 +268,31 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
 vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
+float kyotoGroove = max(1. - 2. * kyotoForm.b, 0.), kyotoLine = max(2. * kyotoForm.b - 1., 0.);
 vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 ${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKey)));
 diffuseColor.rgb = kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit));` : ''}
-${stack ? `vec3 kyotoLay = kyotoStack(kyotoForm.b);
+${stack ? `vec3 kyotoLay = kyotoStack(kyotoGroove);
 float kyotoSeen = smoothstep(.9, 1.9, uStack.x / max(uPx, .05));
 float kyotoCover = kyotoStackCover(kyotoLay, vRest);
 vec4 kyotoGrain = kyotoGrains(vRest, kyotoCover);
-float kyotoGold = mix(kyotoCover, kyotoGrain.z, kyotoSeen);
-kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (1. - .8 * kyotoLay.y));
-diffuseColor.rgb = mix(mix(K_BODY, diffuseColor.rgb, ${STACK.under.toFixed(3)}), diffuseColor.rgb * mix(1., .8 + .4 * kyotoGrain.w, kyotoSeen), kyotoGold);` : 'diffuseColor.rgb *= 1. - kyotoForm.b * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
+float kyotoDull = max(kyotoLay.y, uStack.w * (1. - kyotoLay.x)); // where the charcoal does not reach
+vec2 kyotoLines = kyotoStackLines(kyotoLine, kyotoGroove);
+float kyotoDrawn = kyotoLines.x, kyotoBare = kyotoLines.y;
+float kyotoGold = mix(mix(mix(uStack.z, 1., kyotoCover), mix(uStack.z, 1., kyotoGrain.z), kyotoSeen) * (1. - kyotoBare), 1., kyotoDrawn);
+kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (.25 + .75 * kyotoDull) * (1. - kyotoDrawn));
+vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
+kyotoMetal = mix(kyotoMetal, mix(kyotoMetal, vec3(max(kyotoMetal.r, max(kyotoMetal.g, kyotoMetal.b))), .22) * 1.5, ${STACK.pale.toFixed(3)} * kyotoDrawn);
+diffuseColor.rgb = mix(K_BODY, kyotoMetal, kyotoGold);
+kyotoLay.z *= 1. - kyotoDrawn;` : 'diffuseColor.rgb *= 1. - kyotoGroove * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${stack ? `roughnessFactor = mix(mix(roughnessFactor, ${STACK.burnish.toFixed(3)}, kyotoLay.y), .3, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoForm.b * .5);'}${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
+${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor *= kyotoGold;' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (COAT_ON > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${stack ? stackCoat(film) : coatApply('vLift', 1)}`);
+      if (COAT_ON > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${stack ? STACK_COAT : coatApply('vLift', 1)}`);
     };
     return material;
   };

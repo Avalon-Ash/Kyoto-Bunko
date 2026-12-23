@@ -350,7 +350,7 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
 
 /**
  * A relief piece (reliefs.js): a grid raised by the height in its ward's atlas, moved as a tree is. The atlas is three planes of one
- * layout, one under another (scripts/build-reliefs.py): normals and groove; cover of gold, silver and dark; height and cover of red.
+ * layout, one under another (scripts/build-reliefs.py): normals and line work (.5 none, more a line drawn on, less a groove); cover of gold, silver and dark; height and cover of red.
  */
 const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
@@ -382,36 +382,47 @@ float kyotoReliefCover(){
   return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
 }`;
 /**
- * How a raised piece is built up (takamaki-e): a lacquer body, round gold powder sprinkled on it, thin lacquer over the powder, and a polish.
- * All of it follows from the form alone. Lacquer levels itself, so it stands deep in a hollow and thin on a ridge, and the polish that follows
- * takes it off the ridge and flattens the grains there: a ridge is bare bright metal, a hollow is dark amber with the powder drowned in it.
- *   level    mip of the atlas read as the height the wet lacquer settles to (3 is 8 texels, 2.3 plate units); wide: the same for the broad
- *            hollows (under an eave, where one bough lies behind another), which count from wideEdge plate units down
- *   film     thickness on level ground; pool: how much of a hollow's depth fills; rub: what the polish takes off a ridge (COAT.sunk's thickness 1)
- *   edge     the rise over its surroundings, in plate units, at which a ridge is polished through
- *   shut     the share of the room's light a hollow loses; under: how bright the grains lying below the top ones are, seen between them
- *   thin     how many more gaps between the grains a hollow has than level ground (a share); bare: the share of them a polished ridge closes
- *   burnish  a polished ridge's roughness
- *   mottle   how unevenly the powder was sprinkled, over a few plate units
- * A material's own `stack` (mat.js) says how coarse its powder is (grain, plate units) and how much of the body it hides (cover).
+ * How a raised piece is built up, in the order the work is done (Japanese urushi glossary, III 2-5, 14, 18, 19; docs/adr/0045).
+ *   takamaki-e   raised, smoothed, coated, sprinkled close (coarse powder, then finer powder in its gaps), fixed, then the powder is ground with
+ *                charcoal and polished. No lacquer is laid over it: its face is satin metal. The charcoal does not reach a hollow, so the grains
+ *                there stay round and dull, in the brown of the lacquer that fixed them. Lines are drawn on last (tsukegaki): thin, raised, bright.
+ *                A dark line is a gap where no powder was laid (kakiwari) and shows the lacquer below.
+ *   shishiai     one side slopes away into the ground and both are coated and ground out together (togidashi), so the film stays on where it is low.
+ * A material's `stack` (mat.js): grain, a grain's width in plate units; cover, the share the coarse grains hide; fill, how far finer gold fills the
+ * gaps between them (1 tsumemaki, 0 bare lacquer); film, how far the piece is shishiai (0 takamaki-e); bare, how far its dark lines show the
+ * lacquer (white things, sand and snow, stay pale). Here, what follows from the form:
+ *   level, wide  mips of the atlas read as the height round a point, near and far (3 is 8 texels, 2.3 plate units)
+ *   edge, wideEdge  the difference from it, in plate units, at which a point is a ridge or a hollow
+ *   fix, pool    the lacquer that fixes the powder, and what a hollow of a shishiai piece holds (thickness, COAT's 1)
+ *   burnish, dull  roughness of the polished face and of a hollow's; shut: the share of the room's light a hollow loses
+ *   thin, bare   how many more gaps a hollow has, and the share of them polishing closes on a ridge; dome: how round an unpolished grain is
+ *   mottle       how unevenly the powder was sprinkled; pale: how far a drawn line is paler than the powder under it
  */
-export const STACK = {level: 3.2, wide: 5.2, wideEdge: 1.6, film: .5, pool: 1.5, groove: .8, rub: .45, edge: .5, shut: .55, thin: 1.4, bare: .85, dome: .45, under: .26, mottle: .8, burnish: .28};
+export const STACK = {level: 3.2, wide: 5.2, wideEdge: 1.6, edge: .5, fix: .5, pool: 1.5, burnish: .3, dull: .62, shut: .5, thin: 1.4, bare: .85, dome: .45, mottle: .8, pale: .9};
 export const RELIEF_STACK_GLSL = `
-const vec3 K_BODY=vec3(.060,.030,.014); // the lacquer a piece is raised in, between its grains
-uniform vec2 uStack; // the material's own powder: a grain's width in plate units, and the share of the body it hides
+const vec3 K_BODY=vec3(.045,.022,.012); // the lacquer a piece is raised in, seen where no powder lies
+uniform vec4 uStack; // grain, cover, fill, film
+uniform float uStackBare;
 float kyotoReliefLevel(float mip){ // the height round this point, smoothed; the lid beside the piece counts as height 0, so an outline is a ridge
   vec2 e=exp2(mip-.6)/vec2(textureSize(uRelief,0)); float sum=0.;
   for(int i=0;i<4;i++) sum+=textureLod(uRelief,vReliefUv+e*vec2(i<2?-1.:1.,i%2==0?-1.:1.)+vec2(0.,2./3.),mip).r;
   return sum*.25;
 }
-// x: the film's thickness here; y: how far this point is polished through (0..1); z: how deep in a hollow (0..1)
+// x: how far this point is a ridge, y: how deep in a hollow, z: the film over it.
 vec3 kyotoStack(float groove){
   float h=kyotoReliefPlane(vReliefUv,2.).r;
   float over=(h-kyotoReliefLevel(${glslFloat(STACK.level)}))*vReliefRise,wide=(h-kyotoReliefLevel(${glslFloat(STACK.wide)}))*vReliefRise;
   float ridge=smoothstep(.06,${glslFloat(STACK.edge)},over)*(1.-groove);
-  float hollow=clamp(max(-over/${glslFloat(STACK.edge)},-wide/${glslFloat(STACK.wideEdge)})+groove*${glslFloat(STACK.groove)},0.,1.);
-  return vec3(${glslFloat(STACK.film)}+${glslFloat(STACK.pool)}*hollow-${glslFloat(STACK.rub)}*ridge,ridge,hollow);
+  float hollow=clamp(max(-over/${glslFloat(STACK.edge)},-wide/${glslFloat(STACK.wideEdge)}),0.,1.);
+  return vec3(ridge,hollow,${glslFloat(STACK.fix)}*(1.-ridge)+(${glslFloat(STACK.fix)}+${glslFloat(STACK.pool)}*uStack.w)*hollow);
 }
+// x: a line drawn on, y: a line left bare. Crisp where a texel is a pixel or more; as the atlas shrinks a cut would break a thin line into dots, so there it fades.
+vec2 kyotoStackLines(float line,float groove){
+  vec2 size=vec2(textureSize(uRelief,0)); float shrink=smoothstep(.8,2.2,max(length(dFdx(vReliefUv)*size),length(dFdy(vReliefUv)*size)));
+  float drawn=mix(smoothstep(.06,.42,line),min(line*1.4,1.),shrink);
+  return vec2(drawn,mix(smoothstep(.22,.8,groove),groove*.8,shrink)*(1.-drawn)*uStackBare);
+}
+// Round powder: xy the slope of the grain at this point, z whether there is one, w its own tone.
 vec4 kyotoGrains(vec2 p,float cover){
   vec2 g=p/uStack.x,id=floor(g),f=g-id,best=vec2(0.),own=vec2(0.); float near=9.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)),h=kyotoHash2(id+o),r=o+.15+.7*h-f; float d=dot(r,r); if(d<near){near=d;best=r;own=kyotoHash2(id+o+7.7);} }
@@ -419,9 +430,9 @@ vec4 kyotoGrains(vec2 p,float cover){
   return vec4(-best*2.*(1.-shut),mix(step(own.x,cover)*(1.-smoothstep(.5,.66,d)),1.,shut),mix(own.y,.5,shut));
 }
 float kyotoMottle(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+1.),f.x),f.y)-.5;}
-// The share of the body the grains hide: less in a hollow, nearly all on a polished ridge, and a little uneven everywhere.
+// The share of the body the coarse grains hide: less in a hollow, nearly all on a polished ridge, and a little uneven everywhere.
 float kyotoStackCover(vec3 lay,vec2 p){
-  float gaps=(1.-uStack.y)*(1.+${glslFloat(STACK.thin)}*lay.z)*(1.-${glslFloat(STACK.bare)}*lay.y);
+  float gaps=(1.-uStack.y)*(1.+${glslFloat(STACK.thin)}*lay.y)*(1.-${glslFloat(STACK.bare)}*lay.x);
   return 1.-min(gaps*(1.+${glslFloat(STACK.mottle)}*(kyotoMottle(p*.45)+kyotoMottle(p*.19+7.))),.75);
 }`;
 export const RELIEF_MOTION_GLSL = `
