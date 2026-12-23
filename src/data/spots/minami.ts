@@ -52,7 +52,6 @@ export const MINAMI_SCHEMA: SpotSchema[] = [
   { id: 'MN-046', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_ACG', tagIds: ['ACG', '打卡'] },
   { id: 'MN-047', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_SHOP', tagIds: ['ACG', '購物'] },
   { id: 'MN-048', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_SHOP', tagIds: ['購物', '打卡'] },
-  { id: 'MN-050', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_ACG', tagIds: ['ACG', '打卡'] },
   { id: 'MN-053', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'MN-054', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_FOOD', tagIds: ['正餐', '燒肉', '名物'] },
   { id: 'MN-056', wardId: 'W_MINAMI', areaId: 'A04', typeId: 'T_NATURE', tagIds: ['自然', '賞花'] },

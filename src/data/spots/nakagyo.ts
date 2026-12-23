@@ -66,7 +66,6 @@ export const NAKAGYO_SCHEMA: SpotSchema[] = [
   { id: 'NK-030', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_SHOP', tagIds: ['隱密', '打卡'] },
   { id: 'NK-032', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_SHOP', tagIds: ['老舖'] },
   { id: 'NK-033', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_SHOP', tagIds: ['老舖'] },
-  { id: 'NK-034', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_SHOP', tagIds: ['打卡'] },
   { id: 'NK-035', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_SHOP', tagIds: ['打卡'] },
   { id: 'NK-037', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_TEMPLE', tagIds: ['寺院'] },
   { id: 'NK-038', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_TEMPLE', tagIds: ['寺院'] },
@@ -81,7 +80,6 @@ export const NAKAGYO_SCHEMA: SpotSchema[] = [
   { id: 'NK-050', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['喫茶', '老舖', '打卡'] },
   { id: 'NK-051', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_ACG', tagIds: ['ACG', '打卡'] },
   { id: 'NK-052', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_NATURE', tagIds: ['打卡'] },
-  { id: 'NK-053', wardId: 'W_NAKAGYO', areaId: 'A03', typeId: 'T_NATURE', tagIds: ['打卡'] },
   { id: 'NK-054', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_NATURE', tagIds: ['賞花', '打卡'] },
   { id: 'NK-055', wardId: 'W_NAKAGYO', areaId: 'A03', typeId: 'T_NATURE', tagIds: ['庭園'] },
   { id: 'NK-058', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['喫茶', '老舖', '打卡'] },
@@ -139,7 +137,6 @@ export const NAKAGYO_SCHEMA: SpotSchema[] = [
   { id: 'NK-135', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['喫茶', '打卡', '隱密'] },
   { id: 'NK-136', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['正餐', '老舖', '壽喜燒'] },
   { id: 'NK-137', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['正餐', '老舖', '壽司'] },
-  { id: 'NK-138', wardId: 'W_NAKAGYO', areaId: 'A01', typeId: 'T_FOOD', tagIds: ['正餐', '燒肉'] },
   { id: 'NK-139', wardId: 'W_NAKAGYO', areaId: 'A03', typeId: 'T_FOOD', tagIds: ['喫茶', '現代', '打卡'] },
   { id: 'NK-140', wardId: 'W_NAKAGYO', areaId: 'A03', typeId: 'T_HUB', tagIds: ['鐵道'] },
 ];
