@@ -32,6 +32,8 @@ const ATLASES = Object.freeze({
 });
 const atlasNameOf = ward => wardSeason(ward)?.name ?? ATLASES[ward]?.name;
 export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}.avif`, import.meta.url).href;
+/** The light that does not move, baked over the same atlas (scripts/bake-light.py). */
+export const reliefLightUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}-light.avif`, import.meta.url).href;
 /** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
 function bakedPiece(ward, piece) {
   const own = ATLASES[ward].pieces, {pieces = own, mats = {}} = wardSeason(ward) ?? {};
@@ -59,7 +61,7 @@ const MIST_LIFT = 12;
 export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z]} = {}) {
   const baked = bakedPiece(ward, piece);
   if (!baked) return [];
-  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false} = baked;
+  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false, kiri = 0} = baked;
   const h = height * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
   const w = h * aspect, left = x - foot * w, top = z - h, cuts = [0, ...bands, 1], storeys = fills.length;
   const layers = CLASSES.flatMap(([name, step], channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (powder ? 0 : step * LIFT_STEP)]] : []));
@@ -70,7 +72,7 @@ export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id,
       ...basePart(storeys > 1 ? `${id}-${storey}` : id, kind, layer, layers[0][0], base, {group, attach, reach: 1, order: order + storey}),
       ...(motionWith && {motionWith}),
       ...(perch && {perch: [...at(perch), perch[2] * rise]}),
-      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], rise, layers, powder},
+      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], rise, layers, powder, kiri},
       fills: outlines.map(d => ({d: d.map(at), soft: 0, crisp: 0})),
     };
   }).reverse();
@@ -98,14 +100,14 @@ export function perchRelief(p, [x, z, height]) {
 /**
  * Relief parts as grids, grouped by material: Map(mat → Float32Array in the PART_VERTEX layout). position is the rest point (y 0),
  * normal carries (rise, lift, 1 for a bird, which sinks into the lacquer when it is at its other perch), uv the atlas point, and flag
- * the channel of the atlas that covers this material. powder picks the sprinkled pieces (mountains, mist) or the solid ones.
+ * the channel of the atlas that covers this material and the share of the piece's ground that carries cut foil (kiri). powder picks the sprinkled pieces (mountains, mist) or the solid ones.
  */
 export function reliefsByMaterial(parts, powder = false) {
   const out = new Map();
   for (const p of parts) for (const [mat, channel, lift] of p.relief?.powder === powder ? p.relief.layers : []) {
-    const {rect: [x, z, w, h], tile: [u, v, du, dv], rise} = p.relief;
+    const {rect: [x, z, w, h], tile: [u, v, du, dv], rise, kiri} = p.relief;
     const rows = Math.max(MIN_ROWS, Math.round(h / CELL)), cols = Math.max(MIN_ROWS, Math.round(w / CELL));
-    const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, mat, channel, 0], list = out.get(mat) ?? [];
+    const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, mat, channel, kiri], list = out.get(mat) ?? [];
     const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, 0, z + h * j / rows, rise, lift, p.kind === KIND.bird ? 1 : 0, u + du * i / cols, v + dv * j / rows], 0, owner, style);
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) vertex(i + a, j + b);

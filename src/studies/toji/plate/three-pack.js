@@ -2,10 +2,11 @@
 // Pure data for the three.js plate renderer (three-renderer.js): material table, box and mesh packing, motion state
 // packing and the GLSL that moves a part. Nothing here imports three, so node:test can check it.
 import {MAT_LOOK, lookOf, AGE_COLORS, COAT_KIND, TONE, TIER, RECIPE, meshLook} from './mat.js';
-import {ROOM} from './room.js';
+import {ROOM, BAKED_LIGHT} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
+import {PLATE} from './vocab.js';
 import {BOX_VERTEX, MIDDLE_ROLL_PART} from './box.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
@@ -350,11 +351,21 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
 
 /**
  * A relief piece (reliefs.js): a grid raised by the height in its ward's atlas, moved as a tree is. The atlas is three planes of one
- * layout, one under another (scripts/build-reliefs.py): normals and groove; cover of gold, silver and dark; height and cover of red.
+ * layout, one under another (scripts/build-reliefs.py): normals and line work (.5 none, more a line drawn on, less a groove); cover of gold, silver and dark; height and cover of red.
  */
+/**
+ * The light that does not move, worked out ahead of time (scripts/bake-light.py): what gold, silver and lacquer throw on each other towards the
+ * fixed camera, and how much of the sky each point sees. uLightMap: the share of the picture's width and height that the atlas's half-size
+ * plane takes (x, y; the sky's plane lies under it) and the lid's (z, w; the thrown light left, the sky right). uLightGain: x how bright, 0 with none baked.
+ */
+export const BAKED_LIGHT_GLSL = `
+uniform sampler2D uLight; uniform vec4 uLightMap; uniform float uLightGain;
+vec4 kyotoBaked(vec2 at,vec2 sky){vec3 t=texture(uLight,at).rgb;float s=texture(uLight,at+sky).r;return vec4(t*t*${glslFloat(BAKED_LIGHT.max)},s*s);}
+vec4 kyotoBakedPiece(vec2 uv){return kyotoBaked(vec2(uv.x,uv.y*3.)*uLightMap.xy,vec2(0.,uLightMap.y));}
+vec4 kyotoBakedLid(vec2 p){return kyotoBaked(vec2(0.,2.*uLightMap.y)+(p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,vec2(uLightMap.z,0.));}`;
 const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
-varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake;
+varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake, vReliefRise, vReliefKiri, vReliefStill;
 vec3 kyotoReliefPlane(vec2 at,float plane){return texture2D(uRelief,at+vec2(0.,plane/3.)).rgb;}`;
 export const RELIEF_ATLAS_GLSL = `${RELIEF_PLANE_GLSL}
 // Sprinkled powder (maki-bokashi): c is how thick it lies; grain by grain where a grain is wider than a pixel, smooth beyond.
@@ -381,6 +392,94 @@ float kyotoReliefCover(){
   float cover=mix(c,a.r+a.g+a.b+b.x+b.y,owns)*vReliefWake;
   return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
 }`;
+/**
+ * How a raised piece is built up, in the order the work is done (Japanese urushi glossary, III 2-5, 14, 18, 19; docs/adr/0045).
+ *   takamaki-e   raised, smoothed, coated, sprinkled close (coarse powder, then finer powder in its gaps), fixed, then the powder is ground with
+ *                charcoal and polished. No lacquer is laid over it: its face is satin metal. The charcoal does not reach a hollow, so the grains
+ *                there stay round and dull, in the brown of the lacquer that fixed them. Lines are drawn on last (tsukegaki): thin, raised, bright.
+ *                A dark line is a gap where no powder was laid (kakiwari) and shows the lacquer below.
+ *   shishiai     one side slopes away into the ground and both are coated and ground out together (togidashi), so the film stays on where it is low.
+ * A material's `stack` (mat.js): grain, a grain's width in plate units; cover, the share the coarse grains hide; fill, how far finer gold fills the
+ * gaps between them (1 tsumemaki, 0 bare lacquer); film, how far the piece is shishiai (0 takamaki-e); polish, how far its face is a mirror
+ * of metal once ground (1), or stays satin or white (less); bare, how far its dark lines show the
+ * lacquer (white things, sand and snow, stay pale). Here, what follows from the form:
+ *   level, wide  mips of the atlas read as the height round a point, near and far (3 is 8 texels, 2.3 plate units)
+ *   edge, wideEdge  the difference from it, in plate units, at which a point is a ridge or a hollow
+ *   fix, pool    the lacquer that fixes the powder, and what a hollow of a shishiai piece holds (thickness, COAT's 1)
+ *   burnish, dull  roughness of the polished face and of a hollow's; shut: the share of the room's light a hollow loses
+ *   thin, bare   how many more gaps a hollow has, and the share of them polishing closes on a ridge; dome: how round an unpolished grain is
+ *   mottle       how unevenly the powder was sprinkled
+ */
+/**
+ * Cut foil (kirikane, kirigin) on rocks and trunks: squares in ordered rows, a few rows to a group, on the parts that stand proud, with open
+ * powder between the groups (makie-painting techniques §4.5). A piece's `kiri` (reliefs/<ward>.json) is the share of its ground that has a group.
+ *   group, pitch  plate units from group to group and from square to square; size: a square's half width, least and most
+ *   proud         how far above its surroundings, in plate units, a square's own place must stand; silver: the share of groups cut from silver
+ *   rim           the lacquer seen round a square, in plate units; tilt: how unevenly the squares lie
+ */
+export const KIRI = {group: 13, pitch: 2.5, size: [.78, 1.02], proud: .22, silver: .4, rim: .22, tilt: .3};
+const STACK_LEVEL = 3.2;
+export const STACK = {level: STACK_LEVEL, wide: 5.2, wideEdge: 1.6, edge: .5, fix: .5, pool: 1.5, burnish: .3, dull: .62, shut: .5, thin: 1.4, bare: .85, dome: .45, mottle: .8};
+export const RELIEF_STACK_GLSL = `
+const vec3 K_BODY=vec3(.045,.022,.012); // the lacquer a piece is raised in, seen where no powder lies
+uniform vec4 uStack; // grain, cover, fill, film
+uniform vec2 uStackFinish; // bare, polish
+float kyotoReliefLevel(vec2 uv,float mip){ // the height round this point, smoothed; the lid beside the piece counts as height 0, so an outline is a ridge
+  vec2 e=exp2(mip-.6)/vec2(textureSize(uRelief,0)); float sum=0.;
+  for(int i=0;i<4;i++) sum+=textureLod(uRelief,uv+e*vec2(i<2?-1.:1.,i%2==0?-1.:1.)+vec2(0.,2./3.),mip).r;
+  return sum*.25;
+}
+// x: how far this point is a ridge, y: how deep in a hollow, z: the film over it.
+vec3 kyotoStack(float groove){
+  float h=kyotoReliefPlane(vReliefUv,2.).r;
+  float over=(h-kyotoReliefLevel(vReliefUv,${glslFloat(STACK.level)}))*vReliefRise,wide=(h-kyotoReliefLevel(vReliefUv,${glslFloat(STACK.wide)}))*vReliefRise;
+  float ridge=smoothstep(.06,${glslFloat(STACK.edge)},over)*(1.-groove);
+  float hollow=clamp(max(-over/${glslFloat(STACK.edge)},-wide/${glslFloat(STACK.wideEdge)}),0.,1.);
+  return vec3(ridge,hollow,${glslFloat(STACK.fix)}*(1.-ridge)+(${glslFloat(STACK.fix)}+${glslFloat(STACK.pool)}*uStack.w)*hollow);
+}
+// x: a line drawn on, y: a line left bare. Crisp where a texel is a pixel or more; as the atlas shrinks a cut would break a thin line into dots, so there it fades.
+vec2 kyotoStackLines(float line,float groove){
+  vec2 size=vec2(textureSize(uRelief,0)); float shrink=smoothstep(1.2,3.,max(length(dFdx(vReliefUv)*size),length(dFdy(vReliefUv)*size)));
+  float drawn=mix(smoothstep(.06,.42,line),min(line*1.4,1.),shrink);
+  return vec2(drawn,mix(smoothstep(.16,.55,groove),groove*.9,shrink)*(1.-drawn)*uStackFinish.x);
+}
+// Round powder: xy the slope of the grain at this point, z whether there is one, w its own tone.
+vec4 kyotoGrains(vec2 p,float cover){
+  // The four cells round the point are enough: a grain in any other is .65 of a cell away or more, past its own edge (.66). Fewer turns, quicker compile.
+  vec2 g=p/uStack.x-.5,id=floor(g),f=g-id+.5,best=vec2(0.),own=vec2(0.); float near=9.;
+  for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1),float(i>>1)),h=kyotoHash2(id+o),r=o+.15+.7*h-f; float d=dot(r,r); if(d<near){near=d;best=r;own=kyotoHash2(id+o+7.7);} }
+  float d=sqrt(near),shut=smoothstep(.9,1.,cover); // powder laid close enough has no gaps, and is ground flat
+  return vec4(-best*2.*(1.-shut),mix(step(own.x,cover)*(1.-smoothstep(.5,.66,d)),1.,shut),mix(own.y,.5,shut));
+}
+// x: a square covers this point, y: the lacquer round it, z: 1 silver 0 gold, w: its own shade; tilt: how it lies.
+vec4 kyotoFoil(vec2 p,out vec2 tilt){
+  vec2 px=dFdx(p),py=dFdy(p),ux=dFdx(vReliefUv),uy=dFdy(vReliefUv);
+  vec2 toUv=vec2(length(vec2(ux.x,uy.x)),length(vec2(ux.y,uy.y)))/max(vec2(length(vec2(px.x,py.x)),length(vec2(px.y,py.y))),1e-5);
+  tilt=vec2(0.); vec4 hit=vec4(0.); vec2 at=p;
+  if(vReliefKiri<=0.||vReliefChannel<.5)return hit; // foliage and other gold carry none
+  vec2 g=floor(p/${glslFloat(KIRI.group)}-.5); float aa=max(uPx,.05)*.6; // four cells: a group in any other has its middle .7 of a cell away or more, past its reach
+  for(int i=0;i<4;i++){
+    vec2 id=g+vec2(float(i&1),float(i>>1)); if(kyotoHash(id+4.7)>vReliefKiri)continue;
+    vec2 c=(id+.2+.6*kyotoHash2(id))*${glslFloat(KIRI.group)}; float a=(kyotoHash(id+2.2)-.5)*1.1; mat2 turn=mat2(cos(a),-sin(a),sin(a),cos(a));
+    vec2 n=vec2(2.+floor(kyotoHash(id+9.1)*2.99),2.+floor(kyotoHash(id+5.3)*1.99)),s=turn*(p-c)/${glslFloat(KIRI.pitch)}+n*.5,k=floor(s);
+    if(k.x<0.||k.y<0.||k.x>=n.x||k.y>=n.y)continue;
+    vec2 own=kyotoHash2(id*7.+k+3.1),f=abs((s-k-.5)*${glslFloat(KIRI.pitch)}); float d=max(f.x,f.y)-mix(${glslFloat(KIRI.size[0])},${glslFloat(KIRI.size[1])},own.x);
+    float on=1.-smoothstep(-aa,aa,d),rim=(1.-smoothstep(-aa,aa,d-${glslFloat(KIRI.rim)}))-on;
+    if(on+rim>hit.x+hit.y){hit=vec4(on,rim,step(kyotoHash(id+6.6),${glslFloat(KIRI.silver)}),own.y);tilt=(own-.5)*${glslFloat(KIRI.tilt)};at=c+((k+.5-n*.5)*${glslFloat(KIRI.pitch)})*turn;}
+  }
+  if(hit.x+hit.y<=0.)return hit;
+  // The square is laid whole or not at all, judged at its own middle.
+  vec2 uv=vReliefUv+(at-p)*toUv; float h=textureLod(uRelief,uv+vec2(0.,2./3.),1.).r; vec3 cover=textureLod(uRelief,uv+vec2(0.,1./3.),1.).rgb;
+  float proud=(h-kyotoReliefLevel(uv,${glslFloat(STACK_LEVEL)}))*vReliefRise,body=vReliefChannel<1.5?cover.g:cover.b;
+  hit.xy*=step(${glslFloat(KIRI.proud)},proud)*step(.7,body);
+  return hit;
+}
+float kyotoMottle(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(kyotoHash(i),kyotoHash(i+vec2(1.,0.)),f.x),mix(kyotoHash(i+vec2(0.,1.)),kyotoHash(i+1.),f.x),f.y)-.5;}
+// The share of the body the coarse grains hide: less in a hollow, nearly all on a polished ridge, and a little uneven everywhere.
+float kyotoStackCover(vec3 lay,vec2 p){
+  float gaps=(1.-uStack.y)*(1.+${glslFloat(STACK.thin)}*lay.y)*(1.-${glslFloat(STACK.bare)}*lay.x);
+  return 1.-min(gaps*(1.+${glslFloat(STACK.mottle)}*(kyotoMottle(p*.45)+kyotoMottle(p*.19+7.))),.75);
+}`;
 export const RELIEF_MOTION_GLSL = `
 attribute vec4 aOwner; attribute vec4 aStyle;
 ${RELIEF_PLANE_GLSL}
@@ -390,7 +489,8 @@ void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outN
   vReliefWake=aForm.z>.5?smoothstep(.04,.22,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).z):1.;
   float height=(kyotoReliefPlane(aUv,2.).r*aForm.x+aForm.y)*vReliefWake;
   kyotoTreeTransform(aPos.xz, height, vec3(0.,1.,0.), vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
-  vReliefUv=aUv; vReliefChannel=aStyle.z;
+  vReliefUv=aUv; vReliefChannel=aStyle.z; vReliefRise=aForm.x; vReliefKiri=aStyle.w;
+  vReliefStill=1.-smoothstep(.02,.5,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).y); // the baked light is that of a piece lying down
 }`;
 
 /** The box and its lid: only the lid (part 0) opens, everything leans with the hand. */
@@ -865,7 +965,8 @@ export const MAT_LOOK_GLSL = [
 /** Fragment declarations injected into groundMaterial (MeshPhysicalMaterial). */
 export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
-uniform sampler2D uState, uFine0, uDens, uContact;
+uniform sampler2D uState, uFine0, uDens, uContact; uniform vec3 uRoomTint;
+${BAKED_LIGHT_GLSL}
 uniform float uDensView, uDensMean;
 // Where things stand they shut out the room: the lid gets less of the sky's light there (M_OCC_AMB) and a little
 // less of everything else (M_OCC_ALL). It is light withheld, never a colour laid on, and it fades out with no edge.
@@ -930,7 +1031,10 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   mSh=mix(1.,sh,.86);
   // Occlusion from the contact field (bake.js): squared twice over so it has no edge anywhere.
   float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);
-  mOcc=1.-M_OCC_AMB*occ*uAge;mSh*=1.-M_OCC_ALL*occ*uAge;
+  mOcc=1.-M_OCC_AMB*occ*uAge;
+  vec4 baked=vec4(0.,0.,0.,1.);
+  if(uLightGain>0.){baked=kyotoBakedLid(kp);float still=1.-smoothstep(.1,.5,mWake);baked=mix(vec4(0.,0.,0.,1.),baked,still);mOcc*=baked.a;}
+  mSh*=1.-M_OCC_ALL*occ*uAge;
   // The film lies thick in the hollows and at the foot of things, thin over raised ground (the coat, kyotoCoatT).
   mThick=(.55+.8*occ+.55*(1.-smoothstep(0.,.3,hs)))*(.85+.3*mVnoise(kp*.3+4.));
   // A flat inlay (cut foil, sheet, coral) is exactly its own outline: the plain ground runs right up to its edge.
@@ -1164,6 +1268,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   else if(uDensView>1.5)c=T_TIER[mi]==TIER_GROUND?vec3(1.,0.,1.):vec3(0.,1.,0.); // dev mask: which pixels are plain ground
   else if(uDensView>.5)c=vec3(dField*.8);
   if(uDensView>.5&&uDensView<5.5){mKS=0.;mKE=0.;mKT=0.;} // dev views are data, not a picture: no coat on them (the coat view itself needs the three amounts)
+  c+=baked.rgb*uRoomTint*uLightGain;
   outgoingLight=mFinish(c,1.).rgb;
   if(uDensView>5.5)outgoingLight=vec3(mKS,mKE,mKT); // dev ?dens=coat: sunk red, wrapped edge green, thin film blue
   if(uDensView>3.5&&uDensView<4.5)outgoingLight=vec3(kiriV,0.,T_HILL[mi]?1.-kiriV:kiriB*(1.-kiriV)); // dev: red = kirikane, blue = other hill ground (?dens=kiri)

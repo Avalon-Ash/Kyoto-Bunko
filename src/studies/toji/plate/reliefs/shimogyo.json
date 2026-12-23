@@ -8,10 +8,10 @@
   "goeido-lantern-west": {"sheet": "sh-main", "box": [0.838, 0.581, 0.935, 0.921], "h": 60, "rise": 6, "line": false, "hue": 1.5, "mats": {"gold": "hyomonGold", "silver": "silver", "red": "lamp"}},
   "ginkgo-fall": {"sheet": "fallen", "box": [0.356, 0.15, 0.643, 0.455], "h": 54, "rise": 1.5, "line": false, "hue": 3, "mats": {"gold": "gold", "silver": "hyomonSilver", "red": "coral"}},
   "ginkgo-fall-east": {"sheet": "fallen", "box": [0.356, 0.15, 0.643, 0.455], "h": 42, "rise": 1.5, "line": false, "hue": 3, "mats": {"gold": "gold", "silver": "hyomonSilver", "red": "coral"}, "mirror": true},
-  "great-ginkgo": {"sheet": "sh-near", "box": [0.091, 0.073, 0.474, 0.586], "h": 132, "rise": 8.6, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.22, 0.6]},
-  "east-pine": {"sheet": "sh-near", "box": [0.55, 0.11, 0.897, 0.571], "h": 92, "rise": 6.0, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.42, 0.55]},
-  "rock-ginkgo-stone": {"sheet": "sh-near", "box": [0.121, 0.665, 0.376, 0.932], "h": 34, "rise": 6.8, "hue": 3, "mats": {"dark": "rockLobeOlive", "gold": "kirikane"}},
-  "rock-east-stone": {"sheet": "sh-near", "box": [0.479, 0.675, 0.915, 0.921], "h": 26, "rise": 5.2, "hue": 3, "mats": {"dark": "rockLobeOlive", "gold": "kirikane"}},
+  "great-ginkgo": {"sheet": "sh-near", "box": [0.091, 0.073, 0.474, 0.586], "h": 132, "rise": 8.6, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.22, 0.6], "kiri": 0.6},
+  "east-pine": {"sheet": "sh-near", "box": [0.55, 0.11, 0.897, 0.571], "h": 92, "rise": 6.0, "mats": {"gold": "gold", "silver": "silver"}, "close": 0.006, "perch": [0.42, 0.55], "kiri": 0.6},
+  "rock-ginkgo-stone": {"sheet": "sh-near", "box": [0.121, 0.665, 0.376, 0.932], "h": 34, "rise": 6.8, "hue": 3, "mats": {"dark": "rockLobeOlive", "gold": "kirikane"}, "kiri": 0.6},
+  "rock-east-stone": {"sheet": "sh-near", "box": [0.479, 0.675, 0.915, 0.921], "h": 26, "rise": 5.2, "hue": 3, "mats": {"dark": "rockLobeOlive", "gold": "kirikane"}, "kiri": 0.6},
   "uguisu": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
   "uguisu-left": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}, "mirror": true}
 }

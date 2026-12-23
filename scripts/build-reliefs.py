@@ -7,7 +7,8 @@ for all three, several pieces to a sheet (box: the piece's part of the canvas). 
 where: gold, silver, dark (lacquer) or red; mats names the plate's material for each. Writes reliefs/<ward>.avif (4:4:4: the
 channels are data, and halved chroma would smear them) and reliefs/<ward>.js (tiles, outlines, perches).
 <ward>-<season>.json holds only the fields that differ from <ward>.json in that season (null: not there, field or piece); its atlas is whole.
-Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = groove;
+Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = line work,
+.5 none, above it a line drawn on in gold (tsukegaki), below it a groove or a line left bare (kakiwari);
 cover of gold, silver, dark; height, cover of red, cover of snow.
 """
 import json
@@ -40,6 +41,9 @@ SNOW_SHARE = .45      # snow covers at most this share of what it lies on, from 
 SNOW_STEP = .1        # a rise of the height this sharp, going down the picture, is the top of something nearer
 SNOW_PILE = 1.1       # plate units the blanket stands above what it lies on
 ROOF_FROM = .4        # a roof keeps its metal above this share of its slope; the snow has slid to the eaves
+LINE_FINE, LINE_WIDE = .55, 3.  # texels: a drawn line is what stands out between these two scales
+LINE_DARK = .08        # brightness added to the surroundings, so black lacquer's own noise is no line
+LINE_GAIN = 5.        # contrast with its surroundings at which a line is fully one (1 / this)
 SLOPE_SIGMA = 1.6     # texels of smoothing before the 8-bit height is differentiated
 
 
@@ -225,6 +229,13 @@ def piece(folder, name, spec, sheets):
         return np.asarray(im.resize((tw, th), Image.BOX if tw < x1 - x0 else Image.BICUBIC))
     H = fit(height)
     covers = [fit(c) for c in cls]
+    drawn = H * 0
+    if not powder:  # the picture's own line work: needles, lattices, shingles; each material is compared with itself, not with its neighbour
+        lum, texel = color.mean(2), (y1 - y0) / th
+        for c in cls:
+            own = blur(c, LINE_WIDE * texel) + 1e-3
+            near, wide_ = blur(lum * c, LINE_FINE * texel) / (blur(c, LINE_FINE * texel) + 1e-3), blur(lum * c, LINE_WIDE * texel) / own
+            drawn = drawn + fit((near - wide_) / (wide_ + LINE_DARK) * c)
     solid = np.clip(sum(covers) * (4 if powder else 2) - (0 if powder else 1), 0, 1)
     snow = H * 0
     if 'snow' in spec:
@@ -248,17 +259,18 @@ def piece(folder, name, spec, sheets):
         covers = [np.minimum(np.clip(blur(c, SEAM_SIGMA) * 1.6, 0, 1), np.clip(sum(covers), 0, 1)) if CLASSES[i] in spec['mats'] else c * 0 for i, c in enumerate(covers)]
     sx, sz = (-dx * k + nx / nz * detail) * solid, (-dz * k - ny / nz * detail) * solid
     n = np.sqrt(sx * sx + sz * sz + 1)
-    groove = np.clip((blur(H, 5) - H) * 9, 0, 1) * solid
+    groove = np.clip((blur(H, 5) - H) * 9, 0, 1)
+    line = (.5 + .5 * np.clip(np.clip(drawn * LINE_GAIN, 0, 1) - np.maximum(groove, np.clip(-drawn * LINE_GAIN, 0, 1)), -1, 1) - .5) * solid + .5
     low = blur(H, MESH_SIGMA)
     covers = [c * (1 - np.clip(snow * 2 - 1, 0, 1)) for c in covers]
-    planes = [np.dstack([sx / n * .5 + .5, sz / n * .5 + .5, groove]), np.dstack(covers[:3]), np.dstack([low, covers[3], snow])]
+    planes = [np.dstack([sx / n * .5 + .5, sz / n * .5 + .5, line]), np.dstack(covers[:3]), np.dstack([low, covers[3], snow])]
     if spec.get('mirror'):
         planes = [p[:, ::-1].copy() for p in planes]
         planes[0][:, :, 0] = 1 - planes[0][:, :, 0]
         solid, low = solid[:, ::-1], low[:, ::-1]
     foot = np.nonzero(solid[-max(2, round(th * .02)):].max(0) > .5)[0]
     meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
-            'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {})}
+            'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {}), **({'kiri': spec['kiri']} if 'kiri' in spec else {})}
     cuts = [0, *spec.get('bands', []), 1]
     for a, b in zip(cuts, cuts[1:]):
         band = solid.copy()
@@ -296,7 +308,7 @@ def main(ward, folder):
     W = ATLAS_W if y > PAD else x + -x % 4
     assert 3 * H <= ATLAS_MAX, f'{ward}: atlas {3 * H} tall'
     atlas = np.zeros((3 * H, W, 3), np.float32)
-    atlas[:H, :, :2] = .5
+    atlas[:H] = .5
     tiles = {}
     for name, b in built.items():
         x, y = at[name]
