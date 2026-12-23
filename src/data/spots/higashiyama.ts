@@ -55,7 +55,6 @@ export const HIGASHIYAMA_SCHEMA: SpotSchema[] = [
   { id: 'HY-021', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['打卡', '經典'] },
   { id: 'HY-022', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_MODERN', tagIds: ['打卡'] },
   { id: 'HY-023', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['神社'] },
-  { id: 'HY-024', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['神社', '打卡'] },
   { id: 'HY-025', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_NATURE', tagIds: ['自然', '打卡'] },
   { id: 'HY-026', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['寺院'] },
   { id: 'HY-027', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['寺院', '隱密'] },
@@ -80,7 +79,6 @@ export const HIGASHIYAMA_SCHEMA: SpotSchema[] = [
   { id: 'HY-046', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_TEMPLE', tagIds: ['打卡', '隱密'] },
 
   { id: 'HY-048', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['打卡', '正餐', '喫茶'] },
-  { id: 'HY-049', wardId: 'W_HIGASHIYAMA', areaId: 'A07', typeId: 'T_NATURE', tagIds: ['自然'] },
   { id: 'HY-055', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'HY-056', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '懷石', '老舖'], reservationRequired: true },
   { id: 'HY-057', wardId: 'W_HIGASHIYAMA', areaId: 'A05', typeId: 'T_FOOD', tagIds: ['正餐', '老舖'] },

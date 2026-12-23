@@ -82,7 +82,6 @@ export const SAKYO_SCHEMA: SpotSchema[] = [
   { id: 'SK-051', wardId: 'W_SAKYO', areaId: 'A02', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'SK-052', wardId: 'W_SAKYO', areaId: 'A02', typeId: 'T_SHOP', tagIds: ['打卡'] },
   { id: 'SK-053', wardId: 'W_SAKYO', areaId: 'A14', typeId: 'T_NATURE', tagIds: ['自然'] },
-  { id: 'SK-054', wardId: 'W_SAKYO', areaId: 'A14', typeId: 'T_MODERN', tagIds: ['打卡'] },
   { id: 'SK-055', wardId: 'W_SAKYO', areaId: 'A06', typeId: 'T_FOOD', tagIds: ['正餐', '老舖', '名物', '懷石'], reservationRequired: true },
   { id: 'SK-056', wardId: 'W_SAKYO', areaId: 'A06', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'SK-057', wardId: 'W_SAKYO', areaId: 'A06', typeId: 'T_MODERN', tagIds: ['打卡', '現代', '博物館'] },
