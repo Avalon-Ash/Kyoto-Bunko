@@ -232,12 +232,12 @@ export function SeasonalView({ lang, view, onViewChange, returnFocusId, onOpenVe
     event.preventDefault();
     const validation = validateRange(from, to);
     setError(validation);
+    // A refused range drops the last one too, or its results would still be listed under the error.
+    onViewChange({ browse, range: validation ? null : draft });
     if (validation) {
       const field = event.currentTarget.elements.namedItem(from ? 'to' : 'from');
       if (field instanceof HTMLInputElement) field.focus();
-      return;
     }
-    onViewChange({ browse, range: draft });
   }
 
   function changeDate(field: keyof DateRange, value: IsoDate) {
