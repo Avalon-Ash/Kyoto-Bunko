@@ -85,7 +85,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const {
     lang, mode = DEFAULT_NAV_MODE, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,
     t, toggleLang, goBack, openTag, openSaved, savedIds = [], toggleSaved, moveSaved,
-    returnChip, chipReturned, filteredSpots, typeCounts,
+    returnChip, chipReturned, filteredSpots, typeCounts, activeWard, wardCounts = [], chooseWard,
   } = engine;
   const volumeKey = scopeKey(scope);
   /** The last volume whose spots were all in. */
@@ -102,7 +102,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const viewRef = useRef<HTMLDivElement>(null), hassoRef = useRef<HTMLDivElement>(null), tailRef = useRef<HTMLDivElement>(null);
   const coverWordsRef = useRef<HTMLDivElement>(null), switchRef = useRef<HTMLElement>(null);
 
-  const collapseResetKey = `${volumeKey}|${activeType}|${activeTag ?? ''}|${viewMode}`;
+  const collapseResetKey = `${volumeKey}|${activeWard ?? ''}|${activeType}|${activeTag ?? ''}|${viewMode}`;
   const [collapseState, setCollapseState] = useState<{ key: string; scroll: HeaderScrollState }>({
     key: collapseResetKey,
     scroll: INITIAL_HEADER_SCROLL,
@@ -142,7 +142,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const isSavedVolume = scope?.kind === 'saved';
   const savedEmpty = isSavedVolume && scope.ids.length === 0;
-  const canReorder = isSavedVolume && activeType === ALL_TYPES && !activeTag && Boolean(moveSaved);
+  const canReorder = isSavedVolume && !activeWard && activeType === ALL_TYPES && !activeTag && Boolean(moveSaved);
   const route = useMemo(
     () => isSavedVolume ? buildGoogleMapsRoute(filteredSpots) : null,
     [isSavedVolume, filteredSpots]
@@ -233,7 +233,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   // A long list mounts the first screens at once and the rest one batch per frame.
   // Keyed on scope+filters (not array identity) so reordering/unsaving inside a 30+ item 栞 never unmounts cards.
   const total = filteredSpots.length;
-  const listKey = `${volumeKey}|${activeType}|${activeTag ?? ''}`;
+  const listKey = `${volumeKey}|${activeWard ?? ''}|${activeType}|${activeTag ?? ''}`;
   const [unlock, setUnlock] = useState({ key: listKey, count: 0 });
   if (unlock.key !== listKey) setUnlock({ key: listKey, count: 0 });
   const unlocked = unlock.key === listKey ? unlock.count : 0;
@@ -255,7 +255,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
-  }, [activeType, volumeKey, activeTag]);
+  }, [activeWard, activeType, volumeKey, activeTag]);
 
   // Clear an incompatible tag selection before painting an empty list.
   React.useLayoutEffect(() => {
@@ -357,6 +357,14 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
               </div>
             )}
             {!savedEmpty && <>
+              {wardCounts.length > 1 && <FilterRow className="type-selector ward-selector" label={t('ward_filter')} lang={lang} selection={activeWard}>
+                <button type="button" aria-pressed={!activeWard} onClick={() => chooseWard(null)}>
+                  <span>{t('filter_all')}</span><small>{scopeTotal}</small>
+                </button>
+                {wardCounts.map(([id, count]) => <button key={id} type="button" aria-pressed={activeWard === id} onClick={() => chooseWard(id)}>
+                  <span>{t(id, WARD_NAMES)}</span><small>{count}</small>
+                </button>)}
+              </FilterRow>}
               <FilterRow className="type-selector" label={t('type_filter')} lang={lang} selection={activeType}>
                 {/* A type with nothing in this volume has no tab (the total and the chosen tab always show). */}
                 {Object.keys(TYPES).filter(type => type === ALL_TYPES || type === activeType || typeCounts[type]).map(type => <button key={type} type="button" aria-pressed={activeType === type}

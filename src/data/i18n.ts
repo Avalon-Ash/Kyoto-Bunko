@@ -59,6 +59,7 @@ export const UI_DICT: Record<string, I18nText> = {
   unit_spot: { zh: "處", ja: "件" },
   loading: { zh: "展卷中，稍候片刻…", ja: "巻物を広げています…" },
   empty_msg: { zh: "此間無跡，換一條路試試", ja: "この道には跡なし、別の径を" },
+  ward_filter: { zh: "行政區", ja: "行政区" },
   type_filter: { zh: "景點類型", ja: "名所の種類" },
   tag_filter: { zh: "細分類", ja: "絞り込み" },
   filter_all: { zh: "全部", ja: "すべて" },

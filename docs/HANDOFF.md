@@ -58,6 +58,9 @@
 - 收藏行程與頁首收合（12-21）：沒有人在手機實機看過，沒量 Firefox、Safari。Google 地圖在手機瀏覽器（沒裝 App）只收 3 個中途點，超過 5 站時畫面有一句提示。為了讓首頁標題維持一行，351～370px 寬的手機不再顯示「京」字印章（使用者 12-21 同意）。
 
 ## 要使用者回答的
+- **收錄重審**（12-23，提案）：建議撤 103 處，名單與理由在 [`plans/2026-12-23-listing-review.md`](plans/2026-12-23-listing-review.md)，資料還沒動。「放題」「超市」照使用者的用法全部留下。
+- **栞可以按區翻**（12-23，分支 `claude/saved-by-ward`）：收藏跨兩區以上時多一層區的 tab。沒有手機實機看過。
+- **高蒔繪分層**（12-23，分支 `claude/lacquer-stack`，工作樹 `.claude/worktrees/lacquer`，那條分支的 ADR 0045 是提議）：看過北、左京、東山、伏見四區；十一區沒看完，靜態圖沒重拍，不放大時差別很小。物理對照腳本 `.shots/lacquer/stack.py`（本機）。
 - GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著，12-23 已[留言](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2#issuecomment-7973957094)回報做掉的項目。之後又修了日期反轉：查詢被退回時，下方改列全年或原本選的季節（`scripts/seasonal-range.test.mjs`）；使用者同意上線後在 issue 補一句。沒做的：放大盒子後區名與箭頭與漆齡消失、漆齡預設自動流動、雲紋仍從右箭頭與漆齡滑桿後面經過、距離與分天。要不要接著做。
 - 設施（37 處已有查證過的位置）、車站（42 處只有單一來源）要不要也上地圖：要先畫各自的圖示。
 
