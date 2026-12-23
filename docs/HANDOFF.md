@@ -59,7 +59,7 @@
 
 ## 要使用者回答的
 - **收錄重審**（12-23）：使用者同意先撤「重複」「進不去或資料對不上」兩類 34 處；逐筆核過後實際撤 23 處，在分支 `claude/listing-trim`。留下的 11 處與其餘 69 處的理由在 [`plans/2026-12-23-listing-review.md`](plans/2026-12-23-listing-review.md)。中京還有 105 處。
-- **高蒔繪分層**（12-23，分支 `claude/lacquer-stack`，工作樹 `.claude/worktrees/lacquer`，那條分支的 ADR 0045 是提議）：看過北、左京、東山、伏見四區；十一區沒看完，靜態圖沒重拍，不放大時差別很小。物理對照腳本 `.shots/lacquer/stack.py`（本機）。
+- **高蒔繪照工序重做**（12-23，分支 `claude/lacquer-stack`，工作樹 `.claude/worktrees/lacquer`，那條分支的 ADR 0045 是提議）：原圖的線烘回圖集（付描、描割），高處磨亮、凹處偏霧，琥珀色漆膜只留給岩；十一區秋天的日間與左京夜間看過圖，其他季節只重烘沒看。skill 補了工序表 `process.md`。還沒做：岩上成群的切金切銀、靜態圖重拍、開啟時間的可靠量測。物理對照腳本 `.shots/lacquer/stack.py`（本機）。
 - GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著，12-23 已[留言](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2#issuecomment-7973957094)回報做掉的項目。之後又修了日期反轉：查詢被退回時，下方改列全年或原本選的季節（`scripts/seasonal-range.test.mjs`）；使用者同意上線後在 issue 補一句。沒做的：放大盒子後區名與箭頭與漆齡消失、漆齡預設自動流動、雲紋仍從右箭頭與漆齡滑桿後面經過、距離與分天。要不要接著做。
 - 設施（37 處已有查證過的位置）、車站（42 處只有單一來源）要不要也上地圖：要先畫各自的圖示。
 
