@@ -21,15 +21,15 @@ import {LID} from './lid.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_STACK_GLSL, STACK, DENSITY, COAT, COAT_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
-import {reliefsByMaterial, reliefAtlasUrl} from './reliefs.js';
+import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
 import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
-import {ROOM, roomTime} from './room.js';
+import {ROOM, roomTime, BAKED_LIGHT} from './room.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchRoomTint} from './room-env.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -50,9 +50,11 @@ const STACK_COAT = `
 {
   vec3 kyotoCoatNW = inverseTransformDirection(normalize(vNormal), viewMatrix);
   vec3 kyotoCoatTT = kyotoCoatT(mix(K_COAT_AT, K_COAT_AS, uStack.w), kyotoLay.z, clamp(dot(kyotoCoatNW,uCoatV),0.,1.), clamp(dot(kyotoCoatNW,uCoatL),0.,1.));
-  float kyotoOpen = 1. - ${STACK.shut.toFixed(3)} * kyotoLay.y;
+  vec4 kyotoLit = uLightGain > 0. ? mix(vec4(0., 0., 0., 1.), kyotoBakedPiece(vReliefUv), vReliefStill) : vec4(0., 0., 0., 1. - ${STACK.shut.toFixed(3)} * kyotoLay.y);
+  float kyotoOpen = kyotoLit.a;
   reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT * kyotoOpen;
   reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT * kyotoOpen;
+  reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;
 }`;
 /** Material kinds emitted by the renderer's dev mask hook. */
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
@@ -183,7 +185,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
-    uRelief: {value: dummyRgba},
+    uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, 70, 0)},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
@@ -268,7 +270,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}${stack ? BAKED_LIGHT_GLSL + FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
@@ -289,8 +291,8 @@ float kyotoGold = mix(mix(mix(uStack.z, 1., kyotoCover), mix(uStack.z, 1., kyoto
 vec2 kyotoFoilTilt; vec4 kyotoCut = kyotoFoil(vRest, kyotoFoilTilt);
 vec3 kyotoFoilN = normalize(mix(kyotoFormN, normalize(vNormal), .5) + kyotoFoilTilt.x * vTreeTanX + kyotoFoilTilt.y * vTreeTanZ);
 kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (.25 + .75 * kyotoDull) * (1. - kyotoDrawn));
-${wood ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
-kyotoMetal = mix(kyotoMetal, mix(kyotoMetal, vec3(max(kyotoMetal.r, max(kyotoMetal.g, kyotoMetal.b))), .22) * 1.5, ${STACK.pale.toFixed(3)} * kyotoDrawn);
+${wood ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE * .82, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
+kyotoMetal = mix(kyotoMetal, ${wood ? 'vec3(.92, .92, .90)' : 'K_GOLD_BARE'}, kyotoDrawn);
 diffuseColor.rgb = mix(K_BODY, kyotoMetal, kyotoGold);
 kyotoGold *= 1. - .85 * kyotoCut.y;
 diffuseColor.rgb = mix(diffuseColor.rgb, K_BODY, .85 * kyotoCut.y);
@@ -615,8 +617,7 @@ void main() {`)
   /** Incrementally builds a ward's textures, meshes, and stats, yielding after each heavy step and within the heavy ones once a
    * slice is due (ward-build.js): the same steps whether it is the first plate, a prefetch or a switch (ADR 0027). */
   /** A ward's relief atlas (reliefs.js): the texture is blank, and its pieces unseen, until the picture has come. null without one. */
-  function loadReliefAtlas(ward) {
-    const url = reliefAtlasUrl(ward);
+  function loadReliefPicture(url) {
     if (!url) return null;
     const texture = new THREE.Texture();
     texture.flipY = false; texture.anisotropy = maxAniso;
@@ -713,11 +714,11 @@ void main() {`)
       };
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
       addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null);
-      const relief = loadReliefAtlas(ward);
-      if (relief) textures.push(relief.texture);
+      const relief = loadReliefPicture(reliefAtlasUrl(ward)), light = loadReliefPicture(reliefLightUrl(ward));
+      for (const picture of [relief, light]) if (picture) textures.push(picture.texture);
       yield 'relief-meshes';
 
-      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture};
+      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture, uLight: light?.texture};
       scratch.width = scratch.height = 1;
       yield 'finish-ward';
 
@@ -727,7 +728,7 @@ void main() {`)
         group,
         textures,
         uniforms,
-        reliefReady: relief?.ready,
+        reliefReady: relief && Promise.all([relief.ready, light?.ready]),
         densMean,
         stats: {boxVertices, parts: parts.length, blank: blankText},
         plate: {parts, maps, mw, mh, ward, soft, ident: packed[0]},
@@ -751,10 +752,17 @@ void main() {`)
 
   function freePlate() {
     if (wardGroup) scene.remove(wardGroup);
-    shared.uFine0.value = shared.uRelief.value = dummyRgba;
+    shared.uFine0.value = shared.uRelief.value = shared.uLight.value = dummyRgba;
     shared.uIdent0.value = dummyRg;
     shared.uSoft0.value = dummySoft; shared.uDens.value = neutralDens; shared.uContact.value = dummyRgba; shared.uDensMean.value = .5;
     wardGroup = null; plate = null; life = null; current = null;
+  }
+
+  /** Where the baked light's planes lie in its picture, and how bright it is now; none while a ward has no such picture. @param {number} gain */
+  function placeBakedLight(gain) {
+    const picture = shared.uLight.value.image, atlas = shared.uRelief.value.image, ready = shared.uLight.value !== dummyRgba && picture?.width && atlas?.width;
+    shared.uLightGain.value = ready ? gain : 0;
+    if (ready) shared.uLightMap.value.set(atlas.width / 2 / picture.width, Math.floor(atlas.height / 6) / picture.height, 2 * PLATE.halfW * BAKED_LIGHT.lidTexel / picture.width, 2 * PLATE.halfH * BAKED_LIGHT.lidTexel / picture.height);
   }
 
   /** Puts an entry's group and textures in the scene (nothing else: not the plate, its life or the cache). */
@@ -767,6 +775,7 @@ void main() {`)
     shared.uContact.value = entry.uniforms.uContact;
     shared.uDensMean.value = entry.densMean;
     shared.uRelief.value = entry.uniforms.uRelief ?? dummyRgba;
+    shared.uLight.value = entry.uniforms.uLight ?? dummyRgba;
     scene.add(entry.group);
     wardGroup = entry.group;
   }
@@ -982,6 +991,7 @@ void main() {`)
     key.color.set(ROOM.direct.key[time].color); key.intensity = ROOM.direct.key[time].intensity * dayDim;
     scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim;
     shared.uRoomTint.value.fromArray(roomTint(night));
+    placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(lampAt[0], lampAt[1], lampAt[2]); lamp.intensity = (night ? 120000 : 50000) * (.15 + presence.x);
 
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);

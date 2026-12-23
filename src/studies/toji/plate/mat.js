@@ -119,18 +119,18 @@ export const MAT_LOOK = Object.freeze({
   // pale and keep their polish (a rougher silver only mirrors the dim room and goes dark);
   // roomGain makes up for the quieter day an aged box sits in, which would otherwise grey them. The dark, sulphided silver is the shade of rocks, trunks and banks, which the shaders lay themselves.
   [MAT.silver]: look({coat: 'half', tone: 'silver', recipe: 'hirame', refColour: '#a8a8a4'},
-    {name: 'silver', stack: {grain: .6, cover: 1, fill: 1, film: 0, bare: 0.25}, aged: {color: '#d9d6cc', roughness: .27, metalness: .7, clearcoat: .2, roomGain: 1.4}, roomGain: 1, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
+    {name: 'silver', stack: {grain: .6, cover: 1, fill: 1, film: 0, bare: 0.25}, aged: {color: '#d9d6cc', roughness: .27, metalness: .7, clearcoat: .2, roomGain: 2.3}, roomGain: 1.66, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
   [MAT.kirikane]: look({coat: 'inlayEdge', foil: true, recipe: 'foil', refColour: '#f0c860'},
     {name: 'kirikane', brushBend: GOLD_BRUSH_BEND, aged: {color: '#dcc892', roughness: agedGoldRoughness(.52)}, color: '#f2c65e', paint: '#e0b650', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   [MAT.kirigin]: look({coat: 'inlayEdge', foil: true, tone: 'silver', recipe: 'foil', refColour: '#c8c8c4'},
-    {name: 'kirigin', aged: {color: '#d0ccc1', roughness: .45, metalness: .66, roomGain: 1.4}, roomGain: 1, color: '#d8dbd6', paint: '#bfc0b8', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
+    {name: 'kirigin', aged: {color: '#d0ccc1', roughness: .45, metalness: .66, roomGain: 2.0}, roomGain: 1.44, color: '#d8dbd6', paint: '#bfc0b8', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   // T3: mother-of-pearl is pale with colour that shifts, not a teal paint: lighter base, wider film range.
   [MAT.aogai]: look({coat: 'none', recipe: 'aogai', refColour: '#6fa8b0'},
     {name: 'aogai', color: '#8fbcb6', paint: '#9cc6c0', metalness: .2, roughness: .2, clearcoat: 1, clearcoatRoughness: .05, flake: 0, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 800], coat: 'faint'}),
   [MAT.hyomonGold]: look({coat: 'inlayEdge', recipe: 'sheet', refColour: '#e6b94e'},
     {name: 'hyomonGold', brushBend: GOLD_BRUSH_BEND, aged: {color: '#d6c294', roughness: agedGoldRoughness(.36)}, color: '#e6b94e', paint: '#e2b24c', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
   [MAT.hyomonSilver]: look({coat: 'inlayEdge', tone: 'silver', recipe: 'sheet', refColour: '#d0d2ce'},
-    {name: 'hyomonSilver', aged: {color: '#d6d3c8', roughness: .21, metalness: .66, roomGain: 1.4}, roomGain: 1, color: '#e0e2de', paint: '#d8d9d4', metalness: 1, roughness: .15, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
+    {name: 'hyomonSilver', aged: {color: '#d6d3c8', roughness: .21, metalness: .66, roomGain: 2.2}, roomGain: 1.58, color: '#e0e2de', paint: '#d8d9d4', metalness: 1, roughness: .15, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
   // A silver-rich gold sheet for the small leaves on the gold banks. The alloy uses the polish of gold sheet.
   [MAT.hyomonAokin]: look({coat: 'inlayEdge', tone: 'blue', recipe: 'sheet', sheetSilver: .8, sheetLipSlope: .24, edgeRoughScale: .65, refColour: '#d4cea1'},
     {name: 'hyomonAokin', color: '#d4cea1', paint: '#d4cea1', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
