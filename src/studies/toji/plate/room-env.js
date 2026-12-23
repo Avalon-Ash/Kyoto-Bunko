@@ -18,7 +18,7 @@ import {normalize} from '../geometry.js';
  * radius: of the sphere the room is drawn on (inside PMREM's near and far; the value itself shows nowhere).
  */
 export const ROOM_ENV = {
-  gain: {day: 1.1, night: .83}, sigma: .04, window: 1.08, fill: 3.2, radius: 10,
+  gain: {day: 1.1, night: .83}, sigma: .04, window: 4.6, fill: .55, radius: 10,
   flag: {offset: 2.1, radius: 1.35, depth: .5},
 };
 
