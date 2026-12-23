@@ -54,7 +54,7 @@ export const KAMIGYO_SCHEMA: SpotSchema[] = [
   { id: 'KG-019', wardId: 'W_KAMIGYO', areaId: 'A12', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'KG-020', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['神社'] },
   { id: 'KG-021', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['賞花', '打卡'] },
-  { id: 'KG-022', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['賞花'] },
+  { id: 'KG-022', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['歷史'] },
   { id: 'KG-023', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['神社'] },
   { id: 'KG-024', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
   { id: 'KG-025', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_FOOD', tagIds: ['和菓子', '老舖', '名物'] },
@@ -71,7 +71,6 @@ export const KAMIGYO_SCHEMA: SpotSchema[] = [
   { id: 'KG-036', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['神社'] },
   { id: 'KG-038', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['寺院', '隱密'] },
   { id: 'KG-039', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['神社', '隱密'] },
-  { id: 'KG-040', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_TEMPLE', tagIds: ['寺院'] },
   { id: 'KG-045', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_MODERN', tagIds: ['打卡', '博物館'] },
   { id: 'KG-046', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_FOOD', tagIds: ['正餐', '名物', '老舖', '打卡'], reservationRequired: true },
   { id: 'KG-047', wardId: 'W_KAMIGYO', areaId: 'A02', typeId: 'T_MODERN', tagIds: ['打卡', '賞花'] },
@@ -96,5 +95,5 @@ export const KAMIGYO_SCHEMA: SpotSchema[] = [
   { id: 'KG-086', wardId: 'W_KAMIGYO', areaId: 'A02', typeId: 'T_FOOD', tagIds: ['喫茶', '隱密'] },
   { id: 'KG-087', wardId: 'W_KAMIGYO', areaId: 'A02', typeId: 'T_FOOD', tagIds: ['喫茶', '現代'] },
   { id: 'KG-088', wardId: 'W_KAMIGYO', areaId: 'A02', typeId: 'T_FOOD', tagIds: ['喫茶', '打卡'] },
-  { id: 'KG-089', wardId: 'W_KAMIGYO', areaId: 'A02', typeId: 'T_FOOD', tagIds: ['喫茶', '打卡'] },
+  { id: 'KG-089', wardId: 'W_KAMIGYO', areaId: 'A03', typeId: 'T_FOOD', tagIds: ['喫茶', '打卡'] },
 ];
