@@ -114,5 +114,5 @@
 - [0042 蓋子一點就動，卷升到頁首再往下展開](0042-the-volume-is-let-down-like-a-hanging-scroll.md)：雙擊的第二下把蓋子放回去；掀到 `FEEL.handOverAt` 卷就起飛；卷升到頁首、展到全寬，紙再由上往下放，字不會被左右切掉（修訂 0033 的展開方式）。
 - [0043 開一卷是一筆瀏覽紀錄，網址寫出目前的區或卷](0043-a-volume-is-one-history-entry.md)：網址參數只由 `page-address.ts` 讀寫、紀錄只由 `useKyotoEngine` 同步；開卷新增一筆，「歸、」就是上一頁（補充 0032、0033）。
 - [0044 地標圖示不移動，分區印是一行的題簽、畫在區界內](0044-landmarks-stay-put-seals-are-one-line.md)：地標釘在實際座標（只改大小、名稱方位或不畫）且可點，印一行並盡量留在區內，OSM 署名在左上（修訂 0037 的地標讓位）。
-- [0045 高蒔繪的造形照工序分層，原圖的線烘進圖集](0045-raised-pieces-are-built-in-layers.md)：圖集第一層的 B 通道是線（亮的是付描、暗的是描割），層只在 `three-pack.js` 的 `STACK`，哪種做法寫在 `mat.js` 的 `stack` 欄；琥珀色漆膜只給肉合研出（提議）。
-- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次（提議）。
+- [0045 高蒔繪的造形照工序分層，原圖的線烘進圖集](0045-raised-pieces-are-built-in-layers.md)：圖集第一層的 B 通道是線（亮的是付描、暗的是描割），層只在 `three-pack.js` 的 `STACK`，哪種做法寫在 `mat.js` 的 `stack` 欄；琥珀色漆膜只給肉合研出。
+- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。
