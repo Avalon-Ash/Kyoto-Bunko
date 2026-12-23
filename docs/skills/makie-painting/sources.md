@@ -25,6 +25,8 @@ techniques.md、review.md 與 pitfalls.md 的括號裡常省略 `案:` 前綴（
 - [Baur 基金會詞彙](https://fondation-baur.ch/en/glossaire-161)、[Kotobank：刑部梨子地](https://kotobank.jp/word/刑部梨子地-3227693)、[Kotobank：平目地](https://kotobank.jp/word/平目地-613860)。
 - [維基百科日文版：蒔絵](https://ja.wikipedia.org/wiki/蒔絵)（工序）。
 
+- 《Essential Bilingual Glossary of Japanese Urushi》（日英漆藝術語集，PDF，使用者 2026-12-23 提供；髹漆 30 項、蒔繪 23 項、其他裝飾 14 項）。主代理讀完全文，整理在 `process.md`。禁止轉載，不貼原文。
+
 山水硯箱（室町；切金放在哪裡、洲浜、遠山）
 - [塩山蒔絵硯箱](https://online.bunka.go.jp/heritages/detail/195796)、[柴垣蔦蒔絵硯箱](https://bunka.nii.ac.jp/heritages/detail/169405)、[比良山蒔絵硯箱](https://online.bunka.go.jp/heritages/detail/207996)（文化遺産オンライン）。
 

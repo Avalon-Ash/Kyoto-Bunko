@@ -5,8 +5,8 @@
   "climb-grass": {"snow": 3},
   "west-leaves": null,
   "east-leaves": null,
-  "west-maple": {"sheet": "ya-kare", "box": [0.054, 0.163, 0.516, 0.863], "h": 136.3, "mats": {"silver": "silver"}, "snow": 1.8},
-  "east-maple": {"sheet": "ya-kare", "box": [0.582, 0.175, 0.947, 0.864], "h": 120.4, "mats": {"silver": "silver"}, "snow": 1.8},
+  "west-maple": {"sheet": "ya-kare", "box": [0.054, 0.163, 0.516, 0.863], "h": 136.3, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6},
+  "east-maple": {"sheet": "ya-kare", "box": [0.582, 0.175, 0.947, 0.864], "h": 120.4, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6},
   "rock-west-stone": {"snow": 9},
   "rock-east-stone": {"snow": 11}
 }

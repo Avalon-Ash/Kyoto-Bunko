@@ -34,3 +34,9 @@ export const ROOM = {
 
 /** 'day' or 'night': the key of every {day, night} pair above. */
 export const roomTime = night => night ? 'night' : 'day';
+
+/**
+ * The light that does not move, path traced ahead of time (scripts/bake-light.py reads these two; three-pack.js BAKED_LIGHT_GLSL draws it).
+ * max: thrown light at the picture's white; lidTexel: its texels a plate unit on the lid.
+ */
+export const BAKED_LIGHT = {max: 1.5, lidTexel: 1};
