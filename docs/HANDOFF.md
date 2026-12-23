@@ -58,7 +58,7 @@
 - 收藏行程與頁首收合（12-21）：沒有人在手機實機看過，沒量 Firefox、Safari。Google 地圖在手機瀏覽器（沒裝 App）只收 3 個中途點，超過 5 站時畫面有一句提示。為了讓首頁標題維持一行，351～370px 寬的手機不再顯示「京」字印章（使用者 12-21 同意）。
 
 ## 要使用者回答的
-- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著，12-23 已[留言](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2#issuecomment-7973957094)回報做掉的項目。之後又修了日期反轉：查詢被退回時，下方改列全年或原本選的季節（`scripts/seasonal-range.test.mjs`）；那則留言寫的是還沒做，上線後要不要補一句。沒做的：放大盒子後區名與箭頭與漆齡消失、漆齡預設自動流動、雲紋仍從右箭頭與漆齡滑桿後面經過、距離與分天。要不要接著做。
+- GitHub [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 還開著，12-23 已[留言](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2#issuecomment-7973957094)回報做掉的項目。之後又修了日期反轉：查詢被退回時，下方改列全年或原本選的季節（`scripts/seasonal-range.test.mjs`）；使用者同意上線後在 issue 補一句。沒做的：放大盒子後區名與箭頭與漆齡消失、漆齡預設自動流動、雲紋仍從右箭頭與漆齡滑桿後面經過、距離與分天。要不要接著做。
 - 設施（37 處已有查證過的位置）、車站（42 處只有單一來源）要不要也上地圖：要先畫各自的圖示。
 
 ## 怎麼開工
