@@ -209,7 +209,7 @@ export const ROOM_GLSL = [
   `const float ${Object.entries({
     ROOM_WIN_EDGE_SHARP: ROOM.window.edge.sharp, ROOM_WIN_EDGE_ROUGH: ROOM.window.edge.rough,
     ROOM_WIN_GAIN_SHARP: ROOM.window.gain.sharp, ROOM_WIN_GAIN_ROUGH: ROOM.window.gain.rough,
-    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon,
+    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon, ROOM_LAMP_SPREAD: ROOM.lamp.spread,
   }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
 ].join('\n');
 /**
@@ -658,7 +658,7 @@ void mSetLight(vec3 n,vec3 worldPos){
   mPoolC=mix(vec3(1.,.93,.80),vec3(.96,.96,1.),uNight);
   mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT,uNight);
   vec3 toLamp=uLamp-worldPos;float d2=dot(toLamp,toLamp);vec3 lp=toLamp*inversesqrt(max(d2,1.));
-  mAtt=(uPresence/(1.+d2/24000.))+mWake*.55;
+  mAtt=(uPresence/(1.+d2/ROOM_LAMP_SPREAD))+mWake*.55;
   mDk=max(dot(n,uKey),0.);mDp=max(dot(n,lp),0.);
   mHk=normalize(uKey+uView);mHp=normalize(lp+uView);
   // Polished lacquer mirrors a soft window: a broad diagonal band whose place follows the reflected ray, so it

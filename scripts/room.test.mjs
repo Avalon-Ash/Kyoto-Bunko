@@ -77,12 +77,16 @@ test('room: the environment keeps the day\'s colours by day and turns the window
 
 test('room: every material lit by three.js goes through the tint seam, with its own gain', async () => {
   const {patchRoomTint} = await import('../src/studies/toji/plate/room-env.js');
-  const shader = {uniforms: {}, fragmentShader: '#include <common>\nvoid main(){\n#include <lights_fragment_maps>\n}'};
+  const shader = {uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\nvoid main(){\n#include <lights_fragment_maps>\n}'};
   const tint = {value: [1, 1, 1]}, gain = {value: 1.4};
   patchRoomTint(shader, tint, gain);
   assert.equal(shader.uniforms.uRoomTint, tint); assert.equal(shader.uniforms.uRoomGain, gain);
   assert.match(shader.fragmentShader, /radiance \*= uRoomTint \* uRoomGain/);
   assert.match(shader.fragmentShader, /iblIrradiance \*= uRoomTint \* uRoomGain/);
+  // The lamp is one lantern: on the pieces it falls off as it does on the lid, never as three's point (1 / d², which burnt gold white close up).
+  assert.ok(shader.fragmentShader.includes(`1.0 / ( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`), 'the pieces take ROOM.lamp.spread');
+  assert.match(read('three-pack.js'), /uPresence\/\(1\.\+d2\/ROOM_LAMP_SPREAD\)/, 'and so does the lid');
+  assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_fragment_maps>'}, tint, gain), /lights_pars_begin/);
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: 'void main(){}'}, tint, gain), /lights_fragment_maps/);
   const renderer = read('three-renderer.js');
   assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');

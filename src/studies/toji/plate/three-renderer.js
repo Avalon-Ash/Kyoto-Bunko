@@ -154,7 +154,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize); key.shadow.bias = -.0006; key.shadow.normalBias = 1.2;
   key.shadow.radius = SHADOW_SOFT; key.shadow.intensity = SHADOW_STRENGTH;
   key.shadow.camera.updateProjectionMatrix();
-  const lamp = new THREE.PointLight('#ffe2b0', 0, 0, 2);
+  const lamp = new THREE.PointLight(ROOM.lamp.color, 0, 0, 2);
   scene.add(ambient, key, key.target, lamp);
 
   // Per-part motion, written every frame: row 0 = (sway, stand, rise, glow), row 1 = (dx, dz, lift, group).
@@ -186,7 +186,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
-    uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, 70, 0)},
+    uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
     uCoatK: {value: 0}, uCoatUp: {value: new THREE.Vector3(0, 1, 0)}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
@@ -945,7 +945,7 @@ void main() {`)
     const want = f.presence ?? 0;
     if (f.still) { presence.x = want; presence.v = 0; } else stepSpring(presence, want, want > presence.x ? 8 : 2.2, dt);
     const [lx, lz] = groundPoint(projection, f.px, -f.py).map(value => Math.max(-430, Math.min(430, value)));
-    const LAMP_H = 70, lampAt = [lx - VIEW[0] / VIEW[1] * LAMP_H, LAMP_H, lz - VIEW[2] / VIEW[1] * LAMP_H];
+    const lampH = ROOM.lamp.height, lampAt = [lx - VIEW[0] / VIEW[1] * lampH, lampH, lz - VIEW[2] / VIEW[1] * lampH];
     const now = fixedClock ?? f.time;
     const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
@@ -992,7 +992,7 @@ void main() {`)
     scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim;
     shared.uRoomTint.value.fromArray(roomTint(night));
     placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
-    lamp.position.set(lampAt[0], lampAt[1], lampAt[2]); lamp.intensity = (night ? 120000 : 50000) * (.15 + presence.x);
+    lamp.position.set(lampAt[0], lampAt[1], lampAt[2]); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x);
 
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);
     shared.uTime.value = (now / 1000) % 3600;

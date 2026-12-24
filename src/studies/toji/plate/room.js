@@ -30,6 +30,13 @@ export const ROOM = {
     ambient: {day: {color: '#fff4e0', intensity: .55}, night: {color: '#7f96d6', intensity: .5}},
     key: {day: {color: '#fff0d6', intensity: 3.4}, night: {color: '#c4c8e2', intensity: 3.1}},
   },
+  /**
+   * The visitor's lamp, over the point the hand is at. `height`: above the lid. It is a lantern with a size, not a point: its light falls
+   * off as 1 / (1 + d² / spread), on the lid (mSetLight) and on the pieces (room-env.js patchRoomTint) alike, so a roof standing up into it
+   * does not burn out. `glow`: what three.js shines on a piece right at it, in the units of direct.key: by day under the key's, or polished
+   * gold passes the tone curve's shoulder and pales. rest: the share of it that stays when the hand is away.
+   */
+  lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3},
 };
 
 /** 'day' or 'night': the key of every {day, night} pair above. */
