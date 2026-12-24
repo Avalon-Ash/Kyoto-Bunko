@@ -11,10 +11,9 @@
 //   (e.g. an older commit) run by run, so both see the same machine state. The first run of each URL is a warm-up.
 // Prints one JSON line per run and a summary with medians. Every row records the WebGL renderer string.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {PERF_DEBUG_PORT, launchChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {PERF_DEBUG_PORT, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
 import {cliArg as arg, LONG_FRAME_MS, GPU_RENDERER_EXPR} from './lib/perf-common.mjs';
 
 const URLS = {current: arg('url', 'http://127.0.0.1:4173/'), ...(arg('compare') ? {compare: arg('compare')} : {})};
@@ -63,8 +62,7 @@ const PROBE = `(() => {
 })();`;
 
 if (await isChromeAlive(PERF_DEBUG_PORT)) { console.error(`Port ${PERF_DEBUG_PORT} already has a Chrome; close it first.`); process.exit(2); }
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kyoto-perf-volume-'));
-const chrome = launchChrome({port: PERF_DEBUG_PORT, profileDir: profile, width: WIDTH, height: HEIGHT, extraArgs: ['--force_high_performance_gpu']});
+const chrome = launchTempChrome({port: PERF_DEBUG_PORT, width: WIDTH, height: HEIGHT, extraArgs: ['--force_high_performance_gpu']});
 console.log(JSON.stringify({chromePid: chrome.pid, tag: TAG, tagSpots: TAG_COUNT, cpu: CPU_RATE, size: `${WIDTH}x${HEIGHT}`, dpr: DPR, urls: URLS, css: EXTRA_CSS}));
 const rows = [];
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
@@ -148,14 +146,8 @@ async function run(name, url, index) {
   rows.push(row);
 }
 
-try {
-  await waitForChrome(PERF_DEBUG_PORT);
-  for (let i = 0; i <= RUNS; i++) for (const [name, url] of Object.entries(URLS)) await run(name, url, i);
-} finally {
-  chrome.kill();
-  await sleep(500);
-  fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
-}
+await waitForChrome(PERF_DEBUG_PORT);
+for (let i = 0; i <= RUNS; i++) for (const [name, url] of Object.entries(URLS)) await run(name, url, i);
 for (const name of Object.keys(URLS)) {
   const ok = rows.filter(r => r.build === name && !r.warmUp && !r.error);
   console.log(JSON.stringify({summary: name, runs: ok.length, gpu: ok[0]?.gpu,
@@ -163,4 +155,4 @@ for (const name of Object.keys(URLS)) {
     drawFramesUnderMedian: median(ok.map(r => r.unroll.drawFramesUnder)), framesUnderMedian: median(ok.map(r => r.unroll.framesUnder)),
     scrollMaxGapMedian: median(ok.map(r => r.scroll.maxGapMs)), scrollOver50Total: ok.reduce((a, r) => a + r.scroll.over50, 0)}));
 }
-process.exitCode = rows.some(r => r.error) ? 1 : 0;
+process.exit(rows.some(r => r.error) ? 1 : 0);

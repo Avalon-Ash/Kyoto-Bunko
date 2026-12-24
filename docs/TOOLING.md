@@ -3,6 +3,7 @@
 拍圖、量測、動著色器前讀。2026-12-02 從 HANDOFF §4.5 原文移來；「開案書」指 `plans/2026-11-24-chain-3.md`（標 B9 的例外，在 `plans/2026-11-16-roadmap.md` 一系）。
 
 - 拍圖：`node scripts/plate-shot.mjs <outDir> <job…>`，job＝`name:steps:theme:WxH:zoom:fx,fy`。步數：南 0、右京 1、西京 2、山科 3、伏見 4、北 5、上京 6、下京 -1、東山 -2、中京 -3、左京 -4。環境變數：`PLATE_TONE=1`（分層調子）、`PLATE_KIRI=1`（切金佔比）、`PLATE_CPU=4`、`PLATE_LIGHT=fx,fy`（把游標光移開）、`PLATE_SHOT_QUERY='?coat=0'`。dev server 在 127.0.0.1:3000、無頭 Chrome 用 9377。
+- **瀏覽器設定檔不放系統暫存**：新的截圖、量測腳本用 `scripts/lib/plate-env.mjs` 的 `ensureSharedChrome`（9377，常駐），要全新設定檔就用 `launchTempChrome`（自己的埠；設定檔在 `node_modules/.cache/chrome-<埠>`，腳本結束、出錯或 Ctrl+C 都會關掉並刪除）。不在 `%TEMP%` 用 `mkdtemp` 建設定檔，也不沿用使用者自己的瀏覽器設定檔。派截圖工作時把這條抄進交辦。
 - 房間量測：`PLATE_MASK=gold,silver,parts,room` 搭配 `scripts/plate-shot.mjs` 拍出各組洋紅遮罩（批次用 `bash scripts/plate-room-shots.sh <dir>`），再跑 `node scripts/plate-room-stats.mjs stats <dir> | check <baseDir> <dir> | lid-diff <dirA> <dirB> | daynight <dir>` 量金銀亮度分佈、驗蓋面差異與日夜色比。
 - 逐像素比蓋面要用 `lid-diff`（部件邊緣是半透明的，洋紅遮罩外擴 2 px 不夠）。
 - 量測：`node scripts/plate-doha-measure.mjs <區…>`（佔比、留白、直線）、`plate-doha-similar.mjs`（形的相似度）。降級圖：`node scripts/plate-fallback-shots.mjs`（22 張；只改了幾區就把其餘 `git checkout` 還原）。

@@ -6,12 +6,10 @@
 //   wards   comma list of ward ids (default all eleven)    Needs the dev server on 127.0.0.1:3000 (npm run dev) and Chrome.
 //   season  spring|summer|winter for a ward that season changes (default: the ward's own plate, which is autumn)
 // Files: <WARD>[-<season>].<theme>.webp. Quality steps down until a file is within BUDGET bytes.
-import {spawnSync} from 'node:child_process';
-import {writeFileSync, mkdirSync, mkdtempSync, rmSync} from 'node:fs';
+import {writeFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {FALLBACK_DEBUG_PORT, launchChrome, waitForChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from './lib/plate-env.mjs';
+import {FALLBACK_DEBUG_PORT, launchTempChrome, waitForChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from './lib/plate-env.mjs';
 
 import {REF_W, REF_H} from '../src/studies/toji/plate/static-layout.js';
 
@@ -21,10 +19,7 @@ const outDir = outArg ?? fileURLToPath(new URL('../src/studies/toji/plate/static
 const themes = (themeArg ?? 'day,night').split(',');
 mkdirSync(outDir, {recursive: true});
 const W = Math.round(REF_W * SCALE), H = Math.round(REF_H * SCALE);
-const profile = mkdtempSync(join(tmpdir(), 'plate-fallback-'));
-const chrome = launchChrome({port: FALLBACK_DEBUG_PORT, profileDir: profile, width: W, height: H});
-const done = () => { try { spawnSync('taskkill', ['/F', '/T', '/PID', String(chrome.pid)], {stdio: 'ignore'}); } catch {} try { rmSync(profile, {recursive: true, force: true}); } catch {} };
-process.on('exit', done);
+launchTempChrome({port: FALLBACK_DEBUG_PORT, width: W, height: H});
 await waitForChrome(FALLBACK_DEBUG_PORT);
 const {target, ws, send, evalJs} = await connectCdp(FALLBACK_DEBUG_PORT);
 await send('Emulation.setDeviceMetricsOverride', {width: W, height: H, deviceScaleFactor: 1, mobile: false});
@@ -63,4 +58,4 @@ for (const theme of themes) for (const ward of wards) {
   console.log(`${ward}${season ? `-${season}` : ''}.${theme}.webp ${bytes.length} bytes q${quality} ${info.w}x${info.h} alpha=${alpha}`);
 }
 await send('Target.closeTarget', {targetId: target.id}).catch(() => {});
-ws.close(); done();
+ws.close(); process.exit();
