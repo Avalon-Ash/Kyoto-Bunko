@@ -54,6 +54,12 @@ export const ROOM = {
    * comes from all round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
    */
   shadow: {day: {sky: .45, soft: .2}, night: {sky: .16}},
+  /**
+   * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
+   * gives where it is nearest, linear, on the paper's own colour. read: the share of it that is left behind words, which it nears over `clear` CSS pixels. tooth: how high the fibres stand for it; mark: how much more of it the
+   * watermark's thin lines give back; flame: half its size, plate units.
+   */
+  hand: {bright: 2.7, paper: [.2, .172, .133], tooth: 2, mark: .9, flame: 20, read: .1, clear: 120},
   /** What the box stands on, for the light it throws back up the walls (scripts/bake-light.py): the page's paper by day, linear reflectance. */
   shelf: [.55, .48, .36],
   /** By night the paper is a dark one: the share of what the day's paper throws back that it does. */

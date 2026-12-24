@@ -2,9 +2,21 @@
 // follows the lid as it opens and is the same by day, by night and in the still pictures (docs/adr/0051). Pure data: no three.js here.
 import {BOX_WALLS, PAPER_Y} from './box.js';
 import {LID_GLSL, glslFloat} from './three-pack.js';
+import {ROOM} from './room.js';
+import {EYE, TARGET} from './camera.js';
+import {cross, normalize, subtract} from '../geometry.js';
 
 /** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
+/** How many boxes of words the hand's light holds back from: the caption with its controls, and the era panel (study.js readOverMist). */
+export const READ_BOXES = 2;
+
 const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)},${glslFloat(halfH)}),${glslFloat(foot - PAPER_Y)}${lift},${glslFloat(top - PAPER_Y)}${lift}`;
+/** The page's right and its down, as directions on the paper (x, z) under the page's camera. */
+const VIEW = normalize(subtract(TARGET, EYE)), RIGHT = cross(VIEW, [0, 1, 0]);
+const ACROSS = normalize([RIGHT[0], RIGHT[2]]), DOWN = normalize([-VIEW[0], -VIEW[2]]);
+const HAND_COLOR = [1, 3, 5].map(i => (parseInt(ROOM.lamp.color.slice(i, i + 2), 16) / 255) ** 2.2);
+const vec2Glsl = v => `vec2(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`, vec3Glsl = v => `vec3(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`;
+const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the paper only while the lid is on
 const BODY = `vec2(0.),${slab(BOX_WALLS.body)}`, TOP = `back,${slab(BOX_WALLS.lid, '+up')}`;
 
 export const GROUND_SHADOW_VERT_GLSL = `
@@ -25,6 +37,12 @@ precision highp float;
 varying vec2 vPaper;
 uniform float uOpening, uShadeSky, uShadeSoft;
 uniform vec4 uShadeFrom;
+// The hand's lamp on the paper: uHand, where it is and how bright (0: none); the sheet's fibres as a height, its watermark, and how to find them:
+// uSheet, CSS pixels a device pixel, the canvas's height in device pixels, and the size of the watermark's tile in CSS pixels.
+uniform vec4 uHand, uSheet, uRead[${READ_BOXES}]; // uRead: left, top, right, bottom in CSS pixels
+uniform sampler2D uFibre, uMark;
+const float PAPER_DIM=.012;
+const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)},HAND_PAPER=${vec3Glsl(ROOM.hand.paper)};
 ${LID_GLSL}
 float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
   vec2 d=g-c;
@@ -56,6 +74,21 @@ float hidden(vec2 g,vec2 c,vec2 hs,float h0,float h1){
   o/=6.2832;
   return 2.*o*o; // the sky is brightest overhead (ROOM.sky), so a low wall hides less of it the further off it stands; half of it still at its foot
 }
+// Relief from a height picture (Codrops 2026-08-19, Relighting Images with Depth Maps): the slope from four taps, a normal, Lambert's law.
+vec3 handLight(vec3 at){
+  vec2 css=vec2(gl_FragCoord.x,uSheet.y-gl_FragCoord.y)*uSheet.x,texel=1./vec2(textureSize(uFibre,0)),uv=css*texel;
+  vec2 e=1.2*texel;
+  vec2 slope=.5*vec2(textureLod(uFibre,uv+vec2(e.x,0.),0.).r-textureLod(uFibre,uv-vec2(e.x,0.),0.).r,textureLod(uFibre,uv+vec2(0.,e.y),0.).r-textureLod(uFibre,uv-vec2(0.,e.y),0.).r)*${glslFloat(ROOM.hand.tooth)};
+  // Across and down the page, as directions on the paper.
+  const vec2 ACROSS=${vec2Glsl(ACROSS)},DOWN=${vec2Glsl(DOWN)};
+  vec2 lean=slope.x*ACROSS+slope.y*DOWN;
+  vec3 n=normalize(vec3(-lean.x,1.,-lean.y)),to=uHand.xyz-at;
+  float d2=dot(to,to),lit=max(dot(n,to),0.)*inversesqrt(d2)/(1.+d2/${glslFloat(ROOM.lamp.spread)});
+  vec2 away=to.xz/to.y;float soft=${glslFloat(ROOM.hand.flame)}/to.y;
+  lit*=1.-max(shutOut(at.xz,${BODY},away,soft),shutOut(at.xz,${TOP_SHUT},away,soft));
+  for(int i=0;i<${READ_BOXES};i++)lit*=mix(${glslFloat(ROOM.hand.read)},1.,smoothstep(0.,${glslFloat(ROOM.hand.clear)},length(max(max(uRead[i].xy-css,css-uRead[i].zw),0.))));
+  return HAND_COLOR*HAND_PAPER*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*texture(uMark,css/uSheet.zw).a);
+}
 void main(){
   vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at*uShadeFrom.w;
   vec2 slope=to.xz/to.y;
@@ -69,5 +102,7 @@ void main(){
   float sky=min(hidden(vPaper,${BODY})+hidden(vPaper,${TOP}),1.);
   float left=(uShadeSky*(1.-sky)+key*(1.-shut))/(uShadeSky+key);
   // The page lays this over its paper in encoded colour, so the share of light that is left is encoded too.
-  gl_FragColor=vec4(0.,0.,0.,1.-pow(left,.4545));
+  // The hand's lamp is added to the paper, encoded over the dim paper it falls on.
+  vec3 hand=uHand.w>0.?pow(handLight(at)+PAPER_DIM,vec3(.4545))-pow(vec3(PAPER_DIM),vec3(.4545)):vec3(0.);
+  gl_FragColor=vec4(hand,1.-pow(left,.4545));
 }`;

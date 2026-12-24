@@ -690,7 +690,7 @@ const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();}
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
+  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();

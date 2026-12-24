@@ -11,7 +11,7 @@ import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, FITTINGS, PAPER_Y} from './box.js';
-import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL} from './ground-shadow.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, READ_BOXES} from './ground-shadow.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -400,8 +400,8 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   yield 'box-geometry';
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
-    vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeSoft: {value: 1}},
+    vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   const groundMaterial = physical(GROUND_LID);
@@ -957,6 +957,30 @@ void main() {`)
     prefetchTimer = setTimeout(pumpPrefetch, PREFETCH_DELAY_MS);
   }
 
+  let paper = null; // the sheet the hand's lamp has textures of (backdrop.js paper())
+  /** Takes up another sheet, or none. */
+  function setPaper(next) {
+    paper = next;
+    const u = paperShadow.material.uniforms;
+    for (const [slot, image] of [[u.uFibre, paper?.fibre], [u.uMark, paper?.mark]]) {
+      if (slot.value !== dummyRgba) slot.value.dispose();
+      slot.value = dummyRgba;
+      if (!image) continue;
+      slot.value = new THREE.Texture(image);
+      slot.value.wrapS = slot.value.wrapT = THREE.RepeatWrapping; slot.value.flipY = false; slot.value.needsUpdate = true;
+    }
+    for (const [i, box] of u.uRead.value.entries()) { const {left, top, right, bottom} = paper?.read[i] ?? {left: -1e4, top: -1e4, right: -1e4, bottom: -1e4}; box.set(left, top, right, bottom); }
+    u.uSheet.value.z = paper?.mark ? paper.mark.width / paper.markDpr : 1; u.uSheet.value.w = paper?.mark ? paper.mark.height / paper.markDpr : 1;
+  }
+  /** The hand's lamp over the page's paper (ground-shadow.js), `bright` of it. */
+  function lightPaper(f, projection, bright) {
+    if ((f.paper ?? null) !== paper) setPaper(f.paper ?? null);
+    const u = paperShadow.material.uniforms;
+    const [x, z] = groundPoint(projection, f.px, -f.py); // where the hand is on the lid's level; on down the same line of sight to the paper
+    u.uHand.value.set(x + VIEW[0] / VIEW[1] * PAPER_Y, ROOM.lamp.height, z + VIEW[2] / VIEW[1] * PAPER_Y, paper ? bright * ROOM.hand.bright : 0);
+    u.uSheet.value.x = canvas.clientWidth / Math.max(1, canvas.width); u.uSheet.value.y = canvas.height;
+  }
+
   /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still). */
   function setKey(night, now) {
     if (!night) {
@@ -1031,6 +1055,7 @@ void main() {`)
     placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x);
 
+    lightPaper(f, projection, night ? presence.x * (1 - shared.uOpening.value) : 0);
     paperShadow.material.uniforms.uShadeSky.value = ROOM.shadow[time].sky;
     paperShadow.material.uniforms.uShadeSoft.value = night ? ROOM.candle.flame : ROOM.shadow.day.soft;
 
@@ -1123,6 +1148,7 @@ void main() {`)
       freeShown();
       evict(new Set());
       if (cordMesh) cordMesh.geometry.dispose();
+      setPaper(null);
       for (const d of disposables.splice(0)) d.dispose?.();
       scene.environment = null;
       renderer.dispose();

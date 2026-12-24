@@ -225,7 +225,7 @@ export function mountBackdrop(host, options) {
   // By night: what the candle and the moon leave of the sheet and its mist (paintLight), multiplied over them.
   const light = doc.createElement('canvas');
   light.className = 'light';
-  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [];
+  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [], held = null;
   // Load the same two CSS images as the reader. Decoding never holds up the cabinet,
   // and touching the sheet alone must not restart a band's flight.
   const images = new Map();
@@ -273,6 +273,7 @@ export function mountBackdrop(host, options) {
     const [fibre, foil] = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), m => imageFor(m[1])).reverse();
     paintPaper(ctx, width, height, keep, style, fibre, foil);
     paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
+    held = night && fibre ? {fibre, mark: motifStamp(doc, width, MARK_DPR, '#fff', WARD_ART[wardId]?.motif), markDpr: MARK_DPR, read: size.avoid} : null;
     if (!night) paintRoom(ctx, width, height, p);
   }
   function draw() {
@@ -357,6 +358,12 @@ export function mountBackdrop(host, options) {
     },
     /** Drift only while the cabinet is closed and motion is allowed; reduced motion keeps every band at rest. */
     setMotion(next) { if (next !== motion) { motion = next; applyMotion(); } },
+    /**
+     * The sheet for whoever lights it from the hand (plate/ground-shadow.js): its fibres, a grey picture laid from the stage's top left corner
+     * at one pixel a CSS pixel, and the ward's pattern as a watermark tile at `markDpr`; `read`, the boxes with words in them, where the
+     * light holds back. A new object when any of it changes; null by day.
+     */
+    paper: () => held,
     /** Paper and bands at rest, for the "save image" export. */
     compose(ctx, width, height) {
       if (!size) return;
@@ -396,6 +403,8 @@ function paintPaper(ctx, width, height, keep, style, fibre, foil) {
   }
 }
 
+/** Pixels of the watermark tile a CSS pixel. */
+const MARK_DPR = 2;
 /** Pixels of the night's light picture a CSS pixel: light on paper has no detail finer. */
 const LIGHT_SCALE = 1 / 4;
 /**
@@ -449,20 +458,10 @@ function paintRoom(ctx, width, height, p, scale = 1) {
  * Baked once per draw; nothing here runs per frame.
  */
 function paintMotif(doc, ctx, width, height, dpr, keep, p, name) {
-  const tile = name && MOTIFS[name]?.();
-  if (!tile) return;
-  const sheet = doc.createElement('canvas'), stamp = doc.createElement('canvas');
-  let s = null, t = null;
-  try { s = sheet.getContext('2d'); t = stamp.getContext('2d'); } catch { return; }
-  if (!s || !t) return;
-  const cell = Math.max(26, Math.min(38, width * .08)) * tile.cell * dpr;
-  stamp.width = Math.max(8, Math.round(cell)); stamp.height = Math.max(8, Math.round(stamp.width * tile.h / tile.w));
-  const sx = stamp.width / tile.w, sy = stamp.height / tile.h, /** @type {(p: number[]) => [number, number]} */ at = ([x, y]) => [x * sx, y * sy];
-  t.strokeStyle = t.fillStyle = p.motifInk; t.lineWidth = dpr; t.lineJoin = t.lineCap = 'round';
-  for (const line of tile.lines ?? []) { t.beginPath(); line.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.stroke(); }
-  for (const [cx, cy, r] of tile.circles ?? []) { t.beginPath(); t.ellipse(cx * sx, cy * sy, r * sx, r * sy, 0, 0, Math.PI * 2); t.stroke(); }
-  t.globalAlpha = .45;
-  for (const shape of tile.fills ?? []) { t.beginPath(); shape.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.closePath(); t.fill(); }
+  const stamp = motifStamp(doc, width, dpr, p.motifInk, name), sheet = doc.createElement('canvas');
+  let s = null;
+  try { s = sheet.getContext('2d'); } catch { return; }
+  if (!s || !stamp) return;
   sheet.width = Math.max(1, Math.round(width * dpr)); sheet.height = Math.max(1, Math.round(height * dpr));
   const pattern = s.createPattern(stamp, 'repeat');
   if (!pattern) return;
@@ -476,6 +475,23 @@ function paintMotif(doc, ctx, width, height, dpr, keep, p, name) {
   s.globalCompositeOperation = 'destination-in'; s.fillStyle = mask; s.fillRect(0, 0, sheet.width, sheet.height);
   ctx.globalAlpha = p.motif; ctx.drawImage(sheet, 0, 0, width, height); ctx.globalAlpha = 1;
   sheet.width = sheet.height = stamp.width = stamp.height = 0;
+}
+
+/** One tile of a ward's pattern as a canvas, `dpr` pixels a CSS pixel; null without one. The faint print in the sheet's corners and its watermark (paper()) are this same tile. */
+function motifStamp(doc, width, dpr, ink, name) {
+  const tile = name && MOTIFS[name]?.(), stamp = doc.createElement('canvas');
+  let t = null;
+  try { t = stamp.getContext('2d'); } catch { return null; }
+  if (!tile || !t) return null;
+  const cell = Math.max(26, Math.min(38, width * .08)) * tile.cell * dpr;
+  stamp.width = Math.max(8, Math.round(cell)); stamp.height = Math.max(8, Math.round(stamp.width * tile.h / tile.w));
+  const sx = stamp.width / tile.w, sy = stamp.height / tile.h, /** @type {(p: number[]) => [number, number]} */ at = ([x, y]) => [x * sx, y * sy];
+  t.strokeStyle = t.fillStyle = ink; t.lineWidth = dpr; t.lineJoin = t.lineCap = 'round';
+  for (const line of tile.lines ?? []) { t.beginPath(); line.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.stroke(); }
+  for (const [cx, cy, r] of tile.circles ?? []) { t.beginPath(); t.ellipse(cx * sx, cy * sy, r * sx, r * sy, 0, 0, Math.PI * 2); t.stroke(); }
+  t.globalAlpha = .45;
+  for (const shape of tile.fills ?? []) { t.beginPath(); shape.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.closePath(); t.fill(); }
+  return stamp;
 }
 
 /** Wobbly stadium path: hand-painted edges, ends slightly flattened or swollen. */
