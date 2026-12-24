@@ -112,7 +112,7 @@
 ### 真實地圖引擎與空間映射 (Spatial Mapping Engine)
 
 應用採用了整合 OpenStreetMap 的 Leaflet 真實地圖庫，提供更直覺的地理導航體驗：
-- **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與重要景點經緯度。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。群聚排不下時於螢幕空間合併成合計印（`src/lib/map-merge.ts`，ADR 0037），位移上限 `MAP_FULL_MAX_SHIFT`（70px），點擊或 Enter／空白鍵放大拆開；地標讓位（排不下時於該縮放級隱藏），縮放按鈕、周邊說明與 OSM 署名則列入保留區避讓。
+- **SSOT 座標設定 (`map-centers.ts`)**：統一維護分區中心點與景點經緯度（寺社、設施、自然景點、車站；兩個獨立來源相距 100 公尺以內才收）。叢集按 areaId 放在分區中心，地標使用 `SPOT_POSITIONS`；現行 ClusterMap 不使用單點散射。標記避讓依螢幕像素矩形計算，引線連回原點，縮放／移動／尺寸改變時重算，不移動資料座標。群聚排不下時於螢幕空間合併成合計印（`src/lib/map-merge.ts`，ADR 0037），位移上限 `MAP_FULL_MAX_SHIFT`（70px），點擊或 Enter／空白鍵放大拆開；地標讓位（排不下時於該縮放級隱藏；設施、自然景點、車站只填寺社與分區印排完剩下的空位，ADR 0049），縮放按鈕、周邊說明與 OSM 署名則列入保留區避讓。
 - **世界遺產與國寶標記 (Landmark Icons) 優先級**：各行政區內名勝古蹟（如金閣寺、清水寺、各種世界遺產、國寶建築等）**必須**定義絕對中心點於 `SPOT_POSITIONS`。當景點屬於此清單時，地圖會渲染獨立的「地標圖示加名稱 (Icon + Name)」 SVG 標記，而非一般的群集點，藉此彰顯其重要地位。
 - **靜態區界與邊界適應**：行政區地圖使用 `src/data/geo/ward-boundaries.ts` 的 11 區 GeoJSON，依區界自動縮放；前端不查詢 Nominatim。金色區線與暈光搭配區外暗化遮罩，保留 Polygon 洞與 MultiPolygon 分量；標籤卷（全京都）不畫區界也不套遮罩。來源為 © OpenStreetMap contributors（ODbL 1.0），[資料授權、查核與重建說明](../src/data/geo/README.md)。開發時執行 `node scripts/fetch-ward-geo.mjs`，已取得回應會從持久快取重建；可用 `--offline` 禁止網路。不可加入 CI、定期工作或前端呼叫。
 - **日夜視界切換**：兩者皆使用 OSM 標準圖磚，日輪以 `.map-tiles-day` 呈現和紙暖色，夜巡以 `.map-tiles-night` 轉為暗色；濾鏡不作用在金線與標記。
