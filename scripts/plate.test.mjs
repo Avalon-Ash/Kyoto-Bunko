@@ -594,7 +594,9 @@ test('material table: every fill is painted as its part material says (fine), in
 });
 
 // Behaviour (docs/plans/2026-11-18-material-table.md §8.17): mNashiji and mMetal read what mSetLightAt set for the pixel (its
-// light, and its chips and metal at one position), so every shader that calls them sets it first, and nothing sets the light alone.
+// light, and its chips and metal at one position), so every shader that calls them sets it first. What comes before even that is where the light
+// is (mSetKey, once a pixel); mSetLight alone may only turn the light again afterwards, for a surface without powder (a cut sheet's lip): each
+// mSetLightAt spells the whole search for chips out again, about a second of the lid's cold compile (2026-12-25).
 test('ground shaders: every shader that paints nashiji or metal sets the light and position first (mSetLightAt)', async () => {
   const pack = await import('../src/studies/toji/plate/three-pack.js');
   const shaders = Object.entries(pack).filter(([name, value]) => typeof value === 'string' && name.endsWith('_FRAG_GLSL')).map(([name, src]) => [name, src.includes('void main') ? src.slice(src.indexOf('void main')) : src]); // a shader that carries the library checks its main
@@ -603,7 +605,9 @@ test('ground shaders: every shader that paints nashiji or metal sets the light a
   for (const [name, src] of users) {
     const first = src.search(/\b(mNashiji|mMetal)\(/), set = src.indexOf('mSetLightAt(');
     assert.ok(set >= 0 && set < first, `${name} calls mSetLightAt before its first mNashiji or mMetal`);
+    const key = src.indexOf('mSetKey(');
+    assert.ok(key >= 0 && key < set && key === src.lastIndexOf('mSetKey('), `${name} says where the light is once, before mSetLightAt`);
   }
-  for (const [name, src] of shaders) assert.ok(!/\bmSetLight\(/.test(src), `${name} sets the light only through mSetLightAt`);
+  for (const [name, src] of shaders) { const alone = src.search(/\bmSetLight\(/); assert.ok(alone < 0 || alone > src.indexOf('mSetLightAt('), `${name} sets the light alone only after mSetLightAt`); }
   assert.ok(!/\b(mNashiji|mMetal)\((kp|sp|vKyotoUv),/.test(pack.MAKIE_GROUND_PARS_GLSL + shaders.map(([, s]) => s).join('')), 'no call passes a position of its own');
 });

@@ -241,7 +241,8 @@ export function mountBackdrop(host, options) {
     const image = images.get(url);
     return image.naturalWidth ? image : null;
   }
-  const context = canvas => { try { return canvas.getContext('2d'); } catch { return null; } };
+  // Drawn by the processor: the sheet is laid while the graphics card is busy making the box ready, and a page would wait .3 s for its turn.
+  const context = canvas => { try { return canvas.getContext('2d', {willReadFrequently: true}); } catch { return null; } };
 
   /** @param {(sprite: any) => boolean} [which] */
   function clearSprites(which = () => true) {
@@ -296,7 +297,7 @@ export function mountBackdrop(host, options) {
       layer.append(canvas);
       sprites.push({canvas, band, animation: null});
     }
-    if (night) { paintLight(moon, width, height, p, 0); paintLight(candle, width, height, p, 1); layer.append(light); } else light.remove();
+    if (night) { paintLight(moon, candle, width, height, p); layer.append(light); } else light.remove();
     addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
@@ -410,31 +411,44 @@ const MARK_DPR = 2;
 /** Pixels of the night's light picture a CSS pixel: light on paper has no detail finer. */
 const LIGHT_SCALE = 1 / 4;
 /**
- * The night's light on the sheet: the candle of plate/room.js where the cabinet's camera sees the paper, over the moon's share, and the moon
- * through the shoji; `burn` of the candle's (0: the moon alone). It is the same light, in the same shares, as the one the cabinet's shadow is taken out of (plate/ground-shadow.js).
+ * The night's light on the sheet, as two pictures: the moon alone, and the moon with the candle. The candle is that of plate/room.js where the
+ * cabinet's camera sees the paper, over the moon's share and the moon through the shoji: the same light, in the same shares, as the one the
+ * cabinet's shadow is taken out of (plate/ground-shadow.js).
  */
-function paintLight(canvas, width, height, p, burn) {
-  const w = canvas.width = Math.max(1, Math.round(width * LIGHT_SCALE)), h = canvas.height = Math.max(1, Math.round(height * LIGHT_SCALE));
-  const ctx = canvas.getContext('2d');
-  if (!ctx?.createImageData) return;
+function paintLight(moonlit, candlelit, width, height, p) {
+  const w = Math.max(1, Math.round(width * LIGHT_SCALE)), h = Math.max(1, Math.round(height * LIGHT_SCALE));
   const {at, color} = ROOM.candle, sky = ROOM.shadow.night.sky, moon = ROOM.amb.night.map(v => v / Math.max(...ROOM.amb.night));
   const unit = 2 * baseHalf(width / height).halfW / w; // plate units a pixel
   const view = normalize(subtract(TARGET, EYE)), right = normalize(cross(view, [0, 1, 0])), up = cross(right, view);
-  const rise = at[1] - PAPER_Y, middle = Math.hypot(at[0], rise, at[2]), pixels = ctx.createImageData(w, h);
-  const lit = []; // the candle's light, 1 under the box's middle
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const a = (x + .5 - w / 2) * unit, b = (h / 2 - y - .5) * unit;
-    const eye = TARGET.map((v, i) => v + right[i] * a + up[i] * b), run = (PAPER_Y - eye[1]) / view[1];
-    lit.push((middle / Math.hypot(at[0] - eye[0] - view[0] * run, rise, at[2] - eye[2] - view[2] * run)) ** 3);
+  // Where a pixel sees the paper moves evenly with its column and its row: from the candle to the paper under the first, and what each step adds.
+  const seen = (x, y) => {
+    const eye = TARGET.map((v, i) => v + right[i] * (x + .5 - w / 2) * unit + up[i] * (h / 2 - y - .5) * unit), run = (PAPER_Y - eye[1]) / view[1];
+    return [eye[0] + view[0] * run - at[0], eye[2] + view[2] * run - at[2]];
+  };
+  const first = seen(0, 0), column = subtract(seen(1, 0), first), row = subtract(seen(0, 1), first);
+  const rise2 = (at[1] - PAPER_Y) ** 2, middle = at[0] ** 2 + rise2 + at[2] ** 2;
+  const lit = new Float32Array(w * h); // the candle's light, 1 under the box's middle
+  let most = 0; // in the corner by the candle: the paper at its brightest
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const dx = first[0] + column[0] * x + row[0] * y, dz = first[1] + column[1] * x + row[1] * y;
+    lit[i] = (middle / (dx * dx + rise2 + dz * dz)) ** 1.5;
+    if (lit[i] > most) most = lit[i];
   }
-  const most = lit.reduce((a, b) => Math.max(a, b)); // the corner by the candle: the paper at its brightest
-  for (const [i, falloff] of lit.entries()) {
-    for (let c = 0; c < 3; c++) pixels.data[i * 4 + c] = 255 * Math.min(1, (sky * moon[c] + (1 - sky) * color[c] * falloff * burn) / ((1 - sky) * most)) ** .4545;
-    pixels.data[i * 4 + 3] = 255;
+  for (const [canvas, burn] of [[moonlit, 0], [candlelit, 1]]) {
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx?.createImageData) return;
+    const pixels = ctx.createImageData(w, h), full = (1 - sky) * most;
+    // One curve a channel: light over full light, encoded.
+    const curves = color.map((c, k) => Uint8ClampedArray.from({length: 1024}, (_, n) => 255 * Math.min(1, (sky * moon[k] + (1 - sky) * c * burn * most * n / 1023) / full) ** .4545));
+    for (let i = 0; i < lit.length; i++) {
+      const n = Math.round(lit[i] / most * 1023);
+      pixels.data[i * 4] = curves[0][n]; pixels.data[i * 4 + 1] = curves[1][n]; pixels.data[i * 4 + 2] = curves[2][n]; pixels.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    ctx.setTransform(LIGHT_SCALE, 0, 0, LIGHT_SCALE, 0, 0); ctx.globalCompositeOperation = 'lighter';
+    paintRoom(ctx, width, height, p, LIGHT_SCALE);
   }
-  ctx.putImageData(pixels, 0, 0);
-  ctx.setTransform(LIGHT_SCALE, 0, 0, LIGHT_SCALE, 0, 0); ctx.globalCompositeOperation = 'lighter';
-  paintRoom(ctx, width, height, p, LIGHT_SCALE);
 }
 
 /**

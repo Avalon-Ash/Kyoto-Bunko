@@ -44,7 +44,7 @@ export const BOX_INNER_FRAG_GLSL = `
 {
   vec3 nn=abs(normalize(vKyotoSideN)),w=vKyotoSideW;
   vec2 sp=nn.y>.6?w.xz:(nn.x>nn.z?w.zy:w.xy);
-  mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  mWake=0.;mSh=1.;mSetKey(vKyotoSideW);mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float lit=dot(outgoingLight,${lumaGlsl});
   vec3 nj=mNashiji(1.05,M_GOLD)*vec3(1.,.86,.62);
   // The flakes have taken the key light once already (mSetLightAt): beside the candle, where that is several times the day's, its second share is held down.
@@ -667,11 +667,14 @@ vec3 mRoom(float rough){
   ${LID_ROOM.terms}
   return (${LID_ROOM.sky}+${LID_ROOM.window})*mix(1.,mOcc,.7);
 }
+// The light that shapes things, as it comes to this pixel. A shader calls it once, first: the compiler spells out every mSetLight below in full.
+void mSetKey(vec3 worldPos){
+  vec3 toKey=uKeyAt.xyz-worldPos*uKeyAt.w;float k2=dot(toKey,toKey);
+  mKey=toKey*inversesqrt(k2);mKeyC=uKeyC*mix(1.,dot(uKeyAt.xyz,uKeyAt.xyz)/k2,uKeyAt.w);
+}
 void mSetLight(vec3 n,vec3 worldPos){
   mN=n;mWP=worldPos;
   mWinC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT,uNight);
-  vec3 toKey=uKeyAt.xyz-worldPos*uKeyAt.w;float k2=dot(toKey,toKey);
-  mKey=toKey*inversesqrt(k2);mKeyC=uKeyC*mix(1.,dot(uKeyAt.xyz,uKeyAt.xyz)/k2,uKeyAt.w);
   mPoolC=mix(vec3(1.,.93,.80),vec3(1.,.80,.52),uNight);
   mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT,uNight);
   vec3 toLamp=uLamp-worldPos;float d2=dot(toLamp,toLamp);vec3 lp=toLamp*inversesqrt(max(d2,1.));
@@ -1022,6 +1025,7 @@ float mPartCoverage(vec2 p,int owner){
 export const MAKIE_GROUND_FRAG_GLSL = `
 // The translated lid still occupies the top of the viewport when fully open.
 vec2 kp=vKyotoPlate;
+mSetKey(vKyotoWorld);
 if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
@@ -1138,7 +1142,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
         across*=min(lipRadius.x,lipRadius.y)/lipRadius;
         float magnitude=length(across),lip=min(1.,magnitude)*inlay;
         grad+=across/max(magnitude,.0001)*T_SHEET_LIP_SLOPE[mi]*lip;
-        mSetLightAt(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld,kp);
+        mSetLight(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld); // the light alone: the chips under the lip keep the ground's
         L=mLight();
         float roughScale=mix(1.,T_EDGE_ROUGH_SCALE[mi],lip);
         c=wS*mSheet(f0,roughScale);
@@ -1326,7 +1330,7 @@ export const BOX_SIDE_FRAG_GLSL = `
     mSh=faces*(under<0.?1.:smoothstep(-2.5,2.5,under-lip+uOpening*400.));
     mThrown*=ROOM_SHELF_NIGHT*faces; // the paper it stands on is dark by night, and on the far side it lies in the box's shadow
   }
-  mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  mSetKey(vKyotoSideW);mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float body=step(sp.y,-35.);
   float bank=sp.y-(-92.+20.*mVnoise(vec2(sp.x*.011,1.3))+9.*mVnoise(vec2(sp.x*.043,4.1)));
   float land=(1.-smoothstep(-1.5,1.5,bank))*body;
