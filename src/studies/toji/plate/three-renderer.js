@@ -401,7 +401,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   const groundMaterial = physical(GROUND_LID);
@@ -981,15 +981,15 @@ void main() {`)
     u.uSheet.value.x = canvas.clientWidth / Math.max(1, canvas.width); u.uSheet.value.y = canvas.height;
   }
 
-  /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still). */
-  function setKey(night, now) {
+  /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still), giving `burn` of its light. */
+  function setKey(night, now, burn = 1) {
     if (!night) {
       shared.uKeyAt.value.set(KEY[0], KEY[1], KEY[2], 0); shared.uKeyC.value.fromArray(ROOM.key.day);
       key.color.set(ROOM.direct.key.day.color); key.intensity = ROOM.direct.key.day.intensity;
     } else {
       const {at, color, lid, pieces, waver} = ROOM.candle, [dx, dy, dz] = candleWaver(now);
-      shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid);
-      key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces;
+      shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
+      key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces * burn;
     }
     const {x, y, z} = shared.uKeyAt.value;
     key.position.set(x, y, z).setLength(KEY_DISTANCE);
@@ -1048,15 +1048,17 @@ void main() {`)
     // An aged box sits in a slightly quieter day. (The ground is dark by its own structure now, so the pieces no longer need the light held down to sit above it.)
     const age = shared.uAge.value, dayDim = night ? 1 : 1 - .14 * age;
     const time = roomTime(night);
+    const lampLit = night ? f.burn ?? 1 : 1; // the hand's lamp is lit from the candle
     ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim;
-    setKey(night, quiet || fixedClock !== null ? null : now); key.intensity *= dayDim;
+    setKey(night, quiet || fixedClock !== null ? null : now, f.burn); key.intensity *= dayDim;
     scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim;
     shared.uRoomTint.value.fromArray(roomTint(night));
     placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
-    lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x);
+    lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
-    lightPaper(f, projection, night ? presence.x * (1 - shared.uOpening.value) : 0);
+    lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0);
     paperShadow.material.uniforms.uShadeSky.value = ROOM.shadow[time].sky;
+    paperShadow.material.uniforms.uShadeKey.value = (1 - ROOM.shadow[time].sky) * (night ? f.burn ?? 1 : 1);
     paperShadow.material.uniforms.uShadeSoft.value = night ? ROOM.candle.flame : ROOM.shadow.day.soft;
 
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);
@@ -1065,7 +1067,7 @@ void main() {`)
     // A frame may carry the lid's age in years (the demonstration runs it from new to the Hatsune set's age); without one, the age it was made with.
     shared.uAge.value = f.years == null ? ageValue : ageFromYears(f.years);
     setAge(shared.uAge.value);
-    shared.uPresence.value = presence.x;
+    shared.uPresence.value = presence.x * lampLit;
     shared.uPx.value = unitsPerPx;
     for (let i = 0; i < trails.length; i++) {
       const p = f.trails?.[i];

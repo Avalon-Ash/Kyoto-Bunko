@@ -29,6 +29,8 @@ export function BunkoEntrance(props: Props) {
   const actions=useRef<HTMLDivElement>(null);
   const current=useRef(props);current.current=props;
   const controller=useRef<ReturnType<typeof mountBunko> | null>(null);
+  /** Dark from its first paint by night; from then on the controller keeps the class. */
+  const [className] = useState(props.preferences.night ? 'bunko night' : 'bunko');
   const [seasonStatus, setSeasonStatus] = useState<SeasonStatus>('idle');
   /** The ward picked from the list, until its box is here. */
   const [goal, setGoal] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export function BunkoEntrance(props: Props) {
     <button type="button" className="open-box" aria-disabled={goal !== null} onClick={e => { if (goal === null) controller.current?.openBook(e.currentTarget); }}>
       {goal === null ? t('bunko_open').replace('{n}', String(cabinetFor(props.wardId).count)) : t('bunko_fetching').replace('{name}', cabinetFor(goal).names[props.lang])}
     </button>
-    <div ref={root} className="bunko" data-embedded="true" />
+    <div ref={root} className={className} data-embedded="true" />
     <SeasonPicker lang={props.lang} season={props.season} status={seasonStatus} onChange={props.onSeasonChange} />
   </div>;
 }

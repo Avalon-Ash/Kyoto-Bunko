@@ -25,7 +25,7 @@ export function cameraMatrix(width, height, zoom = 1, cx = 0, cy = 0) {
 
 /**
  * @typedef {{time:number, moving:boolean, still:boolean, flat:boolean, night:boolean, ground:number, lift:number, opening:number, rollTaken?:boolean,
- * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, markDpr: number, read: {left:number, top:number, right:number, bottom:number}[]}|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
+ * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, burn?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, markDpr: number, read: {left:number, top:number, right:number, bottom:number}[]}|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
  * @param {HTMLCanvasElement} canvas
  * @param {string} wardId
  * @param {() => void} [onReady] called when the renderer's loading state changes or a cabinet picture is ready

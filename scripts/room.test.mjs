@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {ROOM, candleWaver, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -106,6 +106,14 @@ test('room: the candle is one place and one colour for all it lights, and burns 
   const {at, waver} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40).map((d, k) => at[k] + d * waver)) ** -2 / rest - 1);
   assert.ok(Math.max(...swing.map(Math.abs)) <= .05, `swing ${Math.max(...swing.map(Math.abs))}`);
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
+});
+
+test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {
+  const at = Array.from({length: 260}, (_, i) => candleCatch(i * 10));
+  assert.equal(at[0], 0); assert.equal(at.at(-1), 1); assert.equal(candleCatch(1e9), 1);
+  assert.ok(at.every(v => v >= 0 && v <= 1));
+  const flare = Math.max(...at.slice(0, 25));
+  assert.ok(flare > .2 && Math.min(...at.slice(25, 60)) < flare / 2, 'it nearly goes out once');
 });
 
 // The light that does not move (docs/adr/0046): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.

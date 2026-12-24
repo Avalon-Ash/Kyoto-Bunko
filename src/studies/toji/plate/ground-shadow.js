@@ -25,7 +25,7 @@ void main(){vPaper=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(posi
 
 /**
  * uShadeFrom: toward the light (w 0) or where it is (w 1). uShadeSky: the share of the paper's light that comes from all round, with nothing
- * in the way; the rest is the light's. uShadeSoft: the light's half size, as the tangent of the angle it is seen under (w 0) or in plate units (w 1).
+ * in the way; uShadeKey: the light's, the rest of it while it burns full. uShadeSoft: the light's half size, as the tangent of the angle it is seen under (w 0) or in plate units (w 1).
  *
  * shutOut: how much of the light a box (half size `hs`, from h0 to h1 over the paper, middle at c) keeps from the point g. A ray from g
  * passes height h at g + slope h; inside the box it clears each of the four sides by p w + q of the light's half size, w = 1/h. The clearest
@@ -35,7 +35,7 @@ void main(){vPaper=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(posi
 export const GROUND_SHADOW_FRAG_GLSL = `
 precision highp float;
 varying vec2 vPaper;
-uniform float uOpening, uShadeSky, uShadeSoft;
+uniform float uOpening, uShadeSky, uShadeKey, uShadeSoft;
 uniform vec4 uShadeFrom;
 // The hand's lamp on the paper: uHand, where it is and how bright (0: none); the sheet's fibres as a height, its watermark, and how to find them:
 // uSheet, CSS pixels a device pixel, the canvas's height in device pixels, and the size of the watermark's tile in CSS pixels.
@@ -95,7 +95,7 @@ void main(){
   float soft=uShadeSoft/mix(1.,to.y,uShadeFrom.w);
   // The light of something near falls off over the paper: by the square of the distance, and by how flat it strikes. 1 under the box's middle.
   vec3 middle=vec3(uShadeFrom.x,to.y,uShadeFrom.z);
-  float key=(1.-uShadeSky)*mix(1.,pow(dot(middle,middle)/dot(to,to),1.5),uShadeFrom.w);
+  float key=uShadeKey*mix(1.,pow(dot(middle,middle)/dot(to,to),1.5),uShadeFrom.w);
   float up=LID_OPEN_LIFT*uOpening;
   vec2 back=vec2(0.,-LID_OPEN_SLIDE*uOpening);
   float shut=max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft));

@@ -56,8 +56,9 @@ export const ROOM = {
   shadow: {day: {sky: .45, soft: .2}, night: {sky: .16}},
   /**
    * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
-   * gives where it is nearest, linear, on the paper's own colour. read: the share of it that is left behind words, which it nears over `clear` CSS pixels. tooth: how high the fibres stand for it; mark: how much more of it the
-   * watermark's thin lines give back; flame: half its size, plate units.
+   * gives where it is nearest, linear, on the paper's own colour. tooth: how high the fibres stand for it; mark: how much more of it the
+   * watermark's thin lines give back; flame: half its size, plate units. read: the share of it that is left behind words (dark enough for
+   * them to be read), which it nears over `clear` CSS pixels.
    */
   hand: {bright: 2.7, paper: [.2, .172, .133], tooth: 2, mark: .9, flame: 20, read: .1, clear: 120},
   /** What the box stands on, for the light it throws back up the walls (scripts/bake-light.py): the page's paper by day, linear reflectance. */
@@ -69,6 +70,16 @@ export const ROOM = {
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
 export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]
   .map(([lean, flutter, phase]) => .7 * Math.sin(t / lean + phase) + .3 * Math.sin(t / flutter + 2 * phase));
+
+/** [ms after it is lit, share of its light]: the flame flares, sinks back on the bare wick, then draws. */
+const CANDLE_CATCH = [[0, 0], [140, .3], [420, .08], [900, .46], [1120, .38], [2100, 1]];
+/** How much of its light the candle gives `t` ms after it was lit; 1 once it burns. */
+export function candleCatch(t) {
+  const next = CANDLE_CATCH.findIndex(([at]) => at > t);
+  if (next < 0) return 1;
+  const [[t0, a], [t1, b]] = [CANDLE_CATCH[Math.max(0, next - 1)], CANDLE_CATCH[next]], x = Math.max(0, (t - t0) / (t1 - t0));
+  return a + (b - a) * x * x * (3 - 2 * x);
+}
 
 /** 'day' or 'night': the key of every {day, night} pair above. */
 export const roomTime = night => night ? 'night' : 'day';

@@ -223,8 +223,8 @@ export function mountBackdrop(host, options) {
   const paper = doc.createElement('canvas');
   layer.append(paper);
   // By night: what the candle and the moon leave of the sheet and its mist (paintLight), multiplied over them.
-  const light = doc.createElement('canvas');
-  light.className = 'light';
+  const light = doc.createElement('div'), moon = doc.createElement('canvas'), candle = doc.createElement('canvas');
+  light.className = 'light'; light.append(moon, candle);
   let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [], held = null;
   // Load the same two CSS images as the reader. Decoding never holds up the cabinet,
   // and touching the sheet alone must not restart a band's flight.
@@ -296,7 +296,7 @@ export function mountBackdrop(host, options) {
       layer.append(canvas);
       sprites.push({canvas, band, animation: null});
     }
-    if (night) { paintLight(light, width, height, p); layer.append(light); } else light.remove();
+    if (night) { paintLight(moon, width, height, p, 0); paintLight(candle, width, height, p, 1); layer.append(light); } else light.remove();
     addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
@@ -358,6 +358,8 @@ export function mountBackdrop(host, options) {
     },
     /** Drift only while the cabinet is closed and motion is allowed; reduced motion keeps every band at rest. */
     setMotion(next) { if (next !== motion) { motion = next; applyMotion(); } },
+    /** How much of its light the candle gives (plate/room.js candleCatch); mixed in encoded colour, as the page does. */
+    setBurn(burn) { candle.style.opacity = burn < 1 ? (burn ** .4545).toFixed(3) : ''; },
     /**
      * The sheet for whoever lights it from the hand (plate/ground-shadow.js): its fibres, a grey picture laid from the stage's top left corner
      * at one pixel a CSS pixel, and the ward's pattern as a watermark tile at `markDpr`; `read`, the boxes with words in them, where the
@@ -370,9 +372,9 @@ export function mountBackdrop(host, options) {
       ctx.drawImage(paper, 0, 0, width, height);
       const scale = width / size.width;
       for (const s of sprites.filter(s => s.band)) ctx.drawImage(s.canvas, s.canvas.offsetLeft * scale, s.canvas.offsetTop * scale, s.canvas.width / size.dpr * scale, s.canvas.height / size.dpr * scale);
-      if (night) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(light, 0, 0, width, height); ctx.restore(); }
+      if (night) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(candle, 0, 0, width, height); ctx.restore(); }
     },
-    destroy() { clearSprites(); paper.width = paper.height = light.width = light.height = 0; layer.remove(); images.clear(); size = null; },
+    destroy() { clearSprites(); paper.width = paper.height = moon.width = moon.height = candle.width = candle.height = 0; layer.remove(); images.clear(); size = null; },
   };
 }
 
@@ -409,9 +411,9 @@ const MARK_DPR = 2;
 const LIGHT_SCALE = 1 / 4;
 /**
  * The night's light on the sheet: the candle of plate/room.js where the cabinet's camera sees the paper, over the moon's share, and the moon
- * through the shoji. It is the same light, in the same shares, as the one the cabinet's shadow is taken out of (plate/ground-shadow.js).
+ * through the shoji; `burn` of the candle's (0: the moon alone). It is the same light, in the same shares, as the one the cabinet's shadow is taken out of (plate/ground-shadow.js).
  */
-function paintLight(canvas, width, height, p) {
+function paintLight(canvas, width, height, p, burn) {
   const w = canvas.width = Math.max(1, Math.round(width * LIGHT_SCALE)), h = canvas.height = Math.max(1, Math.round(height * LIGHT_SCALE));
   const ctx = canvas.getContext('2d');
   if (!ctx?.createImageData) return;
@@ -427,7 +429,7 @@ function paintLight(canvas, width, height, p) {
   }
   const most = lit.reduce((a, b) => Math.max(a, b)); // the corner by the candle: the paper at its brightest
   for (const [i, falloff] of lit.entries()) {
-    for (let c = 0; c < 3; c++) pixels.data[i * 4 + c] = 255 * Math.min(1, (sky * moon[c] + (1 - sky) * color[c] * falloff) / ((1 - sky) * most)) ** .4545;
+    for (let c = 0; c < 3; c++) pixels.data[i * 4 + c] = 255 * Math.min(1, (sky * moon[c] + (1 - sky) * color[c] * falloff * burn) / ((1 - sky) * most)) ** .4545;
     pixels.data[i * 4 + 3] = 255;
   }
   ctx.putImageData(pixels, 0, 0);
