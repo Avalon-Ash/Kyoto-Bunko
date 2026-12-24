@@ -6,10 +6,10 @@ import {ROOM} from './room.js';
 import {EYE, TARGET} from './camera.js';
 import {cross, normalize, subtract} from '../geometry.js';
 
-/** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
 /** How many boxes of words the hand's light holds back from: the caption with its controls, and the era panel (study.js readOverMist). */
 export const READ_BOXES = 2;
 
+/** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
 const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)},${glslFloat(halfH)}),${glslFloat(foot - PAPER_Y)}${lift},${glslFloat(top - PAPER_Y)}${lift}`;
 /** The page's right and its down, as directions on the paper (x, z) under the page's camera. */
 const VIEW = normalize(subtract(TARGET, EYE)), RIGHT = cross(VIEW, [0, 1, 0]);
@@ -25,7 +25,8 @@ void main(){vPaper=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(posi
 
 /**
  * uShadeFrom: toward the light (w 0) or where it is (w 1). uShadeSky: the share of the paper's light that comes from all round, with nothing
- * in the way; uShadeKey: the light's, the rest of it while it burns full. uShadeSoft: the light's half size, as the tangent of the angle it is seen under (w 0) or in plate units (w 1).
+ * in the way; uShadeKey: the light's, the rest of it while it burns full. uShadeSoft: the light's half size, as the tangent of the angle it
+ * is seen under (w 0) or in plate units (w 1).
  *
  * shutOut: how much of the light a box (half size `hs`, from h0 to h1 over the paper, middle at c) keeps from the point g. A ray from g
  * passes height h at g + slope h; inside the box it clears each of the four sides by p w + q of the light's half size, w = 1/h. The clearest
@@ -41,8 +42,9 @@ uniform vec4 uShadeFrom;
 // uSheet, CSS pixels a device pixel, the canvas's height in device pixels, and the size of the watermark's tile in CSS pixels.
 uniform vec4 uHand, uSheet, uRead[${READ_BOXES}]; // uRead: left, top, right, bottom in CSS pixels
 uniform sampler2D uFibre, uMark;
-const float PAPER_DIM=.012;
-const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)},HAND_PAPER=${vec3Glsl(ROOM.hand.paper)};
+uniform vec3 uSheetColor; // linear
+const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)};
+const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
 ${LID_GLSL}
 float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
   vec2 d=g-c;
@@ -87,7 +89,7 @@ vec3 handLight(vec3 at){
   vec2 away=to.xz/to.y;float soft=${glslFloat(ROOM.hand.flame)}/to.y;
   lit*=1.-max(shutOut(at.xz,${BODY},away,soft),shutOut(at.xz,${TOP_SHUT},away,soft));
   for(int i=0;i<${READ_BOXES};i++)lit*=mix(${glslFloat(ROOM.hand.read)},1.,smoothstep(0.,${glslFloat(ROOM.hand.clear)},length(max(max(uRead[i].xy-css,css-uRead[i].zw),0.))));
-  return HAND_COLOR*HAND_PAPER*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*texture(uMark,css/uSheet.zw).a);
+  return HAND_COLOR*uSheetColor*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*texture(uMark,css/uSheet.zw).a);
 }
 void main(){
   vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at*uShadeFrom.w;

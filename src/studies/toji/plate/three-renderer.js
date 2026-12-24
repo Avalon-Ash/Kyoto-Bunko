@@ -401,7 +401,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   const groundMaterial = physical(GROUND_LID);
@@ -969,6 +969,7 @@ void main() {`)
       slot.value = new THREE.Texture(image);
       slot.value.wrapS = slot.value.wrapT = THREE.RepeatWrapping; slot.value.flipY = false; slot.value.needsUpdate = true;
     }
+    if (paper) u.uSheetColor.value.set(paper.color);
     for (const [i, box] of u.uRead.value.entries()) { const {left, top, right, bottom} = paper?.read[i] ?? {left: -1e4, top: -1e4, right: -1e4, bottom: -1e4}; box.set(left, top, right, bottom); }
     u.uSheet.value.z = paper?.mark ? paper.mark.width / paper.markDpr : 1; u.uSheet.value.w = paper?.mark ? paper.mark.height / paper.markDpr : 1;
   }

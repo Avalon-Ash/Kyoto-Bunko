@@ -273,7 +273,7 @@ export function mountBackdrop(host, options) {
     const [fibre, foil] = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), m => imageFor(m[1])).reverse();
     paintPaper(ctx, width, height, keep, style, fibre, foil);
     paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
-    held = night && fibre ? {fibre, mark: motifStamp(doc, width, MARK_DPR, '#fff', WARD_ART[wardId]?.motif), markDpr: MARK_DPR, read: size.avoid} : null;
+    held = night && fibre ? {fibre, mark: motifStamp(doc, width, MARK_DPR, '#fff', WARD_ART[wardId]?.motif), markDpr: MARK_DPR, color: style.getPropertyValue('--washi-centre').trim(), read: size.avoid} : null;
     if (!night) paintRoom(ctx, width, height, p);
   }
   function draw() {
@@ -362,7 +362,7 @@ export function mountBackdrop(host, options) {
     setBurn(burn) { candle.style.opacity = burn < 1 ? (burn ** .4545).toFixed(3) : ''; },
     /**
      * The sheet for whoever lights it from the hand (plate/ground-shadow.js): its fibres, a grey picture laid from the stage's top left corner
-     * at one pixel a CSS pixel, and the ward's pattern as a watermark tile at `markDpr`; `read`, the boxes with words in them, where the
+     * at one pixel a CSS pixel, and the ward's pattern as a watermark tile at `markDpr`; `color`, the sheet's own; `read`, the boxes with words in them, where the
      * light holds back. A new object when any of it changes; null by day.
      */
     paper: () => held,

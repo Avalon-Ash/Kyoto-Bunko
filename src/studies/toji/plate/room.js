@@ -60,7 +60,7 @@ export const ROOM = {
    * watermark's thin lines give back; flame: half its size, plate units. read: the share of it that is left behind words (dark enough for
    * them to be read), which it nears over `clear` CSS pixels.
    */
-  hand: {bright: 2.7, paper: [.2, .172, .133], tooth: 2, mark: .9, flame: 20, read: .1, clear: 120},
+  hand: {bright: 2.7, tooth: 2, mark: .9, flame: 20, read: .1, clear: 120},
   /** What the box stands on, for the light it throws back up the walls (scripts/bake-light.py): the page's paper by day, linear reflectance. */
   shelf: [.55, .48, .36],
   /** By night the paper is a dark one: the share of what the day's paper throws back that it does. */

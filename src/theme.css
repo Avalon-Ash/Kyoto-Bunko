@@ -92,8 +92,8 @@
 :root[data-ryoshi][data-theme="dark"], :root[data-ryoshi] :is(.kyoto-app[data-theme="dark"],.bunko.night,.backdrop[data-theme="night"]) {
   --washi-stock:#091132;
   --washi-cover:#060b26;
-  --washi-centre:#3f56a8;
-  --washi-edge:#3f56a8;
+  --washi-centre:#384a80;
+  --washi-edge:#384a80;
 }
 :root, .kyoto-app, .bunko {
   --washi-gold:color-mix(in srgb,var(--hira-gold) 68%,var(--entry-ink));
