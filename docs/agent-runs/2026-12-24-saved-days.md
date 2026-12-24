@@ -41,3 +41,32 @@ Tab 到「加第二天」按 Enter，焦點到分隔的上移；Enter 兩次帶�
 - `npm test`：退出 0（198 與 146 項全過）。
 - `npm run build`：退出 0（有原本就有的大 chunk 提示）。
 - 沒做：實體手機、實際讀屏軟體；單日超過 11 站的截斷畫面只有單元測試。
+
+## 改了哪些檔、為什麼
+
+- `src/lib/saved-spots.ts`、`.test.ts`：儲存第二版（以天分組）、舊版讀成第一天、分天的編輯與分組都是純函式。既有測試改成新的資料形狀。
+- `src/hooks/useKyotoEngine.ts`：狀態改存分天，`savedIds` 為導出值；`moveSaved` 換成 `editSaved`。
+- `src/components/DetailView.tsx`：路線列抽成 `SavedRoute`（單日與每天共用）、日標題、加天入口、焦點與讀屏訊息。
+- `src/components/SpotCard.tsx`：順位改為當天內；跨天時按鈕名稱寫出目的日。
+- `src/data/i18n.ts`：中日文字。
+- `src/bunko-ui.css`：日標題、地圖畫面的每日路線、讀屏訊息的樣式（屬單一寫入者的視覺檔，合併時留意其他線）。
+- `docs/adr/0048-saved-itinerary-days.md`、`docs/adr/README.md`（索引一行、0038 行尾加「部分由 0048 修訂」；README 不在交辦的可改清單）。
+
+`src/lib/google-maps.ts`、`spot-scope.ts` 沒改。
+
+## 自審（想駁回這份 diff 的角度）
+
+- 天數邊界的移動不改攤平順序，舊的「順序沒變就不存」判斷會把它丟掉：改為比較回傳的陣列是否同一個。
+- 入口原本放在路線列，375 寬多出一列（111 到 163）：改放清單尾。
+- 分隔按鈕按下後讀屏聽到的名稱不變：加讀屏訊息；該訊息節點只在栞卷裡出現。
+- 移除分隔後，前一天沒有移除鈕且「加一天」停用時焦點會掉到頁面：加第二順位（滑上來那天的移除鈕），瀏覽器驗過。
+- 地圖畫面天數多時卷首會吃掉地圖：每日路線限高捲動。
+- 回退或舊分頁會把第二版讀成空清單：寫在 ADR 0048 後果，沒有另做處理。
+
+## 結果
+
+任務：issue 2 分天／部分完成（功能完成；`npm run lint`、`adr:check` 因缺 0047 未過，待主席決定改號或合併順序）
+請求模型／強度：未指定；實際設定：未確認
+工作區／base SHA：`C:\Git\_wt_kyoto_issue2`／`c365213`
+問題：CONFIRMED，ADR 編號缺 0047（`docs/adr/0048-saved-itinerary-days.md`）。
+交接：剩餘上述 ADR 編號；已在本分支 commit，未 push、未合併。

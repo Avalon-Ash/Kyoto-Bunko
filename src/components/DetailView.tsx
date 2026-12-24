@@ -390,7 +390,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
             </button>
             <button type="button" className="ui-button spot-move-button" data-day-action="remove"
               aria-label={t('saved_remove_day_aria').replace('{day}', name).replace('{prev}', dayName(day - 1))}
-              onClick={() => changeSaved(days => removeSavedDay(days, day), [dayControl(day - 1, 'remove'), '[data-action="add-day"]'])}>
+              onClick={() => changeSaved(days => removeSavedDay(days, day), [dayControl(day - 1, 'remove'), dayControl(day, 'remove'), '[data-action="add-day"]'])}>
               <X size={15} aria-hidden="true" /><span>{t('saved_remove_day')}</span>
             </button>
           </div>}
@@ -492,7 +492,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
         </main>}
     </div>
     <ScrollRoller ref={tailRef} />
-    <p className="saved-announcement" role="status">{announcement}</p>
+    {isSavedVolume && <p className="saved-announcement" role="status">{announcement}</p>}
     <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>
       <button type="button" aria-pressed={viewMode === 'map'} onClick={() => setViewMode('map')}><Map size={18} />{t('view_map')}</button>
