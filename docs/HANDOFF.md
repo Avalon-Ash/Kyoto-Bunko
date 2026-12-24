@@ -62,10 +62,9 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-1. **在 issue 2 留言回報**：是對外發布，草稿 12-24 已給使用者看，等他同意內容才發；發完從 [`TODO.md`](TODO.md) 第 2 條刪掉。
-2. **Search Console 登記**（要使用者自己的 Google 帳號，步驟 12-24 已給）：到 https://search.google.com/search-console 新增資源，選「網址前置字元」，填 `https://avalon-ash.github.io/Kyoto-Bunko/`；驗證方式選「HTML 標記」，把它給的那一行 `<meta name="google-site-verification" …>` 交給主席放進 `index.html` 的 `<head>`（或選「HTML 檔案」，把下載的檔交給主席放進 `public/`），push 上線後回去按「驗證」；通過後在「Sitemap」提交 `sitemap.xml`。
+1. **Search Console 登記**（要使用者自己的 Google 帳號，步驟 12-24 已給）：到 https://search.google.com/search-console 新增資源，選「網址前置字元」，填 `https://avalon-ash.github.io/Kyoto-Bunko/`；驗證方式選「HTML 標記」，把它給的那一行 `<meta name="google-site-verification" …>` 交給主席放進 `index.html` 的 `<head>`（或選「HTML 檔案」，把下載的檔交給主席放進 `public/`），push 上線後回去按「驗證」；通過後在「Sitemap」提交 `sitemap.xml`。
 
-使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
+issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
 
 ## 怎麼開工
 ```powershell
