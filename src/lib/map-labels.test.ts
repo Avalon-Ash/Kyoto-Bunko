@@ -94,15 +94,3 @@ test('a seal the overlay column leaves no near spot for steps beside it', () => 
   assert.equal(placed.crowded, false);
   assert.ok(apart(boxOf(item, placed), column));
 });
-
-test('a minor landmark takes only what the others leave, their names included, unless it is the one being read', () => {
-  // The station sits where the temple's name goes (right of it).
-  const temple = { id: 'temple', x: 100, y: 100, nameWidth: 56 };
-  const station = { id: 'station', x: 140, y: 100, nameWidth: 42, minor: true };
-  const alone = placeLandmarks([temple], 400, 400);
-  const both = placeLandmarks([temple, station], 400, 400);
-  assert.deepEqual(both.temple.side, alone.temple.side);
-  assert.equal(both.temple.side, 'right');
-  assert.notEqual(both.station.size, 'full');
-  assert.equal(placeLandmarks([{ ...station, pinned: true }, temple], 400, 400).station.size, 'full');
-});

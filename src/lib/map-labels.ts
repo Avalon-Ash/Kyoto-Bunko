@@ -83,8 +83,8 @@ const SEAL_CHROME = 36; // .map-cluster-seal: border 2, padding 18, gap 8, the c
 export const mapSealWidth = (label: string, count: string) => mapTextWidth(label + count) + SEAL_CHROME;
 
 export type NameSide = 'right' | 'left' | 'below' | 'above';
-/** `pinned`: the one being read, drawn full whatever stands there. `minor`: takes only what the others, names included, leave. */
-export interface LandmarkItem { id: string; x: number; y: number; nameWidth: number; pinned?: boolean; minor?: boolean }
+/** `pinned`: the one being read, drawn full whatever stands there. */
+export interface LandmarkItem { id: string; x: number; y: number; nameWidth: number; pinned?: boolean }
 /** `hit`: side of the touch square. */
 export interface LandmarkPlacement { size: 'full' | 'small' | 'none'; side: NameSide | null; hit: number }
 const NAME_GAP = 2;
@@ -106,27 +106,23 @@ export function nameBox({ x, y, nameWidth: w }: LandmarkItem, side: NameSide): B
 
 /**
  * Icons never move. `items` come most important first: where two would collide the later one is drawn
- * small, or left out at this zoom. Names then take a free side, or are left out. The `minor` ones go through
- * both steps after the rest, so that they never cost another its icon or its name.
+ * small, or left out at this zoom. Names then take a free side, or are left out.
  */
 export function placeLandmarks(items: LandmarkItem[], width: number, height: number, taken: Box[] = []): Record<string, LandmarkPlacement> {
   const occupied = [...taken], result: Record<string, LandmarkPlacement> = {};
-  const yields = (item: LandmarkItem) => Boolean(item.minor && !item.pinned);
-  for (const tier of [items.filter(item => !yields(item)), items.filter(yields)]) {
-    for (const item of tier) {
-      const size = ([['full', MAP_LANDMARK_ICON], ['small', MAP_LANDMARK_SMALL_ICON]] as const)
-        .find(([, px]) => item.pinned || clearOf(square(item.x, item.y, px), occupied));
-      result[item.id] = { size: size?.[0] ?? 'none', side: null, hit: 0 };
-      if (size) occupied.push(square(item.x, item.y, size[1]));
-    }
-    for (const item of tier) {
-      if (result[item.id].size !== 'full') continue;
-      const side = (['right', 'left', 'below', 'above'] as const).find(candidate => {
-        const box = nameBox(item, candidate);
-        return box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height && clearOf(box, occupied);
-      });
-      if (side) { result[item.id].side = side; occupied.push(nameBox(item, side)); }
-    }
+  for (const item of items) {
+    const size = ([['full', MAP_LANDMARK_ICON], ['small', MAP_LANDMARK_SMALL_ICON]] as const)
+      .find(([, px]) => item.pinned || clearOf(square(item.x, item.y, px), occupied));
+    result[item.id] = { size: size?.[0] ?? 'none', side: null, hit: 0 };
+    if (size) occupied.push(square(item.x, item.y, size[1]));
+  }
+  for (const item of items) {
+    if (result[item.id].size !== 'full') continue;
+    const side = (['right', 'left', 'below', 'above'] as const).find(candidate => {
+      const box = nameBox(item, candidate);
+      return box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height && clearOf(box, occupied);
+    });
+    if (side) { result[item.id].side = side; occupied.push(nameBox(item, side)); }
   }
   const drawn = items.flatMap(item => {
     const { size, side } = result[item.id];

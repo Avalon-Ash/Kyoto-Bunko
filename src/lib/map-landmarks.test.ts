@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isMinorLandmark, landmarkArt, landmarkRank } from './map-landmarks';
+import { isMainLandmark, landmarkArt, landmarkRank } from './map-landmarks';
 import { makieIcon, typeMotifs } from './makie-icons';
 import { TYPE_KEYS } from '../data/types';
 
@@ -13,24 +13,21 @@ test('temples keep the pagoda; every other type wears its filter-row icon', () =
   }
 });
 
-test('a type other than temple carrying 打卡 ranks with the temples', () => {
-  const temple = landmarkRank({ typeId: 'T_TEMPLE' });
-  for (const typeId of ['T_MODERN', 'T_NATURE', 'T_SHOP']) {
-    assert.equal(landmarkRank({ typeId, tagIds: ['打卡'] }), temple, typeId);
-    assert.equal(isMinorLandmark({ typeId, tagIds: ['打卡'] }), false, typeId);
-    assert.ok(landmarkRank({ typeId }) > temple, typeId);
-  }
+test('the main layer is temples, shrines, heritage and 地標; 打卡 alone is not enough', () => {
+  assert.equal(isMainLandmark({ typeId: 'T_TEMPLE' }), true);
+  for (const tag of ['世界遺產', '國寶', '地標']) assert.equal(isMainLandmark({ typeId: 'T_MODERN', tagIds: [tag] }), true, tag);
+  for (const typeId of ['T_HUB', 'T_MODERN', 'T_NATURE', 'T_SHOP']) assert.equal(isMainLandmark({ typeId, tagIds: ['打卡'] }), false, typeId);
 });
 
-test('collision order: heritage of any type, then temples, then stations, facilities and nature', () => {
+test('order: heritage of any type, the rest of the main layer, then 打卡, others and stations', () => {
   const order = [
-    { typeId: 'T_HUB' },
-    { typeId: 'T_TEMPLE' },
-    { typeId: 'T_MODERN', tagIds: ['國寶'] },
-    { typeId: 'T_NATURE' },
-    { typeId: 'T_TEMPLE', tagIds: ['世界遺產'] },
-    { typeId: 'T_MODERN' },
+    { id: 'station', typeId: 'T_HUB' },
+    { id: 'temple', typeId: 'T_TEMPLE' },
+    { id: 'treasure', typeId: 'T_MODERN', tagIds: ['國寶'] },
+    { id: 'park', typeId: 'T_NATURE' },
+    { id: 'world', typeId: 'T_TEMPLE', tagIds: ['世界遺產'] },
+    { id: 'museum', typeId: 'T_MODERN', tagIds: ['打卡'] },
+    { id: 'tower', typeId: 'T_MODERN', tagIds: ['地標'] },
   ].sort((a, b) => landmarkRank(a) - landmarkRank(b));
-  assert.deepEqual(order.map(s => s.typeId), ['T_TEMPLE', 'T_MODERN', 'T_TEMPLE', 'T_HUB', 'T_NATURE', 'T_MODERN']);
-  assert.deepEqual(order.map(isMinorLandmark), [false, false, false, true, true, true]);
+  assert.deepEqual(order.map(s => s.id), ['world', 'treasure', 'temple', 'tower', 'museum', 'park', 'station']);
 });

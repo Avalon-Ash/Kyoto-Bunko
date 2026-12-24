@@ -28,12 +28,11 @@ import L from 'leaflet';
 import { createOutsideMask, insideRings, pullInside, type Point } from '../lib/map-geometry';
 import type { WardGeometry } from '../data/geo/ward-boundaries';
 import type { FlatSpot } from '../types';
-import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, escapeMapLabel, sealHit, MAP_ANCHOR_Y, MAP_CLUSTER_HEIGHT, MAP_SEAL_HEIGHT,
-  MAP_LANDMARK_HIT, MAP_LANDMARK_ICON, MAP_LANDMARK_SMALL_ICON, nameBox, type Box, type LandmarkPlacement } from '../lib/map-labels';
-import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
+import { mapSealWidth, mapTextWidth, escapeMapLabel, MAP_LANDMARK_HIT, type Box, type LandmarkPlacement } from '../lib/map-labels';
+import { layoutMarkers, sealBox, SEAL_COST } from '../lib/map-layout';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
-import { landmarkArt, landmarkRank, isMinorLandmark } from '../lib/map-landmarks';
+import { landmarkArt, landmarkRank, isMainLandmark } from '../lib/map-landmarks';
 import 'leaflet/dist/leaflet.css';
 
 interface ClusterMapProps {
@@ -100,15 +99,6 @@ const createLandmarkIcon = (label: string, typeId: string, night: boolean, selec
   });
 };
 
-/**
- * What a seal pays for a spot, dearest first: covering the selected landmark, drawing its area on the wrong side of another (north/south),
- * its middle leaving the ward, each landmark icon it covers, a corner over the border (unavoidable when the
- * ward is narrower than the seal). A minor icon (isMinorLandmark) counts only between spots that
- * cost nothing else, so that it never moves a seal onto a more important one.
- * Never a reason to merge (LabelItem.penalty).
- */
-const SEAL_COST = { selected: 128, swapped: 64, outside: 16, icon: 2, corner: 1, minorIcon: .05 };
-
 /** Seals ride above every landmark; Leaflet otherwise stacks by latitude. */
 const SEAL_Z = 2000;
 const onActivate = (activate: () => void) => ({
@@ -164,50 +154,31 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
   const sealFits = ({ left, top, right, bottom }: Box) => !rings.length ? 0
     : !insideRings([(left + right) / 2, (top + bottom) / 2], rings) ? SEAL_COST.outside
     : ([[left, top], [right, top], [left, bottom], [right, bottom]] as Point[]).every(p => insideRings(p, rings)) ? 0 : SEAL_COST.corner;
-  const sealBox = ([x, y]: Point, width: number): Box => ({ left: x - width / 2, top: y - MAP_SEAL_HEIGHT / 2, right: x + width / 2, bottom: y + MAP_SEAL_HEIGHT / 2 });
 
   // The selected one first, then by rank: that is who keeps a full icon when icons collide.
   const ordered = [...landmarks].sort((a, b) => Number(selected === `spot:${b.id}`) - Number(selected === `spot:${a.id}`) || landmarkRank(a) - landmarkRank(b));
-  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name), pinned: selected === `spot:${spot.id}`, minor: isMinorLandmark(spot) }; });
-  const half = MAP_LANDMARK_ICON / 2;
-  const icons: Box[] = marks.map(({ x, y }) => ({ left: x - half, top: y - half, right: x + half, bottom: y + half }));
+  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name), pinned: selected === `spot:${spot.id}`, fill: !isMainLandmark(spot) }; });
 
   const clusterByKey = new Map(clusters.map(cluster => [cluster.key, cluster]));
   const sealWidth = (g: { label: string; count: number }) => mapSealWidth(g.label, toChineseNumerals(g.count));
-  // Seals step around the icons where they can, and stay inside the ward; nearby towns are outside it by nature.
-  const layout = (gs: MergedGroup[]) => placeMapLabels(gs.map(g => {
-    const nearby = clusterByKey.get(g.key)?.nearby, width = sealWidth(g);
-    return { id: g.key, x: g.x, y: g.y, width, height: MAP_CLUSTER_HEIGHT, anchorY: MAP_ANCHOR_Y, penalty: (box: Box) => {
-      const y = (box.top + box.bottom) / 2, drawn = sealBox([(box.left + box.right) / 2, y], width);
-      // Stepping past another seal's anchor would draw a southern area north of a northern one: worst of all.
-      const swapped = gs.some(o => o.key !== g.key && (o.y - g.y) * (y - o.y) > 0);
-      const covered = marks.filter((_, i) => overlaps(drawn, icons[i], 0)), minor = covered.filter(mark => mark.minor).length;
-      const cost = (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * (covered.length - minor)
-        + covered.filter(mark => mark.pinned).length * SEAL_COST.selected;
-      return cost || SEAL_COST.minorIcon * minor;
-    } };
-  }), size.x, size.y, reserved);
-  // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
-  const groups = mergeCrowdedClusters(clusters.map(cluster => {
-    const count = cluster.spots.length;
-    let point = toScreen(cluster.pos);
-    if (!cluster.nearby) {
-      const width = sealWidth({ label: cluster.label, count });
-      point = pullInside(point, rings, p => sealFits(sealBox(p, width)) === 0);
-    }
-    return { key: cluster.key, x: point[0], y: point[1], count, label: cluster.label };
-  }), members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)), layout, selected);
-  const placements = layout(groups);
+  // Recomputed on every zoom/move/resize; nearby towns are outside the ward by nature.
+  const { groups, placements, places: landmarkPlaces, sealHits } = layoutMarkers({
+    clusters: clusters.map(cluster => {
+      const count = cluster.spots.length;
+      let point = toScreen(cluster.pos);
+      if (!cluster.nearby) {
+        const width = sealWidth({ label: cluster.label, count });
+        point = pullInside(point, rings, p => sealFits(sealBox(p, width)) === 0);
+      }
+      return { key: cluster.key, x: point[0], y: point[1], count, label: cluster.label };
+    }),
+    marks, width: size.x, height: size.y, reserved, sealWidth, selected,
+    sealPenalty: (key, drawn) => clusterByKey.get(key)?.nearby ? 0 : sealFits(drawn),
+    mergedLabel: members => t('map_merged_label').replace('{name}', members[0].label).replace('{n}', String(members.length)),
+  });
   const seals = groups.map(group => {
     const { dx, dy } = placements[group.key];
     return { group, dx, dy, pos: toLatLng([group.x, group.y]), at: [group.x + dx, group.y + dy] as Point };
-  });
-  const sealBoxes = seals.map(s => sealBox(s.at, sealWidth(s.group)));
-  const landmarkPlaces = placeLandmarks(marks, size.x, size.y, [...reserved, ...sealBoxes]);
-  const landmarkBoxes = marks.flatMap(mark => {
-    const { size: drawn, side } = landmarkPlaces[mark.id];
-    const r = drawn === 'full' ? half : drawn === 'small' ? MAP_LANDMARK_SMALL_ICON / 2 : 0;
-    return r ? [{ left: mark.x - r, top: mark.y - r, right: mark.x + r, bottom: mark.y + r }, ...(side ? [nameBox(mark, side)] : [])] : [];
   });
 
   const zoomToGroup = (keys: string[]) => {
@@ -236,7 +207,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
         zoomToGroup(group.keys);
       };
       // Keyed by all its title says: Leaflet fixes the title when a marker is created, so a merge, a split or another count needs a new one.
-      const hit = sealHit(sealBoxes[index], [...sealBoxes.filter((_, i) => i !== index), ...landmarkBoxes]);
+      const hit = sealHits[index];
       return <Marker key={`${group.keys.join('|')}|${group.label}|${group.count}`} ref={marker => { if (marker) for (const key of group.keys) markers.current.set(key, marker); }} position={pos} title={`${group.label} (${group.count})`}
         zIndexOffset={SEAL_Z} icon={createClusterIcon(group.count, group.label, group.keys.length === 1 && selected === group.key, dx, dy, hit)}
         eventHandlers={onActivate(activate)} />;
@@ -369,7 +340,8 @@ export const ClusterMap: React.FC<ClusterMapProps> = ({ engine, night, paused })
       return bounds;
     }
     if (clusters.length > 0) {
-      const positions = [...clusters, ...landmarks];
+      // Fill landmarks do not widen the view: the main layer must sit where it would without them.
+      const positions = [...clusters, ...landmarks.filter(isMainLandmark)];
       const lats = positions.map(c => c.pos[0]);
       const lngs = positions.map(c => c.pos[1]);
       const minLat = Math.min(...lats);

@@ -116,4 +116,4 @@
 - [0044 地標圖示不移動，分區印是一行的題簽、畫在區界內](0044-landmarks-stay-put-seals-are-one-line.md)：地標釘在實際座標（只改大小、名稱方位或不畫）且可點，印一行並盡量留在區內，OSM 署名在左上（修訂 0037 的地標讓位）。
 - [0045 高蒔繪的造形照工序分層，原圖的線烘進圖集](0045-raised-pieces-are-built-in-layers.md)：圖集第一層的 B 通道是線（亮的是付描、暗的是描割），層只在 `three-pack.js` 的 `STACK`，哪種做法寫在 `mat.js` 的 `stack` 欄；琥珀色漆膜只給肉合研出。
 - [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。
-- [0049 地標的圖示依類型、相撞順序依標籤](0049-landmark-collision-order-follows-type-and-tags.md)：寺社塔形、其他用類別圖示；帶「打卡」的非寺社和寺社同級，其餘最後排（修訂 0044 的相撞順序與圖示）。
+- [0049 地標分兩層，後一層只填空位](0049-new-landmarks-only-fill-free-room.md)：寺社塔形、其他用類別圖示；寺社、世遺、國寶、「地標」和分區印一起排，其餘只填剩下的空位（修訂 0044 的相撞順序與圖示）。

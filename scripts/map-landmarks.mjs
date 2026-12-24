@@ -59,7 +59,8 @@ const COUNT = `(() => {
 const LIST = `JSON.stringify([...document.querySelectorAll('.map-landmark-icon, .map-cluster-icon')].map(e => {
   const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
   const mark = e.querySelector('.map-landmark'), name = mark?.querySelector('span');
-  return {title: e.title, size: mark ? (mark.classList.contains('is-full') ? 'full' : 'small') : 'seal', name: Boolean(name),
+  const m = document.querySelector('.leaflet-container').getBoundingClientRect(), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return {title: e.title, inside: x >= m.left && x <= m.right && y >= m.top && y <= m.bottom, size: mark ? (mark.classList.contains('is-full') ? 'full' : 'small') : 'seal', name: Boolean(name),
     boxes: [box(e.querySelector(mark ? 'svg' : '.map-cluster-seal')), ...(name ? [box(name)] : [])]};
 }))`;
 const shot = async name => {
@@ -97,11 +98,10 @@ try {
     console.log('GPU', await evalJs(GPU_RENDERER_EXPR));
   } else if (MODE === 'shots') {
     // [name, query]: each is taken as opened and two zoom steps in.
-    const VIEWS = [['all', `tag=${encodeURIComponent('打卡')}`], ['stations-all', `tag=${encodeURIComponent('地鐵')}`], ['stations-yamashina', 'volume=W_YAMASHINA'],
-      ['modern-shimogyo', 'volume=W_SHIMOGYO'], ['mixed-fushimi', 'volume=W_FUSHIMI']];
+    const VIEWS = [['all', `tag=${encodeURIComponent('打卡')}`], ['ukyo', 'volume=W_UKYO'], ['shimogyo', 'volume=W_SHIMOGYO'], ['nakagyo', 'volume=W_NAKAGYO'], ['yamashina', 'volume=W_YAMASHINA']];
     for (const width of [375, 1440]) {
       await emulate(width);
-      for (const {lang, night} of [{lang: 'zh', night: false}, {lang: 'ja', night: false}, {lang: 'zh', night: true}]) {
+      for (const {lang, night} of [{lang: 'zh', night: false}, {lang: 'zh', night: true}]) {
         for (const [name, query] of VIEWS) {
           const file = `${name}-${width}-${lang}-${night ? 'night' : 'day'}`;
           await openMap(`${query}${lang === 'ja' ? '&lang=ja' : ''}`, night);
