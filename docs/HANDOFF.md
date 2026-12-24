@@ -62,7 +62,7 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-1. **Search Console 登記**（要使用者自己的 Google 帳號，步驟 12-24 已給）：到 https://search.google.com/search-console 新增資源，選「網址前置字元」，填 `https://avalon-ash.github.io/Kyoto-Bunko/`；驗證方式選「HTML 標記」，把它給的那一行 `<meta name="google-site-verification" …>` 交給主席放進 `index.html` 的 `<head>`（或選「HTML 檔案」，把下載的檔交給主席放進 `public/`），push 上線後回去按「驗證」；通過後在「Sitemap」提交 `sitemap.xml`。
+1. **Search Console 驗證**：使用者 12-24 已新增資源（網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證），驗證檔 `public/google6f506438711be437.html` 是他給的、已上線；**這個檔不能刪，刪了驗證會失效**。等他按「驗證」，再到「Sitemap」提交 `sitemap.xml`。
 
 issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
 
