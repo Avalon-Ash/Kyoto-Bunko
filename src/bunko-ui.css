@@ -183,7 +183,8 @@
 }
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); background-color:var(--entry-paper); }
-.cabinet-frame:has(#scene[data-zoomed=true],.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
+.cabinet-frame:has(.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
+.cabinet-frame:has(#scene[data-zoomed=true]) :is(.season-picker,.open-box) { visibility:hidden; } /* the close-up keeps the rest: bunko.css */
 .cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:14px; }
 .cabinet-frame .era-range { height:44px; }
 .cabinet-frame .era-panel { bottom:calc(var(--era-bottom) + 6px); gap:0; }

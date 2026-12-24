@@ -326,7 +326,7 @@ async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(do
 function syncLanguage(){
   root.lang=language==='zh'?'zh-Hant':'ja';
   $('loading').textContent=translate(failed?'bunko_failed':'bunko_loading',language);
-  const reset=translate('bunko_zoom_reset',language);$('zoom-reset').setAttribute('aria-label',reset);$('zoom-reset').title=reset;
+  $('zoom-reset-label').textContent=translate('bunko_zoom_reset',language);
   syncEra();syncCabinet();notify();
 }
 /** A volume is unrolling over the page that holds the box (ADR 0033 keeps that page mounted and inert underneath). */

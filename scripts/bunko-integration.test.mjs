@@ -128,6 +128,23 @@ test('home cabinet works without WebGL (the still picture), hands the opened war
   assert.equal(env.pendingFrames.size,0);
 });
 
+test('a close-up says how to get back, and changing the cabinet from it starts from the full view',async t=>{
+  const env=environment(t,false,{layout:true}),{root,window}=env,canvas=root.querySelector('#scene');
+  const controller=mountBunko(root,{embedded:true,language:'zh',wardId:'W_HIGASHIYAMA',paused:true});
+  const reset=root.querySelector('#zoom-reset'),zoomIn=()=>canvas.dispatchEvent(new window.KeyboardEvent('keydown',{key:'+',bubbles:true}));
+  assert.equal(reset.hidden,true);
+  zoomIn();
+  assert.deepEqual([canvas.dataset.zoomed,reset.hidden,root.querySelector('#zoom-reset-label').textContent],['true',false,'回到全景']);
+  controller.setLanguage('ja');
+  assert.equal(root.querySelector('#zoom-reset-label').textContent,'全体に戻す');
+  reset.click();
+  assert.deepEqual([canvas.dataset.zoomed,reset.hidden],['false',true]);
+  zoomIn();
+  await controller.changeCabinet(1); // what the page's arrow calls
+  assert.deepEqual([canvas.dataset.ward,canvas.dataset.zoomed,reset.hidden],['W_SHIMOGYO','false',true]);
+  controller.destroy();
+});
+
 const px=value=>Number.parseFloat(value);
 /** Runs frames until the canvas carries a picture of the given file. */
 const showing=async(env,canvas,name)=>until(()=>{env.frames();return canvas.style.backgroundImage.includes(name);});
