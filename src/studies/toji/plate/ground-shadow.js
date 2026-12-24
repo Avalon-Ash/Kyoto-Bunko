@@ -1,10 +1,7 @@
 // The shadow the box lays on the paper it stands on, worked out per pixel from the box's own size and the room's light (room.js), so it
 // follows the lid as it opens and is the same by day, by night and in the still pictures (docs/adr/0051). Pure data: no three.js here.
-import {BOX_WALLS} from './box.js';
+import {BOX_WALLS, PAPER_Y} from './box.js';
 import {LID_GLSL, glslFloat} from './three-pack.js';
-
-/** The paper lies just under the box's foot. */
-export const PAPER_Y = BOX_WALLS.body.foot - .5;
 
 /** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
 const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)},${glslFloat(halfH)}),${glslFloat(foot - PAPER_Y)}${lift},${glslFloat(top - PAPER_Y)}${lift}`;

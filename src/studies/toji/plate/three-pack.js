@@ -7,7 +7,7 @@ import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {PLATE} from './vocab.js';
-import {BOX_VERTEX, MIDDLE_ROLL_PART} from './box.js';
+import {BOX_VERTEX, BOX_WALLS, MIDDLE_ROLL_PART} from './box.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -209,7 +209,7 @@ export const ROOM_GLSL = [
   `const float ${Object.entries({
     ROOM_WIN_EDGE_SHARP: ROOM.window.edge.sharp, ROOM_WIN_EDGE_ROUGH: ROOM.window.edge.rough,
     ROOM_WIN_GAIN_SHARP: ROOM.window.gain.sharp, ROOM_WIN_GAIN_ROUGH: ROOM.window.gain.rough,
-    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon, ROOM_LAMP_SPREAD: ROOM.lamp.spread,
+    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon, ROOM_LAMP_SPREAD: ROOM.lamp.spread, ROOM_SHELF_NIGHT: ROOM.shelfNight,
   }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
 ].join('\n');
 /**
@@ -224,7 +224,7 @@ export const roomLightGlsl = ({r, rough, key, keyC, ambC}) => ({
   sky: `${ambC}*(ROOM_SKY_FLOOR+ROOM_SKY_ZENITH*up*up)`,
   window: `${keyC}*win*mix(ROOM_WIN_GAIN_SHARP,ROOM_WIN_GAIN_ROUGH,${rough})`,
 });
-const LID_ROOM = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mKeyC', ambC: 'mAmbC'});
+const LID_ROOM = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mWinC', ambC: 'mAmbC'});
 
 // The projected object axis carries the part's pose, including lean and sway. Keeping both
 // projections unnormalised fades the bend when the axis is end-on or parallel to the normal.
@@ -610,7 +610,8 @@ const MAKIE_COMMON_GLSL = `
 #ifdef KYOTO_COAT_ON
 ${COAT_GLSL}
 #endif
-uniform vec3 uView, uKey, uLamp;
+uniform vec3 uView, uKey, uKeyC, uLamp;
+uniform vec4 uKeyAt; // the light that shapes things: toward the window (w 0), or where the candle is (w 1); uKeyC: its colour at the middle of the lid. uKey: always toward the window
 uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
 uniform vec3 uTrails[${FEEL.trailMaxPoints}];
@@ -647,7 +648,7 @@ ivec2 mIdent0(vec2 p){
 float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
-vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
+vec3 mN, mKey, mHk, mHp, mKeyC, mWinC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
 #ifdef KYOTO_WALL
 vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what falls on the open lid; the lid's own is added to its picture (kyotoBakedLid)
 #else
@@ -655,7 +656,7 @@ vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what
 #endif
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
 // The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
-vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*uKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
+vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*mKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
 vec3 mLight(){return mLightOf(1.,1.);}
 vec3 mSpec(float e){return (M_KEY*pow(max(dot(mN,mHk),0.),e)*mKeyC+mPool()*mAtt*pow(max(dot(mN,mHp),0.),e)*mPoolC)*mSh;}
 vec3 mAgedSilver(vec3 f0,vec2 p,float k){return f0*mix(vec3(1.),M_TARNISH,clamp(uAge*k*(.86+.26*smoothstep(.25,.8,mVnoise(p*.05+17.))),0.,1.));}
@@ -666,13 +667,15 @@ vec3 mRoom(float rough){
 }
 void mSetLight(vec3 n,vec3 worldPos){
   mN=n;mWP=worldPos;
-  mKeyC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT,uNight);
-  mPoolC=mix(vec3(1.,.93,.80),vec3(.96,.96,1.),uNight);
+  mWinC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT,uNight);
+  vec3 toKey=uKeyAt.xyz-worldPos*uKeyAt.w;float k2=dot(toKey,toKey);
+  mKey=toKey*inversesqrt(k2);mKeyC=uKeyC*mix(1.,dot(uKeyAt.xyz,uKeyAt.xyz)/k2,uKeyAt.w);
+  mPoolC=mix(vec3(1.,.93,.80),vec3(1.,.80,.52),uNight);
   mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT,uNight);
   vec3 toLamp=uLamp-worldPos;float d2=dot(toLamp,toLamp);vec3 lp=toLamp*inversesqrt(max(d2,1.));
   mAtt=(uPresence/(1.+d2/ROOM_LAMP_SPREAD))+mWake*.55;
-  mDk=max(dot(n,uKey),0.);mDp=max(dot(n,lp),0.);
-  mHk=normalize(uKey+uView);mHp=normalize(lp+uView);
+  mDk=max(dot(n,mKey),0.);mDp=max(dot(n,lp),0.);
+  mHk=normalize(mKey+uView);mHp=normalize(lp+uView);
   // Polished lacquer mirrors a soft window: a broad diagonal band whose place follows the reflected ray, so it
   // sweeps across the lid as the box leans toward the hand (the 移光), and rests off-centre when the box is still.
   vec3 r=reflect(-uView,n);
@@ -761,7 +764,7 @@ float mEdgeOut(sampler2D tex,int ch,vec2 p,float r,float lo,float hi){
   return o*.08333;
 }
 #endif
-vec3 mCoat(){return (vec3(1.,.95,.86)*(mSpec(220.)*.42+mSpec(36.)*.10)+mRoom(0.)*.045+mKeyC*mBand*M_BAND_GAIN)*mix(1.,M_AGE_GLOSS*(.45+M_AGE_HAZE*mVnoise(mWP.xz*.035+9.)),uAge);}
+vec3 mCoat(){return (vec3(1.,.95,.86)*(mSpec(220.)*.42+mSpec(36.)*.10)+mRoom(0.)*.045+mWinC*mBand*M_BAND_GAIN)*mix(1.,M_AGE_GLOSS*(.45+M_AGE_HAZE*mVnoise(mWP.xz*.035+9.)),uAge);}
 // Nashiji (梨子地), the Hatsune way: the ground is dark lacquer and the gold is in it as flat chips, large, each of its own
 // shape and size, in several golds (mostly orange, some yellow, some reddish, a few pale). They are laid in three layers
 // at three depths, so chips overlap and some lie deeper (dimmer) than others. The ground is dark because of the lacquer
@@ -951,7 +954,6 @@ vec3 mCoated(vec3 c){
 vec4 mFinish(vec3 c,float a){
   c=mCoated(c)*1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
   c=mix(c*(t/l),vec3(t),smoothstep(.9,2.6,l)*.55);c=min(c,vec3(1.));
-  c=mix(c,c*vec3(.92,.96,1.05)+vec3(.003,.005,.009),uNight*.6);
   return vec4(pow(c,vec3(.4545)),a);
 }`;
 
@@ -1217,7 +1219,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     // Halftone kirikane on banks: light-facing slopes and the rim of the bank get the big pieces.
     // Which way the bank faces the light, from the soft relief's slope: the lit face gets big pieces, the far face
     // is left darker with only specks, so the pieces carry the bank's depth.
-    float slope=smoothstep(.02,.25,length(gs)),face=-dot(gs/max(length(gs),1e-4),normalize(uKey.xz))*slope;
+    float slope=smoothstep(.02,.25,length(gs)),face=-dot(gs/max(length(gs),1e-4),normalize(mKey.xz))*slope;
     float rim=smoothstep(.0,.04,hs)*(1.-smoothstep(.1,.7,hs));
     // One gradient from the rim inward, carried by two techniques (Hatsune rocks and sandbars): kirikane at the bright
     // end, thinning; dense nashiji under and between the pieces, carrying on past the last piece and thinning in turn
@@ -1314,7 +1316,15 @@ export const BOX_SIDE_FRAG_GLSL = `
   // The light that does not move: the lip shades the wall below it, and what the wall stands on throws light back. It is that of the closed box.
   vec2 open=vec2(1.);
   if(uLightGain>0.){float shut=1.-smoothstep(0.,.12,uOpening);mThrown=kyotoBakedWall(sp,open)*shut;open=mix(vec2(1.),open,shut);}
-  mWake=0.;mOcc=open.x;mSh=open.y;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  mWake=0.;mOcc=open.x;mSh=open.y;
+  if(uKeyAt.w>0.){ // what the wall sees of the candle: all of it but the strip under the lid's lip
+    vec3 n=normalize(vKyotoSideN),k=normalize(uKeyAt.xyz-vKyotoSideW);
+    float under=${glslFloat(BOX_WALLS.lid.foot)}-vKyotoSideW.y,lip=${glslFloat(BOX_WALLS.lid.halfH - BOX_WALLS.body.halfH)}*k.y/max(dot(k,n),.05);
+    float faces=smoothstep(0.,.12,dot(k,n));
+    mSh=faces*(under<0.?1.:smoothstep(-2.5,2.5,under-lip+uOpening*400.));
+    mThrown*=ROOM_SHELF_NIGHT*faces; // the paper it stands on is dark by night, and on the far side it lies in the box's shadow
+  }
+  mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float body=step(sp.y,-35.);
   float bank=sp.y-(-92.+20.*mVnoise(vec2(sp.x*.011,1.3))+9.*mVnoise(vec2(sp.x*.043,4.1)));
   float land=(1.-smoothstep(-1.5,1.5,bank))*body;

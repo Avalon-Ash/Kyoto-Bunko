@@ -1,7 +1,11 @@
 // Backdrop behind the bunko: washi paper plus suyari-gasumi (stepped gold/silver mist bands) that drift very slowly.
 // Paper and band sprites are baked with Canvas 2D on resize or day/night change only; the drift is a compositor
 // transform (Web Animations), so no script runs per frame.
-import {project} from './geometry.js';
+import {project, normalize, cross, subtract} from './geometry.js';
+import {baseHalf} from './view.js';
+import {EYE, TARGET} from './plate/camera.js';
+import {PAPER_Y} from './plate/box.js';
+import {ROOM} from './plate/room.js';
 import {MOTIFS, WARD_ART, wardSeed} from './ward-art.js';
 
 /**
@@ -189,7 +193,7 @@ export function particleSpecs(width, height, kind, seed = 7) {
   });
 }
 
-/** Palette per theme. Gold mud by day, silver by moonlight; night stays the more transparent of the two. */
+/** Palette per theme: gold mud on both sheets. By night it is painted as the candle would show it close by; the light picture (paintLight) then takes from it. */
 export const BACKDROP_PALETTE = {
   day: {
     fill: '#d9b46a', fillDeep: '#b88c45', edge: '#8e6a2e', alpha: .58,
@@ -198,8 +202,8 @@ export const BACKDROP_PALETTE = {
     shoji: 'rgba(255,247,226,', shojiAlpha: .12,
   },
   night: {
-    fill: '#b9c4c8', fillDeep: '#8e9aa0', edge: '#d8e0e2', alpha: .3,
-    poolLight: 'rgba(236,242,244,.3)', poolDark: 'rgba(40,48,54,.3)', dust: 'rgba(214,220,222,', dustAlpha: .4,
+    fill: '#e3bd72', fillDeep: '#c2954c', edge: '#f3dca4', alpha: .5,
+    poolLight: 'rgba(255,238,190,.4)', poolDark: 'rgba(96,66,26,.3)', dust: 'rgba(255,226,160,', dustAlpha: .5,
     motifInk: '#c9d3d6', motif: .13,
     shoji: 'rgba(196,212,232,', shojiAlpha: .075,
   },
@@ -218,6 +222,9 @@ export function mountBackdrop(host, options) {
   host.prepend(layer);
   const paper = doc.createElement('canvas');
   layer.append(paper);
+  // By night: what the candle and the moon leave of the sheet and its mist (paintLight), multiplied over them.
+  const light = doc.createElement('canvas');
+  light.className = 'light';
   let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [];
   // Load the same two CSS images as the reader. Decoding never holds up the cabinet,
   // and touching the sheet alone must not restart a band's flight.
@@ -266,7 +273,7 @@ export function mountBackdrop(host, options) {
     const [fibre, foil] = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), m => imageFor(m[1])).reverse();
     paintPaper(ctx, width, height, keep, style, fibre, foil);
     paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
-    paintRoom(ctx, width, height, p);
+    if (!night) paintRoom(ctx, width, height, p);
   }
   function draw() {
     if (!size) return;
@@ -288,6 +295,7 @@ export function mountBackdrop(host, options) {
       layer.append(canvas);
       sprites.push({canvas, band, animation: null});
     }
+    if (night) { paintLight(light, width, height, p); layer.append(light); } else light.remove();
     addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
@@ -355,8 +363,9 @@ export function mountBackdrop(host, options) {
       ctx.drawImage(paper, 0, 0, width, height);
       const scale = width / size.width;
       for (const s of sprites.filter(s => s.band)) ctx.drawImage(s.canvas, s.canvas.offsetLeft * scale, s.canvas.offsetTop * scale, s.canvas.width / size.dpr * scale, s.canvas.height / size.dpr * scale);
+      if (night) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(light, 0, 0, width, height); ctx.restore(); }
     },
-    destroy() { clearSprites(); paper.width = paper.height = 0; layer.remove(); images.clear(); size = null; },
+    destroy() { clearSprites(); paper.width = paper.height = light.width = light.height = 0; layer.remove(); images.clear(); size = null; },
   };
 }
 
@@ -387,16 +396,46 @@ function paintPaper(ctx, width, height, keep, style, fibre, foil) {
   }
 }
 
+/** Pixels of the night's light picture a CSS pixel: light on paper has no detail finer. */
+const LIGHT_SCALE = 1 / 4;
+/**
+ * The night's light on the sheet: the candle of plate/room.js where the cabinet's camera sees the paper, over the moon's share, and the moon
+ * through the shoji. It is the same light, in the same shares, as the one the cabinet's shadow is taken out of (plate/ground-shadow.js).
+ */
+function paintLight(canvas, width, height, p) {
+  const w = canvas.width = Math.max(1, Math.round(width * LIGHT_SCALE)), h = canvas.height = Math.max(1, Math.round(height * LIGHT_SCALE));
+  const ctx = canvas.getContext('2d');
+  if (!ctx?.createImageData) return;
+  const {at, color} = ROOM.candle, sky = ROOM.shadow.night.sky, moon = ROOM.amb.night.map(v => v / Math.max(...ROOM.amb.night));
+  const unit = 2 * baseHalf(width / height).halfW / w; // plate units a pixel
+  const view = normalize(subtract(TARGET, EYE)), right = normalize(cross(view, [0, 1, 0])), up = cross(right, view);
+  const rise = at[1] - PAPER_Y, middle = Math.hypot(at[0], rise, at[2]), pixels = ctx.createImageData(w, h);
+  const lit = []; // the candle's light, 1 under the box's middle
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = (x + .5 - w / 2) * unit, b = (h / 2 - y - .5) * unit;
+    const eye = TARGET.map((v, i) => v + right[i] * a + up[i] * b), run = (PAPER_Y - eye[1]) / view[1];
+    lit.push((middle / Math.hypot(at[0] - eye[0] - view[0] * run, rise, at[2] - eye[2] - view[2] * run)) ** 3);
+  }
+  const most = lit.reduce((a, b) => Math.max(a, b)); // the corner by the candle: the paper at its brightest
+  for (const [i, falloff] of lit.entries()) {
+    for (let c = 0; c < 3; c++) pixels.data[i * 4 + c] = 255 * Math.min(1, (sky * moon[c] + (1 - sky) * color[c] * falloff) / ((1 - sky) * most)) ** .4545;
+    pixels.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  ctx.setTransform(LIGHT_SCALE, 0, 0, LIGHT_SCALE, 0, 0); ctx.globalCompositeOperation = 'lighter';
+  paintRoom(ctx, width, height, p, LIGHT_SCALE);
+}
+
 /**
  * The room the cabinet sits in, as light only: panes of a shoji fallen slantwise across the sheet from the upper left, far
  * weaker than the cabinet itself. The cabinet's own shadow is its renderer's (plate/ground-shadow.js).
  */
-function paintRoom(ctx, width, height, p) {
+function paintRoom(ctx, width, height, p, scale = 1) {
   // Shoji light.
   const cell = Math.max(40, Math.min(width, height) * .12), gap = cell * .09, cols = 4, rows = 3;
   ctx.save();
   ctx.translate(width * .05, height * .12); ctx.transform(1, .16, -.46, 1, 0, 0);
-  ctx.shadowBlur = cell * .22;
+  ctx.shadowBlur = cell * .22 * scale; // a blur does not follow the context's transform
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const a = p.shojiAlpha * (1 - r / rows * .55) * (1 - c / cols * .6);
     ctx.fillStyle = ctx.shadowColor = `${p.shoji}${a.toFixed(3)})`;

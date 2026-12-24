@@ -85,14 +85,15 @@
   --washi-stage-strength:.11;
   --washi-stock:#101820;
   --washi-cover:#080e16;
-  --washi-centre:#2a2e2e;
-  --washi-edge:#0b1115;
+  /* The stage's sheet by night as the candle would show it close by; how much of it is seen is the light's (toji/backdrop.js paintLight). */
+  --washi-centre:#7d7466;
+  --washi-edge:#7d7466;
 }
 :root[data-ryoshi][data-theme="dark"], :root[data-ryoshi] :is(.kyoto-app[data-theme="dark"],.bunko.night,.backdrop[data-theme="night"]) {
   --washi-stock:#091132;
   --washi-cover:#060b26;
-  --washi-centre:#13204a;
-  --washi-edge:#080d25;
+  --washi-centre:#3f56a8;
+  --washi-edge:#3f56a8;
 }
 :root, .kyoto-app, .bunko {
   --washi-gold:color-mix(in srgb,var(--hira-gold) 68%,var(--entry-ink));

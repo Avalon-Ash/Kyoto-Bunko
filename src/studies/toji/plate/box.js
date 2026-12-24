@@ -17,6 +17,9 @@ export const BOX_WALLS = Object.freeze({
   body: Object.freeze({halfW: 365, halfH: 235, top: -37.5, foot: -94}),
 });
 
+/** The paper the box stands on lies just under its foot. */
+export const PAPER_Y = BOX_WALLS.body.foot - .5;
+
 /** Where each cord leaves its ring: on the two sides of the body that face the viewer. `out` points away from the wall. */
 export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -72, -30], out: [1, 0]}];
 

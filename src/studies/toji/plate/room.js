@@ -8,9 +8,19 @@
 export const ROOM = {
   /** Toward the window (the key light), in plate space; not normalised (normalize() it, as three-renderer.js does). */
   keyDir: [-.5, .78, .22],
-  /** The window's light and the sky's, as the lid's shader mixes them by uNight. */
-  key: {day: [1, .95, .86], night: [.64, .72, .90]},
-  amb: {day: [1, .96, .90], night: [.50, .60, .84]},
+  /** The window's light and the sky's, as the lid's shader mixes them by uNight: daylight, or the moon through the same paper. */
+  key: {day: [1, .95, .86], night: [.21, .26, .36]},
+  amb: {day: [1, .96, .90], night: [.17, .22, .34]},
+  /**
+   * By night the light that shapes things is one wax candle, off the page at the far left and higher than the lid. It stands across the lid
+   * from the viewer, near where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the near side
+   * a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
+   * at: its flame, plate units from the middle of the lid's top. color: linear, its brightest channel 1. lid, pieces: how bright it is at the
+   * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
+   * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
+   * moves and its strength hardly: gold glints as the angle turns, and nothing pulses).
+   */
+  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 7.5, flame: 26, waver: 13},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -27,24 +37,32 @@ export const ROOM = {
    * (docs/plans/2026-11-28-room.md Q2, the user's answer of 2026-11-27).
    */
   direct: {
-    ambient: {day: {color: '#fff4e0', intensity: .55}, night: {color: '#7f96d6', intensity: .5}},
-    key: {day: {color: '#fff0d6', intensity: 3.4}, night: {color: '#c4c8e2', intensity: 3.1}},
+    ambient: {day: {color: '#fff4e0', intensity: .55}, night: {color: '#7f96d6', intensity: .22}},
+    key: {day: {color: '#fff0d6', intensity: 3.4}}, // by night: candle
   },
   /**
    * The visitor's lamp, over the point the hand is at. `height`: above the lid. It is a lantern with a size, not a point: its light falls
    * off as 1 / (1 + d² / spread), on the lid (mSetLight) and on the pieces (room-env.js patchRoomTint) alike, so a roof standing up into it
    * does not burn out. `glow`: what three.js shines on a piece right at it, in the units of direct.key: by day under the key's, or polished
    * gold passes the tone curve's shoulder and pales. rest: the share of it that stays when the hand is away.
+   * front: where it hangs for the pieces, in heights toward the viewer from over the point. The lid takes it from across (-1), where it mirrors it
+   * at the hand; by night the candle is across the lid too, and a piece that stands up would show the viewer its dark side.
    */
-  lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3},
+  lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3, front: {day: -1, night: 1.6}},
   /**
-   * The box's shadow on the paper (ground-shadow.js), from the window at keyDir. sky: the share of the paper's light that comes from all
-   * round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
+   * The box's shadow on the paper (ground-shadow.js), from the window at keyDir or from the candle. sky: the share of the paper's light that
+   * comes from all round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
    */
-  shadow: {day: {sky: .45, soft: .2}, night: {sky: .45, soft: .2}},
+  shadow: {day: {sky: .45, soft: .2}, night: {sky: .16}},
   /** What the box stands on, for the light it throws back up the walls (scripts/bake-light.py): the page's paper by day, linear reflectance. */
   shelf: [.55, .48, .36],
+  /** By night the paper is a dark one: the share of what the day's paper throws back that it does. */
+  shelfNight: .35,
 };
+
+/** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
+export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]
+  .map(([lean, flutter, phase]) => .7 * Math.sin(t / lean + phase) + .3 * Math.sin(t / flutter + 2 * phase));
 
 /** 'day' or 'night': the key of every {day, night} pair above. */
 export const roomTime = night => night ? 'night' : 'day';
