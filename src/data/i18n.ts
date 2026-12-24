@@ -117,6 +117,17 @@ export const UI_DICT: Record<string, I18nText> = {
   saved_open_route: { zh: "開路線（Google Maps）", ja: "ルートを開く（Google Maps）" },
   saved_route_min: { zh: "至少收藏 {min} 處即可開啟多站路線。", ja: "{min} 件以上保存すると複数地点のルートを開けます。" },
   saved_route_truncated: { zh: "Google 地圖一次最多 {max} 站，這次只帶入前 {max} 站（共 {total} 處）。", ja: "Google マップの経路は最大 {max} 地点までです。先頭 {max} 件を開きます（全 {total} 件）。" },
+  saved_day: { zh: "第{n}天", ja: "{n}日目" },
+  saved_add_day: { zh: "加{day}", ja: "{day}を追加" },
+  saved_remove_day: { zh: "移除分隔", ja: "区切りを外す" },
+  saved_remove_day_aria: { zh: "移除「{day}」的分隔，併回{prev}", ja: "{day}の区切りを外して{prev}にまとめる" },
+  saved_day_up_aria: { zh: "{day}的分隔上移：前一天的最後一站併入{day}", ja: "{day}の区切りを上へ：前日の最後の一件を{day}に移す" },
+  saved_day_down_aria: { zh: "{day}的分隔下移：{day}的第一站併到前一天", ja: "{day}の区切りを下へ：{day}の最初の一件を前日に移す" },
+  saved_day_route_aria: { zh: "{day}：開路線（Google Maps）", ja: "{day}：ルートを開く（Google Maps）" },
+  saved_day_route_min: { zh: "這一天滿 {min} 處才能開路線。", ja: "この日は {min} 件以上でルートを開けます。" },
+  saved_day_empty: { zh: "這一天還沒有地點。用上移、下移把地點排進來。", ja: "この日はまだ空です。上へ・下へで名所を移してください。" },
+  saved_move_to_day: { zh: "將「{name}」移到{day}", ja: "「{name}」を{day}へ移動" },
+  saved_moved: { zh: "「{name}」已移到{day}", ja: "「{name}」を{day}へ移動しました" },
   saved_route_mobile_note: { zh: "手機瀏覽器（未裝 Google 地圖 App）最多只帶 {n} 站。", ja: "スマホのブラウザ（Google マップアプリなし）では {n} 地点までです。" },
 };
 

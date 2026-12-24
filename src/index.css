@@ -33,6 +33,9 @@
 .map-landmark svg { flex-shrink: 0; height: 24px; width: 24px; fill: currentColor; filter: drop-shadow(0 1px 1px #fff9); }
 .map-landmark.is-small svg { height: 12px; width: 12px; }
 .map-landmark.is-selected svg { border-radius: 50%; background: var(--hira-gold); fill: var(--entry-paper); }
+/* Type icons are line art (makie-icons.ts, shared with the filter row): a heavier line here, to stand beside the solid pagoda on map tiles. */
+.map-landmark.is-line svg { fill: none; stroke-width: 2.6; }
+.map-landmark.is-line.is-selected svg { color: var(--entry-paper); }
 /* Names sit against the 24px icon inside its 44px box, on the side map-labels.ts found free. */
 .map-landmark span { position: absolute; white-space: nowrap; font: 700 14px/20px var(--font-serif); text-shadow: 1px 1px #f9efdb, -1px -1px #f9efdb, 1px -1px #f9efdb, -1px 1px #f9efdb; }
 /* From the middle: the touch box is not always the same size. 14px = half the 24px icon plus a 2px gap. */

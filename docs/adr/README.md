@@ -107,7 +107,7 @@
 - [0035 盤上的造形取自生成圖的高度與法線，材質與動作仍由盤面決定](0035-plate-forms-from-generated-relief-maps.md)：站著的東西都是 `reliefs.js` 的浮雕件，由 `build-reliefs.py` 烘成每區一張圖集；材質只讀 `mat.js`，山與霞是貼平的粉（取代 0031）。
 - [0036 從盒裡飛出的卷用盒子自己畫的那一支](0036-the-roll-leaves-the-box-in-its-own-picture.md)：開卷時剪下文箱畫面裡的中卷，由 `unroll.ts` 轉平、放大、讓給尾軸；修訂 0033 的紙帶與夜間象牙色紙層。
 - [0037 地圖群聚排不下時在螢幕空間合併，標記不離錨點超過一個印高](0037-crowded-map-clusters-merge-in-screen-space.md)：`placeMapLabels` 只在 `MAP_FULL_MAX_SHIFT` 內避讓，排不下的群聚由 `map-merge.ts` 合併成合計印（位置是螢幕重心，不是座標），點了放大拆開；地標讓位（補充 0004）。
-- [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）。
+- [0038 收藏存在本機、卷範圍新增收藏、路線網址共用查詢規則](0038-saved-itinerary-local-scope-and-route-url.md)：收藏僅存本機 ID 與順序（`saved-spots.ts`），`SpotScope` 新增 `saved` 重用 `DetailView`，多站路線（`google-maps.ts`）與 `buildGoogleMapsUrl` 共用查詢規則並明示站數上限（補充 0005、0032）（部分由 0048 修訂）。
 - [0039 核心資料檔由檢查把關，鍵值異動才問使用者](0039-core-data-files-guarded-by-checks.md)：六個核心資料檔可以改，但嚴格驗證、lint、測試要過；新增、刪除、改名鍵值或型別欄位仍要問（取代 0003）。
 - [0040 盤面隨京都的季節變，物件本身不變](0040-a-ward-may-have-a-relief-atlas-per-season.md)：樹種、位置、枝幹與幹的材質四季不變；每季改什麼在 `reliefs/<季>.js`，只下載當季；雪由 `build-reliefs.py` 從形算出（修訂 0035 的「一區一張」）。
 - [0041 季節可以在畫面上切換，不必重新載入](0041-the-visitor-may-change-the-season.md)：換季走 `renderer.js` 的 `prepare`，新盤在背後建好、圖到齊才換，後選的蓋過先選的，載不到就留在原來那一季；快取只有手上這一季（修訂 0040 的「建 renderer 前寫一次」）。
@@ -115,4 +115,8 @@
 - [0043 開一卷是一筆瀏覽紀錄，網址寫出目前的區或卷](0043-a-volume-is-one-history-entry.md)：網址參數只由 `page-address.ts` 讀寫、紀錄只由 `useKyotoEngine` 同步；開卷新增一筆，「歸、」就是上一頁（補充 0032、0033）。
 - [0044 地標圖示不移動，分區印是一行的題簽、畫在區界內](0044-landmarks-stay-put-seals-are-one-line.md)：地標釘在實際座標（只改大小、名稱方位或不畫）且可點，印一行並盡量留在區內，OSM 署名在左上（修訂 0037 的地標讓位）。
 - [0045 高蒔繪的造形照工序分層，原圖的線烘進圖集](0045-raised-pieces-are-built-in-layers.md)：圖集第一層的 B 通道是線（亮的是付描、暗的是描割），層只在 `three-pack.js` 的 `STACK`，哪種做法寫在 `mat.js` 的 `stack` 欄；琥珀色漆膜只給肉合研出。
-- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。
+- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。（後果最後一條由 0050 補充）
+- [0047 各區靜態入口頁由資料在建置時產生](0047-ward-entry-pages-built-from-data.md)：`<站根>/<區代稱>/` 與 `ja/` 版、sitemap 與首頁 noscript 連結由 `scripts/lib/entry-pages.ts` 產生，不跑 app 程式；站網址只定義在那裡，app 的網址規則（0043）不變。
+- [0048 栞可以分天：分天只另存切點，版本號不變](0048-saved-itinerary-days.md)：版本 1 的 `ids` 之外另存 `dayStarts`，舊版仍讀得到整份清單；編輯是 `saved-spots.ts` 的純函式，每天一條路線（修訂 0038 的儲存格式）。
+- [0049 地標分兩層，後一層只填空位](0049-new-landmarks-only-fill-free-room.md)：寺社塔形、其他用類別圖示；寺社、世遺、國寶、「地標」和分區印一起排，其餘只填剩下的空位（修訂 0044 的相撞順序與圖示）。
+- [0050 烘光用的材質由網站自己的著色器交出來，盒身的光也烘](0050-baked-light-takes-materials-from-the-site.md)：光追的反射率只從開發模式 `?ground` 取，不在 Python 重畫；光圖版面在 `room.js` 的 `BAKED_LIGHT`、手燈落差在 `ROOM.lamp`；盒身的光存成佔蓋面受光的比例（補充 0046）。

@@ -2,7 +2,8 @@
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-export const DEV_ORIGIN = 'http://127.0.0.1:3000';
+// DEV_ORIGIN in the environment: a worktree's own dev server, so parallel lines do not share port 3000.
+export const DEV_ORIGIN = process.env.DEV_ORIGIN || 'http://127.0.0.1:3000';
 export const DEV_HOME_URL = `${DEV_ORIGIN}/`;
 export const DEV_STUDY_URL = `${DEV_ORIGIN}/toji-study/index.html`;
 

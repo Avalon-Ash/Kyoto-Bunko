@@ -63,9 +63,13 @@ interface SpotCardProps {
   saved?: boolean;
   /** Toggles this spot in the saved itinerary. */
   onToggleSave?: (spotId: string) => void;
-  /** 0-based itinerary position when displayed in the unfiltered saved volume. */
+  /** 0-based position within its day, when displayed in the unfiltered saved volume. */
   orderIndex?: number;
-  orderTotal?: number;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  /** The day a step up or down would put it in, when it stands at the edge of its own. */
+  upDay?: string;
+  downDay?: string;
   onMove?: (spotId: string, delta: -1 | 1) => void;
 }
 
@@ -155,7 +159,7 @@ function useCardFx() {
 }
 
 export const SpotCard = React.memo(function SpotCard({
-  spot, lang, t, activeTag, scopeTag, volumeWard, showArea = true, onOpenTag, saved = false, onToggleSave, orderIndex, orderTotal, onMove,
+  spot, lang, t, activeTag, scopeTag, volumeWard, showArea = true, onOpenTag, saved = false, onToggleSave, orderIndex, canMoveUp = false, canMoveDown = false, upDay, downDay, onMove,
 }: SpotCardProps) {
   const location = getSpotLocation(spot);
   const area = location.isNearby ? t('nearby_trip') : t(spot.areaId, AREA_NAMES);
@@ -164,7 +168,9 @@ export const SpotCard = React.memo(function SpotCard({
     ? spot.tagIds.map(id => ({ id, label: TAG_REGISTRY[id]?.label[lang] ?? id }))
     : spot.tags.split(',').filter(Boolean).map(label => ({ id: label, label: label.trim() }));
   const fx = useCardFx();
-  const hasOrder = orderIndex !== undefined && orderTotal !== undefined && onMove !== undefined;
+  const hasOrder = orderIndex !== undefined && onMove !== undefined;
+  // At the edge of its day a step lands in the neighbouring day, and the control says which.
+  const moveLabel = (day: string | undefined, key: string) => t(day ? 'saved_move_to_day' : key).replace('{name}', spot.name).replace('{day}', day ?? '');
   const inVolumeWard = !location.isNearby && spot.wardId === volumeWard;
   const place = [showArea && area, !inVolumeWard && ward].filter(Boolean).join(' · ');
   const mapLabel = t('btn_map_spot').replace('{name}', spot.name);
@@ -202,12 +208,12 @@ export const SpotCard = React.memo(function SpotCard({
     </div>
     {hasOrder && (
       <div className="spot-order-controls">
-        <button type="button" className="ui-button spot-move-button" data-move="up" disabled={orderIndex === 0}
-          aria-label={t('saved_move_up_spot').replace('{name}', spot.name)} onClick={() => onMove(spot.id, -1)}>
+        <button type="button" className="ui-button spot-move-button" data-move="up" disabled={!canMoveUp}
+          aria-label={moveLabel(upDay, 'saved_move_up_spot')} onClick={() => onMove(spot.id, -1)}>
           <ArrowUp size={15} aria-hidden="true" /><span>{t('saved_move_up')}</span>
         </button>
-        <button type="button" className="ui-button spot-move-button" data-move="down" disabled={orderIndex === orderTotal - 1}
-          aria-label={t('saved_move_down_spot').replace('{name}', spot.name)} onClick={() => onMove(spot.id, 1)}>
+        <button type="button" className="ui-button spot-move-button" data-move="down" disabled={!canMoveDown}
+          aria-label={moveLabel(downDay, 'saved_move_down_spot')} onClick={() => onMove(spot.id, 1)}>
           <ArrowDown size={15} aria-hidden="true" /><span>{t('saved_move_down')}</span>
         </button>
       </div>

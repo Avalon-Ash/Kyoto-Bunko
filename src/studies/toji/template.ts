@@ -12,5 +12,5 @@ export const BUNKO_STAGE = `<div class="stage" id="stage">
       <div class="era-scale"><span id="era-new" aria-hidden="true"></span><input id="era-range" class="era-range" type="range" min="0" step="1"><span id="era-old" aria-hidden="true"></span></div>
       <div class="era-mode" id="era-mode" role="group"><button id="era-auto" type="button" aria-pressed="true"></button><button id="era-custom" type="button" aria-pressed="false"></button></div>
     </div>
-    <button id="zoom-reset" class="zoom-reset" type="button" hidden><span aria-hidden="true">⤡</span></button>
+    <button id="zoom-reset" class="zoom-reset" type="button" hidden><span aria-hidden="true">⤡</span><span id="zoom-reset-label"></span></button>
   </div>`;

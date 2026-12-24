@@ -37,7 +37,8 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
  * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
- * onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
+ * controls?: ()=>Iterable<Element>, onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
+ * controls: the page's own controls standing over the stage beside the ward caption; the mist keeps clear of them (backdrop.js).
  * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
  * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
  */
@@ -189,7 +190,20 @@ function syncTrack(offset=0){
   if(next)cue('armed');
 }
 function syncNight(){root.classList.toggle('night',night);}
-function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h));}
+function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h),readOverMist());}
+/**
+ * Where the stage's words and controls stand at full view: the caption with the page's controls beside it as one box (its own width
+ * changes with ward and language, theirs does not), and the era panel. The close-up moves both, so it is lifted while they are measured.
+ */
+function readOverMist(){
+  const {zoomed}=canvas.dataset,origin=$('stage').getBoundingClientRect();canvas.dataset.zoomed='false';
+  const boxes=[[root.querySelector('.stage-caption'),...options.controls?.()??[]],[eraPanel]].map(group=>{
+    const rects=group.map(element=>element.getBoundingClientRect()).filter(rect=>rect.width);
+    return {left:Math.min(...rects.map(r=>r.left))-origin.left,right:Math.max(...rects.map(r=>r.right))-origin.left,top:Math.min(...rects.map(r=>r.top))-origin.top,bottom:Math.max(...rects.map(r=>r.bottom))-origin.top};
+  }).filter(box=>box.right>box.left);
+  if(zoomed===undefined)delete canvas.dataset.zoomed;else canvas.dataset.zoomed=zoomed;
+  return boxes;
+}
 /** @returns {BunkoState} */
 const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.matches,flat,failed,demo:Boolean(demoStart),ground,bookState,cabinet,season:seasonChoice,seasonStatus});
 const notify=()=>{if(!destroyed)options.onState?.(snapshot());};
@@ -312,7 +326,7 @@ async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(do
 function syncLanguage(){
   root.lang=language==='zh'?'zh-Hant':'ja';
   $('loading').textContent=translate(failed?'bunko_failed':'bunko_loading',language);
-  const reset=translate('bunko_zoom_reset',language);$('zoom-reset').setAttribute('aria-label',reset);$('zoom-reset').title=reset;
+  $('zoom-reset-label').textContent=translate('bunko_zoom_reset',language);
   syncEra();syncCabinet();notify();
 }
 /** A volume is unrolling over the page that holds the box (ADR 0033 keeps that page mounted and inert underneath). */
