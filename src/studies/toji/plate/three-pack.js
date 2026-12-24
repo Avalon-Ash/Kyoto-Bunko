@@ -790,7 +790,7 @@ struct MChip{float vis,shape,hx,area;vec3 hue,gl,light;}; // area: the share of 
 // Depth: M_CHIP_SINK is the film's thickness between the shallowest and the deepest chip of one layer (COAT.sunk's amber).
 const float M_CHIP_TILT=.5, M_CHIP_LOBE=16., M_CHIP_FLOOR=.14, M_CHIP_SINK=2.2, M_LAYER_SINK=1.6, M_CHIP_TONE=.95;
 // Form (docs/plans/2026-12-19-nashiji-grain.md): nashiji powder is filings beaten flat, so no two are alike. Half-length M_CHIP_LO to
-// M_CHIP_HI of a cell (past .41 a corner would leave its cell); M_SLIVER of them are narrow; the outline is torn by M_CHIP_TEAR.
+// M_CHIP_HI of a cell; M_SLIVER of them are narrow; the outline is torn by M_CHIP_TEAR.
 // A chip is thin: it curls along its length by up to M_CHIP_CURL/2 and M_CRUMPLED of them are creased by M_CHIP_CREASE, so one chip has a
 // bright side and a dark one. It lies aslant, one end deeper than the other: M_CHIP_SLANT is the film its slope crosses in one unit.
 const float M_CHIP_LO=.26, M_CHIP_HI=.42, M_SLIVER=.16, M_CHIP_TEAR=.13, M_CHIP_CURL=.6, M_CRUMPLED=.4, M_CHIP_CREASE=.22, M_CHIP_SLANT=5.;
@@ -815,28 +815,36 @@ const float M_CHIP_WARP=1.1;
 MChip mChipA,mChipB,mChipC; // mNashiji's three layers of chips
 float mMura;                // mNashiji's broad unevenness
 vec3 mMetA,mMetB,mMetC;     // mMetal's diffuse, room and specular terms
-// One layer of chips: one in each cell, a torn piece of five random sides at its own angle, inside its cell. hl, hw are its half-length
-// and half-width as a share of the cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose
-// cells are turned and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
+// One layer of chips: one in each cell, a torn piece of five random sides at its own angle, its middle anywhere in the cell: only when it
+// is as likely in every part of the cell do the cells stop showing as a weave from afar (docs/plans/2026-12-25-paper-and-light.md). So
+// chips lie over one another, and M_CHIP_SPACING sets the cells closer by the gold that hides. hl, hw are its half-length and half-width
+// as a share of cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose cells are turned
+// and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
+// shortcut: four cells are searched, so a corner more than half a cell from its chip's middle can be cut short; search nine if chips grow past M_CHIP_HI.
+const float M_CHIP_SPACING=.97;
 MChip mChipAt(vec2 w,mat2 turn,float shift,float cell){
-  vec2 p=turn*w+shift;
+  vec2 p=(turn*w+shift)/(cell*M_CHIP_SPACING),near=floor(p-.5);
   MChip k;
   float gl=min(M_GRAIN_R/cell,M_CHIP_HI);
   k.area=mix(M_CHIP_AREA,2.86*gl*gl,M_GRAIN_SHARE); // 2.86: a grain .91 as wide as long
   k.vis=smoothstep(1.3,3.2,cell/max(uPx,.05));
-  vec2 g=p/cell,id=floor(g),r=mHash2(id),a=mHash2(id+3.7),b=mHash2(id+9.1),o1=mHash2(id+31.1),o2=mHash2(id+41.3),h=mHash2(id+7.31),f=mHash2(id+17.9);
-  float hl=mix(M_CHIP_LO,M_CHIP_HI,a.x),hw=hl*(f.x<M_SLIVER?mix(.24,.42,a.y):mix(.58,1.,a.y));
-  bool grain=o2.y<M_GRAIN_SHARE;
-  if(grain){hl=min(M_GRAIN_R*mix(.75,1.2,a.x)/cell,M_CHIP_HI);hw=hl*mix(.82,1.,a.y);}
-  vec2 d=fract(g)-.5-(r-.5)*max(1.-2.48*hl,0.);
-  float ang=b.x*6.283,ca=cos(ang),sa=sin(ang);
-  vec2 q=vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)/vec2(hl,hw),e=q+M_CHIP_TEAR*sin(q.yx*vec2(5.1,6.7)+h*6.283);
-  float dist=max(max(max(dot(e,M_PN[0])-(.72+.28*b.y),dot(e,M_PN[1])-(.72+.28*o1.x)),max(dot(e,M_PN[2])-(.72+.28*o1.y),dot(e,M_PN[3])-(.72+.28*o2.x))),dot(e,M_PN[4])-(.72+.28*o2.y));
-  if(grain)dist=length(q)-1.;
-  float aa=max(uPx,.05)*.75/(cell*hw);
-  k.shape=1.-smoothstep(-aa,aa,dist);
+  vec2 id=near,d=vec2(0.),q=vec2(0.),turned=vec2(1.,0.),h=vec2(1.);
+  float top=-1.;k.shape=0.;
+  for(int i=0;i<4;i++){
+    vec2 c=near+vec2(float(i&1),float(i>>1)),a=mHash2(c+3.7),b=mHash2(c+9.1),o1=mHash2(c+31.1),o2=mHash2(c+41.3),t=mHash2(c+7.31);
+    bool ground=o2.y<M_GRAIN_SHARE;
+    float hl=ground?min(M_GRAIN_R*mix(.75,1.2,a.x)/cell,M_CHIP_HI):mix(M_CHIP_LO,M_CHIP_HI,a.x);
+    float hw=hl*(ground?mix(.82,1.,a.y):mHash2(c+17.9).x<M_SLIVER?mix(.24,.42,a.y):mix(.58,1.,a.y));
+    vec2 o=(p-c-mHash2(c+53.8))*M_CHIP_SPACING,cs=vec2(cos(b.x*6.283),sin(b.x*6.283));
+    vec2 u=vec2(cs.x*o.x-cs.y*o.y,cs.y*o.x+cs.x*o.y)/vec2(hl,hw),e=u+M_CHIP_TEAR*sin(u.yx*vec2(5.1,6.7)+t*6.283);
+    float dist=ground?length(u)-1.:max(max(max(dot(e,M_PN[0])-(.72+.28*b.y),dot(e,M_PN[1])-(.72+.28*o1.x)),max(dot(e,M_PN[2])-(.72+.28*o1.y),dot(e,M_PN[3])-(.72+.28*o2.x))),dot(e,M_PN[4])-(.72+.28*o2.y));
+    float aa=max(uPx,.05)*.75/(cell*hw),shape=1.-smoothstep(-aa,aa,dist),over=shape>.5?2.-t.x:shape; // of the chips on this pixel the one present most often (hx) lies on top
+    if(over>top){top=over;id=c;d=o;q=u;turned=cs;h=t;k.shape=shape;}
+  }
   k.hx=h.x;
-  float hh=h.y;
+  vec2 r=mHash2(id),o1=mHash2(id+31.1),o2=mHash2(id+41.3),f=mHash2(id+17.9);
+  float ca=turned.x,sa=turned.y,hh=h.y;
+  bool grain=o2.y<M_GRAIN_SHARE;
   vec2 lie=(r-.5)*M_CHIP_TILT,bend=vec2(ca,-sa)*q.x*(f.y-.5)*M_CHIP_CURL+step(o1.x,M_CRUMPLED)*M_CHIP_CREASE*sin(q*vec2(4.3,3.7)+o2*6.283);
   if(grain)bend=vec2(ca*q.x+sa*q.y,ca*q.y-sa*q.x)*M_GRAIN_DOME-lie;
   vec3 film=exp(-M_CHIP_FILM*max(M_CHIP_SINK*(fract(hh*37.3)-.5)+M_CHIP_SLANT*dot(lie,d*cell),-.5*M_CHIP_SINK)); // no end rises above the shallowest chip
@@ -887,7 +895,7 @@ vec3 mMetal(vec3 f0,float rise){
 void mSetLightAt(vec3 n,vec3 worldPos,vec2 p){
   mSetLight(n,worldPos);
   mFaceK=mFaceMean(mHk);mFaceP=mFaceMean(mHp);
-  // The chips' lay is warped a little so the cells they sit in never read as a lattice.
+  // The chips' lay is warped a little: it draws some out and presses others together.
   vec2 w=p+(vec2(mVnoise(p*.37+3.1),mVnoise(p*.37+11.7))-.5)*M_CHIP_WARP;
   mChipA=mChipAt(w,M_R1,0.,M_CELL_A);mChipB=mChipAt(w,M_R2,13.7,M_CELL_B);mChipC=mChipAt(w,M_R3,41.3,M_CELL_C);
   mMura=mVnoise(p*.011+3.);
