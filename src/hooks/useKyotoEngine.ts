@@ -12,7 +12,7 @@
  * - mode          : 首頁分頁（`NavMode`，集合只定義在 src/lib/nav-modes.ts）；開卷時不變，歸來時回到同一頁
  * - scope         : 開著的卷（`SpotScope`：一個區、全京都的一個標籤，或本機收藏「栞」；null 表示在首頁）。ADR 0032、0038
  * - origin        : 從卷內開啟另一卷（如區卷／栞點卡片標籤，或從卷內開栞）時，記下來源卷與篩選，「歸、」回到它
- * - savedIds      : 本機收藏的景點 ID 順序（讀寫委派給 src/lib/saved-spots.ts，ADR 0038）
+ * - savedDays     : 本機收藏的景點 ID，依天分組（savedIds 是攤平後的順序；讀寫委派給 src/lib/saved-spots.ts，ADR 0038、0048）
  * - activeWard    : 栞裡的行政區 Tab（null 表示全部）；收藏不到兩區時不生效。只記在瀏覽紀錄，不寫進網址
  * - activeType    : 卷裡的類型 Tab（ALL_TYPES 或具體 typeId）
  * - activeTag     : 卷裡的標籤 Tab（null 表示未篩選）；只管篩選，不決定範圍
@@ -51,7 +51,7 @@ import { loadSpotsByWard, loadAllSchemasSync, getTagCounts, getWardStats } from 
 import { isWardKey } from '../lib/ward-keys';
 import { DEFAULT_NAV_MODE, type NavMode } from '../lib/nav-modes';
 import { ALL_TYPES, countTypes, countWards, filterSpots, inScope, orderSavedSpots, scopeKey, tagsInScope, wardsToLoad, type SpotScope } from '../lib/spot-scope';
-import { loadSavedSpots, moveSavedSpot, saveSavedSpots, toggleSavedSpot } from '../lib/saved-spots';
+import { loadSavedSpots, saveSavedSpots, toggleSavedSpot, type SavedDays } from '../lib/saved-spots';
 import { translate } from '../data/i18n';
 import { TYPES } from '../data/types';
 import { readAddress, writeAddress, type Volume } from '../lib/page-address';
@@ -111,7 +111,8 @@ export function useKyotoEngine() {
   // null: the season Kyoto is in today (docs/adr/0041).
   const [season, setSeason] = useState(start.address.season);
   const [loaded, setLoaded] = useState<Loaded>({ lang, wards: [], spots: [] });
-  const [savedIds, setSavedIds] = useState<string[]>(() => loadSavedSpots(VALID_SPOT_IDS));
+  const [savedDays, setSavedDays] = useState<SavedDays>(() => loadSavedSpots(VALID_SPOT_IDS));
+  const savedIds = useMemo(() => savedDays.flat(), [savedDays]);
   // The place the reader last opened from the home page, so returning to it can put focus back.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(start.place.focus);
   // The card chip to focus when a volume comes back from a tag volume.
@@ -164,22 +165,15 @@ export function useKyotoEngine() {
     setMode(newMode);
   };
 
-  const toggleSaved = useCallback((spotId: string) => {
-    setSavedIds(prev => {
-      const next = toggleSavedSpot(prev, spotId, VALID_SPOT_IDS);
-      saveSavedSpots(next);
+  /** Every change to 栞: one of the edits in saved-spots.ts, which hands back the same days when it changes nothing. */
+  const editSaved = useCallback((edit: (days: SavedDays) => SavedDays) => {
+    setSavedDays(prev => {
+      const next = edit(prev);
+      if (next !== prev) saveSavedSpots(next);
       return next;
     });
   }, []);
-
-  const moveSaved = useCallback((spotId: string, delta: -1 | 1) => {
-    setSavedIds(prev => {
-      const next = moveSavedSpot(prev, spotId, delta);
-      if (next.every((id, idx) => id === prev[idx])) return prev;
-      saveSavedSpots(next);
-      return next;
-    });
-  }, []);
+  const toggleSaved = useCallback((spotId: string) => editSaved(days => toggleSavedSpot(days, spotId, VALID_SPOT_IDS)), [editSaved]);
 
   // Only 栞 has a ward tab. A choice that no longer holds (the last place in it unsaved, or one ward left) is all wards.
   const wardCounts = useMemo(() => scope?.kind === 'saved' ? countWards(loadedSpots, scope) : [], [loadedSpots, scope]);
@@ -354,8 +348,9 @@ export function useKyotoEngine() {
     openSaved,
     goBack,
     savedIds,
+    savedDays,
     toggleSaved,
-    moveSaved,
+    editSaved,
     filteredSpots,
     typeCounts,
     activeTag,

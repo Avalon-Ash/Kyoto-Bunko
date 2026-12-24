@@ -9,10 +9,12 @@ import React, { useRef, useMemo, useState, useCallback, useSyncExternalStore } f
 
 import { loadAllSchemasSync } from '../data/spots-loader';
 import { wardHasAreas } from '../lib/spot-order';
+import { toChineseNumerals } from '../lib/numerals';
+import { addSavedDay, groupByDay, moveSavedDayStart, moveSavedSpot, removeSavedDay, type SavedDays } from '../lib/saved-spots';
 import { motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { listMotion } from '../lib/card-fx';
 import { firstBatchSize, renderCount, nextUnlocked } from '../lib/batch-render';
-import { Bookmark, ChevronLeft, List, Filter, Map, Navigation } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bookmark, ChevronLeft, List, Filter, Map, Navigation, Plus, X } from 'lucide-react';
 import { useKyotoEngine } from '../hooks/useKyotoEngine';
 import { mapStaysWhileLoading } from '../lib/map-mount';
 import { TYPES, TYPE_NAMES, WARD_NAMES, getWardStats } from '../data/index';
@@ -50,6 +52,49 @@ export function volumeTitle(
   return t('saved_title');
 }
 
+/** 「開路線」 for one stretch of 栞 (the whole list, or one day of it), with what the reader should know about it. */
+function SavedRoute({ spots, t, day }: {
+  spots: Parameters<typeof buildGoogleMapsRoute>[0];
+  t: ReturnType<typeof useKyotoEngine>['t'];
+  /** The day's name, once the list is split. */
+  day?: string;
+}) {
+  const route = buildGoogleMapsRoute(spots);
+  const label = day ? t('saved_day_route_aria').replace('{day}', day) : undefined;
+  return <div className="saved-route-bar" data-route-truncated={route ? String(route.truncated) : 'false'}
+    data-route-included={route ? route.includedCount : 0}>
+    {route ? (
+      <a className="ui-button saved-route-button" href={route.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
+        <Navigation size={16} aria-hidden="true" />
+        <span>{t('saved_open_route')}</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    ) : (
+      <button type="button" className="ui-button saved-route-button" disabled aria-label={label}>
+        <Navigation size={16} aria-hidden="true" />
+        <span>{t('saved_open_route')}</span>
+      </button>
+    )}
+    {route?.truncated && (
+      <p className="saved-route-note" role="status">
+        {t('saved_route_truncated')
+          .replaceAll('{max}', String(GOOGLE_MAPS_MAX_ROUTE_STOPS))
+          .replace('{total}', String(route.totalCount))}
+      </p>
+    )}
+    {route && route.includedCount > GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS && (
+      <p className="saved-route-note" data-route-note="mobile">
+        {t('saved_route_mobile_note').replace('{n}', String(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS))}
+      </p>
+    )}
+    {!route && spots.length === 1 && (
+      <p className="saved-route-note">
+        {t(day ? 'saved_day_route_min' : 'saved_route_min').replace('{min}', String(GOOGLE_MAPS_MIN_ROUTE_STOPS))}
+      </p>
+    )}
+  </div>;
+}
+
 function VolumeFoil({ edge }: { edge: FoilEdge }) {
   const { height, clouds } = volumeFoil[edge];
   return <svg className="volume-foil" data-edge={edge} aria-hidden="true" focusable="false" height={height}>
@@ -84,7 +129,7 @@ export const VolumePaintWarmup = () => <div inert className="volume-paint-warmup
 export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onPreferencesChange, onEntryComplete }) => {
   const {
     lang, mode = DEFAULT_NAV_MODE, scope, origin, activeType, isLoading, activeTag, setActiveTag, localTags, tagCounts,
-    t, toggleLang, goBack, openTag, openSaved, savedIds = [], toggleSaved, moveSaved,
+    t, toggleLang, goBack, openTag, openSaved, savedIds = [], savedDays = [[]], toggleSaved, editSaved,
     returnChip, chipReturned, filteredSpots, typeCounts, activeWard, wardCounts = [], chooseWard,
   } = engine;
   const volumeKey = scopeKey(scope);
@@ -142,36 +187,52 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
   const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
   const isSavedVolume = scope?.kind === 'saved';
   const savedEmpty = isSavedVolume && scope.ids.length === 0;
-  const canReorder = isSavedVolume && !activeWard && activeType === ALL_TYPES && !activeTag && Boolean(moveSaved);
-  const route = useMemo(
-    () => isSavedVolume ? buildGoogleMapsRoute(filteredSpots) : null,
-    [isSavedVolume, filteredSpots]
-  );
+  const canReorder = isSavedVolume && !activeWard && activeType === ALL_TYPES && !activeTag && Boolean(editSaved);
+  const splitDays = isSavedVolume && savedDays.length > 1;
+  const dayName = useCallback((day: number) =>
+    t('saved_day').replace('{n}', toChineseNumerals(day + 1)), [t]);
 
-  // Keep keyboard focus on the moved card's move control (or its sibling when hitting top/bottom).
-  const pendingMoveFocus = useRef<{ spotId: string; dir: 'up' | 'down' } | null>(null);
+  // Keyboard focus follows what the reader just moved, added or removed: the first of these still able to take it.
+  const pendingFocus = useRef<string[] | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  /** Tells a screen reader where a spot went when it changed days: the pressed control may read the same as before. */
+  const announceMoved = useCallback((spotId: string | undefined, day: number) => {
+    const name = filteredSpots.find(spot => spot.id === spotId)?.name;
+    setAnnouncement(name ? t('saved_moved').replace('{name}', name).replace('{day}', dayName(day)) : '');
+  }, [filteredSpots, t, dayName]);
+  const changeSaved = useCallback((edit: (days: SavedDays) => SavedDays, focus: string[]) => {
+    pendingFocus.current = focus;
+    editSaved?.(edit);
+  }, [editSaved]);
   const handleMoveSaved = useCallback((spotId: string, delta: -1 | 1) => {
-    if (!moveSaved) return;
-    pendingMoveFocus.current = { spotId, dir: delta < 0 ? 'up' : 'down' };
-    moveSaved(spotId, delta);
-  }, [moveSaved]);
+    const dirs = delta < 0 ? ['up', 'down'] : ['down', 'up'];
+    const dayOf = (days: SavedDays) => days.findIndex(day => day.includes(spotId));
+    const to = dayOf(moveSavedSpot(savedDays, spotId, delta));
+    announceMoved(to === dayOf(savedDays) ? undefined : spotId, to);
+    changeSaved(days => moveSavedSpot(days, spotId, delta), [
+      ...dirs.map(dir => `[data-spot-id="${spotId}"] button[data-move="${dir}"]`), `[data-spot-id="${spotId}"] .spot-save-button`,
+    ]);
+  }, [changeSaved, savedDays, announceMoved]);
+  const dayControl = (day: number, action: 'up' | 'down' | 'remove') => `[data-day="${day}"] [data-day-action="${action}"]`;
+  /** One step of a day's start: up takes the last spot of the day before, down hands its own first one back. */
+  const moveDayStart = (day: number, delta: -1 | 1) => {
+    announceMoved(delta < 0 ? savedDays[day - 1].at(-1) : savedDays[day][0], delta < 0 ? day : day - 1);
+    changeSaved(days => moveSavedDayStart(days, day, delta),
+      (delta < 0 ? ['up', 'down'] as const : ['down', 'up'] as const).map(action => dayControl(day, action)));
+  };
 
   React.useEffect(() => {
-    const pending = pendingMoveFocus.current;
+    const pending = pendingFocus.current;
     if (!pending) return;
-    pendingMoveFocus.current = null;
-    const card = scrollRef.current?.querySelector<HTMLElement>(`[data-spot-id="${pending.spotId}"]`);
-    if (!card) return;
-    const preferred = card.querySelector<HTMLButtonElement>(`button[data-move="${pending.dir}"]`);
-    const fallback = card.querySelector<HTMLButtonElement>(`button[data-move="${pending.dir === 'up' ? 'down' : 'up'}"]`);
-    const target = preferred && !preferred.disabled
-      ? preferred
-      : fallback && !fallback.disabled
-        ? fallback
-        : card.querySelector<HTMLButtonElement>('.spot-save-button');
-    target?.focus();
-    target?.scrollIntoView({ block: 'nearest' });
-  }, [savedIds]);
+    pendingFocus.current = null;
+    for (const selector of pending) {
+      const target = viewRef.current?.querySelector<HTMLButtonElement>(selector);
+      if (!target || target.disabled) continue;
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+  }, [savedDays]);
 
   // Consume the hand-off after commit. Keep it for a replayed layout effect (e.g. StrictMode's mount check).
   const entryRef = useRef<{ key: string; from: UnrollOrigin | null; first: boolean; settled: boolean } | null>(null);
@@ -288,6 +349,63 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     if (event.key !== 'Escape' || event.defaultPrevented || (event.target as HTMLElement).closest('input, textarea, select')) return;
     goBack();
   };
+  const addDayButton = canReorder && (
+    <button type="button" className="ui-button saved-add-day" data-action="add-day" disabled={!savedDays.at(-1)?.length}
+      onClick={() => changeSaved(addSavedDay, [dayControl(savedDays.length, 'up')])}>
+      <Plus size={16} aria-hidden="true" />{t('saved_add_day').replace('{day}', dayName(savedDays.length))}
+    </button>
+  );
+  const card = (spot: typeof filteredSpots[number], order?: { index: number; day: number; size: number }) =>
+    <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
+      scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag}
+      volumeWard={volumeWard} showArea={showArea}
+      saved={savedSet.has(spot.id)} onToggleSave={toggleSaved}
+      orderIndex={order?.index}
+      canMoveUp={order && (order.index > 0 || order.day > 0)}
+      canMoveDown={order && (order.index < order.size - 1 || order.day < savedDays.length - 1)}
+      upDay={order && order.index === 0 && order.day > 0 ? dayName(order.day - 1) : undefined}
+      downDay={order && order.index === order.size - 1 && order.day < savedDays.length - 1 ? dayName(order.day + 1) : undefined}
+      onMove={order ? handleMoveSaved : undefined} />;
+  /** A split 栞 puts a heading before each day, in the same grid as the cards, within the batch mounted so far. */
+  const dayCards = () => {
+    const nodes: React.ReactNode[] = [];
+    let mounted = 0;
+    for (const [day, spots] of groupByDay(savedDays, filteredSpots).entries()) {
+      // Under a filter a day with nothing to show has no heading.
+      if (!spots.length && !canReorder) continue;
+      const name = dayName(day);
+      nodes.push(<div key={`day-${day}`} className="saved-day" data-day={day}>
+        <div className="saved-day-heading">
+          <h3>{name}</h3>
+          {day > 0 && canReorder && <div className="spot-order-controls">
+            <button type="button" className="ui-button spot-move-button" data-day-action="up" disabled={!savedDays[day - 1].length}
+              aria-label={t('saved_day_up_aria').replaceAll('{day}', name)}
+              onClick={() => moveDayStart(day, -1)}>
+              <ArrowUp size={15} aria-hidden="true" /><span>{t('saved_move_up')}</span>
+            </button>
+            <button type="button" className="ui-button spot-move-button" data-day-action="down" disabled={!savedDays[day].length}
+              aria-label={t('saved_day_down_aria').replaceAll('{day}', name)}
+              onClick={() => moveDayStart(day, 1)}>
+              <ArrowDown size={15} aria-hidden="true" /><span>{t('saved_move_down')}</span>
+            </button>
+            <button type="button" className="ui-button spot-move-button" data-day-action="remove"
+              aria-label={t('saved_remove_day_aria').replace('{day}', name).replace('{prev}', dayName(day - 1))}
+              onClick={() => changeSaved(days => removeSavedDay(days, day), [dayControl(day - 1, 'remove'), '[data-action="add-day"]'])}>
+              <X size={15} aria-hidden="true" /><span>{t('saved_remove_day')}</span>
+            </button>
+          </div>}
+        </div>
+        {spots.length > 0 ? <SavedRoute spots={spots} t={t} day={name} /> : <p className="saved-route-note">{t('saved_day_empty')}</p>}
+      </div>);
+      spots.slice(0, shown - mounted).forEach((spot, index) =>
+        nodes.push(card(spot, canReorder ? { index, day, size: spots.length } : undefined)));
+      mounted += spots.length;
+      if (mounted >= shown && shown < total) break;
+    }
+    return nodes;
+  };
+  const cards = splitDays ? dayCards() : filteredSpots.slice(0, shown).map((spot, index) =>
+    card(spot, canReorder ? { index, day: 0, size: filteredSpots.length } : undefined));
   const title = scope ? volumeTitle(scope, lang, t) : '';
   const backDestination = origin ? volumeTitle(origin, lang, t) : t(navModeLabelKey(mode));
   const kicker = scope?.kind === 'tag' ? t('scope_all_kyoto') : scope?.kind === 'saved' ? t('saved_kicker') : t('mode_bunko');
@@ -322,40 +440,12 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
               <CoverArt />
               <small role="status">{!isLoading && <><strong>{total}</strong>{total !== scopeTotal && ` / ${scopeTotal}`} {t('unit_spot')}</>}</small>
             </div>
-            {isSavedVolume && !isLoading && !savedEmpty && (
-              <div className="saved-route-bar" data-route-truncated={route ? String(route.truncated) : 'false'}
-                data-route-included={route ? route.includedCount : 0}>
-                {route ? (
-                  <a className="ui-button saved-route-button" href={route.url} target="_blank" rel="noopener noreferrer">
-                    <Navigation size={16} aria-hidden="true" />
-                    <span>{t('saved_open_route')}</span>
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                ) : (
-                  <button type="button" className="ui-button saved-route-button" disabled>
-                    <Navigation size={16} aria-hidden="true" />
-                    <span>{t('saved_open_route')}</span>
-                  </button>
-                )}
-                {route?.truncated && (
-                  <p className="saved-route-note" role="status">
-                    {t('saved_route_truncated')
-                      .replaceAll('{max}', String(GOOGLE_MAPS_MAX_ROUTE_STOPS))
-                      .replace('{total}', String(route.totalCount))}
-                  </p>
-                )}
-                {route && route.includedCount > GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS && (
-                  <p className="saved-route-note" data-route-note="mobile">
-                    {t('saved_route_mobile_note').replace('{n}', String(GOOGLE_MAPS_MOBILE_BROWSER_MAX_ROUTE_STOPS))}
-                  </p>
-                )}
-                {!route && filteredSpots.length === 1 && (
-                  <p className="saved-route-note">
-                    {t('saved_route_min').replace('{min}', String(GOOGLE_MAPS_MIN_ROUTE_STOPS))}
-                  </p>
-                )}
-              </div>
-            )}
+            {isSavedVolume && !isLoading && !savedEmpty && (!splitDays ? <SavedRoute spots={filteredSpots} t={t} />
+              // The map has no day headings: every day's route stands here.
+              : viewMode === 'map' && <div className="saved-map-days">
+                {groupByDay(savedDays, filteredSpots).map((spots, day) => spots.length > 0 &&
+                  <div key={day} className="saved-map-day"><span>{dayName(day)}</span><SavedRoute spots={spots} t={t} day={dayName(day)} /></div>)}
+              </div>)}
             {!savedEmpty && <>
               {wardCounts.length > 1 && <FilterRow className="type-selector ward-selector" label={t('ward_filter')} lang={lang} selection={activeWard}>
                 <button type="button" aria-pressed={!activeWard} onClick={() => chooseWard(null)}>
@@ -386,13 +476,8 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
           </React.Suspense>
         : <main className="spot-grid" data-enter={list.animate ? "" : undefined} aria-label={title}>
-          {filteredSpots.slice(0, shown).map((spot, index) => <SpotCard key={spot.id} spot={spot} lang={lang} t={t} activeTag={activeTag}
-            scopeTag={scope?.kind === 'tag' ? scope.id : undefined} onOpenTag={openCardTag}
-            volumeWard={volumeWard} showArea={showArea}
-            saved={savedSet.has(spot.id)} onToggleSave={toggleSaved}
-            orderIndex={canReorder ? index : undefined}
-            orderTotal={canReorder ? filteredSpots.length : undefined}
-            onMove={canReorder ? handleMoveSaved : undefined} />)}
+          {cards}
+          {shown >= total && total > 0 && addDayButton}
           {!filteredSpots.length && (
             <div className={`ui-status${savedEmpty ? ' saved-empty' : ''}`} role="status">
               {savedEmpty ? <Bookmark size={28} aria-hidden="true" /> : <Filter size={28} aria-hidden="true" />}
@@ -407,6 +492,7 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
         </main>}
     </div>
     <ScrollRoller ref={tailRef} />
+    <p className="saved-announcement" role="status">{announcement}</p>
     <nav ref={switchRef} className="view-switch" aria-label={t('view_mode')}>
       <button type="button" aria-pressed={viewMode === 'card'} onClick={() => setViewMode('card')}><List size={18} />{t('view_list')}</button>
       <button type="button" aria-pressed={viewMode === 'map'} onClick={() => setViewMode('map')}><Map size={18} />{t('view_map')}</button>
