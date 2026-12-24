@@ -5,14 +5,17 @@
  */
 
 export const SAVED_STORAGE_KEY = 'kyoto-bunko:saved-spots';
-export const SAVED_STORAGE_VERSION = 2;
+export const SAVED_STORAGE_VERSION = 1;
 
 /** The saved IDs day by day; always at least one day, and an added day may still be empty. */
 export type SavedDays = readonly (readonly string[])[];
 
 export interface SavedSpotsPayload {
   version: typeof SAVED_STORAGE_VERSION;
-  days: SavedDays;
+  /** Every saved spot in order: all that a page from before the days reads, so the version stays 1. */
+  ids: string[];
+  /** Where in `ids` each later day starts; equal neighbours, or ids.length, are an empty day. Absent for one day. */
+  dayStarts?: number[];
 }
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
@@ -31,7 +34,7 @@ const settle = (days: SavedDays): SavedDays => (days.some(day => day.length > 0)
 
 /**
  * Parses stored JSON, dropping corrupt payloads, unknown versions, duplicates, and retired/unknown spot IDs.
- * A version 1 list (`ids`) is read as the first day.
+ * A list without usable day starts is all the first day.
  */
 export function parseSavedSpots(raw: string | null, validIds: ReadonlySet<string>): SavedDays {
   if (!raw) return oneEmptyDay();
@@ -39,10 +42,13 @@ export function parseSavedSpots(raw: string | null, validIds: ReadonlySet<string
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return oneEmptyDay();
     const record = parsed as Record<string, unknown>;
-    const days = record.version === 1 ? [record.ids] : record.version === SAVED_STORAGE_VERSION ? record.days : null;
-    if (!Array.isArray(days)) return oneEmptyDay();
+    const { ids, dayStarts } = record;
+    if (record.version !== SAVED_STORAGE_VERSION || !Array.isArray(ids)) return oneEmptyDay();
     const seen = new Set<string>();
-    return settle(days.filter(Array.isArray).map((day: unknown[]) => day.filter((item): item is string => {
+    // Cut into days first and filter each day after, so a dropped entry never moves another spot to a different day.
+    const cuts: number[] = Array.isArray(dayStarts) && dayStarts.every((start, i) =>
+      Number.isInteger(start) && start >= (dayStarts[i - 1] ?? 0) && start <= ids.length) ? dayStarts : [];
+    return settle([0, ...cuts].map((start, i) => ids.slice(start, cuts[i] ?? ids.length).filter((item): item is string => {
       if (typeof item !== 'string' || seen.has(item) || !validIds.has(item)) return false;
       seen.add(item);
       return true;
@@ -53,7 +59,8 @@ export function parseSavedSpots(raw: string | null, validIds: ReadonlySet<string
 }
 
 export function serializeSavedSpots(days: SavedDays): string {
-  const payload: SavedSpotsPayload = { version: SAVED_STORAGE_VERSION, days };
+  const payload: SavedSpotsPayload = { version: SAVED_STORAGE_VERSION, ids: days.flat() };
+  if (days.length > 1) payload.dayStarts = days.slice(1).map((_, i) => days.slice(0, i + 1).flat().length);
   return JSON.stringify(payload);
 }
 

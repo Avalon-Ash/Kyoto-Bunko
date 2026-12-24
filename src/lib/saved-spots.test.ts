@@ -72,24 +72,44 @@ test('a day can be added, its start moved one spot at a time, and removed into t
   assert.equal(removeSavedDay(days, 0), days);
 });
 
-test('a version 1 list opens as the first day with its order intact', () => {
+test('a list without day starts, old or rewritten by an old page, is the first day with its order intact', () => {
   const old = JSON.stringify({ version: 1, ids: ['NK-001', 'HG-001', 'FS-001', 'SK-038'] });
   assert.deepEqual(parseSavedSpots(old, VALID), [['NK-001', 'HG-001', 'FS-001', 'SK-038']]);
+});
+
+test('a page that only knows the flat list still reads every saved spot in order', () => {
+  const stored = JSON.parse(serializeSavedSpots([['NK-001'], [], ['HG-001', 'SK-038']]));
+  assert.equal(stored.version, 1);
+  assert.deepEqual(stored.ids, ['NK-001', 'HG-001', 'SK-038']);
+  assert.deepEqual(stored.dayStarts, [1, 1]);
+  // One day is stored exactly as before there were days.
+  assert.equal(serializeSavedSpots([['NK-001']]), '{"version":1,"ids":["NK-001"]}');
+});
+
+test('days, empty ones included, come back as they were saved', () => {
+  for (const days of [[['NK-001'], [], ['HG-001', 'SK-038']], [['NK-001', 'HG-001'], ['SK-038'], []], [[], ['NK-001'], ['HG-001']]]) {
+    assert.deepEqual(parseSavedSpots(serializeSavedSpots(days), VALID), days);
+  }
+});
+
+test('broken day starts leave one day with every spot', () => {
+  const ids = ['NK-001', 'HG-001', 'SK-038'];
+  for (const dayStarts of ['1', 1, null, {}, [4], [-1], [1.5], ['1'], [2, 1]]) {
+    assert.deepEqual(parseSavedSpots(JSON.stringify({ version: 1, ids, dayStarts }), VALID), [ids], JSON.stringify(dayStarts));
+  }
+});
+
+test('dropping a retired, repeated or corrupt entry leaves the other spots on their own day', () => {
+  const raw = JSON.stringify({ version: 1, ids: ['SK-078', 'NK-001', 42, 'HG-001', 'NK-001', 'SK-038', 'FS-001'], dayStarts: [3, 5] });
+  assert.deepEqual(parseSavedSpots(raw, VALID), [['NK-001'], ['HG-001'], ['SK-038', 'FS-001']]);
 });
 
 test('parseSavedSpots safely skips corrupt JSON, wrong versions, duplicates, and retired/unknown IDs', () => {
   for (const raw of [null, '', '{not-json', 'null', '7',
     JSON.stringify({ version: 99, ids: ['HG-001'] }),
     JSON.stringify({ version: 1, ids: 'HG-001' }),
-    JSON.stringify({ version: SAVED_STORAGE_VERSION, days: 'HG-001' }),
-    JSON.stringify({ version: SAVED_STORAGE_VERSION, days: [['RETIRED-999'], []] }),
+    JSON.stringify({ version: 1, ids: ['RETIRED-999'], dayStarts: [1] }),
   ]) assert.deepEqual(parseSavedSpots(raw, VALID), [[]], String(raw));
-
-  const mixed = JSON.stringify({
-    version: SAVED_STORAGE_VERSION,
-    days: [['SK-038', 42, null, 'SK-078'], 'bad', ['HG-001', 'SK-038'], ['FS-001']],
-  });
-  assert.deepEqual(parseSavedSpots(mixed, VALID), [['SK-038'], ['HG-001'], ['FS-001']]);
 });
 
 test('loadSavedSpots and saveSavedSpots round-trip cleanly and never throw when storage fails', () => {
@@ -97,7 +117,7 @@ test('loadSavedSpots and saveSavedSpots round-trip cleanly and never throw when 
   const days = [['NK-001'], ['HG-001']];
   assert.equal(saveSavedSpots(days, store), true);
   assert.equal(store.data[SAVED_STORAGE_KEY], serializeSavedSpots(days));
-  assert.deepEqual(JSON.parse(store.data[SAVED_STORAGE_KEY]), { version: 2, days });
+  assert.deepEqual(JSON.parse(store.data[SAVED_STORAGE_KEY]), { version: SAVED_STORAGE_VERSION, ids: ['NK-001', 'HG-001'], dayStarts: [1] });
   assert.deepEqual(loadSavedSpots(VALID, store), days);
 
   const brokenStorage: StorageLike = {
