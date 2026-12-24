@@ -55,6 +55,13 @@ const COUNT = `(() => {
     named: marks.filter(e => e.querySelector('span')).length, namedPagoda: marks.filter(e => e.querySelector('span') && !e.classList.contains('is-line')).length, other: marks.filter(e => e.querySelector('svg').getAttribute('viewBox') === '0 0 32 32').length,
     seals: [...document.querySelectorAll('.map-cluster-icon')].filter(inside).length};
 })()`;
+/** Every drawn landmark and seal by title, with the boxes it paints ([left, top, right, bottom]). */
+const LIST = `JSON.stringify([...document.querySelectorAll('.map-landmark-icon, .map-cluster-icon')].map(e => {
+  const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+  const mark = e.querySelector('.map-landmark'), name = mark?.querySelector('span');
+  return {title: e.title, size: mark ? (mark.classList.contains('is-full') ? 'full' : 'small') : 'seal', name: Boolean(name),
+    boxes: [box(e.querySelector(mark ? 'svg' : '.map-cluster-seal')), ...(name ? [box(name)] : [])]};
+}))`;
 const shot = async name => {
   const {result} = await send('Page.captureScreenshot', {format: 'png'});
   fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(result.data, 'base64'));
@@ -63,7 +70,7 @@ const shot = async name => {
 try {
   fs.mkdirSync(OUT, {recursive: true});
   if (MODE === 'count') {
-    // --only volume=W_KAMIGYO prints one volume's drawn landmarks and seals by name.
+    // --only volume=W_KAMIGYO prints one volume's drawn landmarks and seals by name; --shot NAME also pictures it.
     const only = cliArg('only', '');
     for (const width of [375, 1440]) {
       await emulate(width);
@@ -71,7 +78,8 @@ try {
         await openMap(query);
         const c = await evalJs(COUNT);
         console.log(width, decodeURIComponent(query).replace(/.*=(W_)?/, ''), `full ${c.full} small ${c.small} named ${c.named} namedPagoda ${c.namedPagoda} other ${c.other} seals ${c.seals}`);
-        if (only) console.log(await evalJs(`JSON.stringify([...document.querySelectorAll('.map-landmark-icon, .map-cluster-icon')].map(e => { const r = e.getBoundingClientRect(); return (e.title + ' ' + (e.firstElementChild.className.match(/is-(full|small)/)?.[1] ?? 'seal') + (e.querySelector('span') && e.firstElementChild.classList.contains('map-landmark') ? '+' : '') + ' @' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2)); }))`));
+        if (only) console.log(await evalJs(LIST));
+        if (only && cliArg('shot', '')) await shot(`${cliArg('shot', '')}-${width}`);
       }
     }
   } else if (MODE === 'perf') {

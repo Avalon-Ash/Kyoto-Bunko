@@ -13,6 +13,15 @@ test('temples keep the pagoda; every other type wears its filter-row icon', () =
   }
 });
 
+test('a type other than temple carrying 打卡 ranks with the temples', () => {
+  const temple = landmarkRank({ typeId: 'T_TEMPLE' });
+  for (const typeId of ['T_MODERN', 'T_NATURE', 'T_SHOP']) {
+    assert.equal(landmarkRank({ typeId, tagIds: ['打卡'] }), temple, typeId);
+    assert.equal(isMinorLandmark({ typeId, tagIds: ['打卡'] }), false, typeId);
+    assert.ok(landmarkRank({ typeId }) > temple, typeId);
+  }
+});
+
 test('collision order: heritage of any type, then temples, then stations, facilities and nature', () => {
   const order = [
     { typeId: 'T_HUB' },

@@ -60,7 +60,7 @@ HY-045	瀧尾神社	T_TEMPLE	adopted	34.98256139	135.77063917	Q54153288	address	
 HY-046	崇徳天皇御廟	T_TEMPLE	open: no address found												
 HY-049	洗玉澗	T_NATURE	open: no address found												
 HY-096	将軍塚青龍殿	T_TEMPLE	open: no second source						京都市山科区厨子奥花鳥町28	https://www.shogunzuka.com/					
-HY-100	蹴上駅	T_HUB	open: no address found												
+HY-100	蹴上駅	T_HUB	adopted	35.0078	135.7902	Q1004370	gsi label	41			2026-12-24	35.0076035788889	135.790584767778	35.0078	135.7902
 KG-002	今出川駅	T_HUB	adopted	35.0301	135.7593	Q2580129	gsi label	16			2026-12-24	35.0299702327778	135.759366344444	35.0301	135.7593
 KG-004	廬山寺	T_TEMPLE	adopted	35.02458333	135.76834722	Q11064894	address	83	京都市上京区寺町通広小路上ル北之辺町397	https://www7a.biglobe.ne.jp/~rozanji/					
 KG-005	清浄華院	T_TEMPLE	adopted	35.02516667	135.76844444	Q11561286	address	22	京都市上京区寺町通広小路上ル北之辺町395	https://www2.jozan.jp/					
@@ -194,7 +194,7 @@ NS-033	三鈷寺	T_TEMPLE	open: sources disagree			Q11358227	address	113	京都�
 NS-038	京都桂温泉 仁左衛門の湯	T_MODERN	open: no second source						京都市西京区樫原盆山5	http://www.nizaemon.com/					
 NS-054	京都大学 桂キャンパス	T_MODERN	open: sources disagree			Q104521337	gsi label	191		https://www.kyoto-u.ac.jp/ja/about/profile/campus/yoshida-uji-katsura					
 NS-086	嵐山モンキーパーク いわたやま	T_NATURE	open: no second source						京都市西京区嵐山中尾下町61	http://www.monkeypark.jp/					
-SG-001	京都駅	T_HUB	open: no address found												
+SG-001	京都駅	T_HUB	adopted	34.985555555	135.758611111	Q801046	gsi label	30			2026-12-24	34.9853068888889	135.758484111111	34.985555555	135.758611111
 SG-002	四条烏丸	T_HUB	open: no address found												
 SG-007	梅小路公園	T_NATURE	adopted	34.986528	135.745556	Q11538444	gsi label	23	京都市下京区観喜寺町56-3	https://www.kyoto-ga.jp/umekouji/	2026-12-23				
 SG-008	京都鉄道博物館	T_MODERN	open: sources disagree			Q24014029	gsi label	140		https://meguri.bunka.go.jp/museum/2ixje793dcxcvuly					
@@ -290,7 +290,7 @@ UK-055	嵯峨嵐山文華館	T_MODERN	adopted	35.013611111111	135.67388888889	Q6
 UK-056	福田美術館	T_MODERN	open: sources disagree			Q102045484	address	144	京都市右京区嵯峨天龍寺芒ノ馬場町3-16	https://fukuda-art-museum.jp/access					
 UK-057	京都嵐山オルゴール博物館	T_MODERN	open: sources disagree			Q140268804	address	107	京都市右京区嵯峨天龍寺立石町1-38	https://www.orgel-hall.com/					
 UK-058	19世紀ホール	T_MODERN	open: no address found							https://www.sagano-kanko.co.jp/					
-YS-001	山科駅 (JR/地下鉄)	T_HUB	open: no address found												
+YS-001	山科駅 (JR/地下鉄)	T_HUB	adopted	34.992222222	135.817222222	Q1073287	openstreetmap	46			2026-12-24			34.992222222	135.817222222
 YS-002	御陵駅	T_HUB	adopted	34.99612222	135.80162222	Q2470158	gsi label	33			2026-12-24	34.9963940280556	135.801774784722	34.99612222	135.80162222
 YS-003	小野駅	T_HUB	adopted	34.96111111	135.81277778	Q2042578	gsi label	10			2026-12-24	34.9611877491667	135.812724859167	34.96111111	135.81277778
 YS-007	大石神社	T_TEMPLE	adopted	34.97	135.795556	Q140190518	address	54	京都市山科区西野山桜ノ馬場町116	https://ooishijinja.com/					

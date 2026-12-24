@@ -103,8 +103,8 @@ const createLandmarkIcon = (label: string, typeId: string, night: boolean, selec
 /**
  * What a seal pays for a spot, dearest first: covering the selected landmark, drawing its area on the wrong side of another (north/south),
  * its middle leaving the ward, each landmark icon it covers, a corner over the border (unavoidable when the
- * ward is narrower than the seal). A station, facility or nature icon (isMinorLandmark) counts
- * only between spots that cost nothing else, so that adding them never moves a seal onto a temple.
+ * ward is narrower than the seal). A minor icon (isMinorLandmark) counts only between spots that
+ * cost nothing else, so that it never moves a seal onto a more important one.
  * Never a reason to merge (LabelItem.penalty).
  */
 const SEAL_COST = { selected: 128, swapped: 64, outside: 16, icon: 2, corner: 1, minorIcon: .05 };
