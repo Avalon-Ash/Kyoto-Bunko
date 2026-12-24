@@ -71,36 +71,49 @@ export const bandHeight = (height, width = Infinity) => Math.max(24, Math.min(66
 export const MAX_BANDS = 5;
 export const driftAmplitude = width => Math.max(24, Math.min(60, width * .08));
 
+/** @typedef {{left: number, right: number, top: number, bottom: number}} Box px from the stage's top left */
 /**
  * Up to MAX_BANDS mist bands entering alternately from the left and right edges at staggered heights.
  * A band may tuck behind the ends of the cabinet but, even at the far end of its drift, never reaches the centre zone;
  * it must also show at least 2.5 band-heights of itself beside the cabinet, and is always cropped by its own edge.
+ * What is read over the mist (`avoid`) stays clear at any point of the drift too: a band stops short of it, or, where too little
+ * would be left to see, lies in the nearest free row above or below.
  * @param {number} width
  * @param {number} height
  * @param {[number, number][]} keep cabinet silhouette from cabinetKeepout()
  * @param {number} [seed]
+ * @param {Box[]} [avoid] the controls and captions over the stage (study.js)
  * @returns {{x0:number, x1:number, y:number, h:number, side:-1|1, drift:number, seed:number}[]}
  */
-export function layoutBands(width, height, keep, seed = 7) {
+export function layoutBands(width, height, keep, seed = 7, avoid = []) {
   const rand = random(seed), h = bandHeight(height, width), margin = bandMargin(height), drift = driftAmplitude(width);
   const zone = centreZone(keep), bands = [];
   // The top row enters from the right so the seal (top-left) and caption (bottom-left) stay clear.
   /** @type {[number, -1 | 1][]} */
   const rows = [[.07, 1], [.2, -1], [.34, 1], [.56, -1], [.74, 1], [.9, 1]];
   for (const [share, side] of rows) {
-    const y = Math.max(h / 2, Math.min(height - h / 2, height * (share + (rand() - .5) * .06)));
-    const top = y - h / 2, bottom = y + h / 2, overshoot = width * .1 + drift;
-    const reach = width * (.42 + rand() * .2);
-    let x0 = side < 0 ? -overshoot : width - reach, x1 = side < 0 ? reach : width + overshoot;
-    const hitsZone = bottom > zone.top - margin && top < zone.bottom + margin;
-    if (hitsZone) {
-      if (side < 0) x1 = Math.min(x1, zone.left - margin - drift);
-      else x0 = Math.max(x0, zone.right + margin + drift);
-    }
-    const body = spanX(keep, top, bottom);
-    const visible = !body ? reach : side < 0 ? Math.min(x1, body.min) : width - Math.max(x0, body.max);
-    const clear = bands.every(b => Math.abs(b.y - y) >= (b.h + h) / 2 + margin || b.x1 + b.drift < x0 - drift || x1 + drift < b.x0 - b.drift);
-    if (bands.length < MAX_BANDS && x1 - x0 >= h * 3 && visible >= h * 2.5 && clear) bands.push({x0, x1, y, h, side, drift, seed: Math.floor(rand() * 1e9)});
+    const home = Math.max(h / 2, Math.min(height - h / 2, height * (share + (rand() - .5) * .06)));
+    const overshoot = width * .1 + drift, reach = width * (.42 + rand() * .2);
+    /** The band laid at height y, or null when it does not fit there. */
+    const layAt = y => {
+      const top = y - h / 2, bottom = y + h / 2;
+      let x0 = side < 0 ? -overshoot : width - reach, x1 = side < 0 ? reach : width + overshoot;
+      for (const box of [zone, ...avoid]) {
+        if (bottom <= box.top - margin || top >= box.bottom + margin) continue;
+        if (side < 0) x1 = Math.min(x1, box.left - margin - drift);
+        else x0 = Math.max(x0, box.right + margin + drift);
+      }
+      const body = spanX(keep, top, bottom);
+      const visible = side < 0 ? Math.min(x1, body?.min ?? x1) : width - Math.max(x0, body?.max ?? x0);
+      const clear = bands.every(b => Math.abs(b.y - y) >= (b.h + h) / 2 + margin || b.x1 + b.drift < x0 - drift || x1 + drift < b.x0 - b.drift);
+      return x1 - x0 >= h * 3 && visible >= h * 2.5 && clear ? {x0, x1, y} : null;
+    };
+    // Without anything to avoid a band keeps its row or is left out, as before; beside controls it may move to 1px clear of one, or of a band.
+    const rowsNear = avoid.length ? [...avoid, ...bands.map(b => ({top: b.y - b.h / 2, bottom: b.y + b.h / 2}))].flatMap(b => [b.top - margin - h / 2 - 1, b.bottom + margin + h / 2 + 1])
+      .filter(y => y >= h / 2 && y <= height - h / 2).sort((a, b) => Math.abs(a - home) - Math.abs(b - home)) : [];
+    let laid = null;
+    if (bands.length < MAX_BANDS) for (const y of [home, ...rowsNear]) if ((laid = layAt(y))) break;
+    if (laid) bands.push({...laid, h, side, drift, seed: Math.floor(rand() * 1e9)});
   }
   return bands;
 }
@@ -233,7 +246,7 @@ export function mountBackdrop(host, options) {
   }
   function draw() {
     if (!size) return;
-    const {width, height, dpr, keep} = size, p = BACKDROP_PALETTE[night ? 'night' : 'day'];
+    const {width, height, dpr, keep, avoid} = size, p = BACKDROP_PALETTE[night ? 'night' : 'day'];
     const ctx = context(paper);
     clearSprites();
     if (!ctx) return;
@@ -247,7 +260,7 @@ export function mountBackdrop(host, options) {
     grainTile ??= makeGrain(doc, seed);
     const pattern = grainTile && ctx.createPattern(grainTile, 'repeat');
     if (pattern) { ctx.globalAlpha = p.grain; ctx.fillStyle = pattern; ctx.fillRect(0, 0, width, height); ctx.globalAlpha = 1; }
-    for (const band of layoutBands(width, height, keep, placed)) {
+    for (const band of layoutBands(width, height, keep, placed, avoid)) {
       const canvas = paintBand(doc, band, p, dpr);
       if (!canvas) continue;
       layer.append(canvas);
@@ -293,11 +306,11 @@ export function mountBackdrop(host, options) {
 
   return {
     element: layer,
-    /** Re-bake only when the stage size changes. */
-    resize(width, height, dpr, keep) {
+    /** Re-bake only when the stage size changes. avoid: see layoutBands; read once per size, kept for the next ward and light. */
+    resize(width, height, dpr, keep, avoid = []) {
       const ratio = Math.min(dpr || 1, BACKDROP_DPR_MAX);
       if (size && size.width === width && size.height === height && size.dpr === ratio) return;
-      size = {width, height, dpr: ratio, keep};
+      size = {width, height, dpr: ratio, keep, avoid};
       draw();
     },
     setNight(next) { if (next !== night) { night = next; draw(); } },
