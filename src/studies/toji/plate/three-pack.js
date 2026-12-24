@@ -648,7 +648,11 @@ float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
 vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
-vec3 mThrown=vec3(0.); // light other things throw here, as a share of what falls on the open lid
+#ifdef KYOTO_WALL
+vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what falls on the open lid; the lid's own is added to its picture (kyotoBakedLid)
+#else
+#define mThrown 0.
+#endif
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
 // The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
 vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*uKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
@@ -1291,6 +1295,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
 export const BOX_SIDE_VERT_GLSL = `varying vec2 vKyotoSide; varying vec3 vKyotoSideW, vKyotoSideN;`;
 export const BOX_SIDE_PARS_GLSL = `
 varying vec2 vKyotoSide; varying vec3 vKyotoSideW, vKyotoSideN;
+#define KYOTO_WALL
 ${MAKIE_COMMON_GLSL}
 ${BAKED_LIGHT_GLSL}
 float mSideBank(vec2 s){return s.y-(-92.+20.*mVnoise(vec2(s.x*.011,1.3))+9.*mVnoise(vec2(s.x*.043,4.1)));}
