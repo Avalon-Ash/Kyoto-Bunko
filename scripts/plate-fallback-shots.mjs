@@ -4,6 +4,7 @@
 // Usage: node scripts/plate-fallback-shots.mjs [outDir] [themes] [wards] [season]
 //   outDir  default src/studies/toji/plate/static          themes  comma list of day,night (default day,night)
 //   wards   comma list of ward ids (default all eleven)    Needs the dev server on 127.0.0.1:3000 (npm run dev) and Chrome.
+//           or `shadow`: the shadow every box lays on the paper, once a light (shadow.<theme>.webp; the plates' own pictures leave it out)
 //   season  spring|summer|winter for a ward that season changes (default: the ward's own plate, which is autumn)
 // Files: <WARD>[-<season>].<theme>.webp. Quality steps down until a file is within BUDGET bytes.
 import {writeFileSync, mkdirSync} from 'node:fs';
@@ -14,6 +15,7 @@ import {FALLBACK_DEBUG_PORT, launchTempChrome, waitForChrome, connectCdp, studyU
 import {REF_W, REF_H} from '../src/studies/toji/plate/static-layout.js';
 
 const BUDGET = 150 * 1024, SCALE = 1;
+const SHADOW_SCALE = .5; // pixels a camera-plane unit: the shadow has no detail finer
 const [outArg, themeArg, wardArg, season] = process.argv.slice(2);
 const outDir = outArg ?? fileURLToPath(new URL('../src/studies/toji/plate/static', import.meta.url));
 const themes = (themeArg ?? 'day,night').split(',');
@@ -28,7 +30,7 @@ await send('Emulation.setDefaultBackgroundColorOverride', {color: {r: 0, g: 0, b
 await send('Page.navigate', {url: studyUrl(season && `season=${season}`)});
 for (let i = 0; i < 60 && !(await evalJs(`Boolean(document.querySelector('#scene')?.dataset.lift)`)); i++) await sleep(200);
 const {order: allWards, startWard} = await cabinetOrder(evalJs);
-const wards = wardArg ? wardArg.split(',') : allWards;
+const SHADOW = wardArg === 'shadow', wards = SHADOW ? [startWard] : wardArg ? wardArg.split(',') : allWards;
 
 for (const theme of themes) for (const ward of wards) {
   await send('Page.navigate', {url: studyUrl(season && `season=${season}`)});
@@ -42,11 +44,18 @@ for (const theme of themes) for (const ward of wards) {
   }
   // Only the canvas stays visible, filling the viewport, on a transparent page.
   await evalJs(`(()=>{const s=document.createElement('style');s.textContent='html,body{background:transparent!important}*{visibility:hidden!important}#scene{visibility:visible!important;position:fixed!important;left:0!important;top:0!important;width:${W}px!important;height:${H}px!important;transform:none!important;scale:none!important;filter:none!important;opacity:1!important}';document.head.append(s);})()`);
-  await sleep(2000);
+  await sleep(SHADOW ? 300 : 2000);
   // The live plate, not the still picture shown while its shaders compile (a cold cache after a ground-shader change): wait for its first frame.
   for (let i = 0; i < 150 && (await evalJs(`document.querySelector('#scene').dataset.renderer`)) !== 'three'; i++) await sleep(200);
   const info = JSON.parse(await evalJs(`JSON.stringify({ward:document.querySelector('#scene').dataset.renderedWard,w:document.querySelector('#scene').width,h:document.querySelector('#scene').height,plate:document.querySelector('#scene').dataset.plate,renderer:document.querySelector('#scene').dataset.renderer})`));
   if (info.ward !== ward || info.plate !== 'true' || info.renderer !== 'three') throw Error(`not ready: ${JSON.stringify(info)}`);
+  if (SHADOW) {
+    const url = await evalJs(`window.__kyotoShadow(${SHADOW_SCALE}).toDataURL('image/webp', .9)`), picture = Buffer.from(url.split(',')[1], 'base64');
+    writeFileSync(join(outDir, `shadow.${theme}.webp`), picture);
+    console.log(`shadow.${theme}.webp ${picture.length} bytes`);
+    continue;
+  }
+  await evalJs(`window.__kyotoShadowless()`); await sleep(200);
   let quality = 84, bytes; // 92 until the ground became a field of chips (docs/plans/2026-11-16-ground-tone.md): that detail does not compress, and the set must stay within 2.5 MB
   for (; quality >= 40; quality -= 4) {
     const shot = await send('Page.captureScreenshot', {format: 'webp', quality, fromSurface: true, clip: {x: 0, y: 0, width: W, height: H, scale: 1}});

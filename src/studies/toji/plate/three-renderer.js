@@ -11,6 +11,7 @@ import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_Y} from './ground-shadow.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -30,6 +31,7 @@ import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, BAKED_LIGHT} from './room.js';
+import {SHADOW_REF} from './static-layout.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchRoomTint} from './room-env.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -60,6 +62,7 @@ const STACK_COAT = `
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
+const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
@@ -393,6 +396,12 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   // The box: lid top (ground relief, water, sand, steps, border), then everything from the lid's edge down to the tray and packets.
   const box = buildBox(), boxGroup = new THREE.Group(); scene.add(boxGroup);
   yield 'box-geometry';
+  // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
+  const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
+    vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false,
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: {value: new THREE.Vector4()}, uShadeSky: {value: 1}, uShadeSoft: {value: 1}},
+  })));
+  paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   const groundMaterial = physical(GROUND_LID);
   groundMaterial.customProgramCacheKey = () => 'kyoto-ground';
   groundMaterial.onBeforeCompile = shader => {
@@ -420,7 +429,7 @@ void main() {`)
   const [lidTop] = [...sliceBox(box.data, 0, box.lidTop).values()];
   boxGroup.add(mesh(buffers(lidTop.position, lidTop.normal, lidTop.uv, lidTop.part), groundMaterial, groundDepth));
   let boxVertices = box.lidTop;
-  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.opaque)) {
+  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
     const spec = BOX_MATERIALS[id];
     // The fixed red ties travel with their rolls. The hanging cords are drawn separately below.
@@ -1006,6 +1015,9 @@ void main() {`)
     placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(lampAt[0], lampAt[1], lampAt[2]); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x);
 
+    const shade = paperShadow.material.uniforms, {sky, soft} = ROOM.shadow[time];
+    shade.uShadeFrom.value.set(KEY[0], KEY[1], KEY[2], 0); shade.uShadeSky.value = sky; shade.uShadeSoft.value = soft;
+
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);
     shared.uTime.value = (now / 1000) % 3600;
     shared.uNight.value = night ? 1 : 0;
@@ -1034,6 +1046,23 @@ void main() {`)
     // study.js writes 'webgl' once after init; the frame says which renderer actually drew it.
     canvas.dataset.renderer = 'three';
     return true;
+  }
+
+  // Dev only: scripts/plate-fallback-shots.mjs takes the box without its shadow (`box`), and the shadow alone for a box at rest: a picture of
+  // the camera-plane rectangle SHADOW_REF, its alpha what the shadow takes from the paper.
+  if (import.meta.env.DEV) {
+    window.__kyotoShadowless = () => { paperShadow.visible = false; };
+    window.__kyotoShadow = scale => {
+      const w = Math.round(SHADOW_REF.w * scale), h = Math.round(SHADOW_REF.h * scale), rows = new Uint8Array(w * h * 4), pixels = new ImageData(w, h);
+      const eye = new THREE.OrthographicCamera(-SHADOW_REF.w / 2, SHADOW_REF.w / 2, SHADOW_REF.h / 2, -SHADOW_REF.h / 2, NEAR, FAR);
+      eye.position.copy(camera.position); eye.quaternion.copy(camera.quaternion);
+      const target = new THREE.WebGLRenderTarget(w, h), only = new THREE.Scene(); only.add(paperShadow); paperShadow.visible = true;
+      renderer.setRenderTarget(target); renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, w, h, rows); renderer.setRenderTarget(null);
+      scene.add(paperShadow); target.dispose();
+      for (let y = 0; y < h; y++) pixels.data.set(rows.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      const picture = doc.createElement('canvas'); picture.width = w; picture.height = h; picture.getContext('2d')?.putImageData(pixels, 0, 0);
+      return picture;
+    };
   }
 
   if (groundProbe) window.__kyotoGround = texel => {

@@ -37,6 +37,11 @@ export const ROOM = {
    * gold passes the tone curve's shoulder and pales. rest: the share of it that stays when the hand is away.
    */
   lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3},
+  /**
+   * The box's shadow on the paper (ground-shadow.js), from the window at keyDir. sky: the share of the paper's light that comes from all
+   * round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
+   */
+  shadow: {day: {sky: .45, soft: .2}, night: {sky: .45, soft: .2}},
   /** What the box stands on, for the light it throws back up the walls (scripts/bake-light.py): the page's paper by day, linear reflectance. */
   shelf: [.55, .48, .36],
 };

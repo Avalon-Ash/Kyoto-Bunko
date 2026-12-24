@@ -27,7 +27,7 @@ const inside = (poly, [x, y]) => {
 // the old box. chain-2 V4 refitted it to the three.js box, so the whole box is checked now, all but its ground shadow.)
 test('silhouette encloses the whole box and every relief piece of all eleven plates', () => {
   const box = buildBox(), vertices = [];
-  for (let i = 0; i < box.opaque; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
+  for (let i = 0; i < box.total; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
   for (const ward of Object.keys(PLATES)) {
     for (const {relief} of preparePlate(PLATES[ward]()).parts) {
       if (!relief) continue;

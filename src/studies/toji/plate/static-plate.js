@@ -7,7 +7,7 @@
 // shows another box (view.js: its aspect, zoom and pan), so the picture is laid over the canvas as a CSS background sized and
 // placed to the same camera-plane rectangle; the canvas itself stays empty and keeps every gesture, focus and transition.
 // The files are bundled as ordinary assets (hashed, base-relative) and fetched only here, one ward and light at a time.
-import {pictureLayout} from './static-layout.js';
+import {pictureLayout, SHADOW_REF} from './static-layout.js';
 import {currentSeason} from './season.js';
 
 export {pictureLayout};
@@ -17,6 +17,9 @@ const keyOf = (ward, night, season) => {
   const key = name => `./static/${name}.${night ? 'night' : 'day'}.webp`, seasonal = key(`${ward}-${season}`);
   return seasonal in pictures ? seasonal : key(ward); // a season without its own pictures shows the ward's
 };
+
+/** The shadow the box lays on the page's paper, the same for every ward: laid under the plate's picture (ground-shadow.js drew it). */
+const shadowOf = night => `./static/shadow.${night ? 'night' : 'day'}.webp`;
 
 const loaded = new Map(); // key → Promise of the picture's URL once it has decoded (null if it cannot load)
 function load(key) {
@@ -58,9 +61,10 @@ export function createStaticPlate(canvas, onReady, night = false) {
   function paint(target, id, dark, zoom = 1, cx = 0, cy = 0) {
     const url = want(keyOf(id, dark, season)), width = target.clientWidth, height = target.clientHeight;
     if (!url || !width || !height) { target.style.backgroundImage = ''; return false; }
-    const l = pictureLayout(width, height, zoom, cx, cy), s = target.style;
-    s.backgroundImage = `url("${url}")`; s.backgroundRepeat = 'no-repeat';
-    s.backgroundSize = `${l.width.toFixed(2)}px ${l.height.toFixed(2)}px`; s.backgroundPosition = `${l.left.toFixed(2)}px ${l.top.toFixed(2)}px`;
+    const shadow = want(shadowOf(dark)), s = target.style;
+    const layers = [{url, ...pictureLayout(width, height, zoom, cx, cy)}, ...(shadow ? [{url: shadow, ...pictureLayout(width, height, zoom, cx, cy, SHADOW_REF)}] : [])];
+    s.backgroundRepeat = 'no-repeat'; s.backgroundImage = layers.map(l => `url("${l.url}")`).join();
+    s.backgroundSize = layers.map(l => `${l.width.toFixed(2)}px ${l.height.toFixed(2)}px`).join(); s.backgroundPosition = layers.map(l => `${l.left.toFixed(2)}px ${l.top.toFixed(2)}px`).join();
     return true;
   }
   return {

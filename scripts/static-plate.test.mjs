@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
-import {pictureLayout} from '../src/studies/toji/plate/static-layout.js';
+import {pictureLayout, SHADOW_REF} from '../src/studies/toji/plate/static-layout.js';
 import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
 import {SEASONS} from '../src/data/events/seasons.ts';
 import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
@@ -38,6 +38,19 @@ test('the picture lands where the camera puts the plate, at any canvas shape, zo
   }
 });
 
+test('the shadow under every still picture: one a light, see-through, covering SHADOW_REF, and only its alpha counts', () => {
+  for (const light of ['day', 'night']) {
+    const file = readFileSync(new URL(`shadow.${light}.webp`, DIR));
+    assert.ok(file.length <= 20 * 1024, `${light}: ${file.length} bytes`);
+    assert.ok(file[20] & 0x10, `${light}: has an alpha channel`);
+    const w = (file[24] | file[25] << 8 | file[26] << 16) + 1, h = (file[27] | file[28] << 8 | file[29] << 16) + 1;
+    assert.ok(Math.abs(w / h - SHADOW_REF.w / SHADOW_REF.h) < .01, `${light}: ${w}x${h}`);
+  }
+  // Laid with its own reference box it stays centred on the plate's picture.
+  const plate = pictureLayout(1440, 809), shadow = pictureLayout(1440, 809, 1, 0, 0, SHADOW_REF);
+  assert.ok(Math.abs(plate.left + plate.width / 2 - shadow.left - shadow.width / 2) < 1e-6 && Math.abs(plate.top + plate.height / 2 - shadow.top - shadow.height / 2) < 1e-6);
+});
+
 test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', async () => {
   const changed = new Set(); // <ward>-<season> where the season changes the ward
   for (const season of SEASONS) {
@@ -45,7 +58,7 @@ test('every ward, and every season it has a plate for, has a day and a night pic
     for (const ward of Object.keys(LANDMARK_STUDIES)) if (wardSeason(ward)) changed.add(`${ward}-${season}`);
   }
   setSeason(null);
-  const files = readdirSync(DIR).filter(name => name.endsWith('.webp')).sort();
+  const files = readdirSync(DIR).filter(name => name.endsWith('.webp') && !name.startsWith('shadow.')).sort();
   assert.deepEqual(files, [...Object.keys(LANDMARK_STUDIES), ...changed].flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
   const sizeOf = name => statSync(new URL(name, DIR)).size;
   for (const name of files) {

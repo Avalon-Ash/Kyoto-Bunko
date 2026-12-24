@@ -14,7 +14,7 @@ const [ward, season] = process.argv.slice(2);
 if (season) { setSeason(/** @type {any} */ (season)); await loadSeason(); }
 const {parts} = preparePlate(PLATES[ward]());
 /** The closed box as the room sees it: the triangles of the lid's skirt and the body (box.js parts 0 and 1), by material. */
-const box = buildBox(), slices = [...sliceBox(box.data, box.lidTop, box.opaque)], shell = slices.flatMap(([id, {position, uv, part}]) => {
+const box = buildBox(), slices = [...sliceBox(box.data, box.lidTop, box.total)], shell = slices.flatMap(([id, {position, uv, part}]) => {
   const {name, color, roughness, nashijiSide = false} = BOX_MATERIALS[id], own = (list, n) => Array.from(list).filter((_, i) => part[Math.floor(i / n)] < 2);
   return part.some(p => p < 2) ? [{name, color, roughness, nashiji: nashijiSide, at: own(position, 3), uv: own(uv, 2)}] : [];
 });

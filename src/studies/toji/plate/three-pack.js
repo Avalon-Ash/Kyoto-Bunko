@@ -34,7 +34,7 @@ export function agedSpec(spec, age) {
   return out;
 }
 
-/** The box has its own small material ids (see buildBox in box.js). 25 is the shadow underlay and is not drawn here. */
+/** The box has its own small material ids (see buildBox in box.js). */
 /**
  * The inside of the box and its tray (box ids 22, 28): plain nashiji, as the insides of the Hatsune boxes are: amber lacquer over an even
  * scatter of gold flake, no picture. three.js has already lit the face (the lamp's glow, the shade under the rolls); that light is kept
@@ -194,7 +194,7 @@ export function bakeSoftLayer(rgba, w, h) {
 }
 
 /** A number as a GLSL float, written out in full (String, not toFixed), so the shader holds exactly the table's value. */
-function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
+export function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
 /** Use the compact spelling of legacy inline colors so the generated shaders keep their cache keys. */
 export function glslCompactVec3(color, separator = ',') {
   return `vec3(${color.map(v => glslFloat(v).replace(/^(-?)0\./, '$1.')).join(separator)})`;
@@ -820,7 +820,7 @@ vec3 mMetA,mMetB,mMetC;     // mMetal's diffuse, room and specular terms
 // chips lie over one another, and M_CHIP_SPACING sets the cells closer by the gold that hides. hl, hw are its half-length and half-width
 // as a share of cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose cells are turned
 // and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
-// shortcut: four cells are searched, so a corner more than half a cell from its chip's middle can be cut short; search nine if chips grow past M_CHIP_HI.
+// Four cells are searched. A corner reaches .58 of a cell at most, so it is cut short only when its chip's middle lies right at the cell's edge (none in 6000 random chips); search nine past M_CHIP_HI=.42.
 const float M_CHIP_SPACING=.97;
 MChip mChipAt(vec2 w,mat2 turn,float shift,float cell){
   vec2 p=(turn*w+shift)/(cell*M_CHIP_SPACING),near=floor(p-.5);
