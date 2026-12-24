@@ -47,7 +47,9 @@ export const BOX_INNER_FRAG_GLSL = `
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float lit=dot(outgoingLight,${lumaGlsl});
   vec3 nj=mNashiji(1.05,M_GOLD)*vec3(1.,.86,.62);
-  outgoingLight=mix(outgoingLight*.55,nj*(.5+2.3*lit),.8);
+  // The flakes have taken the key light once already (mSetLightAt): beside the candle, where that is several times the day's, its second share is held down.
+  lit/=1.+uKeyAt.w*4.*lit;
+  outgoingLight=mix(outgoingLight*mix(.55,.3,uKeyAt.w),nj*(.5+2.3*lit),.8);
 }`;
 /**
  * The paper in the box (box id 23: the sheets in the tray, the rolls): decorated writing paper (ryoshi), as a box of this rank holds. On

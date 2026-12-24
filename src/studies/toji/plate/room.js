@@ -20,7 +20,7 @@ export const ROOM = {
    * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
    * moves and its strength hardly: gold glints as the angle turns, and nothing pulses).
    */
-  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 7.5, flame: 26, waver: 13},
+  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 6, flame: 26, waver: 13},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
