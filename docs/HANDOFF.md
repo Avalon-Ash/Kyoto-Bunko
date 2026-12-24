@@ -14,6 +14,21 @@
 | 12-23 | 收藏「栞」按區翻；歲時記連到景點；名稱搜尋；85 處寺社位置 | ADR [0043](adr/0043-a-volume-is-one-history-entry.md)、[0044](adr/0044-landmarks-stay-put-seals-are-one-line.md) |
 | 12-22 | 四季的函與季節按鈕、開箱、內文、地圖一輪 | ADR [0040](adr/0040-a-ward-may-have-a-relief-atlas-per-season.md)～0044、[計畫](plans/2026-12-22-season-and-uiux.md) |
 
+## 這一輪在跑的（12-24 下午開跑，做完要刪這一段）
+整合分支 `claude/chain-1224`（主資料夾）。五條線各在自己的工作樹與分支，由主席派 Claude 子代理做、主席審 diff 後合進整合分支；全部做完才問使用者合併與 push。請求的模型寫在後面，實際設定未確認。
+
+| 線 | 工作樹／分支 | 請求的模型 | 報告 |
+|---|---|---|---|
+| 盤面：金偏白、梨子地與盒身進光追（TODO 2） | `C:\Git\_wt_kyoto_plate`／`claude/plate-light-2` | Opus | `docs/agent-runs/2026-12-24-plate-light-2.md` |
+| 每區入口頁（TODO 3） | `C:\Git\_wt_kyoto_entry`／`claude/ward-entry-pages` | Sonnet | `docs/agent-runs/2026-12-24-ward-entry-pages.md` |
+| 栞分天（TODO 4） | `C:\Git\_wt_kyoto_issue2`／`claude/issue2-rest` | Sonnet | `docs/agent-runs/2026-12-24-saved-days.md` |
+| 首頁盒子：放大後的控制項、霞帶（TODO 4） | `C:\Git\_wt_kyoto_boxui`／`claude/issue2-box-ui` | Opus | `docs/agent-runs/2026-12-24-box-ui.md` |
+| 設施、自然景點、車站上地圖（TODO 5） | `C:\Git\_wt_kyoto_map`／`claude/map-facilities-stations` | Sonnet | `docs/agent-runs/2026-12-24-map-facilities-stations.md` |
+
+- 使用者 12-24 的四個選擇已寫進 [`TODO.md`](TODO.md) 與 [`DECISIONS.md`](DECISIONS.md)：入口頁做有內容的介紹頁（中日 22 頁）、漆齡預設不改、栞做分天而距離交給 Google 地圖、地圖圖示沿用篩選列的類別圖示。
+- 工作樹都登記在 `C:\Git\_contracts\FOLDERS.md`，`node_modules` 是連到主資料夾的 junction（拆工作樹前先拆連結）。各線的 dev server 用 3101～3105 埠，腳本吃環境變數 `DEV_ORIGIN`。
+- ADR 編號：入口頁 0047、栞分天 0048；盤面、地圖、盒子畫面要立 ADR 時草稿在各自的報告裡，由主席編號。
+
 ## 使用者說過的（動之前先看）
 - 盤面（12-23）：「現在3D還是太假，目標是"真實"」「人眼的真實感來源是光」。照片樣本不缺，缺的是物理堆疊；漆藝技法要先學仔細再動手。
 - 金粉：很喜歡大片的；加深度後「看起來舒服多了」，但嫌大小形狀單一，所以有了 12-20 的三種片加圓粒。代價是中等大小的片變少、金色不如之前滿；要「大片再多一點」時，先調小 `M_CELL_B` 出圖給使用者看。圓粒是我們自己的設計，沒有史料根據。
