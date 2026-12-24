@@ -51,7 +51,7 @@
 - issue 2「篩選列全黑、暖日不可讀」重現不了，使用者 12-20 決定先關；再有人回報先問瀏覽器。範圍剛好是套 `mask-image` 的篩選列。
 
 **入口頁**
-- 搜尋引擎還不知道這些頁：要使用者在 Search Console 登記（見下）。`robots.txt` 沒加：專案頁在子路徑，主機根目錄不屬於本 repo。
+- Search Console 12-24 已驗證、sitemap 已提交；Google 收錄要幾天到幾週，還沒有人回去看收錄結果。`robots.txt` 沒加：專案頁在子路徑，主機根目錄不屬於本 repo。
 - 盤面靜態圖重拍後要重跑 `node scripts/og-wards.mjs` 更新預覽圖；它的 Chrome 偵錯埠 9390 寫在腳本裡，沒併進 `plate-env.mjs`。
 
 **資料**
@@ -62,9 +62,9 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-1. **Search Console 驗證**：使用者 12-24 已新增資源（網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證），驗證檔 `public/google6f506438711be437.html` 是他給的、已上線；**這個檔不能刪，刪了驗證會失效**。等他按「驗證」，再到「Sitemap」提交 `sitemap.xml`。
-
-issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
+目前沒有。
+- Search Console：使用者 12-24 已驗證擁有權並提交 `sitemap.xml`（資源是網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證）。**驗證檔 `public/google6f506438711be437.html` 不能刪，刪了驗證會失效。**
+- issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
 
 ## 怎麼開工
 ```powershell
