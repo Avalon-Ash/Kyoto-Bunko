@@ -174,6 +174,9 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // Dev only: ?cold gives the ground shader a used uniform with a new name on every load, so the browser's shader cache misses and the
   // first visit's compile can be measured (docs/plans/2026-11-18-material-table.md §8.12). Without it the shader text is unchanged.
   const coldProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('cold') ? `uCold${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : '';
+  // Dev only: ?ground has the lid and the box's walls paint their reflectance (what they send the camera over what a white thing would, square
+  // root); window.__kyotoGround hands over the lid from straight above and the two near walls laid flat, for the path tracer (scripts/bake-light.py).
+  const groundProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('ground'), wallsFlat = {value: 0};
   // Dev only: ?matSwap=21:19,2:3 draws material 21 as 19 and 2 as 3 on the lid, so that ground-shader paths no ward uses can be exercised.
   const matSwap = new Map(/** @type {[number, number][]} */ (import.meta.env.DEV ? (new URLSearchParams(location.search).get('matSwap') ?? '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)) : []));
   // How old the box looks when no frame says (0 is as new; every ageing effect is scaled by it): ?years=N or ?age=0..1, else the
@@ -403,6 +406,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
       .replace('#include <opaque_fragment>', `${MAKIE_GROUND_FRAG_GLSL}\n#include <opaque_fragment>`)
       .replace('#include <tonemapping_fragment>', '')
       .replace('#include <colorspace_fragment>', '');
+    if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
     if (coldProbe) {
       shader.uniforms[coldProbe] = {value: 0};
       shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float ${coldProbe};
@@ -432,7 +436,15 @@ void main() {`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${BOX_SIDE_PARS_GLSL}`)
-          .replace('#include <opaque_fragment>', `${BOX_SIDE_FRAG_GLSL}\n#include <opaque_fragment>`);
+          .replace('#include <opaque_fragment>', `${BOX_SIDE_FRAG_GLSL}\n#include <opaque_fragment>`)
+          .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''); // mFinish has done both, as on the lid
+        if (groundProbe) {
+          const {run, top, foot} = BAKED_LIGHT.box;
+          shader.uniforms.uWallsFlat = wallsFlat;
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWallsFlat;')
+            .replace('#include <project_vertex>', `#include <project_vertex>\nif(uWallsFlat>0.)gl_Position=vec4((uv.x-${run[0].toFixed(1)})/${(run[1] - run[0]).toFixed(1)}*2.-1.,(uv.y-(${foot.toFixed(1)}))/${(top - foot).toFixed(1)}*2.-1.,-.99,1.);`);
+          shader.fragmentShader = shader.fragmentShader.replace(/outgoingLight=mFinish\((c.*),1\.\)\.rgb;/, 'outgoingLight=sqrt(clamp(mCoated($1)/max(mLight(),vec3(1e-4)),0.,1.));');
+        }
       };
     } else if (spec.nashijiInner || spec.paperFleck) {
       // The inside and the tray are plain nashiji, the paper is flecked with gold, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
@@ -1023,6 +1035,28 @@ void main() {`)
     canvas.dataset.renderer = 'three';
     return true;
   }
+
+  if (groundProbe) window.__kyotoGround = texel => {
+    const {halfW, halfH} = LID.picture, {run, top, foot} = BAKED_LIGHT.box;
+    const above = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, NEAR, FAR);
+    above.position.set(0, FAR / 2, 0); above.up.set(0, 0, -1); above.lookAt(0, 0, 0);
+    // The lid by itself in plain daylight: no lamp, nothing standing on it, none of the light that is baked from this very picture.
+    wardGroup.visible = false; shared.uContact.value = dummyRgba; shared.uTilt.value.identity();
+    shared.uLightGain.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel;
+    /** @param {number} w @param {number} h */
+    const snap = (w, h) => {
+      const target = new THREE.WebGLRenderTarget(w, h), rows = new Uint8Array(w * h * 4), picture = doc.createElement('canvas'), pixels = new ImageData(w, h);
+      renderer.setRenderTarget(target); renderer.render(scene, above); renderer.readRenderTargetPixels(target, 0, 0, w, h, rows); renderer.setRenderTarget(null);
+      for (let y = 0; y < h; y++) pixels.data.set(rows.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      picture.width = w; picture.height = h; picture.getContext('2d')?.putImageData(pixels, 0, 0); target.dispose();
+      return picture.toDataURL('image/png');
+    };
+    const lid = snap(2 * halfW * texel, 2 * halfH * texel);
+    wallsFlat.value = 1; // over the lid: drawn at the very front
+    const walls = snap((run[1] - run[0]) * texel, (top - foot) * texel);
+    wallsFlat.value = 0; wardGroup.visible = true;
+    return {lid, walls};
+  };
 
   /** A tap on a part in close-up. Returns the part's id, or '' when the tap met bare ground. */
   function poke(x, z, time) {

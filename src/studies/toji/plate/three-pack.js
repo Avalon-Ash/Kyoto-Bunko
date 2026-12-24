@@ -357,12 +357,19 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
  * The light that does not move, worked out ahead of time (scripts/bake-light.py): what gold, silver and lacquer throw on each other towards the
  * fixed camera, and how much of the sky each point sees. uLightMap: the share of the picture's width and height that the atlas's half-size
  * plane takes (x, y; the sky's plane lies under it) and the lid's (z, w; the thrown light left, the sky right). uLightGain: x how bright, 0 with none baked.
+ * Under the lid's lie the two walls of the box that face the camera (BAKED_LIGHT.box): the light other things throw on them, as a share of
+ * what falls on the open lid (the wall's own shader turns it into its nashiji's colours), then in `open` how much of the sky and of the window each point sees.
  */
 export const BAKED_LIGHT_GLSL = `
 uniform sampler2D uLight; uniform vec4 uLightMap; uniform float uLightGain;
 vec4 kyotoBaked(vec2 at,vec2 sky){vec3 t=texture(uLight,at).rgb;float s=texture(uLight,at+sky).r;return vec4(t*t*${glslFloat(BAKED_LIGHT.max)},s*s);}
 vec4 kyotoBakedPiece(vec2 uv){return kyotoBaked(vec2(uv.x,uv.y*3.)*uLightMap.xy,vec2(0.,uLightMap.y));}
-vec4 kyotoBakedLid(vec2 p){return kyotoBaked(vec2(0.,2.*uLightMap.y)+(p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,vec2(uLightMap.z,0.));}`;
+vec4 kyotoBakedLid(vec2 p){return kyotoBaked(vec2(0.,2.*uLightMap.y)+(p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,vec2(uLightMap.z,0.));}
+vec3 kyotoBakedWall(vec2 wall,out vec2 open){
+  const vec2 SPAN=vec2(${glslFloat(BAKED_LIGHT.box.run[1] - BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top - BAKED_LIGHT.box.foot)})*${glslFloat(BAKED_LIGHT.box.texel)};
+  vec2 size=vec2(textureSize(uLight,0)),at=clamp(vec2(wall.x-${glslFloat(BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top)}-wall.y)*${glslFloat(BAKED_LIGHT.box.texel)},vec2(.5),SPAN-.5)+vec2(0.,(2.*uLightMap.y+uLightMap.w)*size.y);
+  vec3 t=texture(uLight,at/size).rgb;open=texture(uLight,(at+vec2(0.,SPAN.y))/size).rg;open*=open;return t*t;
+}`;
 const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
 varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake, vReliefRise, vReliefKiri, vReliefStill;
@@ -641,9 +648,10 @@ float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
 vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
+vec3 mThrown=vec3(0.); // light other things throw here, as a share of what falls on the open lid
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
 // The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
-vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
+vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*uKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
 vec3 mLight(){return mLightOf(1.,1.);}
 vec3 mSpec(float e){return (M_KEY*pow(max(dot(mN,mHk),0.),e)*mKeyC+mPool()*mAtt*pow(max(dot(mN,mHp),0.),e)*mPoolC)*mSh;}
 vec3 mAgedSilver(vec3 f0,vec2 p,float k){return f0*mix(vec3(1.),M_TARNISH,clamp(uAge*k*(.86+.26*smoothstep(.25,.8,mVnoise(p*.05+17.))),0.,1.));}
@@ -919,14 +927,17 @@ vec3 mHirame(vec3 c,vec2 kp,float dS,float rise){
     c=mix(c,mMetal(mAgedSilver(M_SILVER*.85,kp,.3),rise)*1.12,dS*.92);
     return mix(c,sc,cv);
 }
-vec4 mFinish(vec3 c,float a){
+vec3 mCoated(vec3 c){
 #ifdef KYOTO_COAT_ON
   if(uCoatK>0.){
     vec3 T=kyotoCoatT(K_COAT_AS*mKS+K_COAT_AT*mKT+K_COAT_AE*mKE,mThick,clamp(dot(mN,uCoatV),0.,1.),clamp(dot(mN,uCoatL),0.,1.))*pow(K_COAT_GS,mKS*min(uCoatK/.85,1.))*pow(K_COAT_GT,mKT*min(uCoatK/.85,1.));
     c=c*T+mCoat()*(1.-T)*.3;
   }
 #endif
-  c*=1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
+  return c;
+}
+vec4 mFinish(vec3 c,float a){
+  c=mCoated(c)*1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
   c=mix(c*(t/l),vec3(t),smoothstep(.9,2.6,l)*.55);c=min(c,vec3(1.));
   c=mix(c,c*vec3(.92,.96,1.05)+vec3(.003,.005,.009),uNight*.6);
   return vec4(pow(c,vec3(.4545)),a);
@@ -1281,12 +1292,16 @@ export const BOX_SIDE_VERT_GLSL = `varying vec2 vKyotoSide; varying vec3 vKyotoS
 export const BOX_SIDE_PARS_GLSL = `
 varying vec2 vKyotoSide; varying vec3 vKyotoSideW, vKyotoSideN;
 ${MAKIE_COMMON_GLSL}
+${BAKED_LIGHT_GLSL}
 float mSideBank(vec2 s){return s.y-(-92.+20.*mVnoise(vec2(s.x*.011,1.3))+9.*mVnoise(vec2(s.x*.043,4.1)));}
 float mSideG(vec2 s){float b=mSideBank(s);return (1.-smoothstep(-1.5,1.5,b))*step(s.y,-35.)*(1.-smoothstep(0.,26.,-b));}`;
 export const BOX_SIDE_FRAG_GLSL = `
 {
   vec2 sp=vKyotoSide;
-  mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  // The light that does not move: the lip shades the wall below it, and what the wall stands on throws light back. It is that of the closed box.
+  vec2 open=vec2(1.);
+  if(uLightGain>0.){float shut=1.-smoothstep(0.,.12,uOpening);mThrown=kyotoBakedWall(sp,open)*shut;open=mix(vec2(1.),open,shut);}
+  mWake=0.;mOcc=open.x;mSh=open.y;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float body=step(sp.y,-35.);
   float bank=sp.y-(-92.+20.*mVnoise(vec2(sp.x*.011,1.3))+9.*mVnoise(vec2(sp.x*.043,4.1)));
   float land=(1.-smoothstep(-1.5,1.5,bank))*body;
@@ -1309,9 +1324,7 @@ export const BOX_SIDE_FRAG_GLSL = `
   c=mix(c,mKiriColor(mix(M_GOLD,M_PALE,.6)),kv)+M_PALE*kg;
   // Walls face the room, not the window: keep them a warmer, slightly deeper amber than the lid.
   const float K_SIDE_DIM=.82; // dim box walls one step below the lid while keeping rim and edge bright
-  // The walls darken toward the foot in one long grade, as a box does that has stood on a shelf.
-  float low=smoothstep(-70.,-134.,sp.y);
-  c=mix(c,c*vec3(.56,.49,.42),low*low*.6*uAge);
+  float low=smoothstep(-70.,-134.,sp.y); // the film gathers toward the foot
   mThick=.6+1.0*low;
   outgoingLight=mFinish(c*vec3(1.,.86,.62)*.9*K_SIDE_DIM,1.).rgb;
 }`;

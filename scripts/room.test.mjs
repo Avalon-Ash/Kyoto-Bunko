@@ -2,8 +2,8 @@
 // mirror and the renderer's lights all read it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {ROOM} from '../src/studies/toji/plate/room.js';
+import {readFileSync, readdirSync} from 'node:fs';
+import {ROOM, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -91,4 +91,30 @@ test('room: every material lit by three.js goes through the tint seam, with its 
   const renderer = read('three-renderer.js');
   assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
+});
+
+// The light that does not move (docs/adr/0046): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
+test('baked light: the strip covers the two walls that face the camera, and every ward\'s picture carries it', async () => {
+  const {buildBox, BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
+  const {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
+  const {PLATE} = await import('../src/studies/toji/plate/vocab.js');
+  const {run, top, foot, texel} = BAKED_LIGHT.box, {data, opaque} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
+  for (let i = 0; i < opaque * stride; i += stride) {
+    if (!BOX_MATERIALS[data[i + mat]]?.nashijiSide || Math.max(data[i + normal], data[i + normal + 2]) < .5) continue; // not a wall, or one that faces away
+    assert.ok(data[i + uv] >= run[0] && data[i + uv] <= run[1], `along the wall: ${data[i + uv]}`);
+    assert.ok(data[i + uv + 1] <= top && data[i + uv + 1] >= foot, `up the wall: ${data[i + uv + 1]}`);
+  }
+  const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
+  const sizeOf = name => { const file = readFileSync(new URL(name, folder)), at = file.indexOf('ispe'); return [file.readUInt32BE(at + 8), file.readUInt32BE(at + 12)]; };
+  const pictures = readdirSync(folder).filter(name => name.endsWith('-light.avif'));
+  assert.ok(pictures.length > 0);
+  for (const name of pictures) {
+    const [w, h] = sizeOf(name.replace('-light', '')), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
+    assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
+  }
+});
+
+test('box walls: their finish (mFinish) has done the tone curve and the encoding, so three.js does neither again', () => {
+  const side = read('three-renderer.js').split('spec.nashijiSide')[1].split('spec.nashijiInner')[0];
+  for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);
 });
