@@ -67,7 +67,7 @@ h1,h2{font-family:var(--title-font);color:var(--hira-gold);font-weight:600;line-
 h1{font-size:2.4rem;margin:1.5rem 0 0}
 h2{font-size:1.2rem;margin:2rem 0 .6rem;border-bottom:1px solid var(--entry-line)}
 .tagline{margin:0;color:var(--entry-muted)}
-img{display:block;width:100%;height:auto;border:1px solid var(--entry-line);border-radius:4px}
+img{display:block;width:100%;height:auto;border-radius:4px}
 .open{display:block;width:fit-content;margin:1.25rem auto;padding:.7rem 2rem;border-radius:4px;background:var(--hira-gold);color:var(--entry-paper);text-decoration:none;font-weight:500}
 a:focus-visible{outline:2px solid var(--entry-ink);outline-offset:3px}
 ul{list-style:none;margin:0;padding:0}
@@ -124,8 +124,8 @@ ${STYLE}
 <p class="tagline">${esc(WARD_DESCS[ward][lang])}</p>
 <p>${esc(intro)}</p>
 ${honours}
-<img src="${up}${image}" width="${OG_SIZE.width}" height="${OG_SIZE.height}" alt="${esc(t.image(name))}">
 <a class="open" href="${esc(app)}">${esc(t.open(name))}</a>
+<img src="${up}${image}" width="${OG_SIZE.width}" height="${OG_SIZE.height}" alt="${esc(t.image(name))}">
 ${groups.map(g => `<section><h2>${esc(g.label)}（${g.spots.length}）</h2><ul class="spots">${g.spots.map(s => {
     const place = getSpotLocation(s);
     return `<li data-spot="${s.id}">${esc(s.name)}${place.isNearby ? `（${esc(place.city[lang])}）` : ''}</li>`;

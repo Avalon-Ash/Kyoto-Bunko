@@ -6,14 +6,17 @@ import {withEntryPages} from './scripts/lib/with-entry-pages.mjs';
 
 /** The ward entry pages, sitemap and the home page's links to them (docs/adr/0047). */
 function entryPages(): Plugin {
+  // Once per run: the dev server transforms index.html on every load.
+  let home: Promise<{url: string; noscript: string}> | undefined;
   return {
     name: 'entry-pages',
     transformIndexHtml: {
       order: 'pre',
       async handler(html, {filename}) {
         if (path.resolve(filename) !== path.resolve(__dirname, 'index.html')) return html;
-        return withEntryPages(({SITE_URL, noscriptLinks}) =>
-          html.replaceAll('%SITE_URL%', SITE_URL).replace('</body>', `${noscriptLinks()}\n  </body>`));
+        home ??= withEntryPages(({SITE_URL, noscriptLinks}) => ({url: SITE_URL, noscript: noscriptLinks()}));
+        const {url, noscript} = await home;
+        return html.replaceAll('%SITE_URL%', url).replace('</body>', `${noscript}\n  </body>`);
       },
     },
     async generateBundle() {
