@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url';
 import {withEntryPages, withModules} from './lib/with-entry-pages.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const OG_BUDGET = 200 * 1024;
 
 /** The expected values, from the data itself rather than from the generator. */
 const data = () => withModules(async load => ({
@@ -17,7 +16,7 @@ const data = () => withModules(async load => ({
 
 test('every ward has a zh and ja entry page, listed in the sitemap, with its own preview data and no dead link', async () => {
   const {wards, spots} = await data();
-  await withEntryPages(async ({buildEntryFiles, noscriptLinks, SITE_URL}) => {
+  await withEntryPages(async ({buildEntryFiles, noscriptLinks, SITE_URL, OG_MAX_BYTES}) => {
     const files = await buildEntryFiles();
     const pages = [...files].filter(([name]) => name.endsWith('.html'));
     assert.equal(pages.length, wards.length * 2);
@@ -46,7 +45,7 @@ test('every ward has a zh and ja entry page, listed in the sitemap, with its own
         const image = one(/property="og:image" content="(.+?)"/);
         assert.ok(image.startsWith(SITE_URL), image);
         const file = `${root}/public/${image.slice(SITE_URL.length)}`;
-        assert.ok(statSync(file).size <= OG_BUDGET, file);
+        assert.ok(statSync(file).size <= OG_MAX_BYTES, file);
         images.set(image, [...(images.get(image) ?? []), ward]);
 
         const expected = spots.filter(s => s.wardId === ward).map(s => s.id).sort();

@@ -18,6 +18,7 @@ export const wardSlug = (ward: WardKey) => ward.replace(/^W_/, '').toLowerCase()
 export const pagePath = (ward: WardKey, lang: Lang) => `${lang === 'ja' ? 'ja/' : ''}${wardSlug(ward)}/`;
 
 export const OG_SIZE = { width: 1200, height: 630 };
+export const OG_MAX_BYTES = 200 * 1024;
 const LANGS: Lang[] = ['zh', 'ja'];
 const HTML_LANG: Record<Lang, string> = { zh: 'zh-Hant', ja: 'ja' };
 /** Tags whose places a page names on their own lines (ids in TAG_REGISTRY). */

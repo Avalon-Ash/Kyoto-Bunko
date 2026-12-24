@@ -10,15 +10,14 @@ import {withEntryPages} from './lib/with-entry-pages.mjs';
 
 /** Its own port: the plate scripts use 9377-9379, and another line may be running them. */
 const DEBUG_PORT = 9390;
-const BUDGET = 200 * 1024;
-/** JPEG quality, stepped down until a picture is within BUDGET. */
+/** JPEG quality, stepped down until a picture is within OG_MAX_BYTES. */
 const QUALITY = {from: .9, to: .5, step: .05};
 /** Space left around the box, in picture pixels. */
 const MARGIN = 36;
 
 const file = path => fileURLToPath(new URL(`../${path}`, import.meta.url));
-const {wards, size} = await withEntryPages(({WARD_KEY_LIST, wardSlug, OG_SIZE}) =>
-  ({wards: WARD_KEY_LIST.map(id => ({id, slug: wardSlug(id)})), size: OG_SIZE}));
+const {wards, size, budget} = await withEntryPages(({WARD_KEY_LIST, wardSlug, OG_SIZE, OG_MAX_BYTES}) =>
+  ({wards: WARD_KEY_LIST.map(id => ({id, slug: wardSlug(id)})), size: OG_SIZE, budget: OG_MAX_BYTES}));
 
 mkdirSync(file('public/og'), {recursive: true});
 const profile = mkdtempSync(join(tmpdir(), 'og-wards-'));
@@ -58,7 +57,7 @@ for (const {id, slug} of wards) {
     ctx.drawImage(img, left, top, bw, bh, (W - bw * k) / 2, (H - bh * k) / 2, bw * k, bh * k);
     for (let q = ${QUALITY.from}; q >= ${QUALITY.to}; q -= ${QUALITY.step}) {
       const out = canvas.toDataURL('image/jpeg', q);
-      if (atob(out.split(',')[1]).length <= ${BUDGET}) return out;
+      if (atob(out.split(',')[1]).length <= ${budget}) return out;
     }
     throw new Error('over budget');
   })()`);

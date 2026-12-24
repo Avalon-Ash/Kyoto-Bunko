@@ -17,7 +17,7 @@
 | `scripts/lib/with-entry-pages.mjs`（新） | 建置與測試共用的載入方式（資料載入器要 Vite） |
 | `vite.config.ts` | 建置時寫出檔案；首頁代入站網址與 noscript |
 | `index.html` | 兩處寫死的站網址改 `%SITE_URL%` |
-| `scripts/og-wards.mjs`（新）、`public/og/*.jpg` | 預覽圖與可重跑的腳本（自用埠 9390） |
+| `scripts/og-wards.mjs`（新）、`public/og/*.jpg` | 預覽圖與可重跑的腳本（自用埠 9390 寫在腳本裡；要併進 `plate-env.mjs` 的埠清單可另做） |
 | `scripts/entry-pages.test.mjs`（新） | 驗收測試 |
 | `docs/adr/0047-*.md`、`docs/adr/README.md` | ADR 與索引一行（`adr:check` 要求，範圍清單外只有這一行） |
 
@@ -47,7 +47,7 @@
 | `npm test` | 0 | 199 通過、0 失敗 |
 | `npm run build` | 0 | 只有原本的大 chunk 提醒 |
 
-第一次 `npm test` 印過兩行 vite dep-scan「server is being restarted or closed」，測試照樣全過；第二次沒出現，單跑本包測試也沒有。原因未確認（既有測試也會開關 Vite server）。
+第一次 `npm test` 印過兩行 vite dep-scan「server is being restarted or closed」，測試照樣全過；第二次沒出現，單跑本包測試也沒有。PLAUSIBLE「本來就有」：既有測試用預設設定開關 Vite server，可能在掃描相依中途關掉；本包的 server 設了 `noDiscovery`。
 
 `curl`（`vite preview`，埠 3102）抓北區與左京區中日四頁：`title`、`description`、`canonical`、三個 `hreflang`、`og:*`、`twitter:card` 都在 HTML 裡；`og/kita.jpg` 回 200 `image/jpeg`。開發伺服器首頁的站網址與 noscript 也代入正確。
 
@@ -73,4 +73,4 @@
 3. 用無痕視窗開 `https://avalon-ash.github.io/Kyoto-Bunko/google….html`，看得到後回 Search Console 按「驗證」。檔案之後要一直留著。
 4. 左側「Sitemap」，「新增 Sitemap」填 `https://avalon-ash.github.io/Kyoto-Bunko/sitemap.xml`，按「提交」。狀態不是「成功」就點那一列看原因。
 
-出處：https://support.google.com/webmasters/answer/9008080?hl=zh-Hant 、https://support.google.com/webmasters/answer/7451001?hl=zh-Hant 。說明頁寫檔案放在驗證精靈指定的網址；含子路徑時就是這個網址底下，以畫面顯示的為準。
+出處：https://support.google.com/webmasters/answer/9008080?hl=zh-Hant 、https://support.google.com/webmasters/answer/7451001?hl=zh-Hant 。說明頁只寫檔案放在驗證精靈指定的網址，沒有明講含子路徑的情況；放在 `/Kyoto-Bunko/` 底下是我的推論。精靈若要求主機根目錄，改選「HTML 標記」，把它給的 `<meta name="google-site-verification" …>` 貼進 `index.html` 的 `<head>`，部署後按「驗證」。
