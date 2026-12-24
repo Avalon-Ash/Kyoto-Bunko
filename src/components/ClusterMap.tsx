@@ -5,7 +5,7 @@
  *
  * 架構特徵與技術棧：
  * - 真實坐標映射：透過 `src/data/map-centers.ts` SSOT 獲取所有叢集站點/獨立景點的真實經緯度。
- * - 世界遺產與國寶標記 (Landmarks)：具備絕對經緯度（於 `SPOT_POSITIONS` 定義）的重要名勝，
+ * - 地標 (Landmarks)：`SPOT_POSITIONS` 有查證座標的寺社（塔形）、車站、設施與自然景點（類別圖示），
  *   圖示釘在實際位置，是可點的按鈕；名稱與分區印的排版見 `src/lib/map-labels.ts`（ADR 0044）。
  * - OSM GeoJSON 邊界：使用 src/data/geo/ward-boundaries.ts 靜態邊界（scripts/fetch-ward-geo.mjs 產生），並自動適應縮放。
  * - 響應式日夜主題：日輪使用 OSM 標準圖磚；夜巡同樣使用 OSM 圖磚，再以 CSS 濾鏡 (`.map-tiles-night`)
@@ -33,6 +33,7 @@ import { placeMapLabels, placeLandmarks, overlaps, mapSealWidth, mapTextWidth, e
 import { mergeCrowdedClusters, type MergedGroup } from '../lib/map-merge';
 import { toChineseNumerals } from '../lib/numerals';
 import { buildMapClusters } from '../lib/map-clusters';
+import { landmarkArt, landmarkRank, isMinorLandmark } from '../lib/map-landmarks';
 import 'leaflet/dist/leaflet.css';
 
 interface ClusterMapProps {
@@ -90,27 +91,23 @@ const createClusterIcon = (count: number, label: string, selected: boolean, dx: 
   });
 };
 
-const createLandmarkIcon = (label: string, night: boolean, selected: boolean, { size, side, hit }: LandmarkPlacement) => {
-  const classes = ['map-landmark', `is-${size}`, night && 'is-night', selected && 'is-selected', side && `name-${side}`].filter(Boolean).join(' ');
+const createLandmarkIcon = (label: string, typeId: string, night: boolean, selected: boolean, { size, side, hit }: LandmarkPlacement) => {
+  const art = landmarkArt(typeId);
+  const classes = ['map-landmark', `is-${size}`, art.line && 'is-line', night && 'is-night', selected && 'is-selected', side && `name-${side}`].filter(Boolean).join(' ');
   return L.divIcon({
-    html: `<div class="${classes}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,2L5,6V7H19V6L12,2M8,8V12H16V8H8M4,13V14H20V13H4M6,15V19H18V15H6M3,20V22H21V20H3Z" /></svg>${side ? `<span>${escapeMapLabel(label)}</span>` : ''}</div>`,
+    html: `<div class="${classes}">${art.svg}${side ? `<span>${escapeMapLabel(label)}</span>` : ''}</div>`,
     className: 'map-landmark-icon', iconSize: [hit, hit], iconAnchor: [hit / 2, hit / 2],
   });
-};
-
-/** Which landmark keeps its place when two collide; anything else comes after these. */
-const LANDMARK_RANK = ['世界遺產', '國寶'];
-const landmarkRank = (spot: FlatSpot) => {
-  const rank = LANDMARK_RANK.findIndex(tag => spot.tagIds?.includes(tag));
-  return rank < 0 ? LANDMARK_RANK.length : rank;
 };
 
 /**
  * What a seal pays for a spot, dearest first: covering the selected landmark, drawing its area on the wrong side of another (north/south),
  * its middle leaving the ward, each landmark icon it covers, a corner over the border (unavoidable when the
- * ward is narrower than the seal). Never a reason to merge (LabelItem.penalty).
+ * ward is narrower than the seal). A station, facility or nature icon (isMinorLandmark) counts
+ * only between spots that cost nothing else, so that adding them never moves a seal onto a temple.
+ * Never a reason to merge (LabelItem.penalty).
  */
-const SEAL_COST = { selected: 128, swapped: 64, outside: 16, icon: 2, corner: 1 };
+const SEAL_COST = { selected: 128, swapped: 64, outside: 16, icon: 2, corner: 1, minorIcon: .05 };
 
 /** Seals ride above every landmark; Leaflet otherwise stacks by latitude. */
 const SEAL_Z = 2000;
@@ -171,7 +168,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
 
   // The selected one first, then by rank: that is who keeps a full icon when icons collide.
   const ordered = [...landmarks].sort((a, b) => Number(selected === `spot:${b.id}`) - Number(selected === `spot:${a.id}`) || landmarkRank(a) - landmarkRank(b));
-  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name), pinned: selected === `spot:${spot.id}` }; });
+  const marks = ordered.map(spot => { const [x, y] = toScreen(spot.pos); return { id: spot.id, x, y, nameWidth: mapTextWidth(spot.name), pinned: selected === `spot:${spot.id}`, minor: isMinorLandmark(spot) }; });
   const half = MAP_LANDMARK_ICON / 2;
   const icons: Box[] = marks.map(({ x, y }) => ({ left: x - half, top: y - half, right: x + half, bottom: y + half }));
 
@@ -184,8 +181,10 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       const y = (box.top + box.bottom) / 2, drawn = sealBox([(box.left + box.right) / 2, y], width);
       // Stepping past another seal's anchor would draw a southern area north of a northern one: worst of all.
       const swapped = gs.some(o => o.key !== g.key && (o.y - g.y) * (y - o.y) > 0);
-      return (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * icons.filter(icon => overlaps(drawn, icon, 0)).length
-        + icons.filter((icon, i) => marks[i].pinned && overlaps(drawn, icon, 0)).length * SEAL_COST.selected;
+      const covered = marks.filter((_, i) => overlaps(drawn, icons[i], 0)), minor = covered.filter(mark => mark.minor).length;
+      const cost = (swapped ? SEAL_COST.swapped : 0) + (nearby ? 0 : sealFits(drawn)) + SEAL_COST.icon * (covered.length - minor)
+        + covered.filter(mark => mark.pinned).length * SEAL_COST.selected;
+      return cost || SEAL_COST.minorIcon * minor;
     } };
   }), size.x, size.y, reserved);
   // Clusters merge only when they cannot all be laid out at this zoom; recomputed on every zoom/move/resize.
@@ -224,7 +223,7 @@ function MapMarkers({ clusters, landmarks, geometry, selected, night, reduced, t
       const key = `spot:${spot.id}`;
       // Keyed with the name too: Leaflet fixes the title at creation, and the language can change under the map.
       return <Marker key={`${key}|${spot.name}`} ref={marker => { if (marker) markers.current.set(key, marker); }} position={spot.pos} title={spot.name} zIndexOffset={selected === key ? SEAL_Z * 2 : SEAL_Z / 2 - index}
-        icon={createLandmarkIcon(spot.name, night, selected === key, place)}
+        icon={createLandmarkIcon(spot.name, spot.typeId, night, selected === key, place)}
         eventHandlers={onActivate(() => onSelect({ key, at: spot.pos }))} />;
     })}
     {seals.map(({ group, dx, dy, pos, at }, index) => {
