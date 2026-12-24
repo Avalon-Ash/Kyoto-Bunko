@@ -118,3 +118,4 @@
 - [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。
 - [0047 各區靜態入口頁由資料在建置時產生](0047-ward-entry-pages-built-from-data.md)：`<站根>/<區代稱>/` 與 `ja/` 版、sitemap 與首頁 noscript 連結由 `scripts/lib/entry-pages.ts` 產生，不跑 app 程式；站網址只定義在那裡，app 的網址規則（0043）不變。
 - [0048 栞可以分天：分天只另存切點，版本號不變](0048-saved-itinerary-days.md)：版本 1 的 `ids` 之外另存 `dayStarts`，舊版仍讀得到整份清單；編輯是 `saved-spots.ts` 的純函式，每天一條路線（修訂 0038 的儲存格式）。
+- [0049 地標分兩層，後一層只填空位](0049-new-landmarks-only-fill-free-room.md)：寺社塔形、其他用類別圖示；寺社、世遺、國寶、「地標」和分區印一起排，其餘只填剩下的空位（修訂 0044 的相撞順序與圖示）。
