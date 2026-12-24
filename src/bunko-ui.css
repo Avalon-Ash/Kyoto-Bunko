@@ -383,6 +383,20 @@
 .saved-route-note { margin:0; font-size:14px; line-height:1.5; color:var(--entry-muted); }
 .saved-route-bar[data-route-truncated="true"] .saved-route-note { color:var(--volume-accent-ink); }
 .saved-empty p { max-width:34ch; margin:0; line-height:1.8; }
+.saved-add-day { grid-column:1/-1; justify-self:center; margin-top:18px; font-size:14px; }
+/* A split 栞: each day's heading spans the card columns, with its own route under it. */
+.saved-day { grid-column:1/-1; margin-top:18px; padding-bottom:4px; border-bottom:2px solid var(--volume-cover-rule); }
+.saved-day-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; }
+.saved-day-heading h3 { margin:0; font:600 22px/2 var(--title-font); letter-spacing:.12em; color:var(--volume-gold-ink); }
+.saved-day-heading .spot-order-controls { margin:0; }
+.saved-day .saved-route-bar { padding:8px 0; border:0; }
+.saved-day>.saved-route-note { padding:8px 0; }
+/* Many days scroll in their own strip, so the map keeps its room. */
+.saved-map-days { max-height:26vh; overflow-y:auto; }
+.saved-map-day { display:flex; align-items:center; padding-inline-start:var(--page-gutter); border-bottom:1px solid var(--entry-line); }
+.saved-map-day>span { font:600 16px var(--title-font); white-space:nowrap; }
+.saved-map-day .saved-route-bar { flex:1; border:0; }
+.saved-announcement { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .detail-heading { border-bottom:1px solid var(--entry-line); padding-block:3px; gap:12px; }
 .detail-heading>div { flex-shrink:0; max-width:calc(100% - 90px); display:flex; align-items:center; gap:12px; }
 .detail-heading .ui-kicker { margin:0; border:1px solid currentColor; padding:3px 6px; font:600 14px var(--title-font); letter-spacing:.1em; color:var(--volume-accent-ink); white-space:nowrap; }
