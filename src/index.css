@@ -47,4 +47,4 @@
 .map-landmark.is-night { color: var(--hira-gold); }
 .map-landmark.is-night span { text-shadow: 1px 1px #090909, -1px -1px #090909, 1px -1px #090909, -1px 1px #090909; }
 .map-landmark.is-night svg { filter: drop-shadow(0 1px 1px #000); }
-.nearby-map-note { position: absolute; bottom: calc(var(--roller-diameter, 0) * 1px + 6px); left: 12px; z-index: 400; max-width: calc(100% - 24px); padding: 5px 9px; border: 1px solid var(--entry-line); border-radius: 4px; background: var(--entry-paper); color: var(--entry-ink); font-size: 14px; pointer-events: none; }
+.nearby-map-note { position: absolute; bottom: calc(var(--roller-diameter, 0) * 1px + 6px); left: 12px; z-index: 400; max-width: calc(100% - 24px); padding: 5px 9px; border: 1px solid var(--entry-line); border-radius: 4px; background: var(--washi-sheet) var(--entry-paper); color: var(--entry-ink); font-size: 14px; pointer-events: none; }

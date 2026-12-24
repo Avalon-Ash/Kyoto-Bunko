@@ -192,16 +192,12 @@ export function particleSpecs(width, height, kind, seed = 7) {
 /** Palette per theme. Gold mud by day, silver by moonlight; night stays the more transparent of the two. */
 export const BACKDROP_PALETTE = {
   day: {
-    paper: ['#efe6d2', '#dfcfb0', '#cbb894'], vignette: 'rgba(92,70,40,.16)',
-    fiberLight: 'rgba(255,251,242,.16)', fiberDark: 'rgba(122,96,58,.06)', grain: .05,
     fill: '#d9b46a', fillDeep: '#b88c45', edge: '#8e6a2e', alpha: .58,
     poolLight: 'rgba(255,238,190,.35)', poolDark: 'rgba(140,100,40,.28)', dust: 'rgba(164,120,46,', dustAlpha: .55,
     motifInk: '#8a6428', motif: .2,
     shoji: 'rgba(255,247,226,', shojiAlpha: .12, table: 'rgba(74,52,22,', tableAlpha: .12, gleam: 'rgba(255,226,160,', gleamAlpha: .16,
   },
   night: {
-    paper: ['#474844', '#33393e', '#262d33'], vignette: 'rgba(8,12,16,.32)',
-    fiberLight: 'rgba(214,220,224,.045)', fiberDark: 'rgba(8,12,16,.1)', grain: .045,
     fill: '#b9c4c8', fillDeep: '#8e9aa0', edge: '#d8e0e2', alpha: .3,
     poolLight: 'rgba(236,242,244,.3)', poolDark: 'rgba(40,48,54,.3)', dust: 'rgba(214,220,222,', dustAlpha: .4,
     motifInk: '#c9d3d6', motif: .13,
@@ -222,9 +218,22 @@ export function mountBackdrop(host, options) {
   host.prepend(layer);
   const paper = doc.createElement('canvas');
   layer.append(paper);
-  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, grainTile = null, sprites = [];
-  // Paper fibres and grain are the same sheet everywhere; pattern, mist and motes belong to the ward.
-  const seed = 7;
+  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [];
+  // Load the same two CSS images as the reader. Decoding never holds up the cabinet,
+  // and touching the sheet alone must not restart a band's flight.
+  const images = new Map();
+  function imageFor(url) {
+    if (!images.has(url)) {
+      const image = doc.createElement('img');
+      images.set(url, image);
+      image.decoding = 'async';
+      image.fetchPriority = 'low';
+      image.src = url;
+      if (!image.complete) image.onload = drawSheet;
+    }
+    const image = images.get(url);
+    return image.naturalWidth ? image : null;
+  }
   const context = canvas => { try { return canvas.getContext('2d'); } catch { return null; } };
 
   /** @param {(sprite: any) => boolean} [which] */
@@ -244,22 +253,35 @@ export function mountBackdrop(host, options) {
     layer.dataset.motes = String(sprites.filter(s => s.spec).length);
     layer.dataset.mote = kind;
   }
+  const palette = () => BACKDROP_PALETTE[layer.dataset.theme];
+  function drawSheet() {
+    if (!size) return;
+    const {width, height, dpr, keep} = size;
+    const ctx = context(paper);
+    if (!ctx) return;
+    const style = getComputedStyle(layer);
+    const p = palette();
+    // The fallback's computed background resolves URLs relative to the CSS file.
+    // A raw custom property still says "../?" on a subpath build (relative to the wrong page).
+    const [fibre, foil] = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), m => imageFor(m[1])).reverse();
+    paintPaper(ctx, width, height, keep, style, fibre, foil);
+    paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
+    paintRoom(ctx, width, height, keep, p);
+  }
   function draw() {
     if (!size) return;
-    const {width, height, dpr, keep, avoid} = size, p = BACKDROP_PALETTE[night ? 'night' : 'day'];
-    const ctx = context(paper);
+    const {width, height, dpr, keep, avoid} = size;
     clearSprites();
+    const ctx = context(paper);
     if (!ctx) return;
     paper.width = Math.max(1, Math.round(width * dpr)); paper.height = Math.max(1, Math.round(height * dpr));
     paper.style.width = `${width}px`; paper.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintPaper(ctx, width, height, keep, p, seed);
-    paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
-    paintRoom(ctx, width, height, keep, p);
+    // setNight runs before the host's class toggles. Resolve the paper from this layer.
+    layer.dataset.theme = night ? 'night' : 'day';
+    const p = palette();
+    drawSheet();
     const placed = wardSeed(wardId);
-    grainTile ??= makeGrain(doc, seed);
-    const pattern = grainTile && ctx.createPattern(grainTile, 'repeat');
-    if (pattern) { ctx.globalAlpha = p.grain; ctx.fillStyle = pattern; ctx.fillRect(0, 0, width, height); ctx.globalAlpha = 1; }
     for (const band of layoutBands(width, height, keep, placed, avoid)) {
       const canvas = paintBand(doc, band, p, dpr);
       if (!canvas) continue;
@@ -268,7 +290,6 @@ export function mountBackdrop(host, options) {
     }
     addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
-    layer.dataset.theme = night ? 'night' : 'day';
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
     animate();
   }
@@ -335,29 +356,34 @@ export function mountBackdrop(host, options) {
       const scale = width / size.width;
       for (const s of sprites.filter(s => s.band)) ctx.drawImage(s.canvas, s.canvas.offsetLeft * scale, s.canvas.offsetTop * scale, s.canvas.width / size.dpr * scale, s.canvas.height / size.dpr * scale);
     },
-    destroy() { clearSprites(); paper.width = paper.height = 0; layer.remove(); grainTile = null; size = null; },
+    destroy() { clearSprites(); paper.width = paper.height = 0; layer.remove(); images.clear(); size = null; },
   };
 }
 
-function paintPaper(ctx, width, height, keep, p, seed) {
+function paintPaper(ctx, width, height, keep, style, fibre, foil) {
   // Light falls on the cabinet: the paper is brightest behind it and sinks toward the corners.
   const zone = centreZone(keep), cx = (zone.left + zone.right) / 2, cy = (zone.top + zone.bottom) / 2;
   const reach = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
   const base = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
-  base.addColorStop(0, p.paper[0]); base.addColorStop(.62, p.paper[1]); base.addColorStop(1, p.paper[2]);
+  base.addColorStop(0, style.getPropertyValue('--washi-centre'));
+  base.addColorStop(1, style.getPropertyValue('--washi-edge'));
   ctx.fillStyle = base; ctx.fillRect(0, 0, width, height);
-  const corners = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * .35, width / 2, height / 2, Math.hypot(width, height) * .62);
-  corners.addColorStop(0, 'rgba(0,0,0,0)'); corners.addColorStop(1, p.vignette);
-  ctx.fillStyle = corners; ctx.fillRect(0, 0, width, height);
-  // Kozo fibres: short, slightly curved strands, visible only up close.
-  const rand = random(seed ^ 0x5f3759df), count = Math.round(width * height / 700);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < count; i++) {
-    const x = rand() * width, y = rand() * height, len = 5 + rand() * 24, angle = rand() * Math.PI;
-    const dx = Math.cos(angle) * len, dy = Math.sin(angle) * len, bend = (rand() - .5) * len * .5;
-    ctx.strokeStyle = rand() < .62 ? p.fiberLight : p.fiberDark;
-    ctx.lineWidth = .35 + rand() * .6;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + dx / 2 - dy / len * bend, y + dy / 2 + dx / len * bend, x + dx, y + dy); ctx.stroke();
+  if (fibre) {
+    ctx.save();
+    ctx.globalAlpha = Number(style.getPropertyValue('--washi-stage-strength'));
+    ctx.fillStyle = ctx.createPattern(fibre, 'repeat');
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+  if (foil) {
+    // The two banks run in from opposite edges. Split in the clear part of the tile
+    // so the middle remains bare even when the ward caption is at the very top.
+    const bank = foil.width / 2, span = Math.min(width * .42, bank), depth = span * foil.height / bank;
+    ctx.save();
+    ctx.globalAlpha = .84;
+    ctx.drawImage(foil, 0, 0, bank, foil.height, 0, 0, span, depth);
+    ctx.drawImage(foil, bank, 0, bank, foil.height, width - span, height * .67, span, depth);
+    ctx.restore();
   }
 }
 
@@ -423,19 +449,6 @@ function paintMotif(doc, ctx, width, height, dpr, keep, p, name) {
   s.globalCompositeOperation = 'destination-in'; s.fillStyle = mask; s.fillRect(0, 0, sheet.width, sheet.height);
   ctx.globalAlpha = p.motif; ctx.drawImage(sheet, 0, 0, width, height); ctx.globalAlpha = 1;
   sheet.width = sheet.height = stamp.width = stamp.height = 0;
-}
-
-function makeGrain(doc, seed) {
-  const tile = doc.createElement('canvas'); tile.width = tile.height = 128;
-  let g = null; try { g = tile.getContext('2d'); } catch { g = null; }
-  if (!g) return null;
-  const image = g.createImageData(128, 128), rand = random(seed ^ 0x9e3779b9);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const v = rand() < .5 ? 0 : 255;
-    image.data[i] = image.data[i + 1] = image.data[i + 2] = v; image.data[i + 3] = Math.round(rand() * 255);
-  }
-  g.putImageData(image, 0, 0);
-  return tile;
 }
 
 /** Wobbly stadium path: hand-painted edges, ends slightly flattened or swollen. */
