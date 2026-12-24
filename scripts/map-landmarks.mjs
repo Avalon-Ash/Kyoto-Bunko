@@ -71,7 +71,7 @@ try {
         await openMap(query);
         const c = await evalJs(COUNT);
         console.log(width, decodeURIComponent(query).replace(/.*=(W_)?/, ''), `full ${c.full} small ${c.small} named ${c.named} namedPagoda ${c.namedPagoda} other ${c.other} seals ${c.seals}`);
-        if (only) console.log(await evalJs(`JSON.stringify([...document.querySelectorAll('.map-landmark-icon, .map-cluster-icon')].map(e => { const r = e.getBoundingClientRect(); return (e.title + ' ' + (e.firstElementChild.className.match(/is-(full|small)/)?.[1] ?? 'seal') + ' @' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2)); }))`));
+        if (only) console.log(await evalJs(`JSON.stringify([...document.querySelectorAll('.map-landmark-icon, .map-cluster-icon')].map(e => { const r = e.getBoundingClientRect(); return (e.title + ' ' + (e.firstElementChild.className.match(/is-(full|small)/)?.[1] ?? 'seal') + (e.querySelector('span') && e.firstElementChild.classList.contains('map-landmark') ? '+' : '') + ' @' + Math.round(r.left + r.width / 2) + ',' + Math.round(r.top + r.height / 2)); }))`));
       }
     }
   } else if (MODE === 'perf') {
