@@ -612,7 +612,7 @@ const MAKIE_COMMON_GLSL = `
 #ifdef KYOTO_COAT_ON
 ${COAT_GLSL}
 #endif
-uniform vec3 uView, uKey, uKeyC, uLamp;
+uniform vec3 uView, uKey, uKeyC, uLamp; uniform float uRoomLit; // uRoomLit: by night, how much of the room's light there is (ROOM.candle.moon until the candle burns)
 uniform vec4 uKeyAt; // the light that shapes things: toward the window (w 0), or where the candle is (w 1); uKeyC: its colour at the middle of the lid. uKey: always toward the window
 uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
@@ -674,9 +674,9 @@ void mSetKey(vec3 worldPos){
 }
 void mSetLight(vec3 n,vec3 worldPos){
   mN=n;mWP=worldPos;
-  mWinC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT,uNight);
+  mWinC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT*uRoomLit,uNight);
   mPoolC=mix(vec3(1.,.93,.80),vec3(1.,.80,.52),uNight);
-  mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT,uNight);
+  mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT*uRoomLit,uNight);
   vec3 toLamp=uLamp-worldPos;float d2=dot(toLamp,toLamp);vec3 lp=toLamp*inversesqrt(max(d2,1.));
   mAtt=(uPresence/(1.+d2/ROOM_LAMP_SPREAD))+mWake*.55;
   mDk=max(dot(n,mKey),0.);mDp=max(dot(n,lp),0.);

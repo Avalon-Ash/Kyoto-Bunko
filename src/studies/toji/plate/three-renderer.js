@@ -194,7 +194,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
-    uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()},
+    uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
     uCoatK: {value: 0}, uCoatUp: {value: new THREE.Vector3(0, 1, 0)}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
@@ -1050,11 +1050,12 @@ void main() {`)
     const age = shared.uAge.value, dayDim = night ? 1 : 1 - .14 * age;
     const time = roomTime(night);
     const lampLit = night ? f.burn ?? 1 : 1; // the hand's lamp is lit from the candle
-    ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim;
+    const roomLit = shared.uRoomLit.value = ROOM.candle.moon + (1 - ROOM.candle.moon) * lampLit;
+    ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
     setKey(night, quiet || fixedClock !== null ? null : now, f.burn); key.intensity *= dayDim;
-    scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim;
+    scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
     shared.uRoomTint.value.fromArray(roomTint(night));
-    placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
+    placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
     lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0);

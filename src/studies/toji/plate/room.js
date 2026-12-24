@@ -8,9 +8,9 @@
 export const ROOM = {
   /** Toward the window (the key light), in plate space; not normalised (normalize() it, as three-renderer.js does). */
   keyDir: [-.5, .78, .22],
-  /** The window's light and the sky's, as the lid's shader mixes them by uNight: daylight, or the moon through the same paper. */
-  key: {day: [1, .95, .86], night: [.21, .26, .36]},
-  amb: {day: [1, .96, .90], night: [.17, .22, .34]},
+  /** The window's light and that of the rest of the room, as the lid's shader mixes them by uNight. By night: the moon through the same paper, and what the walls give back of the candle, a little warm. Dimmer than this, the raised gold (which shows the room it mirrors) falls below the ground it stands on. */
+  key: {day: [1, .95, .86], night: [.36, .38, .44]},
+  amb: {day: [1, .96, .90], night: [.33, .29, .28]},
   /**
    * By night the light that shapes things is one wax candle, off the page at the far left and higher than the lid. It stands across the lid
    * from the viewer, near where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the near side
@@ -18,9 +18,10 @@ export const ROOM = {
    * at: its flame, plate units from the middle of the lid's top. color: linear, its brightest channel 1. lid, pieces: how bright it is at the
    * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
    * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
-   * moves and its strength hardly: gold glints as the angle turns, and nothing pulses).
+   * moves and its strength hardly: gold glints as the angle turns, and nothing pulses). moon: the share of the room's own light (key and amb
+   * by night) that is there before it is lit.
    */
-  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 6, flame: 26, waver: 13},
+  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 13, moon: .18},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -37,7 +38,7 @@ export const ROOM = {
    * (docs/plans/2026-11-28-room.md Q2, the user's answer of 2026-11-27).
    */
   direct: {
-    ambient: {day: {color: '#fff4e0', intensity: .55}, night: {color: '#7f96d6', intensity: .22}},
+    ambient: {day: {color: '#fff4e0', intensity: .55}, night: {color: '#c8ab8c', intensity: 1.2}},
     key: {day: {color: '#fff0d6', intensity: 3.4}}, // by night: candle
   },
   /**

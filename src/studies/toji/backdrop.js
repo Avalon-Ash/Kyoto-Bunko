@@ -417,7 +417,7 @@ const LIGHT_SCALE = 1 / 4;
  */
 function paintLight(moonlit, candlelit, width, height, p) {
   const w = Math.max(1, Math.round(width * LIGHT_SCALE)), h = Math.max(1, Math.round(height * LIGHT_SCALE));
-  const {at, color} = ROOM.candle, sky = ROOM.shadow.night.sky, moon = ROOM.amb.night.map(v => v / Math.max(...ROOM.amb.night));
+  const {at, color} = ROOM.candle, sky = ROOM.shadow.night.sky, moon = ROOM.key.night.map(v => v / Math.max(...ROOM.key.night));
   const unit = 2 * baseHalf(width / height).halfW / w; // plate units a pixel
   const view = normalize(subtract(TARGET, EYE)), right = normalize(cross(view, [0, 1, 0])), up = cross(right, view);
   // Where a pixel sees the paper moves evenly with its column and its row: from the candle to the paper under the first, and what each step adds.
