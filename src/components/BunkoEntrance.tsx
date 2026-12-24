@@ -26,6 +26,7 @@ interface Props {
 /** React owns navigation, language and preferences; the controller owns the canvas. */
 export function BunkoEntrance(props: Props) {
   const root=useRef<HTMLDivElement>(null);
+  const actions=useRef<HTMLDivElement>(null);
   const current=useRef(props);current.current=props;
   const controller=useRef<ReturnType<typeof mountBunko> | null>(null);
   const [seasonStatus, setSeasonStatus] = useState<SeasonStatus>('idle');
@@ -39,6 +40,7 @@ export function BunkoEntrance(props: Props) {
     const initial=current.current;
     const instance=mountBunko(element,{
       embedded:true,language:initial.lang,wardId:initial.wardId,season:initial.season,...initial.preferences,
+      controls:()=>actions.current?.children??[],
       onState:state=>{
         setSeasonStatus(state.seasonStatus);
         if(state.seasonStatus==='failed'&&state.season!==current.current.season)current.current.onSeasonChange(state.season);
@@ -55,7 +57,7 @@ export function BunkoEntrance(props: Props) {
   const t = (key: string) => translate(key, props.lang);
   // In the DOM the ways in come before the box and what is set on it, as they stand on the page.
   return <div className="cabinet-frame">
-    <div className="cabinet-actions">
+    <div ref={actions} className="cabinet-actions">
       <button type="button" aria-label={t('bunko_prev')} onClick={e => controller.current?.changeCabinet(-1, e.currentTarget)}>
         <ChevronLeft />
       </button>
