@@ -1,11 +1,11 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-24（下午這一輪收尾）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
+更新：2026-12-24（下午這一輪上線）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
-- **12-24 下午這一輪的五包都做完，在整合分支 `claude/chain-1224`；還沒合併進 `main`、沒 push**，等使用者看圖後回答（見「要使用者回答的」）。`main` 與 `origin/main` 停在 `37f3abb`；這一輪的提交用 `git log --oneline main..claude/chain-1224` 看。
-- 整合分支上整套檢查通過：`npm run lint`、`validate_data.js --strict`（ERROR 0、WARN 0）、`npm test`（204＋154 項）、`npm run build`。
-- 五個工作樹 `C:\Git\_wt_kyoto_plate`、`_entry`、`_issue2`、`_boxui`、`_map` 與各自的分支還沒拆：內容回 `main` 的那一輪照 skill `worktree-cleanup` 拆（先拆 `node_modules` 連結），並刪 `C:\Git\_contracts\FOLDERS.md` 的五列。盤面工作樹的 `.shots/venv`（Mitsuba）與各線的截圖沒進 git，拆之前把要留的搬到主資料夾的 `.shots/`。
+- **12-24 下午這一輪的五包已合併進 `main`、push 上線**（使用者 12-24 看圖後同意），沒有做到一半的工作。最新 commit 用 `git log -3 main origin/main` 查。
+- 合併前在整合分支上整套檢查通過：`npm run lint`、`validate_data.js --strict`（ERROR 0、WARN 0）、`npm test`（204＋154 項）、`npm run build`。
+- 這一輪的五個工作樹與分支都拆了，`FOLDERS.md` 的登記也刪了。各線沒進 git 的截圖與量具搬到主資料夾的 `.shots/wt-1224/<線>/`（盤面那份含 Mitsuba 的 venv 與烘圖中間檔；venv 搬過路徑後若不能用，照盤面報告「怎麼重烘」重建）。給使用者看的圖在 `.shots/report-1224/`。
 - 部署：push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ，用 `gh run list --workflow deploy.yml --limit 3` 查。
 - **資料**：673 處，中京剛好 100，十一區都不超過 100。有地圖位置的多了 75 處（設施 22、自然景點 13、車站 40）。資料驗證 ERROR 0、WARN 0。
 - **歲時記**：90 天內要辦、還沒公告日期的 4 筆（EV-003、032、035、046），12-23 查過。伏見稻荷初午大祭官方只寫「2 月初午の日」。吉田神社頁是 Shift_JIS，一般抓取會亂碼。
@@ -62,10 +62,10 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-1. **合併進 `main` 與 `git push`**：各要同意，12-24 下午收尾時已用卡片問；答案與之後做了什麼，寫在下一次更新。
-2. **看圖後可以推翻的兩件**：盒身變成深色梨子地（退回方法在盤面報告）；地圖新圖示只填空位、開場看到的少（要多看到就得讓寺社讓位，試過的結果是 12 筆原有地標變差，紀錄在地圖報告與 ADR 0049）。
-3. **上線後在 issue 2 留言回報**：是對外發布，發之前要使用者同意內容。
-4. **Search Console 登記**（上線後，要使用者自己的 Google 帳號）：到 https://search.google.com/search-console 新增資源，選「網址前置字元」，填 `https://avalon-ash.github.io/Kyoto-Bunko/`；驗證方式選「HTML 標記」，把它給的那一行 `<meta name="google-site-verification" …>` 交給主席放進 `index.html` 的 `<head>`（或選「HTML 檔案」，把下載的檔交給主席放進 `public/`），push 上線後回去按「驗證」；通過後在「Sitemap」提交 `sitemap.xml`。
+1. **在 issue 2 留言回報**：是對外發布，草稿 12-24 已給使用者看，等他同意內容才發；發完從 [`TODO.md`](TODO.md) 第 2 條刪掉。
+2. **Search Console 登記**（要使用者自己的 Google 帳號，步驟 12-24 已給）：到 https://search.google.com/search-console 新增資源，選「網址前置字元」，填 `https://avalon-ash.github.io/Kyoto-Bunko/`；驗證方式選「HTML 標記」，把它給的那一行 `<meta name="google-site-verification" …>` 交給主席放進 `index.html` 的 `<head>`（或選「HTML 檔案」，把下載的檔交給主席放進 `public/`），push 上線後回去按「驗證」；通過後在「Sitemap」提交 `sitemap.xml`。
+
+使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
 
 ## 怎麼開工
 ```powershell
