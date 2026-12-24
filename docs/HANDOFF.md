@@ -66,7 +66,7 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-- **紙用哪一版**（還沒問）：素和紙（現在的預設），或料紙（日間金銀砂子與切箔、夜間紺紙）。等北區夜間燭光試作出來，同一張卡片附圖一起問；兩版的圖在 `.shots/art-1225/paper/`。
+- **夜間燭光與紙**（12-25 清晨已開卡片）：夜間一支燭行不行；紙用素和紙、料紙／紺紙，或日素夜紺（主席建議）。對照圖在 `.shots/art-1225/card/`：`1-before-after.png`、`2-paper.png`、`3-candle.webp`（會動的）。點頭後要做的：靜態圖從 `.shots/art-1225/static/` 搬進 `plate/static/`，跑 `og-wards`、`readme-shots`，紙收成選定的一版。
 - 「紙與光」做完後的合併與 push（還沒到）。
 - Search Console：使用者 12-24 已驗證擁有權並提交 `sitemap.xml`（資源是網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證）。**驗證檔 `public/google6f506438711be437.html` 不能刪，刪了驗證會失效。**
 - issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
