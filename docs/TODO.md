@@ -3,13 +3,10 @@
 由上往下做，做完就刪。還沒決定做法的不放這裡，放 `HANDOFF.md`「要使用者回答的」。
 
 1. **每次開工先跑** `npm run audit:events`：90 天內要辦仍待公告的，照 `DEVELOPMENT.md` §6 查官方公告後更新。
-2. **盤面再真一點**（使用者 2026-12-24 選）：先修日間手燈照到時金偏白（磨過的金反射率接近 1，先試把平面的金降一點），再把地的梨子地與盒身算進光追的光。做法與限制在 [光的計畫](plans/2026-12-23-light-first.md)「還沒做」、ADR 0045、0046；動手前讀 skill `makie-painting`，交圖附日夜對照。
-3. **每一區一個靜態入口頁**（使用者 2026-12-24 選）：讓搜尋引擎找得到每一區，貼連結時有該區的預覽圖；對應使用者說的「自然引流」。做法使用者 12-24 選定：有內容的介紹頁，每區中文、日文各一頁共 22 頁（區名、簡介、收錄名單、該區預覽圖、一顆按鈕連進文箱），建置時從資料正本產生，附 sitemap；現有網址規則（ADR 0043）不動。上線後請使用者用自己的 Google 帳號在 Search Console 登記一次，步驟由主代理給。
-4. **[issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 剩下的**（使用者 2026-12-24 選）：放大盒子後區名、箭頭、漆齡消失；雲紋從右箭頭與漆齡滑桿後面經過；栞做分天（每天各自開路線，舊收藏當第一天），距離不自己算、交給 Google 地圖。漆齡預設維持自動流動，不改（以上兩項使用者 12-24 選定）。上線後在 issue 留言回報，寫明漆齡與距離為什麼不改。
-5. **設施與車站上地圖**（使用者 2026-12-24 選）：設施 37 處位置已查證；車站 42 處只有單一來源，要補第二個、相距 100 公尺以內才收（`DECISIONS.md`、[查證紀錄](plans/2026-12-23-spot-positions.md)）。圖示沿用篩選列已有的類別圖示（樓、山、電車；使用者 12-24 選定），做完附地圖截圖給使用者看；標記規則照 ADR 0044。
-6. **歲時記年度維護**：各寺社公告後把待公告改成已確認；換年新增 `occurrences/<年>.ts`。
-7. SK-038 延暦寺根本中堂內部參拜：2028-01 複查。
-8. 有原文才補的資料：NK-014 寺町通商店街的身分、安祥寺與真如堂的國寶、清水寺等國寶指定頁。出處在 `plans/2026-11-18-data-next.md` §3。
-9. 升 three 0.187 時：`src/studies/toji/plate/three-renderer.js` 的 `iridescenceThicknessRange` 改成 `iridescenceThicknessMinimum`／`Maximum`（0.187 有相容 setter，只跳一次警告；12-13 `_art_study` 分析線通知，已對原始碼確認）。
-10. **浮雕件的穿插檢查與匯出**：舊的 plate-clip.mjs 已刪，`export-glb.js` 只匯出盒子與地面。要檢查穿插或做參考渲染時再寫。
-11. **剩下沒人讀的東西**：`doha.js` 的 `mountain()` 與 `bake.js` 畫遠山的那條路、材質表裡 `shinnuri`／`rock`／`lobe`／`bare`／`grain` 五欄。留著是因為它們是材質研究的紀錄，要刪先問使用者。
+2. **12-24 下午那一輪上線後的收尾**（等使用者同意合併與 push；現況在 `HANDOFF.md`）：照 skill `worktree-cleanup` 拆五個工作樹與分支、刪 `FOLDERS.md` 的五列；在 [issue 2](https://github.com/Avalon-Ash/Kyoto-Bunko/issues/2) 留言回報（放大後的控制項、霞帶、栞分天做了，漆齡預設與距離為什麼不改；發之前要使用者同意內容）；把 Search Console 的登記步驟交給使用者，拿到驗證標記後放進 `index.html` 或 `public/`。
+3. **歲時記年度維護**：各寺社公告後把待公告改成已確認；換年新增 `occurrences/<年>.ts`。
+4. SK-038 延暦寺根本中堂內部參拜：2028-01 複查。
+5. 有原文才補的資料：NK-014 寺町通商店街的身分、安祥寺與真如堂的國寶、清水寺等國寶指定頁。出處在 `plans/2026-11-18-data-next.md` §3。
+6. 升 three 0.187 時：`src/studies/toji/plate/three-renderer.js` 的 `iridescenceThicknessRange` 改成 `iridescenceThicknessMinimum`／`Maximum`（0.187 有相容 setter，只跳一次警告；12-13 `_art_study` 分析線通知，已對原始碼確認）。
+7. **浮雕件的穿插檢查與匯出**：舊的 plate-clip.mjs 已刪，`export-glb.js` 只匯出盒子與地面。要檢查穿插或做參考渲染時再寫。
+8. **剩下沒人讀的東西**：`doha.js` 的 `mountain()` 與 `bake.js` 畫遠山的那條路、材質表裡 `shinnuri`／`rock`／`lobe`／`bare`／`grain` 五欄。留著是因為它們是材質研究的紀錄，要刪先問使用者。
