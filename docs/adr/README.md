@@ -115,7 +115,8 @@
 - [0043 開一卷是一筆瀏覽紀錄，網址寫出目前的區或卷](0043-a-volume-is-one-history-entry.md)：網址參數只由 `page-address.ts` 讀寫、紀錄只由 `useKyotoEngine` 同步；開卷新增一筆，「歸、」就是上一頁（補充 0032、0033）。
 - [0044 地標圖示不移動，分區印是一行的題簽、畫在區界內](0044-landmarks-stay-put-seals-are-one-line.md)：地標釘在實際座標（只改大小、名稱方位或不畫）且可點，印一行並盡量留在區內，OSM 署名在左上（修訂 0037 的地標讓位）。
 - [0045 高蒔繪的造形照工序分層，原圖的線烘進圖集](0045-raised-pieces-are-built-in-layers.md)：圖集第一層的 B 通道是線（亮的是付描、暗的是描割），層只在 `three-pack.js` 的 `STACK`，哪種做法寫在 `mat.js` 的 `stack` 欄；琥珀色漆膜只給肉合研出。
-- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。
+- [0046 不動的光用光追算好烘進圖集，跟手的燈即時算](0046-still-light-is-traced-ahead-and-baked.md)：`scripts/bake-light.py` 離線算反射光與看得到的天空，存成 `reliefs/<圖集名>-light.avif`；房間、相機、擺放只從網站讀，改了就重烘；窗的亮度只給一次。（後果最後一條由 0050 補充）
 - [0047 各區靜態入口頁由資料在建置時產生](0047-ward-entry-pages-built-from-data.md)：`<站根>/<區代稱>/` 與 `ja/` 版、sitemap 與首頁 noscript 連結由 `scripts/lib/entry-pages.ts` 產生，不跑 app 程式；站網址只定義在那裡，app 的網址規則（0043）不變。
 - [0048 栞可以分天：分天只另存切點，版本號不變](0048-saved-itinerary-days.md)：版本 1 的 `ids` 之外另存 `dayStarts`，舊版仍讀得到整份清單；編輯是 `saved-spots.ts` 的純函式，每天一條路線（修訂 0038 的儲存格式）。
 - [0049 地標分兩層，後一層只填空位](0049-new-landmarks-only-fill-free-room.md)：寺社塔形、其他用類別圖示；寺社、世遺、國寶、「地標」和分區印一起排，其餘只填剩下的空位（修訂 0044 的相撞順序與圖示）。
+- [0050 烘光用的材質由網站自己的著色器交出來，盒身的光也烘](0050-baked-light-takes-materials-from-the-site.md)：光追的反射率只從開發模式 `?ground` 取，不在 Python 重畫；光圖版面在 `room.js` 的 `BAKED_LIGHT`、手燈落差在 `ROOM.lamp`；盒身的光存成佔蓋面受光的比例（補充 0046）。
