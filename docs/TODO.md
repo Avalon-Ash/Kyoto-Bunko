@@ -3,7 +3,7 @@
 由上往下做，做完就刪。還沒決定做法的不放這裡，放 `HANDOFF.md`「要使用者回答的」。
 
 1. **每次開工先跑** `npm run audit:events`：90 天內要辦仍待公告的，照 `DEVELOPMENT.md` §6 查官方公告後更新。
-2. **Search Console 驗證**（步驟在 `HANDOFF.md`「要使用者回答的」）：使用者拿到驗證標記後，放進 `index.html` 的 `<head>` 或 `public/`、上線，再請他按驗證並提交 `sitemap.xml`。
+2. **Search Console**：驗證檔已上線（`public/google6f506438711be437.html`，不能刪）。使用者按過「驗證」並提交 `sitemap.xml` 後，這一條刪掉，在 `HANDOFF.md` 留一句驗證檔不能刪。
 3. **歲時記年度維護**：各寺社公告後把待公告改成已確認；換年新增 `occurrences/<年>.ts`。
 4. SK-038 延暦寺根本中堂內部參拜：2028-01 複查。
 5. 有原文才補的資料：NK-014 寺町通商店街的身分、安祥寺與真如堂的國寶、清水寺等國寶指定頁。出處在 `plans/2026-11-18-data-next.md` §3。
