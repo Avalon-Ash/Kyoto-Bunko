@@ -72,10 +72,10 @@
 .bunko canvas { transition:scale .14s ease-out; }
 
 /* Backdrop: washi, mist bands and motes behind the cabinet (backdrop.js). */
-/* Canvas also reads these resolved images back to front (fibre, optional foil) for the exported scene. */
+/* The canvas over it reads this resolved image (the fibres) too, for the exported scene. */
 .bunko .stage>.backdrop {
   position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate;
-  background:var(--washi-foil) left top no-repeat,var(--washi-sheet) var(--paper);
+  background:var(--washi-sheet) var(--paper);
 }
 .bunko .stage>.backdrop>canvas { position:absolute; left:0; top:0; filter:none; cursor:default; touch-action:auto; }
 .bunko .stage>.backdrop>canvas+canvas { will-change:transform; }

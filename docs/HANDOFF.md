@@ -1,12 +1,13 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-25 清晨（美術輪「紙與光」的程式都做完，等使用者看夜間與選紙；12-24 下午那一輪已上線）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
+更新：2026-12-25 下午（美術輪「紙與光」做完、檢查通過，等合併與 push 的同意；背景改成 3D 房間在討論）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
-- **美術輪「紙與光」：程式都做完，等使用者看**。分支 `claude/art-1225-paper-light`（主資料夾停在這個分支；沒 push、沒合併，`main` 沒動）。使用者 12-24 晚上說：落影、夜間的光、梨子地遠看「三項都要做」「UI的背景真的很沒質感，宣紙/和紙的質感要有」「給我點驚喜吧」，並要求動手前先找 skill 與現成做法。每包一個 commit；做法、量測與圖在[開案書](plans/2026-12-25-paper-and-light.md)的「進度」一節。
-  - 和紙（全站同一張楮紙）、梨子地遠看不再有斜織紋、盒子在紙上有影子（ADR [0051](adr/0051-the-boxs-shadow-is-worked-out-on-the-paper.md)）、夜間一支燭（ADR [0052](adr/0052-by-night-one-candle-lights-everything.md)）。
+- **美術輪「紙與光」做完，等合併與 push**。分支 `claude/art-1225-paper-light`（主資料夾停在這個分支；沒 push、沒合併）。使用者 12-25 看圖後同意夜間燭光推到十一區、紙用「日素紙・夜紺紙」。每包一個 commit；做法、量測與圖在[開案書](plans/2026-12-25-paper-and-light.md)的「進度」一節。
+  - 和紙（全站同一張楮紙，夜間紺紙）、梨子地遠看不再有斜織紋、盒子在紙上有影子（ADR [0051](adr/0051-the-boxs-shadow-is-worked-out-on-the-paper.md)）、夜間一支燭（ADR [0052](adr/0052-by-night-one-candle-lights-everything.md)）。
   - 驚喜兩件，各自一個 commit、可單獨拿掉：入夜時「點燭」；手上的第二支燭照在紙上，各區底紋變成透かし。
-  - 還沒做：他點頭後重拍 68 張靜態圖、夜間影子圖、預覽圖與 README 截圖；選定的紙收成預設、刪掉另一版。
+  - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（207＋154）、build；正式建置在 `/Kyoto-Bunko/` 子路徑下走過首頁日夜、手燈、開卷、地圖、靜態模式、入口頁（1440 與 375），console 錯誤 0。
+- **背景改成真的房間**（使用者 12-25 提：「背景要不要也換一下?真實點，在紙台上有窗看的到景?你3D直接出?」）：先出光追草稿給他看，還沒決定要不要做。鏡頭往下看 34 度，看得到景的窗要做成低的（雪見障子）。
 - **12-24 下午那一輪的五包已合併進 `main`、push 上線**（使用者 12-24 看圖後同意）。最新 commit 用 `git log -3 main origin/main` 查。
 - 合併前在整合分支上整套檢查通過：`npm run lint`、`validate_data.js --strict`（ERROR 0、WARN 0）、`npm test`（204＋154 項）、`npm run build`。
 - 這一輪的五個工作樹與分支都拆了，`FOLDERS.md` 的登記也刪了。各線沒進 git 的截圖與量具搬到主資料夾的 `.shots/wt-1224/<線>/`（盤面那份含 Mitsuba 的 venv 與烘圖中間檔；venv 搬過路徑後若不能用，照盤面報告「怎麼重烘」重建）。給使用者看的圖在 `.shots/report-1224/`。
@@ -66,8 +67,7 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-- **夜間燭光與紙**（12-25 清晨已開卡片）：夜間一支燭行不行；紙用素和紙、料紙／紺紙，或日素夜紺（主席建議）。對照圖在 `.shots/art-1225/card/`：`1-before-after.png`、`2-paper.png`、`3-candle.webp`（會動的）。點頭後要做的：靜態圖從 `.shots/art-1225/static/` 搬進 `plate/static/`，跑 `og-wards`、`readme-shots`，紙收成選定的一版。
-- 「紙與光」做完後的合併與 push（還沒到）。
+- 「紙與光」的合併與 push（12-25 下午開卡片）；背景 3D 房間要不要做、照草稿的哪個方向。
 - Search Console：使用者 12-24 已驗證擁有權並提交 `sitemap.xml`（資源是網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證）。**驗證檔 `public/google6f506438711be437.html` 不能刪，刪了驗證會失效。**
 - issue 2 的回報留言 12-24 已照使用者同意的草稿發出（issue 仍開著，要不要關由使用者決定）。使用者 12-24 看圖後定的兩件在 [`DECISIONS.md`](DECISIONS.md)：盒身保留深色梨子地、地圖新圖示維持只填空位。合併與 push 的同意只管這一輪。
 

@@ -226,7 +226,7 @@ export function mountBackdrop(host, options) {
   const light = doc.createElement('div'), moon = doc.createElement('canvas'), candle = doc.createElement('canvas');
   light.className = 'light'; light.append(moon, candle);
   let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [], held = null;
-  // Load the same two CSS images as the reader. Decoding never holds up the cabinet,
+  // Load the same CSS image as the reader. Decoding never holds up the cabinet,
   // and touching the sheet alone must not restart a band's flight.
   const images = new Map();
   function imageFor(url) {
@@ -271,8 +271,8 @@ export function mountBackdrop(host, options) {
     const p = palette();
     // The fallback's computed background resolves URLs relative to the CSS file.
     // A raw custom property still says "../?" on a subpath build (relative to the wrong page).
-    const [fibre, foil] = Array.from(style.backgroundImage.matchAll(/url\("([^"]+)"\)/g), m => imageFor(m[1])).reverse();
-    paintPaper(ctx, width, height, keep, style, fibre, foil);
+    const url = style.backgroundImage.match(/url\("([^"]+)"\)/)?.[1], fibre = url ? imageFor(url) : null;
+    paintPaper(ctx, width, height, keep, style, fibre);
     paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
     held = night && fibre ? {fibre, mark: motifStamp(doc, width, MARK_DPR, '#fff', WARD_ART[wardId]?.motif), markDpr: MARK_DPR, color: style.getPropertyValue('--washi-centre').trim(), read: size.avoid} : null;
     if (!night) paintRoom(ctx, width, height, p);
@@ -379,7 +379,7 @@ export function mountBackdrop(host, options) {
   };
 }
 
-function paintPaper(ctx, width, height, keep, style, fibre, foil) {
+function paintPaper(ctx, width, height, keep, style, fibre) {
   // Light falls on the cabinet: the paper is brightest behind it and sinks toward the corners.
   const zone = centreZone(keep), cx = (zone.left + zone.right) / 2, cy = (zone.top + zone.bottom) / 2;
   const reach = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
@@ -392,16 +392,6 @@ function paintPaper(ctx, width, height, keep, style, fibre, foil) {
     ctx.globalAlpha = Number(style.getPropertyValue('--washi-stage-strength'));
     ctx.fillStyle = ctx.createPattern(fibre, 'repeat');
     ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-  }
-  if (foil) {
-    // The two banks run in from opposite edges. Split in the clear part of the tile
-    // so the middle remains bare even when the ward caption is at the very top.
-    const bank = foil.width / 2, span = Math.min(width * .42, bank), depth = span * foil.height / bank;
-    ctx.save();
-    ctx.globalAlpha = .84;
-    ctx.drawImage(foil, 0, 0, bank, foil.height, 0, 0, span, depth);
-    ctx.drawImage(foil, bank, 0, bank, foil.height, width - span, height * .67, span, depth);
     ctx.restore();
   }
 }

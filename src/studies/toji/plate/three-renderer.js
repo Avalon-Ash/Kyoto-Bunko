@@ -1093,10 +1093,17 @@ void main() {`)
     return true;
   }
 
-  // Dev only: scripts/plate-fallback-shots.mjs takes the box without its shadow (`box`), and the shadow alone for a box at rest: a picture of
-  // the camera-plane rectangle SHADOW_REF, its alpha what the shadow takes from the paper.
+  // Dev only, for scripts/plate-fallback-shots.mjs: the box without its shadow, drawn at once (a paused page draws no more frames; true when
+  // the paper beside the box came out empty), and the shadow alone for a box at rest: a picture of the camera-plane rectangle SHADOW_REF, its
+  // alpha what the shadow takes from the paper.
   if (import.meta.env.DEV) {
-    window.__kyotoShadowless = () => { paperShadow.visible = false; };
+    window.__kyotoShadowless = () => {
+      paperShadow.visible = false; renderer.render(scene, camera);
+      const beside = new Uint8Array(4); // under the box's right wall, where the shadow lies by day and by night
+      gl.readPixels(Math.round(canvas.width * .9), Math.round(canvas.height * .2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, beside);
+      renderer.resetState();
+      return beside[3] === 0;
+    };
     window.__kyotoShadow = scale => {
       const w = Math.round(SHADOW_REF.w * scale), h = Math.round(SHADOW_REF.h * scale), rows = new Uint8Array(w * h * 4), pixels = new ImageData(w, h);
       const eye = new THREE.OrthographicCamera(-SHADOW_REF.w / 2, SHADOW_REF.w / 2, SHADOW_REF.h / 2, -SHADOW_REF.h / 2, NEAR, FAR);

@@ -66,14 +66,12 @@
 }
 /* One sheet.  The grey tile carries thickness, laid lines and fibres, never text.
    The lighter wash over reading areas bounds the excursion of even the darkest strand.
-   Toggle with document.documentElement.toggleAttribute('data-ryoshi'). */
+   Kozo paper as it comes by day; by night the indigo-dyed paper (konshi) that gold is written on (the user's choice, 2026-12-25). */
 :root {
   --washi-fibre:url("/washi-kozo.webp");
   --washi-read:92%;
 }
-:root[data-ryoshi] { --washi-decoration:url("/washi-foil.webp"); }
 :root, .kyoto-app[data-theme="light"], .bunko, .backdrop[data-theme="day"] {
-  --washi-foil:var(--washi-decoration,none);
   --washi-stage-strength:.142;
   --washi-stock:#fffbed;
   --washi-cover:#fff2d6;
@@ -81,17 +79,10 @@
   --washi-edge:#e9d4b4;
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"], .bunko.night, .backdrop[data-theme="night"] {
-  --washi-foil:none;
   --washi-stage-strength:.11;
-  --washi-stock:#101820;
-  --washi-cover:#080e16;
-  /* The stage's sheet by night as the candle would show it close by; how much of it is seen is the light's (toji/backdrop.js paintLight). */
-  --washi-centre:#7d7466;
-  --washi-edge:#7d7466;
-}
-:root[data-ryoshi][data-theme="dark"], :root[data-ryoshi] :is(.kyoto-app[data-theme="dark"],.bunko.night,.backdrop[data-theme="night"]) {
   --washi-stock:#091132;
   --washi-cover:#060b26;
+  /* The stage's sheet by night as the candle would show it close by; how much of it is seen is the light's (toji/backdrop.js paintLight). */
   --washi-centre:#384a80;
   --washi-edge:#384a80;
 }

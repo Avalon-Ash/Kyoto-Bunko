@@ -53,36 +53,7 @@ function makeSheets() {
   g.putImageData(image, 0, 0);
   const encode = quality => canvas.toDataURL('image/webp', quality).split(',')[1];
   const kozo = encode(.22);
-
-  // Two banks of sunago. Leave the middle and the final edge clear for type.
-  const width = canvas.width = 720, height = canvas.height = 140;
-  const gold = ['#b2781b','#e2ab3e','#cf9020','#ffe59b','#fff8cb'];
-  const silver = ['#847e71','#adc1c6','#e5e3d9','#fffdf3'];
-  const pick = palette => palette[Math.floor(rand()*palette.length)];
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 2430; i++) {
-      const u = Math.abs(normal()) * .19;
-      const x = width * (side < 0 ? u : 1-u);
-      const y = height * (.26 + .21*Math.sin(9*u + side) + .16*normal() + .25*u);
-      const palette = rand() < .28 ? silver : gold;
-      const strip = i % 40 === 0, cut = i % 13 === 0;
-      const size = strip ? 7 + rand()*18 : cut ? 2 + rand()**3*8 : .65 + rand()*1.5;
-      const thick = strip ? 1 : size * (.65 + rand()*.5);
-      g.save();
-      g.translate(x,y); g.rotate(signed()*Math.PI);
-      g.globalAlpha = Math.min(1, Math.max(0, 1.55 - u*3.2) * (1-y/height) * (.52+rand()*.66));
-      g.fillStyle = pick(palette);
-      g.fillRect(0,0,size,thick);
-      if (cut || strip) {
-        g.fillStyle = pick(palette);
-        g.fillRect(0,0,size,thick*.27);
-        g.fillStyle = pick(palette);
-        g.fillRect(0,0,size*.23,thick);
-      }
-      g.restore();
-    }
-  }
-  return {kozo, foil:encode(.62)};
+  return {kozo};
 }
 
 const {evalJs, send, ws} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException:true});

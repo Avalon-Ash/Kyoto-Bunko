@@ -78,7 +78,7 @@
 
 /* A single masthead with the three indexes between the seal and the tools on wide screens. */
 .kyoto-home { height:100%; display:flex; flex-direction:column; position:relative; overflow:hidden; background:var(--washi-sheet) var(--entry-paper); }
-.app-header { flex-shrink:0; padding-top:env(safe-area-inset-top); background:var(--washi-foil) center top / 100% 13px no-repeat,var(--washi-sheet) var(--entry-surface); border-bottom:1px solid var(--entry-line); }
+.app-header { flex-shrink:0; padding-top:env(safe-area-inset-top); background:var(--washi-sheet) var(--entry-surface); border-bottom:1px solid var(--entry-line); }
 .app-masthead, .app-brand, .mode-tabs, .mode-tabs button { display:flex; align-items:center; }
 .app-masthead { justify-content:space-between; padding:6px 12px 0; }
 .app-brand { gap:9px; }
@@ -433,11 +433,6 @@
 }
 .detail-content { --sheet-color:var(--volume-paper); --sheet-texture:var(--washi-sheet); flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; background-attachment:scroll,local,local; }
 .spot-grid { --entry-muted:var(--volume-muted); --entry-accent:var(--volume-accent-ink); --foil-band:32px; /* Bare paper above the first card and below the last line, where the foil lies. */ display:grid; grid-template-columns:minmax(0,1fr); gap:0 40px; padding:calc(var(--foil-band) - var(--spot-card-inset)) var(--page-gutter) var(--foil-band); position:relative; isolation:isolate; }
-.spot-grid::before {
-  content:""; position:absolute; inset:0 0 auto; height:var(--foil-band); pointer-events:none;
-  background:var(--washi-foil) center top / min(100%,720px) auto repeat-x;
-  mask-image:linear-gradient(black,transparent);
-}
 .volume-foil {
   position:absolute; inset-inline:var(--volume-edge); width:calc(100% - 2 * var(--volume-edge)); z-index:-1; pointer-events:none;
   /* Five stops, though three draw nothing new: a browser has one GPU program for gradients of up to four and another for more, and

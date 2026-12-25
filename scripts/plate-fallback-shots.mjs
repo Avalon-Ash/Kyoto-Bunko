@@ -55,8 +55,9 @@ for (const theme of themes) for (const ward of wards) {
     console.log(`shadow.${theme}.webp ${picture.length} bytes`);
     continue;
   }
-  await evalJs(`window.__kyotoShadowless()`); await sleep(200);
-  let quality = 78, bytes; // 92 until the ground became a field of chips (docs/plans/2026-11-16-ground-tone.md), 84 until they lay at random (2026-12-25): that detail does not compress, and the set must stay within 2.5 MB
+  if (await evalJs(`window.__kyotoShadowless()`) !== true) throw Error(`${ward} ${theme}: the shadow is still in the picture`);
+  await sleep(200);
+  let quality = 84, bytes; // 92 until the ground became a field of chips (docs/plans/2026-11-16-ground-tone.md): that detail does not compress, and the set must stay within 2.5 MB
   for (; quality >= 40; quality -= 4) {
     const shot = await send('Page.captureScreenshot', {format: 'webp', quality, fromSurface: true, clip: {x: 0, y: 0, width: W, height: H, scale: 1}});
     bytes = Buffer.from(shot.result.data, 'base64');
