@@ -1,9 +1,11 @@
 // The room is written once (src/studies/toji/plate/room.js, docs/adr/0028): the lid's shader, the environment map the pieces
 // mirror and the renderer's lights all read it.
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {ROOM, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -96,16 +98,39 @@ test('room: every material lit by three.js goes through the tint seam, with its 
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
 });
 
-// By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper and the paper itself.
+// By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
 test('room: the candle is one place and one colour for all it lights, and burns without pulsing', () => {
   const pack = read('three-pack.js'), renderer = read('three-renderer.js'), shadow = read('ground-shadow.js'), backdrop = readFileSync(new URL('../src/studies/toji/backdrop.js', import.meta.url), 'utf8');
   for (const [name, src] of Object.entries({pack, renderer, shadow, backdrop})) for (const set of ['at', 'color']) assert.doesNotMatch(src, triple(ROOM.candle[set]), `${name}: candle ${set}`);
-  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); assert.match(backdrop, /ROOM\.candle/);
+  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); 
+  // The page paints no light of its own on the room: it lays the picture traced from ROOM by candlelight over the one before the candle is lit, as far as it burns.
+  assert.doesNotMatch(backdrop, /ROOM\.(?:key|amb|shadow|lamp|shelf)|candle\.(?:color|lid|pieces)|createImageData|putImageData/);
+  assert.match(backdrop, /images\.night\.style\.opacity/); assert.match(readFileSync(new URL('./room-places.mjs', import.meta.url), 'utf8'), /import \{ROOM,/);
   assert.deepEqual(candleWaver(null), [0, 0, 0], 'still when nothing may move');
   // Its place moves; the strength at the middle of the lid stays within a twentieth of what it is at rest.
   const {at, waver} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40).map((d, k) => at[k] + d * waver)) ** -2 / rest - 1);
   assert.ok(Math.max(...swing.map(Math.abs)) <= .05, `swing ${Math.max(...swing.map(Math.abs))}`);
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
+});
+
+test('room: the candlestick, as wide at the foot as the page leaves for it, ends half a flame under the candle', async () => {
+  const {BOX_WALLS, PAPER_Y} = await import('../src/studies/toji/plate/box.js');
+  // The lid's width in mm and how near the desk the foot's rim lies are the baker's too: both read them from scripts/room-places.mjs. FLAME_MM: half a warosoku's flame.
+  const {lidMm: LID_MM, footRimMm: FOOT_MM} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'})), FLAME_MM = [12, 32];
+  const mm = LID_MM / (2 * BOX_WALLS.lid.halfW), parts = {};
+  let name = '';
+  for (const line of readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n')) {
+    if (line.startsWith('o ')) name = line.slice(2).trim();
+    else if (line.startsWith('v ')) (parts[name] ??= []).push(line.split(/\s+/).slice(1).map(Number));
+  }
+  // scripts/bake-room.py scales the model until its foot is SHOIN.stand wide; the wax must then end under ROOM.candle.at, a flame's half below it.
+  const scale = SHOIN.stand * mm / Math.max(...parts.dai.filter(([, , z]) => z < FOOT_MM).map(([x, y]) => Math.hypot(x, y)));
+  const half = (ROOM.candle.at[1] - PAPER_Y) * mm - Math.max(...parts.rosoku.map(([, , z]) => z)) * scale;
+  assert.ok(half >= FLAME_MM[0] && half <= FLAME_MM[1], `half the flame would be ${half.toFixed(1)} mm (model x ${scale.toFixed(2)})`);
+  // CANDLESTICK, by which the page leaves it out of the sheet: every point of the model within one of its rounds, and none much wider than the model there.
+  const foot = Math.max(...parts.dai.map(([x, y]) => Math.hypot(x, y))), points = [...parts.dai, ...parts.rosoku].map(([x, y, z]) => [Math.hypot(x, y) / foot, z / foot]), near = .06;
+  for (const [r, z] of points) assert.ok(CANDLESTICK.some(([wide, from, to]) => r <= wide + near && z >= from - near && z <= to + near), `left out: ${r.toFixed(2)} at ${z.toFixed(2)}`);
+  for (const [wide, from, to] of CANDLESTICK) assert.ok(wide <= Math.max(...points.filter(([, z]) => z >= from - near && z <= to + near).map(([r]) => r)) + near, `too wide: ${wide} at ${from}`);
 });
 
 test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {

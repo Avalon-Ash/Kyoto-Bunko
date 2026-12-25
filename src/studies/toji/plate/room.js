@@ -12,16 +12,17 @@ export const ROOM = {
   key: {day: [1, .95, .86], night: [.36, .38, .44]},
   amb: {day: [1, .96, .90], night: [.33, .29, .28]},
   /**
-   * By night the light that shapes things is one wax candle, off the page at the far left and higher than the lid. It stands across the lid
-   * from the viewer, near where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the near side
-   * a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
+   * By night the light that shapes things is one wax candle. It stands on the sheet by the box's far left corner, low enough for a wide page to
+   * show its flame under the header (the user's choice of 2026-12-25; before that it stood higher and further off, out of the wide page). It is
+   * across the lid from the viewer, toward where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the
+   * near side a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
    * at: its flame, plate units from the middle of the lid's top. color: linear, its brightest channel 1. lid, pieces: how bright it is at the
    * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
    * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
    * moves and its strength hardly: gold glints as the angle turns, and nothing pulses). moon: the share of the room's own light (key and amb
    * by night) that is there before it is lit.
    */
-  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 13, moon: .18},
+  candle: {at: [-458, 230, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 10, moon: .18},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -67,6 +68,36 @@ export const ROOM = {
   /** By night the paper is a dark one: the share of what the day's paper throws back that it does. */
   shelfNight: .35,
 };
+
+/**
+ * The room round the box: a tsuke-shoin, the desk built under a low window, its shoji half open on a small garden. Traced ahead as pictures the
+ * page lays behind the box (scripts/bake-room.py reads this; docs/adr/0053); the page reads it for what must stay on the sheet and in the window.
+ * Plate units, x and z as the lid's. sheet: the paper the box stands on, its middle on the desk and half its size. window: the plane it stands in
+ * (z), the stretch of it that is open (x), how high the sill's top is over the desk and how deep it goes back from that plane.
+ * fibre: how wide one tile of the paper's fibres (theme.css --washi-fibre) lies on the sheet. desk: what its dark wood throws back, linear.
+ * stand: the radius of the candlestick's foot, which stands under ROOM.candle.at on a corner of the sheet.
+ */
+export const SHOIN = {
+  sheet: {at: [0, 25], half: [640, 455], fibre: 354},
+  desk: [.045, .02, .01], stand: 50,
+  window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
+};
+
+/**
+ * The candlestick and its candle (scripts/room/shokudai.obj) as upright rounds, in shares of SHOIN.stand: how wide, from what height over the
+ * sheet, to what height. Not in SHOIN: the pictures are traced from the model itself, so a change here does not call for a new bake.
+ */
+export const CANDLESTICK = [[1, 0, .13], [.75, .13, .28], [.5, .28, .38], [.31, .38, .5], [.2, .5, .57], [.11, .55, 1.4], [.165, 1.38, 1.52], [.105, 1.5, 2.16], [.2, 2.14, 2.24], [.36, 2.2, 2.3], [.6, 2.3, 2.38], [.78, 2.38, 2.52], [.18, 2.4, 4.3], [.23, 4.3, 4.9], [.3, 4.9, 5.87]];
+
+/**
+ * What the candlestick hides of the sheet and the desk from a camera looking along `view`: on their level, a round-ended stroke for each piece of
+ * CANDLESTICK, r wide to each side. The pictures of the room have it in them, so what the page lays on the sheet has to leave these out.
+ * @param {number[]} view @returns {{r: number, from: [number, number], to: [number, number]}[]}
+ */
+export function candlestickOnSheet(view) {
+  const {stand} = SHOIN, [x, , z] = ROOM.candle.at, behind = height => /** @type {[number, number]} */ ([x - view[0] / view[1] * height * stand, z - view[2] / view[1] * height * stand]);
+  return CANDLESTICK.map(([r, foot, top]) => ({r: r * stand, from: behind(foot), to: behind(top)}));
+}
 
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
 export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]

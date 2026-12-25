@@ -15,7 +15,7 @@ import {adjacentCabinet} from './collection';
 import {EYE, TARGET, NEAR, FAR} from './plate/camera.js';
 import {cancelBuild, finishBuildInTasks} from './plate/ward-build.js';
 
-// Fixed home camera; the backdrop's cabinet keepout shares it.
+// Fixed home camera.
 const CAMERA_VIEW = lookAt(EYE, TARGET);
 /** zoom/cx/cy default to the full frame; view.js keeps zoom 1 identical to the original framing. */
 export function cameraMatrix(width, height, zoom = 1, cx = 0, cy = 0) {
@@ -25,7 +25,8 @@ export function cameraMatrix(width, height, zoom = 1, cx = 0, cy = 0) {
 
 /**
  * @typedef {{time:number, moving:boolean, still:boolean, flat:boolean, night:boolean, ground:number, lift:number, opening:number, rollTaken?:boolean,
- * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, burn?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, markDpr: number, color: string, read: {left:number, top:number, right:number, bottom:number}[]}|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
+ * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, burn?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, tile: [number, number]|null, color: string, read: {left:number, top:number, right:number, bottom:number}[]}|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
+ * px, py: the hand, counted from the middle of the box (view.js handOnScreen); 0, 0 at rest.
  * @param {HTMLCanvasElement} canvas
  * @param {string} wardId
  * @param {() => void} [onReady] called when the renderer's loading state changes or a cabinet picture is ready

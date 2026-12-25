@@ -4,6 +4,7 @@ import App from './App.tsx';
 import './theme.css';
 import './index.css';
 import './bunko-ui.css';
+import './kiriko.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

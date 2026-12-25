@@ -3,7 +3,7 @@
 .bunko:lang(ja) { font-family:"Shippori Mincho B1","Noto Serif JP",serif; }
 .bunko * { box-sizing:border-box; }
 .bunko button { font:inherit; cursor:pointer; color:inherit; background:none; border:1px solid transparent; min-height:44px; padding:10px 16px; border-radius:2px; touch-action:manipulation; }
-.bunko button:hover { background:var(--entry-selected); }
+.bunko button:where(:not(.zoom-reset)):hover { background:var(--entry-selected); } /* that one keeps its glass (kiriko.css) */
 .bunko button:focus-visible, .bunko canvas:focus-visible, .bunko a:focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
 /* The stage clips what lies outside it, so the cabinet's own ring is drawn inside its edge. */
 .bunko canvas:focus-visible { outline-offset:-6px; }
@@ -20,13 +20,15 @@
 .bunko .stage>canvas.season-veil { position:absolute; left:0; top:0; filter:none; pointer-events:none; mask:linear-gradient(105deg,#000 38%,transparent 62%) 0 0/300% 100% no-repeat; }
 /* A makie plate lays its own shadow on what it stands on. */
 .bunko canvas[data-plate="true"] { filter:none; }
-.bunko .loading { position:absolute; inset:0; display:grid; place-content:center; background:var(--panel); padding:40px; text-align:center; line-height:2; }
+/* What is read on the stage lies on panes of cut glass (kiriko.css), whatever part of the room is behind them. */
+.bunko .stage-caption, .bunko .era-panel { padding:8px 12px; }
+.bunko .loading { position:absolute; inset:0; display:grid; place-content:center; padding:40px; text-align:center; line-height:2; }
+.bunko .loading:not([data-kind="plate"]) { background:var(--panel); }
 .bunko .loading[hidden] { display:none; }
 /* The era panel (template.ts, study.js syncEra): the lid's age, bottom right, mirroring the ward caption at bottom left. A small kicker,
    the age in years, a gold scale from new (新) to the Hatsune set's age (古) with a tick a century, and the two modes, auto and by hand. */
-/* --era-line: hairlines in plain gold sink into the day's paper (2.3:1); half ink keeps them at 3:1. */
-.bunko { --era-scale-w:168px; --era-thumb:9px; --era-line:color-mix(in srgb,var(--gold) 50%,var(--ink)); }
-.bunko .era-panel { position:absolute; right:30px; bottom:24px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:var(--ink); text-shadow:0 0 2px var(--paper),0 0 7px var(--paper); transition:opacity .3s,visibility .3s; }
+.bunko { --era-scale-w:168px; --era-thumb:9px; }
+.bunko .era-panel { position:absolute; right:30px; bottom:24px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; transition:opacity .3s,visibility .3s; }
 .bunko .era-panel>small { font-size:10px; letter-spacing:.12em; color:var(--muted); }
 .bunko .era { font:600 17px/1.2 var(--bunko-title); letter-spacing:.14em; font-variant-numeric:tabular-nums; }
 .bunko .era-scale { display:flex; align-items:center; gap:8px; font:11px/1 var(--bunko-title); color:var(--muted); }
@@ -48,19 +50,17 @@
 /* Out of the way when it does not apply: the still picture does not age; an open lid. */
 .bunko:has(#scene[data-renderer="static"]) .era-panel { display:none; }
 .bunko .stage:not([data-book-state="closed"]):not([data-book-state="switching"]) .era-panel { opacity:0; visibility:hidden; }
-.bunko .seal { position:absolute; left:28px; top:26px; color:var(--entry-seal); background:var(--washi-tint); border:1px solid var(--entry-seal); font:19px/1.3 var(--bunko-title); padding:5px; pointer-events:none; }
-.bunko .stage-caption { position:absolute; left:30px; bottom:24px; display:flex; flex-direction:column; gap:6px; pointer-events:none; color:var(--ink); }
+.bunko .seal { position:absolute; left:28px; top:26px; font:19px/1.3 var(--bunko-title); padding:5px; pointer-events:none; }
+.bunko .stage-caption { position:absolute; left:30px; bottom:24px; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
 .bunko .stage-caption small { font-size:10px; letter-spacing:.12em; }
 .bunko #cabinet-context { display:none; }
 /* One line of verse for the ward, written down the right edge like a colophon. */
-.bunko .cabinet-verse { position:absolute; right:22px; top:24px; margin:0; writing-mode:vertical-rl; font:13px/1.6 var(--bunko-title); letter-spacing:.34em; isolation:isolate; color:var(--ink); text-shadow:0 0 2px var(--paper),0 0 7px var(--paper); pointer-events:none; }
-/* Let mist pass behind the verse without washing out its strokes. */
-.bunko .cabinet-verse::before { content:""; z-index:-1; position:absolute; inset:-4px; background:var(--washi-stock); opacity:.57; filter:blur(5px); }
+.bunko .cabinet-verse { position:absolute; right:22px; top:24px; margin:0; writing-mode:vertical-rl; font:13px/1.6 var(--bunko-title); letter-spacing:.34em; padding:12px 6px 8px; pointer-events:none; }
 .bunko #cabinet-place { font:600 25px var(--bunko-title); letter-spacing:.16em; }
 
 /* The track: eleven cut-gold ticks, the current cabinet's lit, and a light that follows the box along it. */
 .bunko .track { position:absolute; left:50%; top:30px; --step:18px; width:calc(var(--step)*11); height:14px; margin-left:calc(var(--step)*-5.5); pointer-events:none; transition:opacity .3s; }
-.bunko .track>i { position:absolute; top:4px; width:5px; height:5px; margin-left:-2.5px; rotate:45deg; background:var(--muted); opacity:.42; transition:opacity .2s,scale .2s,background-color .2s,box-shadow .2s; }
+.bunko .track>i { position:absolute; top:4px; width:5px; height:5px; margin-left:-2.5px; rotate:45deg; background:var(--muted); opacity:.7; transition:opacity .2s,scale .2s,background-color .2s,box-shadow .2s; }
 .bunko .track>i[data-current="true"] { background:var(--gold); opacity:1; scale:1.5; }
 .bunko .track>i[data-armed="true"] { background:var(--gold); opacity:1; scale:2; box-shadow:0 0 9px 2px color-mix(in srgb,var(--gold) 70%,transparent); }
 .bunko .track>b { position:absolute; top:-1px; left:calc(var(--step)*(var(--at,0) + .5)); width:40px; height:15px; margin-left:-20px; border-radius:50%; background:radial-gradient(closest-side,color-mix(in srgb,var(--gold) 80%,#fff) 0,color-mix(in srgb,var(--gold) 45%,transparent) 42%,transparent 100%); opacity:0; transition:opacity .5s,left .5s cubic-bezier(.2,.8,.2,1); }
@@ -71,38 +71,41 @@
 .bunko.reduce-motion .track>b { display:none; }
 .bunko canvas { transition:scale .14s ease-out; }
 
-/* Backdrop: washi, mist bands and motes behind the cabinet (backdrop.js). */
-/* The canvas over it reads this resolved image (the fibres) too, for the exported scene. */
+/* Backdrop: the room behind the cabinet, the print on its sheet, and what floats outside the window (backdrop.js). */
+/* Until the room's picture is here: the garden's light over the desk's wood, along the sill. The first image is not shown: backdrop.js reads its resolved address. */
+/* --over-head: how far the backdrop goes on over the stage, more than any head's height; what does not lie over the stage is behind the home's head. */
+.bunko .backdrop { --over-head:240px; --room-far:#c7bfae; --room-near:#604e3f; }
+.bunko .backdrop[data-theme="night"] { --room-far:#494b55; --room-near:#241b15; }
 .bunko .stage>.backdrop {
-  position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate;
-  background:var(--washi-sheet) var(--paper);
+  position:absolute; inset:calc(-1*var(--over-head)) 0 0; overflow:hidden; pointer-events:none; isolation:isolate;
+  background:var(--washi-fibre) 0 0/0 0 no-repeat,linear-gradient(195deg,var(--room-far) 25%,var(--room-near) 42%) var(--room-near);
 }
-.bunko .stage>.backdrop>canvas { position:absolute; left:0; top:0; filter:none; cursor:default; touch-action:auto; }
-.bunko .stage>.backdrop>canvas+canvas { will-change:transform; }
-.bunko .stage>.backdrop>.light { position:absolute; inset:0; mix-blend-mode:multiply; }
-.bunko .stage>.backdrop>.light>canvas { position:absolute; inset:0; width:100%; height:100%; filter:none; cursor:default; touch-action:auto; }
-.bunko .stage>.backdrop>.mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }
-.bunko .stage>.backdrop>.mote-day { background:linear-gradient(135deg,#f6dd96,#c99a46 55%,#8f6526); box-shadow:0 0 3px #f0d48a88; }
-.bunko .stage>.backdrop>.mote-night { border-radius:50%; background:radial-gradient(circle,#f2f6f8 0,#c8d4d9 45%,#c8d4d900 72%); box-shadow:0 0 6px 1px #d8e4e866; }
+.bunko .backdrop>.room { position:absolute; inset:var(--over-head) 0 0; }
+.bunko .backdrop .outside { position:absolute; inset:0; }
+.bunko .backdrop>.room { transform-origin:0 0; }
+.bunko .backdrop .room-picture>img { position:absolute; max-width:none; }
+.bunko .backdrop .print[hidden] { display:none; }
+.bunko .backdrop .print { position:absolute; left:0; top:0; transform-origin:0 0; filter:none; transition:none; }
+.bunko .backdrop .mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }
+.bunko .backdrop .mote-night { border-radius:50%; background:radial-gradient(circle,#f2f6f8 0,#c8d4d9 45%,#c8d4d900 72%); box-shadow:0 0 6px 1px #d8e4e866; }
 /* The season's own: cherry-shell petals, fireflies, vermilion maple leaves, snow (backdrop.js moteKind). */
-.bunko .stage>.backdrop>.mote-petal { border-radius:90% 0 90% 10%; background:linear-gradient(135deg,#fff1ef,#efb7b8 70%,#d98f96); }
-.bunko .stage>.backdrop>.mote-firefly { border-radius:50%; background:#eaf7a0; box-shadow:0 0 8px 3px #cfe96a99; }
-.bunko .stage>.backdrop>.mote-leaf { background:linear-gradient(150deg,#e08a3c,#b8372a 60%,#7f2019); clip-path:polygon(50% 0,59% 26%,82% 12%,76% 38%,100% 46%,74% 58%,80% 82%,55% 68%,52% 100%,47% 68%,20% 82%,26% 58%,0 46%,24% 38%,18% 12%,41% 26%); }
-.bunko .stage>.backdrop>.mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
-.bunko .stage>.backdrop[data-still="true"]>.mote { visibility:hidden; }
+.bunko .backdrop .mote-petal { border-radius:90% 0 90% 10%; background:linear-gradient(135deg,#fff1ef,#efb7b8 70%,#d98f96); }
+.bunko .backdrop .mote-firefly { border-radius:50%; background:#eaf7a0; box-shadow:0 0 8px 3px #cfe96a99; }
+.bunko .backdrop .mote-leaf { background:linear-gradient(150deg,#e08a3c,#b8372a 60%,#7f2019); clip-path:polygon(50% 0,59% 26%,82% 12%,76% 38%,100% 46%,74% 58%,80% 82%,55% 68%,52% 100%,47% 68%,20% 82%,26% 58%,0 46%,24% 38%,18% 12%,41% 26%); }
+.bunko .backdrop .mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
+.bunko .backdrop[data-still="true"] .mote { visibility:hidden; }
 
-/* Close-up: the lid may lie under any part of the stage, so what stays is one low row at the top and one at the bottom, each on a slip of the
-   page's paper like the season strip's: the way back in that strip's place, the age where it was, the ward between its two arrows. */
-.bunko { --slip:color-mix(in srgb,var(--panel) 90%,transparent); --slip-line:1px solid color-mix(in srgb,var(--gold) 40%,transparent); --slip-side:18px; --slip-pad:11px; }
-.bunko .zoom-reset { position:absolute; left:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); z-index:2; display:flex; align-items:center; gap:7px; height:44px; padding:0 var(--slip-pad); border:var(--slip-line); background:var(--slip); font:15px/1 var(--bunko-title); letter-spacing:.06em; white-space:nowrap; }
-.bunko .zoom-reset:hover { background:var(--panel); }
+/* Close-up: the lid may lie under any part of the stage, so what stays is one low row at the top and one at the bottom, each on a pane
+   like the season strip's: the way back in that strip's place, the age where it was, the ward between its two arrows. */
+.bunko { --slip-side:18px; --slip-pad:11px; }
+.bunko .zoom-reset { position:absolute; left:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); z-index:2; display:flex; align-items:center; gap:7px; height:44px; padding:0 var(--slip-pad); font:15px/1 var(--bunko-title); letter-spacing:.06em; white-space:nowrap; }
 .bunko .zoom-reset>[aria-hidden] { color:var(--gold); font-size:18px; }
-.bunko canvas[data-zoomed="true"]~.era-panel { right:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); transform:none; flex-direction:row; align-items:center; gap:0 10px; padding:0 var(--slip-pad); border:var(--slip-line); border-radius:2px; background:var(--slip); text-shadow:none; white-space:nowrap; }
+.bunko canvas[data-zoomed="true"]~.era-panel { right:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); transform:none; flex-direction:row; align-items:center; gap:0 10px; padding:0 var(--slip-pad); white-space:nowrap; }
 /* As wide as the longest years on the scale (six characters), so the slip holds still while the age runs. */
 .bunko canvas[data-zoomed="true"]~.era-panel .era { min-width:6.9em; text-align:right; }
 /* The study page names the ward above the stage, and its open button stands over the era panel. */
 .bunko:not([data-embedded]) canvas[data-zoomed="true"]~:is(.stage-caption,.era-panel) { visibility:hidden; }
-.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption { left:50%; top:var(--switch-top); transform:translateX(-50%); align-items:center; justify-content:center; width:calc(var(--caption-width) + var(--switch-size)*2); height:var(--switch-size); border:var(--slip-line); border-radius:2px; background:var(--slip); text-shadow:none; }
+.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption { left:50%; top:var(--switch-top); transform:translateX(-50%); align-items:center; justify-content:center; width:calc(var(--caption-width) + var(--switch-size)*2); height:var(--switch-size); padding:0; }
 .cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption>:not(#cabinet-context) { display:none; }
 .cabinet-frame:has(#scene[data-zoomed=true]) .ward-select { left:50%; top:var(--switch-top); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:var(--switch-size); }
 .bunko .zoom-reset[hidden] { display:none; }
@@ -111,7 +114,7 @@
 
 /* Home: the stage fills the page and every touch on the cabinet belongs to it. */
 .bunko[data-embedded] { height:100%; }
-.bunko[data-embedded] .stage { height:100%; min-height:280px; }
+.bunko[data-embedded] .stage { height:100%; min-height:280px; overflow:visible; overflow-x:clip; }
 .bunko[data-embedded] canvas { cursor:grab; user-select:none; touch-action:none; }
 .bunko[data-embedded] canvas[data-dragging="true"] { cursor:grabbing; }
 .bunko[data-embedded] .loading { pointer-events:none; }
@@ -137,8 +140,10 @@
   .bunko .era { font-size:15px; }
 }
 @media (max-width:374px) { .bunko canvas[data-zoomed="true"]~.era-panel .era { display:none; } } /* no room beside the way back; the scale still tells the age */
-/* While the three.js plate renderer loads, the stage stays open: the words and a breathing gold rule over the backdrop. */
-.bunko .loading[data-kind="plate"] { background:transparent; pointer-events:none; color:var(--ink); }
-.bunko .loading[data-kind="plate"]::after { content:""; justify-self:center; width:96px; height:1px; margin-top:12px; background:linear-gradient(90deg,transparent,var(--hira-gold),transparent); animation:bunko-loading 1.6s ease-in-out infinite; }
+/* While the three.js plate renderer loads, the stage stays open: the words and a breathing gold rule on a small pane (kiriko.css). */
+.bunko .loading[data-kind="plate"] {
+  inset:50% auto auto 50%; transform:translate(-50%,-50%); width:max-content; max-width:calc(100% - 40px); padding:4px 16px 12px; pointer-events:none;
+}
+.bunko .loading[data-kind="plate"]::after { content:""; justify-self:center; width:96px; height:1px; margin-top:6px; background:linear-gradient(90deg,transparent,var(--glass-gold),transparent); animation:bunko-loading 1.6s ease-in-out infinite; }
 @keyframes bunko-loading { 0%,100% { opacity:.25; transform:scaleX(.55); } 50% { opacity:1; transform:scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .bunko .loading[data-kind="plate"]::after { animation:none; opacity:.7; } }

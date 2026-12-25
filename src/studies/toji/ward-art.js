@@ -81,5 +81,5 @@ export const WARD_ART = {
   W_FUSHIMI: {motif: 'tatewaku', verse: {zh: '千本鳥居，酒藏水香。', ja: '千本鳥居、酒蔵の水の香。'}},
 };
 
-/** Mist layout seed, so each ward's bands sit differently. Stable per ward. */
+/** Seed for what floats outside the window, so it does not fall alike in every ward. Stable per ward. */
 export function wardSeed(wardId) { return 7 + Math.max(0, Object.keys(WARD_ART).indexOf(wardId)) * 101; }
