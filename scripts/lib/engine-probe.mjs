@@ -159,6 +159,8 @@ function engineProbe(cfg) {
       const by = {}; for (const s of gpu) by[s.key] = (by[s.key] ?? 0) + s.gpu;
       out.byProgram = Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(100 * v / n) / 100]));
       out.vertices = P.vertices;
+      const times = {}; for (const s of gpu) times[s.key] = (times[s.key] ?? 0) + 1;
+      out.drawsBy = Object.fromEntries(Object.entries(times).map(([k, v]) => [k, Math.round(10 * v / n) / 10]));
     }
     P.samples = []; P.frames = [];
     return out;
