@@ -83,6 +83,7 @@
   .kyoto-home:has(.cabinet-frame) { display:grid; grid-template:auto minmax(0,1fr)/minmax(0,1fr); }
   .kyoto-home:has(.cabinet-frame)>.app-header { grid-area:1/1; }
   .kyoto-home:has(.cabinet-frame)>.home-body { grid-area:1/1/3/2; display:grid; grid-template:subgrid/minmax(0,1fr); }
+  .kyoto-home:has(.cabinet-frame)>.home-body { scroll-padding-top:100px; } /* a head's height: on a very low page what is focused comes out from under it */
   .home-body>.cabinet-frame { grid-row:2; }
 }
 .app-header { position:relative; z-index:3; flex-shrink:0; padding-top:env(safe-area-inset-top); }
@@ -111,6 +112,12 @@
   content:""; position:absolute; bottom:0; left:8%; right:8%; height:6px;
   background:var(--hira-gold);
   clip-path:polygon(0 40%,calc(50% - 4px) 40%,50% 0,calc(50% + 4px) 40%,100% 40%,100% 60%,calc(50% + 4px) 60%,50% 100%,calc(50% - 4px) 60%,0 60%);
+}
+/* On the head the mark falls on the nanako, as pale as itself: there it lies in a slot polished out of it, and is drawn stouter. */
+.app-header .mode-tabs button[aria-pressed=true]::before { content:""; position:absolute; inset:auto 8% 0; height:15px; border-radius:2px 2px 0 0; background:rgb(var(--glass-dark)/.86); }
+.app-header .mode-tabs button[aria-pressed=true]::after {
+  bottom:2px; height:10px;
+  clip-path:polygon(0 36%,calc(50% - 6px) 36%,50% 0,calc(50% + 6px) 36%,100% 36%,100% 64%,calc(50% + 6px) 64%,50% 100%,calc(50% - 6px) 64%,0 64%);
 }
 :is(.mode-tabs,.view-switch) button[aria-pressed=true] svg { color:var(--hira-gold); }
 .kyoto-app :is(.mode-tabs,.view-switch,.filter-strip,.seasonal-filters) button:focus-visible { outline-offset:-3px; }
@@ -254,6 +261,7 @@
   .cabinet-frame .track {
     --step:min(16px,3.6vw);
     top:calc(var(--switch-top) + var(--switch-size) / 2); transform:translateY(-50%);
+    border-radius:7px; background:var(--glass-shade); box-shadow:0 0 6px 4px var(--glass-shade); /* out of the title's pane, over the garden */
   }
   /* Let longer verses wrap above the age label, slider and mode buttons. */
   .cabinet-frame .cabinet-verse { max-height:calc(100% - var(--era-bottom) - 170px); text-wrap:balance; }

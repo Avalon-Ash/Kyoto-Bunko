@@ -55,6 +55,7 @@
   :root :is(.open-box,.seal) { --pane:rgb(var(--glass-brick)); }
 }
 @media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  :root { --glass-shade:rgb(var(--glass-dark)); --glass-shade-deep:rgb(var(--glass-dark)); } /* the words that have only shade behind them */
   :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.season-picker,.cabinet-actions>*) { --pane:rgb(var(--glass-clay)); }
   :root :is(.open-box,.seal) { --pane:rgb(var(--glass-brick)); }
   :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.cabinet-actions>*) { -webkit-backdrop-filter:none; backdrop-filter:none; }
@@ -66,7 +67,8 @@
 @media (forced-colors:active) {
   :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.cabinet-actions>*) { border:1px solid; background:Canvas; } /* shadows are not drawn here, so the lip is a line */
   :root .app-header::after { display:none; }
-  .ward-select { forced-color-adjust:none; } /* its words stay unseen: the caption under it says them */
+  .ward-select { forced-color-adjust:none; } /* its words stay unseen: the caption under it says them. So its ring has to be given the system's colour */
+  .ward-select:focus-visible { outline-color:Highlight; }
   .season-picker input:not(:checked)+span { border-color:Canvas; }
   .bunko .era-range { appearance:auto; -webkit-appearance:auto; }
 }
