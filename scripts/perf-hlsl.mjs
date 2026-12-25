@@ -52,7 +52,7 @@ if (process.argv.includes('--fxc')) {
   const start = events.find(e => e.name === 'navigationStart' && e.args?.data?.documentLoaderURL?.startsWith('http'))?.ts ?? Math.min(...events.filter(e => e.ts).map(e => e.ts));
   // Begin and end pairs become one event with a duration.
   const open = new Map(), whole = [];
-  for (const e of events.toSorted((a, b) => a.ts - b.ts)) {
+  for (const e of [...events].sort((a, b) => a.ts - b.ts)) {
     const key = `${e.pid}:${e.tid}`;
     if (e.ph === 'X') whole.push(e);
     else if (e.ph === 'B') open.set(key, [...(open.get(key) ?? []), e]);

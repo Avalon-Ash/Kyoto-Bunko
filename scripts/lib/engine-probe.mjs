@@ -15,7 +15,7 @@ function engineProbe(cfg) {
     gl: null, attrs: null, gpu: '', contextAt: 0, programs: [], marks: {}, edits: {}, frames: [], uploadMs: 0, uploads: 0,
     skip: new Set(), noA2C: false, mode: 'off', epoch: 0, samples: [],
   };
-  window.__engine = P;
+  Object.assign(window, {__engine: P});
   const labelOf = (vs, fs) => {
     const depth = fs.includes('DEPTH_PACKING'), named = /#define SHADER_NAME (\w+)/.exec(fs)?.[1] ?? '';
     if (fs.includes('int rc=T_RECIPE[mi]')) return 'lid';
@@ -28,9 +28,9 @@ function engineProbe(cfg) {
   };
 
   const getContext = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = /** @type {any} */ (function (type, attrs) {
+  HTMLCanvasElement.prototype.getContext = /** @type {typeof getContext} */ (function (type, attrs) {
     const plate = type === 'webgl2' && this.id === 'scene';
-    const gl = getContext.call(this, type, plate ? {...attrs, ...cfg.context} : attrs);
+    const gl = /** @type {WebGL2RenderingContext | null} */ (getContext.call(this, type, plate ? {...attrs, ...cfg.context} : attrs));
     if (plate && gl && !P.gl) {
       P.gl = gl; P.contextAt = now(); P.attrs = gl.getContextAttributes();
       const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -160,10 +160,11 @@ function compileOnce({vs, fs, draw}) {
   const log = ok ? '' : `${gl.getProgramInfoLog(p)}\n${gl.getShaderInfoLog(f)}`.slice(0, 600);
   let drawMs = null, error = 0, hlsl = null;
   if (ok && draw) {
-    const t1 = performance.now(); gl.useProgram(p);
+    /** @type {number[]} */
+    const samplers = [gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY], t1 = performance.now(); gl.useProgram(p);
     for (let i = 0, unit = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
       const u = gl.getActiveUniform(p, i);
-      if ([gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY].includes(u.type)) gl.uniform1iv(gl.getUniformLocation(p, u.name), Array.from({length: u.size}, () => unit++));
+      if (samplers.includes(u.type)) gl.uniform1iv(gl.getUniformLocation(p, u.name), Array.from({length: u.size}, () => unit++));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     drawMs = Math.round(performance.now() - t1); error = gl.getError();

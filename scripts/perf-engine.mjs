@@ -1,7 +1,7 @@
 // Accounts for where the home page's plate spends its time: the first visit, one frame, and the cold compile of each program.
 // Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
 //
-//   node scripts/perf-engine.mjs load    [common] [--trace out.json] [--programs out.json]   one visit on an empty profile
+//   node scripts/perf-engine.mjs load    [common] [--trace out.json] [--programs out.json] [--driver-warm]   one visit on an empty profile
 //   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile]       one page, each part left out in turn
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
@@ -10,7 +10,7 @@
 //
 // Prints one JSON line a result. Every line has the GPU string, the machine's CPU and GPU load in the second before, and the time.
 // `load` and `compile` work a new literal into every fragment shader, so neither Chrome's shader cache nor the driver's has seen it:
-// a changed uniform name alone leaves the driver's cache warm (the compiled code is the same).
+// a changed uniform name alone leaves the driver's cache warm (the compiled code is the same). --driver-warm leaves the text as it is.
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
@@ -32,6 +32,10 @@ const EDITS = {
   chips0: [{find: String.raw`mChipA=mChipAt\(w,M_R1,0\.,M_CELL_A\);mChipB=mChipAt\(w,M_R2,13\.7,M_CELL_B\);mChipC=mChipAt\(w,M_R3,41\.3,M_CELL_C\);`, put: 'mChipA=MChip(1.,0.,.5,.3,vec3(1.,.4,.1),vec3(0.),vec3(.5));mChipB=mChipA;mChipC=mChipA;'}],
   shadowTap0: [{find: String.raw`(float getShadow\( sampler2DShadow[^{]*\{)`, put: '$1 return 1.;'}],
   edgeLod: [{find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureLod(tex,mPuv(p+d*r),0.),u=textureLod(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),0.);'}],
+  /** No implicit derivative anywhere: a branch that holds one is flattened on D3D, and every pixel runs it. Not the same picture (mip 0, fixed filter widths); the work is alike. */
+  explicit: [{find: String.raw`^#version 300 es\n`, put: '#version 300 es\n#define texture(s,p) textureLod(s,p,0.)\n#define fwidth(x) ((x)*0.+.02)\n#define dFdx(x) ((x)*0.+.01)\n#define dFdy(x) ((x)*0.+.01)\n'}],
+  /** The lid and the box's walls without three.js's own lighting, whose result they overwrite. */
+  noPbr: [{only: 'lid', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=// The translated lid)`, put: 'vec3 outgoingLight=vec3(0.);\n'}, {only: 'box-side', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=\{\s*vec2 sp=vKyotoSide;)`, put: 'vec3 outgoingLight=vec3(0.);\n'}],
   flatLid: [{find: String.raw`outgoingLight=mFinish\(c,1\.\)\.rgb;`, put: 'outgoingLight=vec3(.2);'}],
 };
 /** Every edit named, or the program told which file to read more from (--more edits.json: {name: [{find, put, only?}]}). */
@@ -49,6 +53,19 @@ const SETS = {
   noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'},
 };
 const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram';
+
+/** `fs` with every body of the function `name` replaced by zeros. @param {string} fs @param {string} name */
+function stub(fs, name) {
+  const head = new RegExp(String.raw`\b(void|float|vec[234]|MChip)\s+${name}\s*\(([^)]*)\)\s*\{`, 'g'); let out = '', from = 0, m;
+  while ((m = head.exec(fs))) {
+    let end = head.lastIndex; for (let depth = 1; depth; end++) depth += fs[end] === '{' ? 1 : fs[end] === '}' ? -1 : 0;
+    const outs = m[2].split(',').map(p => /\bout\s+(\w+)\s+(\w+)/.exec(p)).filter(Boolean).map(([, type, id]) => `${id}=${type}(0.);`).join('');
+    out += fs.slice(from, head.lastIndex) + outs + (m[1] === 'void' ? '' : m[1] === 'MChip' ? 'return MChip(1.,0.,.5,.3,vec3(1.,.4,.1),vec3(0.),vec3(.5));' : `return ${m[1]}(0.);`) + '}';
+    from = head.lastIndex = end;
+  }
+  if (!from) throw new Error(`no function ${name}`);
+  return out + fs.slice(from);
+}
 
 const cpuTimes = () => os.cpus().reduce((sum, {times}) => { for (const k in times) { sum.all += times[k]; if (k !== 'idle') sum.busy += times[k]; } return sum; }, {all: 0, busy: 0});
 /** How busy the machine is before a measurement: other sessions share it. */
@@ -110,7 +127,7 @@ if (MODE === 'power') {
     ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.method === 'Tracing.dataCollected') for (const event of m.params.value) events.push(event); });
     await send('Tracing.start', {transferMode: 'ReportEvents', traceConfig: {includedCategories: ['gpu.angle', 'gpu', 'devtools.timeline', 'blink.user_timing', 'v8', 'loading', 'toplevel', 'disabled-by-default-v8.compile', '__metadata'], excludedCategories: ['*']}});
   }
-  await open();
+  await open({bust: !has('driver-warm')});
   await sleep(SETTLE_MS);
   const page = await evalJs(`(() => { const P = __engine, r = Math.round, nav = performance.getEntriesByType('navigation')[0], res = performance.getEntriesByType('resource');
     const long = performance.getEntriesByType('longtask');
@@ -147,14 +164,18 @@ if (MODE === 'power') {
   const seen = new Set(), wanted = programs.filter(p => (!only.length || only.includes(p.label)) && !seen.has(p.fs + p.vs) && seen.add(p.fs + p.vs));
   const variants = list('variants', 'original'), rounds = Number(arg('rounds', '2'));
   const gpu = await evalJs(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(x.UNMASKED_RENDERER_WEBGL); })()`);
-  const rewrite = (fs, name) => name === 'original' ? fs : editsOf([name]).reduce((text, e) => {
-    const find = new RegExp(e.find, 'g'); if (!find.test(text)) throw new Error(`${name} matched nothing: ${e.find.slice(0, 80)}`); return text.replace(new RegExp(e.find, 'g'), e.put);
-  }, fs);
+  /** `stub-mHirame`: that function's body gone (its outputs zero), what it adds to the compile; anything else is one of EDITS. */
+  const rewrite = ({fs, label}, name) => {
+    if (name === 'original') return fs;
+    if (name.startsWith('stub-')) return stub(fs, name.slice(5));
+    const mine = editsOf([name]).filter(e => !e.only || e.only === label);
+    return mine.reduce((text, e) => { if (!new RegExp(e.find).test(text)) throw new Error(`${name} matched nothing in ${label}: ${e.find.slice(0, 80)}`); return text.replace(new RegExp(e.find, 'g'), e.put); }, fs);
+  };
   await evalJs(compileSource({vs: '#version 300 es\nvoid main(){gl_Position=vec4(0.);}', fs: '#version 300 es\nprecision highp float;out vec4 pc_fragColor;void main(){pc_fragColor=vec4(1.);\n}', draw: true})); // the GPU process warm
   for (const p of wanted) {
     const runs = Object.fromEntries(variants.map(v => [v, {linkMs: [], drawMs: []}]));
     for (let round = 0; round < rounds; round++) for (const v of round % 2 ? [...variants].reverse() : variants) { // original, new, new, original
-      const fs = rewrite(p.fs, v), r = await evalJs(compileSource({vs: p.vs, fs, draw: dir && !round ? 'hlsl' : true}));
+      const fs = rewrite(p, v), r = await evalJs(compileSource({vs: p.vs, fs, draw: dir && !round ? 'hlsl' : true}));
       if (!r.ok) throw new Error(`${p.label} ${v}: ${r.log}`);
       runs[v].linkMs.push(r.linkMs); runs[v].drawMs.push(r.drawMs); runs[v].error = r.error;
       if (r.hlsl) { mkdirSync(dir, {recursive: true}); writeFileSync(path.join(dir, `${p.label}-${v}.hlsl`), r.hlsl); }
