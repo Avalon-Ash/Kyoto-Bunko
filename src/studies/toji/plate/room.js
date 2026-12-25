@@ -12,16 +12,17 @@ export const ROOM = {
   key: {day: [1, .95, .86], night: [.36, .38, .44]},
   amb: {day: [1, .96, .90], night: [.33, .29, .28]},
   /**
-   * By night the light that shapes things is one wax candle, off the page at the far left and higher than the lid. It stands across the lid
-   * from the viewer, near where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the near side
-   * a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
+   * By night the light that shapes things is one wax candle. It stands on the sheet by the box's far left corner, low enough for a wide page to
+   * show its flame under the header (the user's choice of 2026-12-25; before that it stood higher and further off, out of the wide page). It is
+   * across the lid from the viewer, toward where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the
+   * near side a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
    * at: its flame, plate units from the middle of the lid's top. color: linear, its brightest channel 1. lid, pieces: how bright it is at the
    * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
    * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
    * moves and its strength hardly: gold glints as the angle turns, and nothing pulses). moon: the share of the room's own light (key and amb
    * by night) that is there before it is lit.
    */
-  candle: {at: [-520, 340, -390], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 13, moon: .18},
+  candle: {at: [-458, 230, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 10, moon: .18},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -78,7 +79,7 @@ export const ROOM = {
  */
 export const SHOIN = {
   sheet: {at: [0, 25], half: [640, 455], fibre: 354},
-  desk: [.045, .02, .01], stand: 69,
+  desk: [.045, .02, .01], stand: 50,
   window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
 };
 

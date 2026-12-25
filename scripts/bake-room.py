@@ -328,14 +328,23 @@ def candlestick(parts):
     x, _, z = ROOM['candle']['at']
     looks = {'dai': principled((.035, .03, .027), metallic=.8, roughness=.42), 'rosoku': diffuse((.75, .68, .52)), 'shin': diffuse((.02, .015, .01))}
     for name, (V, F) in load_obj(ROOT / 'scripts/room/shokudai.obj').items():
-        add(parts, name, stand(V, (x, PAPER_Y, z), float(mm(1))), F, looks[name])
+        add(parts, name, stand(V, (x, PAPER_Y, z), float(mm(1)) * candle_scale()), F, looks[name])
+
+
+FOOT_RIM = 6.  # mm: the candlestick's foot is widest within this of the desk (it is chamfered underneath)
+
+
+def candle_scale():
+    """The model (mm, z up) is scaled until its foot is SHOIN.stand wide: the page leaves that circle of the sheet to it (scripts/room.test.mjs)."""
+    foot = load_obj(ROOT / 'scripts/room/shokudai.obj')['dai'][0]
+    return SHOIN['stand'] / float(mm(np.hypot(foot[foot[:, 2] < FOOT_RIM, 0], foot[foot[:, 2] < FOOT_RIM, 1]).max()))
 
 
 def flame_size():
     """Half height: from the wax's top to ROOM.candle.at. Half width: ROOM.candle.flame is the half size the site casts its shadows with, their geometric mean."""
-    wax_top = load_obj(ROOT / 'scripts/room/shokudai.obj')['rosoku'][0][:, 2].max()  # the model is in mm, z up
+    wax_top = load_obj(ROOT / 'scripts/room/shokudai.obj')['rosoku'][0][:, 2].max() * candle_scale()
     hh = ROOM['candle']['at'][1] - PAPER_Y - float(mm(wax_top))
-    assert hh > 0, 'the flame of ROOM.candle.at is under the wax of shokudai.obj'
+    assert hh > 0, 'the flame of ROOM.candle.at is under the wax of shokudai.obj at SHOIN.stand'
     return ROOM['candle']['flame'] ** 2 / hh, hh
 
 
@@ -345,11 +354,16 @@ def flame_radiance():
     return CANDELA / (np.pi * hw * hh)
 
 
+FLAME_BELLY, FLAME_DRAW, FLAME_SLIM = .7, 1.5, .8  # a flame is a drop: widest this far down from its tip, drawn to a point above (the power), and slimmer than the ellipse of its half sizes
+
+
 def flame_light():
     hw, hh = flame_size()
     n, m = 24, 16
     t, p = np.meshgrid(np.linspace(0, np.pi, m + 1), np.arange(n) / n * 2 * np.pi, indexing='ij')
-    V = np.stack([np.sin(t) * np.cos(p) * hw, np.cos(t) * hh, np.sin(t) * np.sin(p) * hw], -1).reshape(-1, 3)
+    up = (1 - np.cos(t)) / 2  # 0 at the tip, 1 at the foot
+    wide = np.where(up > FLAME_BELLY, np.sqrt(np.clip(1 - ((up - FLAME_BELLY) / (1 - FLAME_BELLY)) ** 2, 0, 1)), (up / FLAME_BELLY) ** FLAME_DRAW) * hw * FLAME_SLIM
+    V = np.stack([wide * np.cos(p), np.cos(t) * hh, wide * np.sin(p)], -1).reshape(-1, 3)
     q = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(m) for j in range(n)]
     BL.write_ply(TMP / 'flame.ply', V + ROOM['candle']['at'], np.array([f for a, b, c, d in q for f in ((a, b, c), (a, c, d))]))
     radiance = np.array(ROOM['candle']['color']) * flame_radiance()

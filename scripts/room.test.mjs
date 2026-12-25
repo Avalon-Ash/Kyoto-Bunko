@@ -111,12 +111,19 @@ test('room: the candle is one place and one colour for all it lights, and burns 
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
 });
 
-test('room: the candlestick\'s foot is as wide where the page leaves it out as in the model', async () => {
-  const {BOX_WALLS} = await import('../src/studies/toji/plate/box.js');
-  const LID_MM = 400, FOOT_MM = 6; // the lid is 40 cm wide; the model is in mm, z up, and its foot's rim lies within this of the sheet
-  const foot = readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('v ')).map(line => line.split(/\s+/).slice(1).map(Number)).filter(([, , z]) => z < FOOT_MM);
-  const radius = Math.max(...foot.map(([x, y]) => Math.hypot(x, y))) * 2 * BOX_WALLS.lid.halfW / LID_MM;
-  assert.ok(Math.abs(radius - SHOIN.stand) <= 2, `the model's ${radius.toFixed(1)}, SHOIN.stand ${SHOIN.stand}`);
+test('room: the candlestick, as wide at the foot as the page leaves for it, ends half a flame under the candle', async () => {
+  const {BOX_WALLS, PAPER_Y} = await import('../src/studies/toji/plate/box.js');
+  const LID_MM = 400, FOOT_MM = 6, FLAME_MM = [12, 32]; // the lid is 40 cm wide; the model is in mm, z up, its foot's rim within FOOT_MM of the desk; half a warosoku's flame
+  const mm = LID_MM / (2 * BOX_WALLS.lid.halfW), parts = {};
+  let name = '';
+  for (const line of readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n')) {
+    if (line.startsWith('o ')) name = line.slice(2).trim();
+    else if (line.startsWith('v ')) (parts[name] ??= []).push(line.split(/\s+/).slice(1).map(Number));
+  }
+  // scripts/bake-room.py scales the model until its foot is SHOIN.stand wide; the wax must then end under ROOM.candle.at, a flame's half below it.
+  const scale = SHOIN.stand * mm / Math.max(...parts.dai.filter(([, , z]) => z < FOOT_MM).map(([x, y]) => Math.hypot(x, y)));
+  const half = (ROOM.candle.at[1] - PAPER_Y) * mm - Math.max(...parts.rosoku.map(([, , z]) => z)) * scale;
+  assert.ok(half >= FLAME_MM[0] && half <= FLAME_MM[1], `half the flame would be ${half.toFixed(1)} mm (model x ${scale.toFixed(2)})`);
 });
 
 test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {
