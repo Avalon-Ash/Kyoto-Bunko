@@ -1,7 +1,7 @@
 // What the site owns of the room, as JSON for scripts/bake-room.py: node scripts/room-places.mjs
 import {readFileSync} from 'node:fs';
 import {viewBox} from '../src/studies/toji/view.js';
-import {ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
+import {ROOM_HEAD, ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
 import {ROOM, SHOIN} from '../src/studies/toji/plate/room.js';
 import {ROOM_ENV, roomEnvScale} from '../src/studies/toji/plate/room-env.js';
 import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
@@ -21,7 +21,7 @@ function property(selector, name) {
 const sheet = theme => ({color: property(`.backdrop[data-theme="${theme}"]`, '--washi-centre'), fibre: Number(property(`.backdrop[data-theme="${theme}"]`, '--washi-stage-strength'))});
 
 console.log(JSON.stringify({
-  desktop: viewBox(1440 / 810), // the home view of a 1440x900 desktop's stage (under the 90 px header): the garden is composed for it
+  desktop: viewBox(1440 / (900 - ROOM_HEAD.head)), // the home view of the stage of a 1440x900 desktop, under the head at its highest: the lantern is composed for it
   eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, room: ROOM, env: {...ROOM_ENV, scale: roomEnvScale()},
   paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW,
   paper: {day: sheet('day'), night: sheet('night'), tile: property(':root', '--washi-fibre').match(/url\("\/?([^"]+)"\)/)[1]},

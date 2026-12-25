@@ -1,13 +1,18 @@
-"""The room behind the box, path traced ahead of time (docs/plans/2026-12-25-shoin-room.md):
+"""The room behind the box, path traced ahead of time (docs/adr/0053, docs/plans/2026-12-25-shoin-room.md): a tsuke-shoin's desk, the low
+window of little shoji with two leaves slid away, and a small garden in snow with a yukimi lantern.
     python scripts/bake-room.py <season> [day,night,moon] [--spp N] [--retone] [--out DIR]
-Needs Mitsuba 3, numpy, pillow and an NVIDIA GPU; about 10 to 25 s a picture on an RTX 4070 at the default 512 samples (six: two minutes).
+Needs Mitsuba 3 (CUDA, an NVIDIA GPU), numpy, pillow and node. On an RTX 4070 all six pictures take about five minutes at the default
+512 samples (the night's garden takes four times that). Mitsuba now and then dies of a CUDA illegal memory access: run it again.
 
-The box and its shadow are not in the picture: the page draws them live over it (ADR 0051). Camera, frames, sheet, window, candle,
-lights and paper colours are read from the site (scripts/room-places.mjs); what is only the room's (sizes, garden, sun) is named below.
+The box and its shadow are not in the picture: the page draws them live over it (ADR 0051). Bake again when the site's numbers the
+pictures are made of change: the camera, ROOM_REF (and so BASE_HALF, HOME_RISE, ROOM_HEAD, ROOM_ASPECT), SHOIN, ROOM, PAPER_Y, the box's
+width, or the sheet's colour and fibre (theme.css --washi-*, public/); scripts/room-places.mjs reads them all. scripts/room-pictures.test.mjs
+fails when the pictures no longer have ROOM_REF's pixels. What is only the room's (sizes, garden, light, the air) is named below; the
+lantern and the candlestick are scripts/room/*.obj.
 Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<wide|tall>.avif, and to .shots/shoin/bake/ the linear light of each (npy,
-before exposure), measures.json and sheet.png. --retone rewrites the pictures from the npy without tracing.
-night has the candle burning; moon is the same without flame or its light (the page cross-fades the two), so moon takes night's exposure:
-bake night before (or with) moon.
+before exposure), measures.json and sheet.png; nothing there is needed to start from. --retone rewrites the pictures from the npy without
+tracing. night has the candle burning; moon is the same without flame or its light (the page cross-fades the two), so moon takes night's
+exposure: bake night before (or with) moon.
 """
 import argparse, importlib.util, json, subprocess, sys, time
 from pathlib import Path
@@ -49,11 +54,10 @@ HEAD, HEAD_HIGH, POST = 1000., 40., 105.  # the head beam's underside over the d
 SUN_ELEVATION, MOON_ELEVATION = 28., 50.  # degrees; their azimuth is ROOM.keyDir's, so the garden's shadows fall as the box's does
 SUN_IRRADIANCE = (5.2, 4.3, 3.1)          # low and warm
 DAY_SKY = (.2, .27, .42)                  # by day the garden's sky, radiance: cold, and against the sun it sets how deep the shadows are
-MOON_IRRADIANCE = (.15, .25, .52)
-NIGHT_SKY = (.008, .015, .038)            # the garden's sky by night, radiance
+MOON_IRRADIANCE = (.138, .186, .264)        # a cold grey: the snow is not to be the most coloured thing on the page (OKLCH chroma about .04)
+NIGHT_SKY = (.0074, .0111, .0196)          # the garden's sky by night, radiance; as grey as the moon
 CANDELA = 1.0e6                           # plate units: irradiance at d is CANDELA / d²
 EMBER = (np.array((1., .56, .22)) * 12, 60.)  # the lantern's light: radiance, radius in real mm of the garden
-FIRE_BOX = (170., 115.)                   # real mm of the garden: half width and height of the lantern's fire box on the picture
 NIGHT_GARDEN = 4                          # times the samples for the garden by night: its small lamp is the last thing to come clean
 
 # ---- the air in the garden: the whole of it stands back from the room; screen px of a 1440x900 desktop are about plate units
@@ -66,7 +70,7 @@ FADE = .08                                # share of the colour the garden loses
 # ---- picture
 SHOULDER = .42                            # how hard the tone curve rolls the highlights off
 GARDEN_WHITE = 247 / 255                  # by day the garden has its own exposure: all but its brightest 2% stay under this
-NIGHT_KNEE, NIGHT_CEILING = 135 / 255, 196 / 255  # by night nothing but the flame is brighter: the gold on the box must be
+NIGHT_SHOULDER = 135 / 255                # by night the curve bends from this display value: by the logarithm up to the flame itself, which is white
 PAPER_ALBEDO = .85                        # the sheet throws back this much of its colour as the page shows it (exposure makes up the rest)
 AVIF_QUALITY = 70
 FIREFLY = 2.                              # a pass may be this many times the passes' median at a pixel: rare paths come out as bright specks
@@ -335,6 +339,12 @@ def flame_size():
     return ROOM['candle']['flame'] ** 2 / hh, hh
 
 
+def flame_radiance():
+    """The brightest channel of the flame's own light (ROOM.candle.color's brightest is 1)."""
+    hw, hh = flame_size()
+    return CANDELA / (np.pi * hw * hh)
+
+
 def flame_light():
     hw, hh = flame_size()
     n, m = 24, 16
@@ -342,7 +352,7 @@ def flame_light():
     V = np.stack([np.sin(t) * np.cos(p) * hw, np.cos(t) * hh, np.sin(t) * np.sin(p) * hw], -1).reshape(-1, 3)
     q = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(m) for j in range(n)]
     BL.write_ply(TMP / 'flame.ply', V + ROOM['candle']['at'], np.array([f for a, b, c, d in q for f in ((a, b, c), (a, c, d))]))
-    radiance = np.array(ROOM['candle']['color']) * CANDELA / (np.pi * hw * hh)
+    radiance = np.array(ROOM['candle']['color']) * flame_radiance()
     return {'type': 'ply', 'filename': str(TMP / 'flame.ply'), 'emitter': {'type': 'area', 'radiance': rgb(radiance)}}
 
 
@@ -361,9 +371,6 @@ ROCKS = [(-1330, -2240, 620, 480, 640, 3), (-1180, -2880, 470, 380, 540, 8), (-1
 SHRUBS = [(2350, -2900, 1250, 520), (4500, -3100, 1400, 580)]  # two low ones, at the picture's edge
 FENCE_Z = -3890
 GARDEN_ENDS = (-14000, 16000)  # ground and fence along the window: past what the widest stage shows
-POEM_U, LABEL_U = 625., 140.  # plate units: the site's paper slips cover the picture's middle up to LABEL_U and its right edge from POEM_U
-
-
 def sill_v(u):
     """How high on the picture the sill's far edge lies at u."""
     y, z = SILL_Y, WINDOW_Z - SHOIN['window']['deep']
@@ -372,16 +379,13 @@ def sill_v(u):
 
 
 def composed(parts):
-    """The lantern and the main stone clear of the sill, the desktop's top edge and the site's paper slips."""
+    """The lantern stands at 62-72% of a 1440x900 desktop's width, the whole of it in the home view and clear of the sill."""
     view = SITE['desktop']
-    px = 810 / (view['top'] - view['bottom'])  # screen px a unit on a 1440x900 desktop
-    boxes_ = {'lantern': ('ashi', 'chudai', 'hibukuro', 'kasa', 'hoju'), 'main stone': ('rock0',)}
-    for what, names in boxes_.items():
-        r = np.array([REACH[n] for n in parts if n.startswith(names) and not n.endswith('-under')])
-        u0, u1, v0, v1 = r[:, 0].min(), r[:, 1].max(), r[:, 2].min(), r[:, 3].max()
-        print(what, 'on 1440x900: x', round(720 + u0 * px), '-', round(720 + u1 * px), 'height px', round((v1 - v0) * px),
-              'at', round(.5 + (u0 + u1) / 2 / (view['right'] - view['left']), 3), 'over sill', round(float(v0 - sill_v(u0))), 'under top', round(float(view['top'] - v1)))
-        assert LABEL_U < u0 and u1 < POEM_U and v0 > sill_v(u0) and v1 < view['top'], f'{what} is covered'
+    r = np.array([REACH[n] for n in parts if n.startswith(('ashi', 'chudai', 'hibukuro', 'kasa', 'hoju')) and not n.endswith('-under')])
+    u0, u1, v0, v1 = r[:, 0].min(), r[:, 1].max(), r[:, 2].min(), r[:, 3].max()
+    at = ((u0 + u1) / 2 - view['left']) / (view['right'] - view['left'])
+    print('lantern at', round(float(at), 3), 'of a desktop, over the sill', round(float(v0 - sill_v(u0))), 'under the top', round(float(view['top'] - v1)), '(plate units)')
+    assert .62 <= at <= .72 and v0 > sill_v(u0) and u1 < view['right'] and v1 < view['top'], 'the lantern is out of place'
 
 
 def rock(parts, i, x, z, wide, deep, high, seed, snow):
@@ -601,21 +605,20 @@ srgb = lambda c: np.where(c <= .0031308, 12.92 * c, 1.055 * np.maximum(c, 1e-9) 
 unsrgb = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
 
 
-def tone(c, exposure, ceiling=None, hottest=None):
-    """Linear light to what the browser shows: highlights rolled off by the brightest channel (hue kept), then sRGB.
-    ceiling: (knee, top) in display values that the brightest channel bends under and never passes; from the knee up to `hottest` (exposed,
-    linear) it climbs by the logarithm, so a paper lit from close by keeps its fall-off instead of going flat at the top."""
+def tone(c, exposure, white=None):
+    """Linear light to what the browser shows, the same for every pixel: highlights rolled off by the brightest channel (hue kept), then sRGB.
+    white (exposed, linear): the brightest light there is, by night the flame's. Above NIGHT_SHOULDER the curve then climbs by the
+    logarithm and reaches white only there, so what is lit from close by keeps its fall-off instead of clipping."""
     c = np.maximum(c * exposure, 0)
     bright = c.max(-1, keepdims=True)
     c = c / (1 + bright * SHOULDER)
     peak = np.maximum(c.max(-1, keepdims=True), 1e-9)
-    if ceiling:
-        knee, top = (float(unsrgb(np.array(v))) for v in ceiling)
+    held = np.minimum(peak, 1)
+    if white:
+        knee = float(unsrgb(np.array(NIGHT_SHOULDER)))
         start = knee / (1 - knee * SHOULDER)  # the exposed light that shows as the knee
-        climb = np.log(np.maximum(bright, start) / start) / np.log(max(hottest, 2 * start) / start)
-        held = np.where(peak > knee, knee + (top - knee) * np.minimum(climb, 1), peak)
-    else:
-        held = np.minimum(peak, 1)  # by day too, a clipped pixel keeps its hue
+        climb = np.log(np.maximum(bright, start) / start) / np.log(white / start)
+        held = np.where(peak > knee, knee + (1 - knee) * np.minimum(climb, 1), peak)
     return np.clip(srgb(c * held / peak), 0, 1)
 
 
@@ -679,15 +682,6 @@ def garden_exposure(season, time_of, exposure):
     return float(min(exposure, y / (1 - y * SHOULDER) / bright))
 
 
-def flame_mask(layout, at=None, half=None):
-    """1 where the picture shows the flame (or what else burns at `at`, of half size `half` in plate units)."""
-    (w, h), ref, (hw, hh) = pixels(layout), SITE['ref'][layout], half or flame_size()
-    c, r = project(ROOM['candle']['at'] if at is None else at, layout)
-    x, y = np.meshgrid(np.arange(w) + .5, np.arange(h) + .5)
-    d = np.hypot((x - c) / (hw * w / ref['w'] + 1), (y - r) / (hh * h / ref['h'] + 1))
-    return np.clip(2 - d, 0, 1)[..., None]
-
-
 def shown_as(season, light, layout):
     a = np.load(WORK / f'{season}.{light}.{layout}.npy').astype(np.float32)
     time_of = 'day' if light == 'day' else 'night'
@@ -696,17 +690,7 @@ def shown_as(season, light, layout):
     w = np.load(WORK / f'{season}.{light}.wide.npy').astype(np.float32)
     linear = air(a, layout, (w[..., :3] @ LUMA)[w[..., 3] > .99].mean())
     lit = linear * (exposure + (garden_exposure(season, time_of, exposure) - exposure) * share)
-    if time_of == 'day':
-        shown = tone(lit, 1)
-    else:
-        n = np.load(WORK / f'{season}.night.wide.npy').astype(np.float32)  # the wide picture's, for all four: they must agree
-        hottest = float(np.percentile(n[..., :3].max(-1)[(n[..., 5] > .99) & (blur(flame_mask('wide')[..., 0], 4) < 1e-3)], 99.5)) * exposure
-        shown = tone(lit, 1, (NIGHT_KNEE, NIGHT_CEILING), hottest)
-        if light == 'night':
-            flame = flame_mask(layout)
-            shown = shown * (1 - flame) + np.clip(srgb(lit / (1 + lit.max(-1, keepdims=True) * SHOULDER)), 0, 1) * flame  # the flame alone may burn to white
-        fire = flame_mask(layout, place(LANTERN[0], 540, LANTERN[1]), tuple(gmm(FIRE_BOX)))  # the lantern's window stays a bright warm point
-        shown = shown * (1 - fire) + tone(lit, 1) * fire
+    shown = tone(lit, 1, None if time_of == 'day' else flame_radiance() * exposure)
     return shown, a, exposure
 
 
@@ -722,8 +706,7 @@ def develop(season, light, layout, facts):
     if light == 'moon':
         saved = np.asarray(Image.fromarray(saved.astype(np.uint8)).resize(pixels(layout), Image.BILINEAR), float)
     garden, paper = a[..., 3] > .99, a[..., 5] > .99
-    if light == 'night':
-        paper &= blur(flame_mask(layout)[..., 0], 4) < 1e-3
+    paper &= a[..., :3].max(-1) < flame_radiance() / 2  # the flame stands in front of the shoji
     key = f'{season}.{light}.{layout}'
     facts[key] = {**facts.get(key, {}), 'size': im.size, 'bytes': path.stat().st_size, 'exposure': round(exposure, 4), 'garden_exposure': round(garden_exposure(season, 'day' if light == 'day' else 'night', exposure), 4),
                   'sheet_rgb': [round(float(v)) for v in at], 'site_rgb': [round(float(v)) for v in paper_target('day' if light == 'day' else 'night')],
