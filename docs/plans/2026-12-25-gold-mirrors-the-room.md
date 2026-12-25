@@ -33,9 +33,25 @@
 |---|---|---|---|
 | 光追草圖（開工第一步自己算）：盒子放進補齊的書院，日、夜，全景與放到最近 | 「光算對會長怎樣」：金映出亮的障子與暗的房間、屋外的天；金與金互相照；燭在金上的位置 | Mitsuba；盒子的材質照 `trace-site.py` 的做法從網站取（ADR 0050） | 光追裡的梨子地是近似材質，金片的形狀與大小以網站的為準 |
 | 初音調度（`.shots/ref/hatsune-*.jpg`）與使用者的江戶實物相簿 | 技法與材質：磨面的金像鏡子、梨子地的片各自閃 | 看圖推論 | 構圖、年代的意匠（`makie-painting` R5） |
-| 公開的做法（開跑前由接班主席查一次，寫回這一格，兩條線共用） | 金屬映出自訂房間、照位置修正的環境、閃粉與金屬片的畫法 | 照一個完整的公開流程重現 | 待查 |
+| 公開的做法（2026-12-25 查，兩條線共用，見下表） | 金屬映出自訂房間、照位置修正的環境、閃粉與金屬片、冷編譯與每格成本 | 照一個完整的公開流程原樣重現，再換成我們的 | 見下表各列 |
 
-- 我們自己的 skill（`realtime-rendering` 的反射與環境、`scene-lighting`、`makie-painting` 的實作段落）出自早期模型，只當線索。已安裝、外面寫的可以先看：`web-guidance`、`gamedev-craft-loading`、`gamedev-craft-frame-pacing`、`gamedev-craft-audit`。GitHub 上高分來源的名單還沒查（本檔寫的時候沒有查證任何 repo 的星數）。和自家 skill 對不上的地方交給引擎線彙整。
+### 公開的做法（2026-12-25 查；都只讀原始碼，沒有一條跑過，重現時要量）
+逐列的版本、檔案、行號與「沒確認的」在 [金](../agent-runs/2026-12-25-benchmark-sources-gold.md)、[引擎](../agent-runs/2026-12-25-benchmark-sources-engine.md) 兩份查證紀錄（Sonnet 子代理查，主席用 `gh api` 抽查八處都對得上）。星數只用來排先後，不當證據。three 一律看 tag `r186`（專案用 0.186）。
+
+| 來源（星數，12-25） | 看它哪一點 | 怎麼做到的 | 不搬的、要注意的 |
+|---|---|---|---|
+| three r186 `PMREMGenerator.fromScene`，範例 `webgl_loader_ldraw.html`（★122,633） | 從自己的房間拍出環境圖，不用現成 HDRI | 內部透視相機從 `options.position` 拍六面再預濾；拍攝點放在盒心 | 範例的示意房間；每格更新的 `CubeCamera` 寫法（房間靜態，拍一次） |
+| three r186 `webgpu_materials_envmaps_bpcem.html` 與 `getParallaxCorrectNormal`；Babylon（★26,798）、PlayCanvas（★17,590）的數學相同 | 照位置修正的反射：從像素的世界座標沿反射方向和房間的盒求交，取交點減盒心 | three 官方只有 WebGPU＋TSL 版；留在 `WebGLRenderer` 要用 `onBeforeCompile` 接到 r186 的 `transformDirectionByInverseViewMatrix` | drei `useBoxProjectedEnv` 替換的字串在 r186 已改名，照字面比對不會命中（讀碼推論） |
+| three r186 `FlakesTexture` 與清漆車漆範例 | 漆下的金屬片：片預先畫進法線貼圖，清漆和底層共用同一次環境取樣 | 執行期只多一次取樣；在環境取樣處做位置修正，漆層也吃得到（推論） | 金片的形狀、大小、分布是使用者定的，不照它換。公開的即時 glint 沒找到合格的 WebGL 實作 |
+| `gkjohnson/three-gpu-pathtracer` v0.0.24（★2,225） | 瀏覽器裡的光追對照，支援正交相機與清漆 | 最後的 WebGL 版，peer `three >=0.180` | 自訂著色器追不到；HEAD 要 WebGPU 與 three 0.188 以上 |
+| ANGLE 原始碼（★4,148）與 `bdero/flutter_scene` PR 502（★1,081，非 three、單一專案） | 冷編譯花在哪：D3D 後端用 O2；迴圈裡有隱含 LOD 的取樣時整個迴圈被加 `[loop]`、外面的分支加 `[flatten]` | PR 的量法：取出 ANGLE 產的 HLSL，用 `fxc` 分別量有無屬性、`/Od` 與 `/O2`；改法是迴圈內取樣改 `textureLod` | 數字只當方向；`textureLod` 只在單一 mip 層的貼圖上等價 |
+| three r186 `WebGLRenderer.compileAsync` | 預編涵蓋什麼 | 走訪場景的材質；陰影深度程式不在內；沒有平行編譯擴充時 Promise 不代表編完 | — |
+| `google/model-viewer`（★8,471） | 產品展示渲染器怎麼處理首次開啟與每格 | 靜態圖蓋住首次編譯；`checkShaderErrors` 只在除錯開；平均大於 60 ms 降一級解析度、小於 40 ms 升一級，停下時補一格全解析度；`powerPreference` 傳 `high-performance` | 門檻很寬，目標不是 60 格 |
+| three 手冊 rendering on demand、`shadowMap.autoUpdate` | 畫面沒變就不畫、陰影圖只在會變時更新 | 一個旗標加事件點；`autoUpdate=false` 要同時設 `needsUpdate` | 有持續動畫時省不到 |
+
+- 合約總管同一晚另做了一輪（讀 28 個 repo、改了全域的 `realtime-rendering` 等）：`C:\Git\_contracts\audits\2026-12-25-github-survey\`（`README.md` 是索引，`candidates.md` 是名單）。兩邊各自讀到、說法一致的：`compileAsync` 編不到陰影深度程式、正式版關 `checkShaderErrors`、金屬片的官方做法是預烘法線貼圖。它沒找到、我們找到的：冷編譯和迴圈屬性的那一列。
+- 我們自己的 skill（`realtime-rendering`、`scene-lighting`、`makie-painting` 的實作段落）出自早期模型，只當線索；`realtime-rendering` 12-25 晚剛照公開來源改過，要讀現在的版本。已安裝、外面寫的可以先看：`web-guidance`、`gamedev-craft-loading`、`gamedev-craft-frame-pacing`、`gamedev-craft-audit`。和自家 skill 對不上的地方交給引擎線彙整，送合約總管。
+- three 0.188（12-21 發行）先不要升：合約總管整理的 `realtime-rendering/references/upgrade-r188.md` 說 WebGL 的 SSR、AO、TAA 通道被移除、`LightProbe` 失效（京都沒有自行查證）。
 
 ## 光的故事（修正後）
 - **日**：光從左前方那扇障子進來（`ROOM.keyDir`）。平的金一半映出後面那扇關著的障子（被天光照亮的紙），一半從開口映出屋外上方的亮；站起來的造形與盒身朝著觀者，映的是觀者這一側暗的房間與主光的障子。金片各自朝不同方向：朝窗的亮、朝天花板的沉下去，斜得夠多的才映到院子。
