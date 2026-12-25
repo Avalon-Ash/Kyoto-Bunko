@@ -168,3 +168,38 @@ test('age: the Hatsune year is written once; the calibration age is fixed while 
   assert.ok(files.length > 40, `scanned ${files.length} files`);
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(`../src/studies/toji/${f}`, import.meta.url), 'utf8'), year, `${f} writes the year itself`);
 });
+
+/** The text between the bracket at `at` and its partner, and where that partner is. @param {string} text @param {number} at */
+function bracketed(text, at) {
+  const [open, shut] = text[at] === '(' ? '()' : '{}';
+  let depth = 0, end = at;
+  do { if (text[end] === open) depth++; else if (text[end] === shut) depth--; end++; } while (depth);
+  return {inside: text.slice(at + 1, end - 1), end};
+}
+
+// On D3D a loop that samples by implicit derivatives has every branch around it flattened: each pixel then runs all of them. It cost an integrated
+// GPU two thirds of its frame (docs/plans/2026-12-26-lid-programs.md). mEdgeOut stays the one exception: with explicit levels the lid takes
+// over a second longer to compile, and the branches round it are cheap ones since the border has a program of its own.
+test('the lid and the walls sample by implicit derivatives in no loop but mEdgeOut', async () => {
+  const pack = await import('../src/studies/toji/plate/three-pack.js');
+  const glsl = [pack.MAKIE_GROUND_PARS_GLSL, `void lidMain(){${pack.MAKIE_GROUND_FRAG_GLSL}}`, `void borderMain(){${pack.MAKIE_BORDER_FRAG_GLSL}}`, pack.BOX_SIDE_PARS_GLSL, `void wallMain(){${pack.BOX_SIDE_FRAG_GLSL}}`]
+    .join('\n').replace(/\/\/[^\n]*/g, '');
+  const bodies = new Map([...glsl.matchAll(/\b(?:void|bool|int|float|vec[234]|ivec2|mat[23]|MChip)\s+(\w+)\s*\([^()]*\)\s*\{/g)].map(m => [m[1], bracketed(glsl, m.index + m[0].length - 1).inside]));
+  assert.ok(bodies.has('mEdgeOut') && bodies.has('mChipAt') && bodies.has('lidMain'), 'the functions are found');
+  const implicit = new Set(['texture', 'texture2D', 'fwidth', 'dFdx', 'dFdy']);
+  const calls = (/** @type {string} */ text) => [...text.matchAll(/\b(\w+)\s*\(/g)].some(m => implicit.has(m[1]));
+  for (let before = -1; before !== implicit.size;) { before = implicit.size; for (const [name, body] of bodies) if (calls(body)) implicit.add(name); }
+  const offenders = [];
+  for (const [name, body] of bodies) for (const m of body.matchAll(/\bfor\s*\(/g)) {
+    const {end} = bracketed(body, m.index + m[0].length - 1), rest = body.slice(end).trimStart();
+    if (calls(rest[0] === '{' ? bracketed(rest, 0).inside : rest.slice(0, rest.indexOf(';')))) offenders.push(name);
+  }
+  assert.deepEqual([...new Set(offenders)], ['mEdgeOut']);
+});
+
+test('the lid\'s two programs share its pixels: one discards what the other keeps', async () => {
+  const {MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
+  const field = /if\((.+)\)discard;/.exec(MAKIE_GROUND_FRAG_GLSL)?.[1], border = /if\(!\((.+)\)\)discard;/.exec(MAKIE_BORDER_FRAG_GLSL)?.[1];
+  assert.ok(field?.includes('LID_PICTURE'));
+  assert.equal(field, border);
+});

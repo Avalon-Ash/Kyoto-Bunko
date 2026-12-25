@@ -24,7 +24,7 @@ import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
   RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
-  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL,
+  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
@@ -407,32 +407,43 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
-  const groundMaterial = physical(GROUND_LID);
-  groundMaterial.customProgramCacheKey = () => 'kyoto-ground';
-  groundMaterial.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${BOX_GROUND_GLSL}`)
-      .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoGround(position, normal, kyotoP, objectNormal);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${MAKIE_GROUND_PARS_GLSL}`)
-      .replace('#include <opaque_fragment>', `${MAKIE_GROUND_FRAG_GLSL}\n#include <opaque_fragment>`)
-      .replace('#include <tonemapping_fragment>', '')
-      .replace('#include <colorspace_fragment>', '');
-    if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
-    if (coldProbe) {
-      shader.uniforms[coldProbe] = {value: 0};
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float ${coldProbe};
+  // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
+  const lidMaterial = (key, frag) => {
+    const groundMaterial = physical(GROUND_LID);
+    groundMaterial.customProgramCacheKey = () => key;
+    groundMaterial.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, shared);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${BOX_GROUND_GLSL}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoGround(position, normal, kyotoP, objectNormal);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${MAKIE_GROUND_PARS_GLSL}`)
+        .replace('#include <opaque_fragment>', `${frag}\n#include <opaque_fragment>`)
+        .replace('#include <tonemapping_fragment>', '')
+        .replace('#include <colorspace_fragment>', '');
+      if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
+      if (coldProbe) {
+        shader.uniforms[coldProbe] = {value: 0};
+        shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float ${coldProbe};
 void main() {`)
-        .replace('outgoingLight=mFinish(c,1.).rgb;', `outgoingLight=mFinish(c,1.).rgb+vec3(${coldProbe}*0.);`);
-    }
-    if (import.meta.env.DEV && new URLSearchParams(location.search).get('plate') === 'shaderfail') {
-      shader.fragmentShader += '\n#error KYOTO_TEST_SHADER_FAILURE\n';
-    }
+          .replace('outgoingLight=mFinish(c,1.).rgb;', `outgoingLight=mFinish(c,1.).rgb+vec3(${coldProbe}*0.);`);
+      }
+      if (import.meta.env.DEV && new URLSearchParams(location.search).get('plate') === 'shaderfail') {
+        shader.fragmentShader += '\n#error KYOTO_TEST_SHADER_FAILURE\n';
+      }
+    };
+    return groundMaterial;
   };
   const [lidTop] = [...sliceBox(box.data, 0, box.lidTop).values()];
-  boxGroup.add(mesh(buffers(lidTop.position, lidTop.normal, lidTop.uv, lidTop.part), groundMaterial, groundDepth));
+  /** The triangles of the lid's top with a corner on the wanted side of the painted field's edge; those that cross it are in both parts. */
+  const lidPart = onBorder => {
+    const keep = [], {halfW, halfH} = LID.picture, past = v => Math.abs(lidTop.position[v * 3]) > halfW || Math.abs(lidTop.position[v * 3 + 2]) > halfH;
+    for (let v = 0; v < lidTop.position.length / 3; v += 3) if ([v, v + 1, v + 2].some(i => past(i) === onBorder)) keep.push(v, v + 1, v + 2);
+    const take = (from, size) => { const out = new Float32Array(keep.length * size); keep.forEach((v, i) => out.set(from.subarray(v * size, (v + 1) * size), i * size)); return out; };
+    return buffers(take(lidTop.position, 3), take(lidTop.normal, 3), take(lidTop.uv, 2), take(lidTop.part, 1));
+  };
+  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', MAKIE_GROUND_FRAG_GLSL), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
   let boxVertices = box.lidTop;
   for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);

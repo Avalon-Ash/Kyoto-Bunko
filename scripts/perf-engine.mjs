@@ -127,10 +127,12 @@ async function open({bust = true, url = URL_} = {}) {
   if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
   const edits = editsOf(list('edits'));
   await send('Page.addScriptToEvaluateOnNewDocument', {source: probeSource({context, edits, ...(bust ? {bust: literal()} : {})})});
-  await send('Page.navigate', {url});
+  const refused = (await send('Page.navigate', {url})).result?.errorText;
+  if (refused) throw new Error(`${url}: ${refused} (is the server up, and DEV_ORIGIN or --url pointing at it?)`);
   const until = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < until && !await evalJs(`Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
   Object.assign(hits, await evalJs('__engine.edits'));
+  if (!await evalJs(`Object.keys(window.__engine?.marks ?? {}).some(k => /three|static/.test(k))`)) throw new Error(`no plate on ${url} after ${READY_TIMEOUT_MS / 1000} s`);
   const never = [...new Set(edits.map(e => e.name))].filter(name => !hits[name]); if (never.length) throw new Error(`edits that matched nothing: ${never}`);
 }
 
