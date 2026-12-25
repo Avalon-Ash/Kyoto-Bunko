@@ -28,12 +28,12 @@ test('every picture of the room has its box\'s pixels; the moon\'s is the same s
 });
 
 test('every season has all its pictures, traced from the site as it is now', () => {
-  const {digest} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'}));
+  const {digests} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'}));
   const all = season => ['day', 'night', 'moon'].flatMap(light => ['wide', 'tall'].map(shape => `${season}.${light}.${shape}.avif`)).sort();
   assert.ok(Object.keys(manifest).length, 'manifest.json names no season');
   assert.deepEqual([...files].sort(), Object.keys(manifest).flatMap(all).sort(), 'a season lacks a picture, or a picture is in no season');
   for (const [season, pictures] of Object.entries(manifest)) {
     assert.deepEqual(Object.keys(pictures).sort(), all(season), `${season}: manifest.json lacks a picture`);
-    for (const [file, from] of Object.entries(pictures)) assert.equal(from, digest, `${file}: the site's numbers have changed since it was traced, bake again (scripts/bake-room.py ${season})`);
+    for (const [file, from] of Object.entries(pictures)) assert.equal(from, digests[season], `${file}: the site's numbers have changed since it was traced, bake again (scripts/bake-room.py ${season})`);
   }
 });

@@ -507,15 +507,22 @@ def wood_behind(parts, layers):
         surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
 
-def ground(parts, feet, look):
-    """Long soft swells, a hollow and a drift round every foot."""
-    x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 900), np.linspace(-32000, -300, 1000), indexing='ij')
+def ground_height(x, z, feet):
+    """Long soft swells, a hollow and a drift round every foot; x, z and the height in the garden's real mm."""
     y = 100 * (noise(x / 800 + 5, z / 800 + 3, 21, 3) - .5) + 10 * (noise(x / 140, z / 140, 22) - .5)
     for sx, sz, wide, deep in feet:
         d = np.hypot((x - sx) / (wide / 2), (z - sz) / (deep / 2))
         y = y + 85 * np.exp(-((d - 1.2) / .42) ** 2) - 12 * np.exp(-((d - .8) / .2) ** 2)
+    return y
+
+
+def ground(parts, feet, look, uv_tile=None):
+    """uv_tile: real mm one tile of the look's picture covers."""
+    x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 900), np.linspace(-32000, -300, 1000), indexing='ij')
+    y = ground_height(x, z, feet)
     P = place(x, y, z)
-    surface(parts, 'ground', P[..., 0], P[..., 2], P[..., 1], look)
+    uv = np.stack([x / uv_tile, z / uv_tile], -1).reshape(-1, 2) if uv_tile else None
+    surface(parts, 'ground', P[..., 0], P[..., 2], P[..., 1], look, uv)
 
 
 LANTERN_SUNK = 12  # mm of its feet under the ground
@@ -576,13 +583,13 @@ def build_garden(parts, season):
     snow, leaf = spec['snow'], spec['leaf']
     feet = [(r[1], r[2], *rock(parts, i, *r, snow)) for i, r in enumerate(ROCKS)]
     foot, fire = lantern(parts, snow)
-    ground(parts, feet + [foot], spec['ground'])
+    ground(parts, feet + [foot], spec['ground'], spec.get('ground_tile'))
     fence(parts, snow)
     for i, (sx, sz, wide, high) in enumerate(SHRUBS):
         shrub(parts, f'bush{i}', sx, sz, wide, high, 100 + i, leaf, snow)
     wood_behind(parts, spec['wood'])
     if 'dress' in spec:  # what only this season has
-        spec['dress'](parts)
+        spec['dress'](parts, feet + [foot])
     return fire
 
 
@@ -601,6 +608,298 @@ SEASONS = {
         'lamp': 19.,                                    # the lantern's: radiance per unit of candle_on_sheet, times (1, .56, .22)
     },
 }
+# ---- what stays in the garden all year besides the stones, lantern, fence and bushes: the chozubachi and the maple. Winter's spec takes
+# them at its next bake (snow on the basin, bare boughs); until then its pictures are as they were.
+CHOZUBACHI = (720, -2420, 25.)  # x, z, turn: right of the low stone and a step behind it, where one could kneel to it from the window side
+
+
+def chozubachi(parts):
+    """scripts/room/chozubachi.obj: the stone and the water in it. Returns (footprint, the meshes' triangles to strew on)."""
+    x, z, turn = CHOZUBACHI
+    looks = {'hachi': speckled((.045, .043, .036), 77, 1.3, roughness=.75, specular=.25), 'mizu': {'type': 'roughconductor', 'material': 'none', 'alpha': .015, 'specular_reflectance': rgb((.22, .25, .27))}}  # still water: the sky in it
+    tops = []
+    for name, (V, F) in load_obj(MODEL['chozubachi']).items():
+        P = stand(V, (0, -25, 0), 1., turn)
+        W = gmm(P) + place(x, 0, z)
+        Q, G, _ = edge_split(W, F, CREASE)
+        q = edge_split(P, F, CREASE)[0]
+        uv = np.stack([(q[:, 0] + .7 * q[:, 2]) / 1200, (q[:, 1] + .45 * q[:, 2]) / 1200], -1)
+        add(parts, f'choz-{name}', Q, G, looks[name], uv, True)
+        tops.append((W, F))
+    return (x, z, 490, 430), tops
+
+
+def leaf_shapes(seed, lobes=(5, 7, 7), kinds=8):
+    """A few maple leaves (イロハモミジ: deep lobes, the middle one longest), each a fan in the x-z plane, one unit long, slightly cupped."""
+    R = np.random.default_rng(seed)
+    out = []
+    for k in range(kinds):
+        n = int(R.choice(lobes))
+        angles = np.linspace(-2.35, 2.35, n) + R.uniform(-.1, .1, n)
+        long = (1 - .5 * (np.abs(angles) / 2.6) ** 1.4) * R.uniform(.85, 1.1, n)
+        rim = []
+        for i, (a, r) in enumerate(zip(angles, long)):
+            if i:
+                v = (angles[i - 1] + a) / 2
+                rim.append((v, .24 * R.uniform(.8, 1.25)))
+            rim += [(a - .17, r * .55), (a, r), (a + .17, r * .55)]
+        rim = [(-2.9, .12)] + rim + [(2.9, .12)]
+        V = np.array([[0, 0, 0]] + [[r * np.sin(a), 0, r * np.cos(a)] for a, r in rim])
+        V[:, 1] = .16 * (V[:, 0] ** 2 + V[:, 2] ** 2) * R.uniform(-1, 1)
+        F = np.array([[0, i, i + 1] for i in range(1, len(rim))] + [[0, len(rim), 1]])
+        out.append((V, F))
+    return out
+
+
+class Leaves:
+    """Many small leaves gathered into one mesh a colour. at, normal, heading: n x 3; size: n, plate units from stalk to tip."""
+
+    def __init__(self, shapes):
+        self.shapes, self.V, self.F = shapes, {}, {}
+
+    def put(self, R, colors, at, normal, size):
+        normal = normal / np.linalg.norm(normal, axis=1)[:, None]
+        heading = R.normal(size=at.shape)
+        heading -= normal * (heading * normal).sum(1)[:, None]
+        heading /= np.linalg.norm(heading, axis=1)[:, None]
+        side = np.cross(normal, heading)
+        kind = R.integers(0, len(self.shapes), len(at))
+        for c in np.unique(colors):
+            for k, (V, F) in enumerate(self.shapes):
+                pick = np.flatnonzero((colors == c) & (kind == k))
+                if not len(pick):
+                    continue
+                W = at[pick, None] + size[pick, None, None] * (V[:, 0, None] * side[pick, None] + V[:, 1, None] * normal[pick, None] + V[:, 2, None] * heading[pick, None])
+                have = sum(len(v) for v in self.V.setdefault(int(c), []))
+                self.V[int(c)].append(W.reshape(-1, 3))
+                self.F.setdefault(int(c), []).append((F[None] + len(V) * np.arange(len(pick))[:, None, None]).reshape(-1, 3) + have)
+
+    def add(self, parts, name, looks):
+        for c, V in self.V.items():
+            add(parts, f'{name}{c}', np.concatenate(V), np.concatenate(self.F[c]), looks[c])
+
+
+def leaf_look(color, through=.7):
+    """A thin leaf the light comes through."""
+    return {'type': 'principledthin', 'base_color': rgb(color), 'roughness': .65, 'diff_trans': through, 'spec_trans': 0., 'eta': 1.3}
+
+
+def bough(parts, name, points, radii, look, sides=7):
+    """A tapering limb through points (garden real mm)."""
+    P = place(*np.array(points, float).T)
+    # smooth the run between the points
+    t = np.linspace(0, len(P) - 1, 8 * len(P))
+    C = np.stack([np.interp(t, np.arange(len(P)), P[:, k]) for k in range(3)], -1)
+    for _ in range(6):
+        C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
+    r = gmm(np.interp(t, np.arange(len(P)), radii))
+    d = np.gradient(C, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]
+    a = np.cross(d, [0.31, 0.2, 0.93]); a /= np.linalg.norm(a, axis=1)[:, None]
+    b = np.cross(d, a)
+    q = np.arange(sides) / sides * 2 * np.pi
+    V = (C[:, None] + r[:, None, None] * (np.cos(q)[None, :, None] * a[:, None] + np.sin(q)[None, :, None] * b[:, None])).reshape(-1, 3)
+    F = []
+    for i in range(len(C) - 1):
+        for j in range(sides):
+            p, n = i * sides + j, i * sides + (j + 1) % sides
+            F += [[p, n, n + sides], [p, n + sides, p + sides]]
+    add(parts, name, V, F, look, None, True)
+
+
+# The maple: its trunk stands past the right of the desktop's frame, behind the bushes; two limbs reach in over the right of the garden.
+# Pads: the flat sprays of an Acer palmatum's crown (middle x, y, z and radius in garden real mm), each hung on the named limb.
+LIMBS = {
+    'trunk': ([(4700, -100, -3900), (4550, 1100, -3850), (4350, 2000, -3700), (4500, 3200, -3900), (4300, 4600, -4100)], [170, 140, 110, 80, 40]),
+    'low': ([(4450, 1500, -3800), (2600, 1700, -3400), (1550, 1650, -3150), (750, 1500, -2950), (50, 1350, -2850)], [75, 55, 38, 24, 9]),
+    'high': ([(4380, 2400, -3750), (3400, 3000, -3900), (2400, 3300, -3700), (1400, 3300, -3600), (600, 3500, -3700)], [65, 48, 32, 20, 8]),
+    'crown': ([(4450, 3100, -3900), (2600, 4600, -4200), (900, 5200, -4200), (-500, 5600, -4100), (-1600, 5700, -4100)], [70, 50, 34, 20, 8]),
+}
+PADS = [('low', 2100, 1500, -3050, 520), ('low', 1450, 1780, -3350, 560), ('low', 900, 1400, -2700, 430), ('low', 300, 1620, -3150, 420), 
+        ('low', -50, 1320, -2780, 260), ('low', 1700, 1100, -2650, 380), ('low', 2700, 1300, -2900, 500), ('low', 3100, 1900, -3300, 560), 
+        ('high', 3000, 2350, -3500, 600), ('high', 2150, 2750, -4000, 650), ('high', 1350, 2550, -3300, 480), ('high', 650, 2850, -3800, 500), 
+        ('high', 100, 2750, -3550, 320), ('high', 4000, 2900, -3800, 700), ('high', 3100, 4100, -4300, 700), ('high', 1900, 4300, -4200, 520), 
+        ('high', 4800, 1900, -3400, 650), ('high', 5200, 4400, -4200, 800), ('crown', 1500, 4700, -4300, 620), ('crown', 500, 5300, -4000, 640), 
+        ('crown', -400, 5200, -4500, 520), ('crown', -1100, 6000, -4100, 600), ('crown', 900, 6200, -4300, 700), ('crown', 2100, 5300, -3900, 650), 
+        ('crown', -200, 6600, -4200, 600), ('high', 1500, 1900, -3350, 420), ('low', 2100, 2050, -3100, 480), ('low', 1100, 2050, -3000, 360)]
+LEAF_LONG = 75.  # mm stalk to tip (the blade is 35 to 60; a little over, so the star still reads at the garden's scale)
+
+
+def maple(parts, colors, hang=1., density=1.):
+    """colors: the looks of the leaves; which a leaf takes goes by where it is, so the colours run in patches."""
+    R = np.random.default_rng(91)
+    bark = diffuse((.075, .06, .047))
+    for name, (points, radii) in LIMBS.items():
+        bough(parts, f'limb-{name}', points, radii, bark, 9)
+    leaves = Leaves(leaf_shapes(5))
+    for i, (limb, px, py, pz, radius) in enumerate(PADS):
+        points = np.array(LIMBS[limb][0], float)
+        dense = np.stack([np.interp(np.linspace(0, len(points) - 1, 60), np.arange(len(points)), points[:, k]) for k in range(3)], -1)
+        root = dense[np.argmin(np.linalg.norm(dense - [px, py, pz], axis=1))]
+        middle = np.array((px, py, pz), float)
+        twigs = []
+        for j in range(5):  # twigs fanning out flat from the limb through the pad
+            a = j / 5 * 6.283 + R.uniform(-.35, .35)
+            tip = middle + np.array((np.cos(a), R.uniform(-.14, .06), np.sin(a) * .8)) * radius * R.uniform(.7, 1.15)
+            elbow = (middle + tip) / 2 + R.normal(0, radius * .08, 3) + (0, radius * .06, 0)
+            bough(parts, f'twig{i}-{j}', [root if j % 2 else (root + middle) / 2, (root + elbow) / 2 + R.normal(0, radius * .12, 3), elbow, tip + (0, -radius * .08, 0)], [18, 13, 8, 3], bark, 4)
+            twigs.append((elbow, tip))
+        count = int(density * radius ** 2 / 520)
+        pick = R.integers(0, len(twigs), count)
+        along = R.uniform(-.35, 1.08, count)[:, None]
+        base = np.array([twigs[k][0] for k in pick]); tips = np.array([twigs[k][1] for k in pick])
+        at = base + (tips - base) * along + R.normal(0, 1, (count, 3)) * (radius * .11, radius * .045, radius * .11)
+        normal = np.stack([R.normal(0, .42, count), np.ones(count), R.normal(.12, .42, count)], -1)
+        out = at - middle
+        normal[:, [0, 2]] += hang * .45 * out[:, [0, 2]] / radius  # a spray's leaves tip down toward its rim
+        patch = noise(at[:, 0] / 620 + 3, (at[:, 2] + at[:, 1]) / 520 + 9, 57, 3) + R.normal(0, .07, count)
+        color = np.clip(((patch - .26) / .48 * len(colors)).astype(int), 0, len(colors) - 1)
+        W = place(at[:, 0], at[:, 1], at[:, 2])
+        leaves.put(R, color, W, normal, gmm(LEAF_LONG * R.uniform(.7, 1.2, count)))
+    leaves.add(parts, 'momiji', colors)
+
+
+def upon(meshes):
+    """What lies uppermost over points of the ground: returns f(x, z in plate units) -> (y, normal, whether anything is there)."""
+    one = {}
+    for k, (V, F) in enumerate(meshes):
+        add(one, f'catch{k}', V, F, diffuse((0, 0, 0)))
+    scene = mi.load_dict({'type': 'scene', **one})
+
+    def f(x, z):
+        O = np.stack([x, np.full_like(x, 3000.), z], -1).astype(np.float32)
+        si = scene.ray_intersect(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(0, -1, 0)))
+        n = np.array(si.n).T.astype(float)
+        n[n[:, 1] < 0] *= -1
+        return np.array(si.p).T[:, 1].astype(float), n, np.array(si.is_valid())
+    return f
+
+
+def fallen(parts, feet, things, colors):
+    """敷き紅葉: thick under the boughs, gathered in drifts and at the feet of things, thinning away; some lie on the stones, the lantern
+    and the water."""
+    R = np.random.default_rng(23)
+    spots = []
+    for limb, px, py, pz, radius in PADS:  # under the tree: drifts of a few to a few dozen
+        for _ in range(int(radius / 22)):
+            c = R.normal((px - 200, pz + 150), radius * .75)
+            n = int(R.gamma(1.6, 9)) + 2
+            spots.append(c + R.normal(0, R.uniform(45, 150), (n, 2)))
+    for sx, sz, wide, deep in feet:  # banked against what stands
+        a = R.uniform(0, 6.283, 60)
+        r = R.normal(1.15, .2, 60)
+        spots.append(np.stack([sx + np.cos(a) * wide / 2 * r, sz + np.sin(a) * deep / 2 * r], -1))
+    for _ in range(110):  # far from the tree, a few at a time
+        c = R.uniform((-2900, -4500), (3200, -900))
+        spots.append(c + R.normal(0, 90, (int(R.integers(1, 5)), 2)))
+    xz = np.concatenate(spots)
+    n = len(xz)
+    y = ground_height(xz[:, 0], xz[:, 1], feet) + R.uniform(10, 24, n)
+    at = place(xz[:, 0], y, xz[:, 1])
+    leaves = Leaves(leaf_shapes(8))
+    normal = np.stack([R.normal(0, .24, n), np.ones(n), R.normal(0, .24, n)], -1)
+    patch = noise(xz[:, 0] / 500, xz[:, 1] / 400, 63, 3) + R.normal(0, .12, n)
+    color = np.clip(((patch - .28) / .44 * len(colors)).astype(int), 0, len(colors) - 1)
+    leaves.put(R, color, at, normal, gmm(LEAF_LONG * R.uniform(.6, 1.05, n)))
+    hit_on = upon(things)
+    for V, F in things:  # on the stones, the lantern's roof, the basin and its water: a few each, lying on the surface
+        lo, hi = V.min(0), V.max(0)
+        m = int(np.clip((hi[0] - lo[0]) * (hi[2] - lo[2]) / 160, 3, 14))
+        x, z = R.uniform(lo[0], hi[0], m), R.uniform(lo[2], hi[2], m)
+        y, normal, on = hit_on(x, z)
+        on &= (y > lo[1] + .5 * (hi[1] - lo[1])) & (normal[:, 1] > .7)
+        if on.any():
+            P = np.stack([x, y + .5, z], -1)[on]
+            leaves.put(R, R.integers(0, len(colors), len(P)), P, normal[on], gmm(LEAF_LONG * R.uniform(.55, .95, len(P))))
+    leaves.add(parts, 'fallen', colors)
+
+
+def moss_picture(dark, bright, brown, seed=3):
+    """スギゴケ: a dense upright pile, patched dark and brownish, with yellower cushions here and there."""
+    n = 1024
+    u, v = np.meshgrid(np.arange(n) / n, np.arange(n) / n)
+    broad, mid, fine = noise(u * 5, v * 5, seed, 4), noise(u * 17 + 7, v * 17 + 3, seed + 1, 3), noise(u * 64 + 1, v * 64 + 5, seed + 2, 2)
+    a = np.array(dark) + (np.array(brown) - dark) * BL.smooth(.55, .75, mid)[..., None]
+    a = a + (np.array(bright) - a) * BL.smooth(.55, .72, broad)[..., None]
+    grain = np.random.default_rng(seed).random((n, n))
+    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1)) / 3
+    return a * (1 + 1.1 * (grain - .5) + .7 * (fine - .5))[..., None]
+
+
+def tufts(parts, feet, look, seed=31):
+    """The pile of the moss where the window shows it: small upright blades, and cushions swelling out of it."""
+    R = np.random.default_rng(seed)
+    n = 90000
+    x, z = R.uniform(-3200, 5200, n), R.uniform(-5200, -500, n)
+    lump = noise(x / 230, z / 230, seed, 3)
+    y = ground_height(x, z, feet) - 4
+    high = R.uniform(12, 30, n) * (.5 + lump)
+    wide = R.uniform(9, 17, n)
+    turn = R.uniform(0, 6.283, n)
+    V = []
+    for k in range(3):
+        a = turn + k * 2.094
+        V.append(np.stack([x + np.cos(a) * wide, y, z + np.sin(a) * wide], -1))
+    V.append(np.stack([x + R.normal(0, 8, n), y + high, z + R.normal(0, 8, n)], -1))
+    V = np.stack(V, 1).reshape(-1, 3)
+    F = (np.array([[0, 3, 1], [1, 3, 2], [2, 3, 0]])[None] + 4 * np.arange(n)[:, None, None]).reshape(-1, 3)
+    W = place(V[:, 0], V[:, 1], V[:, 2])
+    uv = np.stack([V[:, 0] / MOSS_TILE, V[:, 2] / MOSS_TILE], -1)
+    add(parts, 'tufts', W, F, look, uv)
+
+
+def foliage(parts, seed=41):
+    """The clipped bushes' small leaves (サツキ), over their domes, so no bush is a smooth ball."""
+    R = np.random.default_rng(seed)
+    looks = [leaf_look(c, .35) for c in ((.035, .06, .03), (.055, .082, .036), (.075, .085, .038))]
+    leaves = Leaves(leaf_shapes(12, lobes=(3,), kinds=4))
+    for sx, sz, wide, high in SHRUBS:
+        n = 3200
+        a, h = R.uniform(0, 6.283, n), R.uniform(0, 1, n)
+        t = np.arccos(h)
+        D = np.stack([np.sin(t) * np.cos(a), np.cos(t), np.sin(t) * np.sin(a)], -1)
+        r = 1.0 + .12 * (noise(a * 2, t * 5, seed, 3) - .5) + R.uniform(-.02, .07, n)
+        P = D * r[:, None] * (wide / 2, high, wide / 2 * .87) + (sx, 0, sz)
+        normal = D / (wide / 2, high, wide / 2) * 400 + R.normal(0, .7, (n, 3))
+        leaves.put(R, R.integers(0, 3, n), place(P[:, 0], P[:, 1], P[:, 2]), normal, gmm(R.uniform(45, 80, n)))
+    leaves.add(parts, 'satsuki', looks)
+
+
+MOSS_TILE = 2600.  # real mm one tile of the moss picture covers
+_moss = two({'type': 'principled', 'base_color': picture(moss_picture((.036, .055, .024), (.100, .118, .038), (.072, .058, .029)), 'repeat'), 'roughness': .9, 'specular': .12})
+# 紅葉 of late November: the same tree goes from green through yellow and orange to red in patches. Deep, not bright.
+AUTUMN = [(.105, .120, .040), (.300, .200, .050), (.320, .115, .032), (.235, .048, .026), (.135, .028, .022)]
+FALLEN = [(.200, .135, .045), (.210, .085, .030), (.170, .045, .026), (.095, .032, .020), (.110, .062, .032)]
+
+
+def dress_autumn(parts, feet):
+    choz, tops = chozubachi(parts)
+    maple(parts, [leaf_look(c) for c in AUTUMN], density=1.7)
+    foliage(parts)
+    tufts(parts, feet + [choz], _moss)
+    things = [tops[0]]  # the stone; the water is left clear but for the few the boughs drop
+    for name, (V, F) in load_obj(MODEL['stones']).items():
+        x, z, size, turn = next(r[1:] for r in ROCKS if r[0] == name)
+        P = stand((V - [*(V[:, :2].min(0) + V[:, :2].max(0)) / 2, 0]) * size, (0, -SUNK, 0), 1., turn)
+        things.append((gmm(P) + place(x, 0, z), F))
+    at, unit = place(LANTERN[0], -LANTERN_SUNK, LANTERN[1]), float(gmm(1))
+    things.append((stand(LANTERN_OBJ['kasa'][0], at, unit, LANTERN_TURN), LANTERN_OBJ['kasa'][1]))
+    fallen(parts, feet + [choz], things, [leaf_look(c, .25) for c in FALLEN])
+
+
+SEASONS['autumn'] = {
+    'ground': _moss, 'ground_tile': MOSS_TILE, 'snow': None,
+    'leaf': diffuse((.022, .040, .024)),
+    # the hills: evergreen, with yellow and orange crowns here and there
+    'wood': (('wood', lambda patch: 0, diffuse((.022, .038, .028))), ('wood-gold', lambda patch: 420 * patch - 366, diffuse((.14, .092, .03))),
+             ('wood-red', lambda patch: 420 * (1 - patch) - 424, diffuse((.085, .044, .028)))),
+    'sun_elevation': 34., 'sun': (8.2, 6.4, 4.2), 'haze': .55,  # low and warm, the air clear
+    'day_sky': (.2, .28, .44),
+    # moss throws back a tenth of what snow does: the same moon reads as black, so the eye is given some of it back
+    'moon_elevation': 50., 'moon': (.42, .56, .80), 'night_sky': (.022, .033, .058), 'lamp': 19.,
+    'dress': dress_autumn,
+}
+
+
 LAMP_COLOR, LAMP_RADIUS = np.array((1., .56, .22)), 60.  # radius in real mm of the garden
 
 
@@ -743,7 +1042,7 @@ def paper_target(time_of):
 def traced(season, light, layout):
     path = WORK / f'{season}.{light}.{layout}.npy'
     note = path.with_suffix('.json')
-    if not path.exists() or not note.exists() or json.loads(note.read_text('utf8'))['site'] != SITE['digest']:
+    if not path.exists() or not note.exists() or json.loads(note.read_text('utf8'))['site'] != SITE['digests'][season]:
         sys.exit(f'bake {light} first: {path} is missing or was traced from other numbers of the site')
     return np.load(path).astype(np.float32)
 
@@ -787,6 +1086,7 @@ def air(a, season, time_of, layout):
         lit = np.array(spec['day_sky']) + np.array(spec['sun']) / (4 * np.pi)
     else:
         lit = (np.array(spec['night_sky']) + np.array(spec['moon']) / (4 * np.pi)) * candle_on_sheet()
+    haze = haze * spec.get('haze', 1.)  # the season's air: 1 is winter's
     return out * (1 - haze) + lit * AIR_LIGHT * haze
 
 
@@ -861,16 +1161,16 @@ def contact_sheet(season):
     out.save(WORK / f'{season}-sheet.png')
 
 
-def stamp(spp):
+def stamp(season, spp):
     """What a traced npy was made of: the site's numbers, this script and the samples."""
-    return {'site': SITE['digest'], 'script': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'spp': spp}
+    return {'site': SITE['digests'][season], 'script': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'spp': spp}
 
 
 def bake(season, lights, spp, resume):
     night_garden = {}  # the moon's garden is the night's
     for light in lights:
         todo = [l for l in LAYOUTS if not (resume and (WORK / f'{season}.{light}.{l}.json').exists() and (WORK / f'{season}.{light}.{l}.npy').exists()
-                                           and json.loads((WORK / f'{season}.{light}.{l}.json').read_text('utf8')) == stamp(spp))]
+                                           and json.loads((WORK / f'{season}.{light}.{l}.json').read_text('utf8')) == stamp(season, spp))]
         if not todo:
             continue
         room, garden, parts = scenes(season, light)
@@ -886,7 +1186,7 @@ def bake(season, lights, spp, resume):
                 out_there = night_garden[layout] = trace(garden, cam, spp * NIGHT_GARDEN, per=256)
             a = np.dstack([indoor, out_there, seen]).astype(np.float16)
             replace(WORK / f'{season}.{light}.{layout}.npy', lambda to: np.save(to, a))
-            replace(WORK / f'{season}.{light}.{layout}.json', lambda to: to.write(json.dumps(stamp(spp)).encode()))
+            replace(WORK / f'{season}.{light}.{layout}.json', lambda to: to.write(json.dumps(stamp(season, spp)).encode()))
             print('traced', season, light, layout, round(time.time() - t, 1), 's', flush=True)
 
 
