@@ -171,12 +171,13 @@ function engineProbe(cfg) {
 export const probeSource = cfg => `(${engineProbe})(${JSON.stringify(cfg)});`;
 
 /**
- * Compiles, links and first draws one program in a WebGL2 context of its own; the literal is new each time, so every cache misses.
+ * Compiles, links and first draws one program in a WebGL2 context of its own; the literal is new each time, so every cache misses. (Under
+ * half a level of 255, yet far over a float's step at 1: added to an opaque alpha a smaller one leaves only a handful of different programs.)
  * linkMs is GLSL to a linked program (on D3D: ANGLE's translation and D3DCompile), drawMs the first draw read back (what the backend
  * and the driver put off until then: all of the pipeline on Vulkan and GL).
  */
 function compileOnce({vs, fs, draw}) {
-  const literal = (Math.random() * 1e-6).toExponential(12), at = fs.lastIndexOf('}');
+  const literal = ((1 + Math.random()) * 1e-3).toExponential(12), at = fs.lastIndexOf('}');
   const text = fs.includes('pc_fragColor') ? fs.slice(0, at) + `pc_fragColor.a += ${literal};\n}` : fs;
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 4;
   const gl = canvas.getContext('webgl2'), t0 = performance.now();

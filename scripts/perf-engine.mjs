@@ -118,7 +118,7 @@ await waitForChrome(PERF_DEBUG_PORT);
 const {ws, send, evalJs, logs} = await connectCdp(PERF_DEBUG_PORT, {throwOnException: true});
 /** How often each edit matched. @type {Record<string, number>} */
 const hits = {};
-const literal = () => (Math.random() * 1e-6).toExponential(12);
+const literal = () => ((1 + Math.random()) * 1e-3).toExponential(12); // see compileOnce in engine-probe.mjs for its size
 
 /** Opens the page with the probe in it and waits for the first live frame. */
 async function open({bust = true} = {}) {
