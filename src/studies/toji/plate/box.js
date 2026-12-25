@@ -1,5 +1,5 @@
 // The box of a makie plate: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls,
-// ring fittings and the ground shadow underlay, as one vertex list (10 floats per vertex: position, normal, uv, material, part).
+// ring fittings, as one vertex list (10 floats per vertex: position, normal, uv, material, part).
 // three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/archive/2026-12-21-MAKIE_THREE_PLAN.md.
 import {normalize} from '../geometry.js';
 import {LID} from './lid.js';
@@ -10,6 +10,15 @@ export const BOX_VERTEX = Object.freeze({
   position: VERTEX_OFFSET.x, normal: VERTEX_OFFSET.nx, uv: VERTEX_OFFSET.u,
   mat: VERTEX_FLOATS, part: VERTEX_FLOATS + 1, stride: VERTEX_FLOATS + 2,
 });
+
+/** The box's two upright parts, half sizes and heights: the lid's skirt and the body (their walls below, and the shadow they lay: ground-shadow.js). */
+export const BOX_WALLS = Object.freeze({
+  lid: Object.freeze({halfW: 372.6, halfH: 242.6, top: 0, foot: -37.5}),
+  body: Object.freeze({halfW: 365, halfH: 235, top: -37.5, foot: -94}),
+});
+
+/** The paper the box stands on lies just under its foot. */
+export const PAPER_Y = BOX_WALLS.body.foot - .5;
 
 /** Where each cord leaves its ring: on the two sides of the body that face the viewer. `out` points away from the wall. */
 export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -72, -30], out: [1, 0]}];
@@ -29,7 +38,7 @@ export const MIDDLE_ROLL = 1;
 // scroll handed to the reader must disappear from both colour and shadow.
 export const MIDDLE_ROLL_PART = 3;
 
-/** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, ring fittings, and its ground shadow. */
+/** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, and ring fittings. */
 export function buildBox() {
   const out = [];
   const v = (p, n, uv, mat, part) => {
@@ -63,13 +72,14 @@ export function buildBox() {
       run += length;
     }
   };
-  band({hx: RX, hz: RZ, y: 0}, {hx: 372.6, hz: 242.6, y: -3}, 26, 0, .12, .88);
-  band({hx: 372.6, hz: 242.6, y: -3}, {hx: 372.6, hz: 242.6, y: -33}, 20, 0, 1, 1);
-  band({hx: 373.5, hz: 243.5, y: -33}, {hx: 373.5, hz: 243.5, y: -37.5}, 21, 0, 1, 1);
-  band({hx: 372.6, hz: 242.6, y: -33}, {hx: 373.5, hz: 243.5, y: -33}, 21, 0, 0, 0);
-  band({hx: 373.5, hz: 243.5, y: -37.5}, {hx: 365, hz: 235, y: -37.5}, 21, 0, 0, 0);
-  band({hx: 365, hz: 235, y: -37.5}, {hx: 365, hz: 235, y: -94}, 20, 1, 1, 1);
-  band({hx: 365, hz: 235, y: -40}, {hx: 357, hz: 227, y: -40}, 21, 1, 0, 0);
+  const {lid, body} = BOX_WALLS, skirt = {hx: lid.halfW, hz: lid.halfH}, wall = {hx: body.halfW, hz: body.halfH};
+  band({hx: RX, hz: RZ, y: 0}, {...skirt, y: -3}, 26, 0, .12, .88);
+  band({...skirt, y: -3}, {...skirt, y: -33}, 20, 0, 1, 1);
+  band({hx: 373.5, hz: 243.5, y: -33}, {hx: 373.5, hz: 243.5, y: lid.foot}, 21, 0, 1, 1);
+  band({...skirt, y: -33}, {hx: 373.5, hz: 243.5, y: -33}, 21, 0, 0, 0);
+  band({hx: 373.5, hz: 243.5, y: lid.foot}, {...wall, y: body.top}, 21, 0, 0, 0);
+  band({...wall, y: body.top}, {...wall, y: body.foot}, 20, 1, 1, 1);
+  band({...wall, y: -40}, {hx: 357, hz: 227, y: -40}, 21, 1, 0, 0);
   band({hx: 357, hz: 227, y: -40}, {hx: 357, hz: 227, y: -88}, 22, 2, 1, 1, -1);
   const flat = (hx, hz, y, mat, part, ox = 0) => { const q = [[ox - hx, y, -hz], [ox + hx, y, -hz], [ox + hx, y, hz], [ox - hx, y, hz]]; for (const k of [0, 1, 2, 0, 2, 3]) v(q[k], [0, 1, 0], [q[k][0], q[k][2]], mat, part); };
   flat(357, 227, -88, 22, 2);
@@ -134,7 +144,5 @@ export function buildBox() {
       for (const j of [0, 1, 2, 0, 2, 3]) v(q[j][0], q[j][1], q[j][2], 24, 1);
     }
   }
-  const opaque = out.length / BOX_VERTEX.stride;
-  flat(640, 470, -94.5, 25, 1);
-  return {data: new Float32Array(out), lidTop, opaque, total: out.length / BOX_VERTEX.stride};
+  return {data: new Float32Array(out), lidTop, total: out.length / BOX_VERTEX.stride};
 }

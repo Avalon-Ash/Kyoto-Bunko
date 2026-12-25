@@ -1,12 +1,12 @@
 /*
  * The one palette for every route: the app, the bunko reader and the standalone study page.
  * Light (warm day) is the default; dark (moonlight) follows the app's data-theme or the bunko's .night class.
- * Canvas and Leaflet code cannot read CSS variables at paint time; their literal copies say "mirrors theme.css".
+ * The stage reads the same stock and fibre tile at paint time. Leaflet still mirrors its marker colours.
  */
 :root, .kyoto-app[data-theme="light"], .bunko {
   --entry-paper:#eee8db; --entry-surface:#f5f0e5; --entry-panel:#e1d4bc;
-  --entry-ink:#342e24; --entry-muted:#706451; --entry-line:#c9bca4;
-  --hira-gold:#80602e; --hira-silver:#68736f; --entry-accent:#94482d; --entry-seal:#9a553c;
+  --entry-ink:#241f18; --entry-muted:#594d3e; --entry-line:#c9bca4;
+  --hira-gold:#80602e; --hira-silver:#68736f; --entry-accent:#94482d; --entry-seal:#81341f;
   --entry-selected:#80602e14; --entry-shadow:#30200e26;
   --font-serif:"Noto Serif TC","Noto Serif JP",serif;
   --title-font:"Shippori Mincho B1","Noto Serif TC","Noto Serif JP",serif;
@@ -15,8 +15,8 @@
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"], .bunko.night {
   --entry-paper:#1b2228; --entry-surface:#242c33; --entry-panel:#282d32;
-  --entry-ink:#e7e1d4; --entry-muted:#b4b5ad; --entry-line:#465058;
-  --hira-gold:#d2bb89; --hira-silver:#b7c5c7; --entry-accent:#e0a28a; --entry-seal:#c9785c;
+  --entry-ink:#faf3e2; --entry-muted:#d0d0c8; --entry-line:#465058;
+  --hira-gold:#d2bb89; --hira-silver:#b7c5c7; --entry-accent:#e0a28a; --entry-seal:#ef9877;
   --entry-selected:#d2bb8914; --entry-shadow:#0006;
   color-scheme:dark;
 }
@@ -24,16 +24,14 @@
    metal uses the lit rims and shaded collars in both opening captures (also 375-night-zh-seq-05-opening-0.891.png).
    Cut gold follows Met 44614; the blue-black paper and restrained rules follow Met 44887. See .shots/volume-art/. */
 :root, .kyoto-app[data-theme="light"] {
-  --volume-paper:color-mix(in srgb, var(--entry-surface) 90%, #efcc8c);
-  --volume-cover:#ede2cc;
+  --volume-paper:var(--entry-surface);
   --volume-cover-rule:#a8802a;
   --volume-card-rule:color-mix(in srgb,var(--volume-cover-rule) 46%,var(--volume-paper));
-  --volume-muted:#534531;
-  --volume-gold-ink:#674822;
-  --volume-accent-ink:#803b23;
+  --volume-muted:#423522;
+  --volume-gold-ink:#553611;
+  --volume-accent-ink:#6b2e18;
   --volume-roll-light:#fcd7a0;
   --volume-roll-shade:#a9946a;
-  --volume-paper-blend:multiply;
   --volume-foil-dust:#be9448;
   --volume-foil-cut:#c69a45;
   --volume-foil-large:#e8b951;
@@ -42,6 +40,7 @@
   --volume-foil-large-alpha:.8;
 }
 :root, .kyoto-app {
+  --volume-cover:var(--washi-cover);
   --seal-ink:#a8402f; --seal-paper:#fff8ee;
   --volume-gold-light:#f7d9a0;
   --volume-gold-mid:#c19e56;
@@ -50,22 +49,50 @@
   --volume-cord-shade:#7a0e01;
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"] {
-  --volume-paper:#1b2535;
-  --volume-cover:#141e2e;
+  --volume-paper:var(--entry-paper);
   --volume-cover-rule:#d7b36a;
   --volume-card-rule:color-mix(in srgb, var(--volume-cover-rule) 38%, var(--volume-paper));
-  --volume-muted:#c1c6c9;
-  --volume-gold-ink:#f2d492;
-  --volume-accent-ink:#f1c2a9;
+  --volume-muted:#d6dadb;
+  --volume-gold-ink:#ffe3a4;
+  --volume-accent-ink:#ffdbc6;
   --volume-roll-light:#373e59;
   --volume-roll-shade:#161a2c;
-  --volume-paper-blend:screen;
   --volume-foil-dust:#ebca81;
   --volume-foil-cut:#e7bc63;
   --volume-foil-large:#f9dc95;
   --volume-foil-dust-alpha:.6;
   --volume-foil-cut-alpha:.76;
   --volume-foil-large-alpha:.9;
+}
+/* One sheet.  The grey tile carries thickness, laid lines and fibres, never text.
+   The lighter wash over reading areas bounds the excursion of even the darkest strand.
+   Kozo paper as it comes by day; by night the indigo-dyed paper (konshi) that gold is written on (the user's choice, 2026-12-25). */
+:root {
+  --washi-fibre:url("/washi-kozo.webp");
+  --washi-read:92%;
+}
+:root, .kyoto-app[data-theme="light"], .bunko, .backdrop[data-theme="day"] {
+  --washi-stage-strength:.142;
+  --washi-stock:#fffbed;
+  --washi-cover:#fff2d6;
+  --washi-centre:#fff9e9;
+  --washi-edge:#e9d4b4;
+}
+:root[data-theme="dark"], .kyoto-app[data-theme="dark"], .bunko.night, .backdrop[data-theme="night"] {
+  --washi-stage-strength:.11;
+  --washi-stock:#091132;
+  --washi-cover:#060b26;
+  /* The stage's sheet by night as the candle would show it close by; how much of it is seen is the light's (toji/backdrop.js paintLight). */
+  --washi-centre:#384a80;
+  --washi-edge:#384a80;
+}
+:root, .kyoto-app, .bunko {
+  --washi-gold:color-mix(in srgb,var(--hira-gold) 68%,var(--entry-ink));
+  --washi-accent:color-mix(in srgb,var(--entry-accent) 75%,var(--entry-ink));
+  --washi-tint:color-mix(in srgb,var(--washi-stock) var(--washi-read),transparent);
+  --washi-sizing:color-mix(in srgb,var(--washi-cover) var(--washi-read),transparent);
+  --washi-sheet:linear-gradient(var(--washi-tint),var(--washi-tint)),var(--washi-fibre);
+  --washi-binding:linear-gradient(var(--washi-sizing),var(--washi-sizing)),var(--washi-fibre);
 }
 :lang(ja) { --font-serif:"Shippori Mincho B1","Noto Serif JP",serif; }
 html { background:var(--entry-paper); color:var(--entry-ink); }

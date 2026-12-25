@@ -18,7 +18,7 @@ import {normalize} from '../geometry.js';
  * radius: of the sphere the room is drawn on (inside PMREM's near and far; the value itself shows nowhere).
  */
 export const ROOM_ENV = {
-  gain: {day: 1.1, night: .83}, sigma: .04, window: 1.5, fill: .95, radius: 10,
+  gain: {day: 1.1, night: .65}, sigma: .04, window: 1.5, fill: .95, radius: 10,
   flag: {offset: 2.1, radius: 1.35, depth: .5},
 };
 
@@ -73,24 +73,33 @@ const hue = c => c.map(v => v / Math.max(...c));
  */
 export const roomTint = night => night ? hue(ROOM.key.night).map((v, i) => v / hue(ROOM.key.day)[i]) : [1, 1, 1];
 
-const TINT_UNIFORM = 'uRoomTint', GAIN_UNIFORM = 'uRoomGain';
+const TINT_UNIFORM = 'uRoomTint', GAIN_UNIFORM = 'uRoomGain', KEY_UNIFORM = 'uKeyFrom';
 const IBL_CHUNK = '#include <lights_fragment_maps>';
+const KEY_CHUNK = '#include <lights_fragment_begin>', KEY_LIGHT = 'getDirectionalLightInfo( directionalLight, directLight );';
 const LIGHTS_CHUNK = '#include <lights_pars_begin>', POINT_FALLOFF = 'max( pow( lightDistance, decayExponent ), 0.01 )';
 /**
  * Multiplies what a MeshStandard/Physical material takes from the environment map by uRoomTint, right after three.js samples
  * it and before anything else is added: the ambient light and the lights are other lamps and are not tinted.
  * Depends on three's chunk and variable names (lights_fragment_maps: radiance, clearcoatRadiance, iblIrradiance; r186);
  * throws when the chunk is not there, so an upgrade of three fails loudly instead of losing the tint.
- * The visitor's lamp (the one point light) takes the fall-off of ROOM.lamp in place of three's point source.
+ * The visitor's lamp (the one point light) takes the fall-off of ROOM.lamp in place of three's point source. The key light (the one
+ * directional light, whose shadow map stays parallel) shines from where the candle is by night: `keyAt` as three-pack.js uKeyAt.
  */
-export function patchRoomTint(shader, uniform, gain) {
+export function patchRoomTint(shader, uniform, gain, keyAt) {
   if (!shader.fragmentShader.includes(IBL_CHUNK)) throw new Error('room-env: three.js fragment shader has no lights_fragment_maps chunk to tint');
   const lights = THREE.ShaderChunk.lights_pars_begin;
   if (!shader.fragmentShader.includes(LIGHTS_CHUNK) || !lights.includes(POINT_FALLOFF)) throw new Error('room-env: three.js lights_pars_begin has no point light fall-off to soften');
-  shader.uniforms[TINT_UNIFORM] = uniform; shader.uniforms[GAIN_UNIFORM] = gain;
+  const near = THREE.ShaderChunk.lights_fragment_begin;
+  if (!shader.fragmentShader.includes(KEY_CHUNK) || !near.includes(KEY_LIGHT)) throw new Error('room-env: three.js lights_fragment_begin has no directional light to bring near');
+  shader.uniforms[TINT_UNIFORM] = uniform; shader.uniforms[GAIN_UNIFORM] = gain; shader.uniforms[KEY_UNIFORM] = keyAt;
   shader.fragmentShader = shader.fragmentShader
     .replace(LIGHTS_CHUNK, lights.replace(POINT_FALLOFF, `( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`))
-    .replace('#include <common>', `#include <common>\nuniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM};`)
+    .replace(KEY_CHUNK, near.replace(KEY_LIGHT, `${KEY_LIGHT}
+		if ( ${KEY_UNIFORM}.w > 0. ) {
+			vec3 toKey = ( viewMatrix * vec4( ${KEY_UNIFORM}.xyz, 1. ) ).xyz - geometryPosition;
+			directLight.color *= dot( ${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz ) / dot( toKey, toKey ); directLight.direction = normalize( toKey );
+		}`))
+    .replace('#include <common>', `#include <common>\nuniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};`)
     .replace(IBL_CHUNK, `${IBL_CHUNK}
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   radiance *= ${TINT_UNIFORM} * ${GAIN_UNIFORM}; clearcoatRadiance *= ${TINT_UNIFORM} * ${GAIN_UNIFORM};

@@ -1,7 +1,11 @@
 // Backdrop behind the bunko: washi paper plus suyari-gasumi (stepped gold/silver mist bands) that drift very slowly.
 // Paper and band sprites are baked with Canvas 2D on resize or day/night change only; the drift is a compositor
 // transform (Web Animations), so no script runs per frame.
-import {project} from './geometry.js';
+import {project, normalize, cross, subtract} from './geometry.js';
+import {baseHalf} from './view.js';
+import {EYE, TARGET} from './plate/camera.js';
+import {PAPER_Y} from './plate/box.js';
+import {ROOM} from './plate/room.js';
 import {MOTIFS, WARD_ART, wardSeed} from './ward-art.js';
 
 /**
@@ -189,23 +193,19 @@ export function particleSpecs(width, height, kind, seed = 7) {
   });
 }
 
-/** Palette per theme. Gold mud by day, silver by moonlight; night stays the more transparent of the two. */
+/** Palette per theme: gold mud on both sheets. By night it is painted as the candle would show it close by; the light picture (paintLight) then takes from it. */
 export const BACKDROP_PALETTE = {
   day: {
-    paper: ['#efe6d2', '#dfcfb0', '#cbb894'], vignette: 'rgba(92,70,40,.16)',
-    fiberLight: 'rgba(255,251,242,.16)', fiberDark: 'rgba(122,96,58,.06)', grain: .05,
     fill: '#d9b46a', fillDeep: '#b88c45', edge: '#8e6a2e', alpha: .58,
     poolLight: 'rgba(255,238,190,.35)', poolDark: 'rgba(140,100,40,.28)', dust: 'rgba(164,120,46,', dustAlpha: .55,
     motifInk: '#8a6428', motif: .2,
-    shoji: 'rgba(255,247,226,', shojiAlpha: .12, table: 'rgba(74,52,22,', tableAlpha: .12, gleam: 'rgba(255,226,160,', gleamAlpha: .16,
+    shoji: 'rgba(255,247,226,', shojiAlpha: .12,
   },
   night: {
-    paper: ['#474844', '#33393e', '#262d33'], vignette: 'rgba(8,12,16,.32)',
-    fiberLight: 'rgba(214,220,224,.045)', fiberDark: 'rgba(8,12,16,.1)', grain: .045,
-    fill: '#b9c4c8', fillDeep: '#8e9aa0', edge: '#d8e0e2', alpha: .3,
-    poolLight: 'rgba(236,242,244,.3)', poolDark: 'rgba(40,48,54,.3)', dust: 'rgba(214,220,222,', dustAlpha: .4,
+    fill: '#e3bd72', fillDeep: '#c2954c', edge: '#f3dca4', alpha: .5,
+    poolLight: 'rgba(255,238,190,.4)', poolDark: 'rgba(96,66,26,.3)', dust: 'rgba(255,226,160,', dustAlpha: .5,
     motifInk: '#c9d3d6', motif: .13,
-    shoji: 'rgba(196,212,232,', shojiAlpha: .075, table: 'rgba(4,7,10,', tableAlpha: .26, gleam: 'rgba(214,180,110,', gleamAlpha: .10,
+    shoji: 'rgba(196,212,232,', shojiAlpha: .075,
   },
 };
 
@@ -222,10 +222,27 @@ export function mountBackdrop(host, options) {
   host.prepend(layer);
   const paper = doc.createElement('canvas');
   layer.append(paper);
-  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, grainTile = null, sprites = [];
-  // Paper fibres and grain are the same sheet everywhere; pattern, mist and motes belong to the ward.
-  const seed = 7;
-  const context = canvas => { try { return canvas.getContext('2d'); } catch { return null; } };
+  // By night: what the candle and the moon leave of the sheet and its mist (paintLight), multiplied over them.
+  const light = doc.createElement('div'), moon = doc.createElement('canvas'), candle = doc.createElement('canvas');
+  light.className = 'light'; light.append(moon, candle);
+  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, size = null, sprites = [], held = null;
+  // Load the same CSS image as the reader. Decoding never holds up the cabinet,
+  // and touching the sheet alone must not restart a band's flight.
+  const images = new Map();
+  function imageFor(url) {
+    if (!images.has(url)) {
+      const image = doc.createElement('img');
+      images.set(url, image);
+      image.decoding = 'async';
+      image.fetchPriority = 'low';
+      image.src = url;
+      if (!image.complete) image.onload = drawSheet;
+    }
+    const image = images.get(url);
+    return image.naturalWidth ? image : null;
+  }
+  // Drawn by the processor: the sheet is laid while the graphics card is busy making the box ready, and a page would wait .3 s for its turn.
+  const context = canvas => { try { return canvas.getContext('2d', {willReadFrequently: true}); } catch { return null; } };
 
   /** @param {(sprite: any) => boolean} [which] */
   function clearSprites(which = () => true) {
@@ -244,31 +261,45 @@ export function mountBackdrop(host, options) {
     layer.dataset.motes = String(sprites.filter(s => s.spec).length);
     layer.dataset.mote = kind;
   }
+  const palette = () => BACKDROP_PALETTE[layer.dataset.theme];
+  function drawSheet() {
+    if (!size) return;
+    const {width, height, dpr, keep} = size;
+    const ctx = context(paper);
+    if (!ctx) return;
+    const style = getComputedStyle(layer);
+    const p = palette();
+    // The fallback's computed background resolves URLs relative to the CSS file.
+    // A raw custom property still says "../?" on a subpath build (relative to the wrong page).
+    const url = style.backgroundImage.match(/url\("([^"]+)"\)/)?.[1], fibre = url ? imageFor(url) : null;
+    paintPaper(ctx, width, height, keep, style, fibre);
+    paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
+    held = night && fibre ? {fibre, mark: motifStamp(doc, width, MARK_DPR, '#fff', WARD_ART[wardId]?.motif), markDpr: MARK_DPR, color: style.getPropertyValue('--washi-centre').trim(), read: size.avoid} : null;
+    if (!night) paintRoom(ctx, width, height, p);
+  }
   function draw() {
     if (!size) return;
-    const {width, height, dpr, keep, avoid} = size, p = BACKDROP_PALETTE[night ? 'night' : 'day'];
-    const ctx = context(paper);
+    const {width, height, dpr, keep, avoid} = size;
     clearSprites();
+    const ctx = context(paper);
     if (!ctx) return;
     paper.width = Math.max(1, Math.round(width * dpr)); paper.height = Math.max(1, Math.round(height * dpr));
     paper.style.width = `${width}px`; paper.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintPaper(ctx, width, height, keep, p, seed);
-    paintMotif(doc, ctx, width, height, dpr, keep, p, WARD_ART[wardId]?.motif);
-    paintRoom(ctx, width, height, keep, p);
+    // setNight runs before the host's class toggles. Resolve the paper from this layer.
+    layer.dataset.theme = night ? 'night' : 'day';
+    const p = palette();
+    drawSheet();
     const placed = wardSeed(wardId);
-    grainTile ??= makeGrain(doc, seed);
-    const pattern = grainTile && ctx.createPattern(grainTile, 'repeat');
-    if (pattern) { ctx.globalAlpha = p.grain; ctx.fillStyle = pattern; ctx.fillRect(0, 0, width, height); ctx.globalAlpha = 1; }
     for (const band of layoutBands(width, height, keep, placed, avoid)) {
       const canvas = paintBand(doc, band, p, dpr);
       if (!canvas) continue;
       layer.append(canvas);
       sprites.push({canvas, band, animation: null});
     }
+    if (night) { paintLight(moon, candle, width, height, p); layer.append(light); } else light.remove();
     addMotes();
     layer.dataset.bands = String(sprites.filter(s => s.band).length);
-    layer.dataset.theme = night ? 'night' : 'day';
     layer.dataset.motif = WARD_ART[wardId]?.motif ?? '';
     animate();
   }
@@ -328,67 +359,104 @@ export function mountBackdrop(host, options) {
     },
     /** Drift only while the cabinet is closed and motion is allowed; reduced motion keeps every band at rest. */
     setMotion(next) { if (next !== motion) { motion = next; applyMotion(); } },
+    /** How much of its light the candle gives (plate/room.js candleCatch); mixed in encoded colour, as the page does. */
+    setBurn(burn) { candle.style.opacity = burn < 1 ? (burn ** .4545).toFixed(3) : ''; },
+    /**
+     * The sheet for whoever lights it from the hand (plate/ground-shadow.js): its fibres, a grey picture laid from the stage's top left corner
+     * at one pixel a CSS pixel, and the ward's pattern as a watermark tile at `markDpr`; `color`, the sheet's own; `read`, the boxes with words in them, where the
+     * light holds back. A new object when any of it changes; null by day.
+     */
+    paper: () => held,
     /** Paper and bands at rest, for the "save image" export. */
     compose(ctx, width, height) {
       if (!size) return;
       ctx.drawImage(paper, 0, 0, width, height);
       const scale = width / size.width;
       for (const s of sprites.filter(s => s.band)) ctx.drawImage(s.canvas, s.canvas.offsetLeft * scale, s.canvas.offsetTop * scale, s.canvas.width / size.dpr * scale, s.canvas.height / size.dpr * scale);
+      if (night) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(candle, 0, 0, width, height); ctx.restore(); }
     },
-    destroy() { clearSprites(); paper.width = paper.height = 0; layer.remove(); grainTile = null; size = null; },
+    destroy() { clearSprites(); paper.width = paper.height = moon.width = moon.height = candle.width = candle.height = 0; layer.remove(); images.clear(); size = null; },
   };
 }
 
-function paintPaper(ctx, width, height, keep, p, seed) {
+function paintPaper(ctx, width, height, keep, style, fibre) {
   // Light falls on the cabinet: the paper is brightest behind it and sinks toward the corners.
   const zone = centreZone(keep), cx = (zone.left + zone.right) / 2, cy = (zone.top + zone.bottom) / 2;
   const reach = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
   const base = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
-  base.addColorStop(0, p.paper[0]); base.addColorStop(.62, p.paper[1]); base.addColorStop(1, p.paper[2]);
+  base.addColorStop(0, style.getPropertyValue('--washi-centre'));
+  base.addColorStop(1, style.getPropertyValue('--washi-edge'));
   ctx.fillStyle = base; ctx.fillRect(0, 0, width, height);
-  const corners = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * .35, width / 2, height / 2, Math.hypot(width, height) * .62);
-  corners.addColorStop(0, 'rgba(0,0,0,0)'); corners.addColorStop(1, p.vignette);
-  ctx.fillStyle = corners; ctx.fillRect(0, 0, width, height);
-  // Kozo fibres: short, slightly curved strands, visible only up close.
-  const rand = random(seed ^ 0x5f3759df), count = Math.round(width * height / 700);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < count; i++) {
-    const x = rand() * width, y = rand() * height, len = 5 + rand() * 24, angle = rand() * Math.PI;
-    const dx = Math.cos(angle) * len, dy = Math.sin(angle) * len, bend = (rand() - .5) * len * .5;
-    ctx.strokeStyle = rand() < .62 ? p.fiberLight : p.fiberDark;
-    ctx.lineWidth = .35 + rand() * .6;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + dx / 2 - dy / len * bend, y + dy / 2 + dx / len * bend, x + dx, y + dy); ctx.stroke();
+  if (fibre) {
+    ctx.save();
+    ctx.globalAlpha = Number(style.getPropertyValue('--washi-stage-strength'));
+    ctx.fillStyle = ctx.createPattern(fibre, 'repeat');
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+}
+
+/** Pixels of the watermark tile a CSS pixel. */
+const MARK_DPR = 2;
+/** Pixels of the night's light picture a CSS pixel: light on paper has no detail finer. */
+const LIGHT_SCALE = 1 / 4;
+/**
+ * The night's light on the sheet, as two pictures: the moon alone, and the moon with the candle. The candle is that of plate/room.js where the
+ * cabinet's camera sees the paper, over the moon's share and the moon through the shoji: the same light, in the same shares, as the one the
+ * cabinet's shadow is taken out of (plate/ground-shadow.js).
+ */
+function paintLight(moonlit, candlelit, width, height, p) {
+  const w = Math.max(1, Math.round(width * LIGHT_SCALE)), h = Math.max(1, Math.round(height * LIGHT_SCALE));
+  const {at, color} = ROOM.candle, sky = ROOM.shadow.night.sky, moon = ROOM.key.night.map(v => v / Math.max(...ROOM.key.night));
+  const unit = 2 * baseHalf(width / height).halfW / w; // plate units a pixel
+  const view = normalize(subtract(TARGET, EYE)), right = normalize(cross(view, [0, 1, 0])), up = cross(right, view);
+  // Where a pixel sees the paper moves evenly with its column and its row: from the candle to the paper under the first, and what each step adds.
+  const seen = (x, y) => {
+    const eye = TARGET.map((v, i) => v + right[i] * (x + .5 - w / 2) * unit + up[i] * (h / 2 - y - .5) * unit), run = (PAPER_Y - eye[1]) / view[1];
+    return [eye[0] + view[0] * run - at[0], eye[2] + view[2] * run - at[2]];
+  };
+  const first = seen(0, 0), column = subtract(seen(1, 0), first), row = subtract(seen(0, 1), first);
+  const rise2 = (at[1] - PAPER_Y) ** 2, middle = at[0] ** 2 + rise2 + at[2] ** 2;
+  const lit = new Float32Array(w * h); // the candle's light, 1 under the box's middle
+  let most = 0; // in the corner by the candle: the paper at its brightest
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const dx = first[0] + column[0] * x + row[0] * y, dz = first[1] + column[1] * x + row[1] * y;
+    lit[i] = (middle / (dx * dx + rise2 + dz * dz)) ** 1.5;
+    if (lit[i] > most) most = lit[i];
+  }
+  for (const [canvas, burn] of [[moonlit, 0], [candlelit, 1]]) {
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx?.createImageData) return;
+    const pixels = ctx.createImageData(w, h), full = (1 - sky) * most;
+    // One curve a channel: light over full light, encoded.
+    const curves = color.map((c, k) => Uint8ClampedArray.from({length: 1024}, (_, n) => 255 * Math.min(1, (sky * moon[k] + (1 - sky) * c * burn * most * n / 1023) / full) ** .4545));
+    for (let i = 0; i < lit.length; i++) {
+      const n = Math.round(lit[i] / most * 1023);
+      pixels.data[i * 4] = curves[0][n]; pixels.data[i * 4 + 1] = curves[1][n]; pixels.data[i * 4 + 2] = curves[2][n]; pixels.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    ctx.setTransform(LIGHT_SCALE, 0, 0, LIGHT_SCALE, 0, 0); ctx.globalCompositeOperation = 'lighter';
+    paintRoom(ctx, width, height, p, LIGHT_SCALE);
   }
 }
 
 /**
- * The room the cabinet sits in, as light only: panes of a shoji fallen slantwise across the sheet from the upper
- * left, and under the cabinet the dark gloss of a lacquered table with a little of the cabinet's gold given back.
- * All of it far weaker than the cabinet itself; nothing here is a picture.
+ * The room the cabinet sits in, as light only: panes of a shoji fallen slantwise across the sheet from the upper left, far
+ * weaker than the cabinet itself. The cabinet's own shadow is its renderer's (plate/ground-shadow.js).
  */
-function paintRoom(ctx, width, height, keep, p) {
-  const xs = keep.map(q => q[0]), ys = keep.map(q => q[1]);
-  const left = Math.min(...xs), right = Math.max(...xs), bottom = Math.max(...ys), cx = (left + right) / 2, span = right - left;
+function paintRoom(ctx, width, height, p, scale = 1) {
   // Shoji light.
   const cell = Math.max(40, Math.min(width, height) * .12), gap = cell * .09, cols = 4, rows = 3;
   ctx.save();
   ctx.translate(width * .05, height * .12); ctx.transform(1, .16, -.46, 1, 0, 0);
-  ctx.shadowBlur = cell * .22;
+  ctx.shadowBlur = cell * .22 * scale; // a blur does not follow the context's transform
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const a = p.shojiAlpha * (1 - r / rows * .55) * (1 - c / cols * .6);
     ctx.fillStyle = ctx.shadowColor = `${p.shoji}${a.toFixed(3)})`;
     ctx.fillRect(c * cell + gap, r * cell * 1.3 + gap, cell - gap * 2, cell * 1.3 - gap * 2);
   }
   ctx.restore();
-  // The table: a pool of gloss under the cabinet, then the gold it gives back, nearest the cabinet's foot.
-  const pool = (y, rx, ry, colour, alpha) => {
-    ctx.save(); ctx.translate(cx, y); ctx.scale(1, ry / rx);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    g.addColorStop(0, `${colour}${alpha})`); g.addColorStop(.55, `${colour}${(alpha * .45).toFixed(3)})`); g.addColorStop(1, `${colour}0)`);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  };
-  pool(bottom - span * .04, span * .78, span * .2, p.table, p.tableAlpha);
-  pool(bottom + span * .015, span * .42, span * .055, p.gleam, p.gleamAlpha);
 }
 
 /**
@@ -396,20 +464,10 @@ function paintRoom(ctx, width, height, keep, p) {
  * Baked once per draw; nothing here runs per frame.
  */
 function paintMotif(doc, ctx, width, height, dpr, keep, p, name) {
-  const tile = name && MOTIFS[name]?.();
-  if (!tile) return;
-  const sheet = doc.createElement('canvas'), stamp = doc.createElement('canvas');
-  let s = null, t = null;
-  try { s = sheet.getContext('2d'); t = stamp.getContext('2d'); } catch { return; }
-  if (!s || !t) return;
-  const cell = Math.max(26, Math.min(38, width * .08)) * tile.cell * dpr;
-  stamp.width = Math.max(8, Math.round(cell)); stamp.height = Math.max(8, Math.round(stamp.width * tile.h / tile.w));
-  const sx = stamp.width / tile.w, sy = stamp.height / tile.h, /** @type {(p: number[]) => [number, number]} */ at = ([x, y]) => [x * sx, y * sy];
-  t.strokeStyle = t.fillStyle = p.motifInk; t.lineWidth = dpr; t.lineJoin = t.lineCap = 'round';
-  for (const line of tile.lines ?? []) { t.beginPath(); line.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.stroke(); }
-  for (const [cx, cy, r] of tile.circles ?? []) { t.beginPath(); t.ellipse(cx * sx, cy * sy, r * sx, r * sy, 0, 0, Math.PI * 2); t.stroke(); }
-  t.globalAlpha = .45;
-  for (const shape of tile.fills ?? []) { t.beginPath(); shape.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.closePath(); t.fill(); }
+  const stamp = motifStamp(doc, width, dpr, p.motifInk, name), sheet = doc.createElement('canvas');
+  let s = null;
+  try { s = sheet.getContext('2d'); } catch { return; }
+  if (!s || !stamp) return;
   sheet.width = Math.max(1, Math.round(width * dpr)); sheet.height = Math.max(1, Math.round(height * dpr));
   const pattern = s.createPattern(stamp, 'repeat');
   if (!pattern) return;
@@ -425,17 +483,21 @@ function paintMotif(doc, ctx, width, height, dpr, keep, p, name) {
   sheet.width = sheet.height = stamp.width = stamp.height = 0;
 }
 
-function makeGrain(doc, seed) {
-  const tile = doc.createElement('canvas'); tile.width = tile.height = 128;
-  let g = null; try { g = tile.getContext('2d'); } catch { g = null; }
-  if (!g) return null;
-  const image = g.createImageData(128, 128), rand = random(seed ^ 0x9e3779b9);
-  for (let i = 0; i < image.data.length; i += 4) {
-    const v = rand() < .5 ? 0 : 255;
-    image.data[i] = image.data[i + 1] = image.data[i + 2] = v; image.data[i + 3] = Math.round(rand() * 255);
-  }
-  g.putImageData(image, 0, 0);
-  return tile;
+/** One tile of a ward's pattern as a canvas, `dpr` pixels a CSS pixel; null without one. The faint print in the sheet's corners and its watermark (paper()) are this same tile. */
+function motifStamp(doc, width, dpr, ink, name) {
+  const tile = name && MOTIFS[name]?.(), stamp = doc.createElement('canvas');
+  let t = null;
+  try { t = stamp.getContext('2d'); } catch { return null; }
+  if (!tile || !t) return null;
+  const cell = Math.max(26, Math.min(38, width * .08)) * tile.cell * dpr;
+  stamp.width = Math.max(8, Math.round(cell)); stamp.height = Math.max(8, Math.round(stamp.width * tile.h / tile.w));
+  const sx = stamp.width / tile.w, sy = stamp.height / tile.h, /** @type {(p: number[]) => [number, number]} */ at = ([x, y]) => [x * sx, y * sy];
+  t.strokeStyle = t.fillStyle = ink; t.lineWidth = dpr; t.lineJoin = t.lineCap = 'round';
+  for (const line of tile.lines ?? []) { t.beginPath(); line.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.stroke(); }
+  for (const [cx, cy, r] of tile.circles ?? []) { t.beginPath(); t.ellipse(cx * sx, cy * sy, r * sx, r * sy, 0, 0, Math.PI * 2); t.stroke(); }
+  t.globalAlpha = .45;
+  for (const shape of tile.fills ?? []) { t.beginPath(); shape.forEach((point, i) => (i ? t.lineTo(...at(point)) : t.moveTo(...at(point)))); t.closePath(); t.fill(); }
+  return stamp;
 }
 
 /** Wobbly stadium path: hand-painted edges, ends slightly flattened or swollen. */

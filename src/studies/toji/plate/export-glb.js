@@ -44,7 +44,7 @@ export function poseKit(pose) {
 
 /**
  * @param {{ward: string, parts: any[], soft: {data: Float32Array, sw: number, sh: number}, ident: Uint8Array,
- *   mw: number, mh: number, a: Float32Array, b: Float32Array, box: {data: Float32Array, lidTop: number, opaque: number}}} pose
+ *   mw: number, mh: number, a: Float32Array, b: Float32Array, box: {data: Float32Array, lidTop: number, total: number}}} pose
  * @returns {THREE.Scene}
  */
 export function plateScene(doc, pose) {
@@ -87,7 +87,7 @@ export function plateScene(doc, pose) {
   scene.add(new THREE.Mesh(geometry(gp, gn, gu), physical({name: 'ground-nashiji', color: '#c8945a', metalness: .6, roughness: .45, clearcoat: 1, clearcoatRoughness: .04}, {map: groundMap})));
 
   // The rest of the box (walls, rim, tray), as it stands.
-  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.opaque)) {
+  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     const spec = BOX_MATERIALS[id];
     if (!spec) continue;
     scene.add(new THREE.Mesh(geometry(slice.position, slice.normal, slice.uv), physical(spec)));

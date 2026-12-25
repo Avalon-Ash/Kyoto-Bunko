@@ -58,13 +58,15 @@ const wardLinks = (up: string, lang: Lang, except?: WardKey) => WARD_KEY_LIST.fi
 /** The home page's links for crawlers that run no script. */
 export const noscriptLinks = () => `<noscript>${LANGS.map(lang => `<ul>${wardLinks('./', lang)}</ul>`).join('')}</noscript>`;
 
-const STYLE = `${themeCss}
+// Raw CSS is inlined outside Vite's URL transform. Keep public assets relative to each locale's depth.
+const style = (up: string) => `${themeCss.replaceAll('url("/', `url("${up}`)}
+html{background-image:var(--washi-sheet)}
 body{margin:0;font:17px/1.8 var(--font-serif)}
 main,header{max-width:56rem;margin:auto;padding:0 1.25rem}
 header{display:flex;justify-content:space-between;padding-block:1rem;border-bottom:1px solid var(--entry-line)}
-a{color:var(--hira-gold);text-underline-offset:.2em}
+a{color:var(--washi-gold);text-underline-offset:.2em}
 header a{display:inline-block;padding:.4rem 0}
-h1,h2{font-family:var(--title-font);color:var(--hira-gold);font-weight:600;line-height:1.4}
+h1,h2{font-family:var(--title-font);color:var(--washi-gold);font-weight:600;line-height:1.4}
 h1{font-size:2.4rem;margin:1.5rem 0 0}
 h2{font-size:1.2rem;margin:2rem 0 .6rem;border-bottom:1px solid var(--entry-line)}
 .tagline{margin:0;color:var(--entry-muted)}
@@ -115,7 +117,7 @@ ${meta('og:image:height', OG_SIZE.height)}
 ${meta('twitter:card', 'summary_large_image', 'name')}
 ${FONT_LINKS}
 <style>
-${STYLE}
+${style(up)}
 </style>
 </head>
 <body>

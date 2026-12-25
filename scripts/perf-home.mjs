@@ -10,10 +10,7 @@
 //   it went to had been prefetched; idle: rAF interval p50/p95/max.
 //   --taps: input (every interaction) and input.phases: beforePaint (before first contentful paint, nothing to press), load
 //   (first paint to the switch key: the L3d gate, max <= 200 ms) and switch; longOver100 lists the load's tasks over 100 ms.
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import {PERF_DEBUG_PORT, DEV_HOME_URL, launchChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
 import {cliArg as arg, LONG_FRAME_MS as LONG_TASK_MS, GPU_RENDERER_EXPR} from './lib/perf-common.mjs';
 
 const CPU_RATE = Number(arg('cpu', '1'));
@@ -75,117 +72,110 @@ const PROBE = `(() => {
 
 // A Chrome left on the port would answer instead of ours, with a warm cache: the cold row would be wrong without a sign.
 if (await isChromeAlive(PERF_DEBUG_PORT)) { console.error(`Port ${PERF_DEBUG_PORT} already has a Chrome; close it first.`); process.exit(2); }
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kyoto-perf-'));
-const chrome = launchChrome({port: PERF_DEBUG_PORT, profileDir: profile, width: WIDTH, height: HEIGHT, extraArgs: GPU_FLAGS});
+launchTempChrome({port: PERF_DEBUG_PORT, width: WIDTH, height: HEIGHT, extraArgs: GPU_FLAGS});
 const results = [];
-try {
-  await waitForChrome(PERF_DEBUG_PORT);
-  for (let load = 1; load <= LOADS; load++) {
-    const {target, ws, send, evalJs, logs} = await connectCdp(PERF_DEBUG_PORT);
+await waitForChrome(PERF_DEBUG_PORT);
+for (let load = 1; load <= LOADS; load++) {
+  const {target, ws, send, evalJs, logs} = await connectCdp(PERF_DEBUG_PORT);
+  try {
+    await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: MOBILE ? 2 : 1, mobile: MOBILE});
+    if (MOBILE) await send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+    if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
+    await send('Page.addScriptToEvaluateOnNewDocument', {source: PROBE});
+    await send('Page.navigate', {url: URL_});
+    let tapping = TAPS;
+    const shift = {key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16};
+    const tapLoop = (async () => {
+      while (tapping) {
+        await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', ...shift}).catch(() => {});
+        await send('Input.dispatchKeyEvent', {type: 'keyUp', ...shift}).catch(() => {});
+        await sleep(TAP_EVERY_MS);
+      }
+    })();
+    const row = {label: LABEL, load, cache: load === 1 ? 'cold' : 'warm'};
+    let switchAt = Infinity; // the switch key's time: interactions from here on belong to the switch, not the first load
     try {
-      await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: MOBILE ? 2 : 1, mobile: MOBILE});
-      if (MOBILE) await send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
-      if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
-      await send('Page.addScriptToEvaluateOnNewDocument', {source: PROBE});
-      await send('Page.navigate', {url: URL_});
-      let tapping = TAPS;
-      const shift = {key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, nativeVirtualKeyCode: 16};
-      const tapLoop = (async () => {
-        while (tapping) {
-          await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', ...shift}).catch(() => {});
-          await send('Input.dispatchKeyEvent', {type: 'keyUp', ...shift}).catch(() => {});
-          await sleep(TAP_EVERY_MS);
-        }
-      })();
-      const row = {label: LABEL, load, cache: load === 1 ? 'cold' : 'warm'};
-      let switchAt = Infinity; // the switch key's time: interactions from here on belong to the switch, not the first load
-      try {
-        let fallbackMs = 0, readyMs = 0;
-        const deadline = Date.now() + READY_TIMEOUT_MS;
-        while (Date.now() < deadline) {
-          const s = await evalJs(`(() => { const c = document.querySelector('#scene'), l = document.querySelector('#loading');
-            return {now: performance.now(), r: c?.dataset.renderer ?? '', bg: Boolean(c && getComputedStyle(c).backgroundImage !== 'none'), hidden: Boolean(l?.hidden), plate: c?.dataset.plate}; })()`);
-          if (s && !fallbackMs && (s.bg || s.r === 'static')) fallbackMs = Math.round(s.now);
-          if (s && s.hidden && s.r && s.plate === 'true') { readyMs = Math.round(s.now); break; }
+      let fallbackMs = 0, readyMs = 0;
+      const deadline = Date.now() + READY_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        const s = await evalJs(`(() => { const c = document.querySelector('#scene'), l = document.querySelector('#loading');
+          return {now: performance.now(), r: c?.dataset.renderer ?? '', bg: Boolean(c && getComputedStyle(c).backgroundImage !== 'none'), hidden: Boolean(l?.hidden), plate: c?.dataset.plate}; })()`);
+        if (s && !fallbackMs && (s.bg || s.r === 'static')) fallbackMs = Math.round(s.now);
+        if (s && s.hidden && s.r && s.plate === 'true') { readyMs = Math.round(s.now); break; }
+        await sleep(POLL_MS);
+      }
+      const upToReady = await evalJs(`__perf.long.filter(([t]) => t <= ${readyMs || 1e9})`);
+      row.fallbackMs = fallbackMs;
+      row.readyMs = readyMs;
+      row.longTasks = upToReady.length;
+      row.longTaskMs = Math.round(upToReady.reduce((a, [, d]) => a + d, 0));
+      row.longestTaskMs = Math.round(Math.max(0, ...upToReady.map(([, d]) => d)));
+      row.gpu = await evalJs(GPU_RENDERER_EXPR);
+      if (readyMs) {
+        await sleep(PREFETCH_SETTLE_MS);
+        // Idle frame time: nothing pressed, the idle light may be moving.
+        const idleFrom = await evalJs('performance.now()');
+        await sleep(IDLE_WINDOW_MS);
+        const gaps = (await evalJs(`__perf.gaps.filter(([t]) => t > ${idleFrom}).map(([, d]) => d)`)).sort((a, b) => a - b);
+        const q = p => Math.round(10 * (gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] ?? 0)) / 10;
+        row.idle = {frames: gaps.length, p50: q(.5), p95: q(.95), max: q(1)};
+        // One switch with the right arrow.
+        const before = await evalJs(`document.querySelector('#scene').dataset.renderedWard`);
+        await evalJs(`document.querySelector('#scene').focus({preventScroll: true})`);
+        const keyAt = await evalJs('performance.now()');
+        switchAt = keyAt;
+        const key = {key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39};
+        await send('Input.dispatchKeyEvent', {type: 'keyDown', ...key});
+        await send('Input.dispatchKeyEvent', {type: 'keyUp', ...key});
+        let changedMs = 0;
+        while (await evalJs('performance.now()') - keyAt < SWITCH_WINDOW_MS) {
+          const now = await evalJs(`[performance.now(), document.querySelector('#scene').dataset.renderedWard]`);
+          if (!changedMs && now[1] !== before) changedMs = Math.round(now[0] - keyAt);
           await sleep(POLL_MS);
         }
-        const upToReady = await evalJs(`__perf.long.filter(([t]) => t <= ${readyMs || 1e9})`);
-        row.fallbackMs = fallbackMs;
-        row.readyMs = readyMs;
-        row.longTasks = upToReady.length;
-        row.longTaskMs = Math.round(upToReady.reduce((a, [, d]) => a + d, 0));
-        row.longestTaskMs = Math.round(Math.max(0, ...upToReady.map(([, d]) => d)));
-        row.gpu = await evalJs(GPU_RENDERER_EXPR);
-        if (readyMs) {
-          await sleep(PREFETCH_SETTLE_MS);
-          // Idle frame time: nothing pressed, the idle light may be moving.
-          const idleFrom = await evalJs('performance.now()');
-          await sleep(IDLE_WINDOW_MS);
-          const gaps = (await evalJs(`__perf.gaps.filter(([t]) => t > ${idleFrom}).map(([, d]) => d)`)).sort((a, b) => a - b);
-          const q = p => Math.round(10 * (gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] ?? 0)) / 10;
-          row.idle = {frames: gaps.length, p50: q(.5), p95: q(.95), max: q(1)};
-          // One switch with the right arrow.
-          const before = await evalJs(`document.querySelector('#scene').dataset.renderedWard`);
-          await evalJs(`document.querySelector('#scene').focus({preventScroll: true})`);
-          const keyAt = await evalJs('performance.now()');
-          switchAt = keyAt;
-          const key = {key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39};
-          await send('Input.dispatchKeyEvent', {type: 'keyDown', ...key});
-          await send('Input.dispatchKeyEvent', {type: 'keyUp', ...key});
-          let changedMs = 0;
-          while (await evalJs('performance.now()') - keyAt < SWITCH_WINDOW_MS) {
-            const now = await evalJs(`[performance.now(), document.querySelector('#scene').dataset.renderedWard]`);
-            if (!changedMs && now[1] !== before) changedMs = Math.round(now[0] - keyAt);
-            await sleep(POLL_MS);
-          }
-          const sw = await evalJs(`({long: __perf.long.filter(([t]) => t >= ${keyAt}), gaps: __perf.gaps.filter(([t]) => t >= ${keyAt}).map(([, d]) => d)})`);
-          // prefetched (written by three-renderer activate(); null when the canvas has none, e.g. the still picture) false: the neighbour was still unbuilt and the switch built it in one task, so its numbers measure the
-          // build, not the switch (under --cpu 4 with --taps the idle-time prefetch may not finish in PREFETCH_SETTLE_MS).
-          const shown = await evalJs(`(({renderedWard, prefetched}) => ({renderedWard, prefetched}))(document.querySelector('#scene').dataset)`);
-          row.switch = {from: before, to: shown.renderedWard, prefetched: shown.prefetched === undefined ? null : shown.prefetched === 'true', changedMs,
-            maxGapMs: Math.round(Math.max(0, ...sw.gaps)), gapsOver50: sw.gaps.filter(d => d > LONG_TASK_MS).length,
-            longTasks: sw.long.length, longestTaskMs: Math.round(Math.max(0, ...sw.long.map(([, d]) => d)))};
-        }
-      } finally {
-        tapping = false;
-        await tapLoop;
+        const sw = await evalJs(`({long: __perf.long.filter(([t]) => t >= ${keyAt}), gaps: __perf.gaps.filter(([t]) => t >= ${keyAt}).map(([, d]) => d)})`);
+        // prefetched (written by three-renderer activate(); null when the canvas has none, e.g. the still picture) false: the neighbour was still unbuilt and the switch built it in one task, so its numbers measure the
+        // build, not the switch (under --cpu 4 with --taps the idle-time prefetch may not finish in PREFETCH_SETTLE_MS).
+        const shown = await evalJs(`(({renderedWard, prefetched}) => ({renderedWard, prefetched}))(document.querySelector('#scene').dataset)`);
+        row.switch = {from: before, to: shown.renderedWard, prefetched: shown.prefetched === undefined ? null : shown.prefetched === 'true', changedMs,
+          maxGapMs: Math.round(Math.max(0, ...sw.gaps)), gapsOver50: sw.gaps.filter(d => d > LONG_TASK_MS).length,
+          longTasks: sw.long.length, longestTaskMs: Math.round(Math.max(0, ...sw.long.map(([, d]) => d)))};
       }
-      if (TAPS) {
-        // One interaction is a keydown and a keyup with the same id; its duration is the longer of the two, its time the earlier.
-        const ev = await evalJs('__perf.events');
-        const byId = new Map();
-        for (const [t, d, id] of ev) { const o = byId.get(id); byId.set(id, o ? [Math.min(o[0], t), Math.max(o[1], d)] : [t, d]); }
-        const durs = [...byId.values()].map(([, d]) => d).sort((a, b) => a - b);
-        const sent = Math.round((await evalJs('performance.now()')) / TAP_EVERY_MS);
-        const q = p => Math.round(durs[Math.min(durs.length - 1, Math.floor(p * durs.length))] ?? 0);
-        // Taps shorter than the threshold are not reported, so p95 over the reported ones is an upper bound.
-        row.input = {sentApprox: sent, reported: durs.length, p95Reported: q(.95), max: q(1),
-          over200: durs.filter(d => d > INP_GOOD_MS).length, gateMs: INP_GOOD_MS};
-        // By phase (L3d, docs/plans/2026-11-26-boot.md): before the first contentful paint there is nothing to press, so the
-        // gate is the load phase (first paint to the switch key); the switch is reported apart.
-        const paintAt = await evalJs(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0`);
-        const phase = (from, to) => {
-          const ds = [...byId.values()].filter(([t]) => t >= from && t < to).map(([, d]) => d);
-          return {reported: ds.length, max: Math.round(Math.max(0, ...ds)), over200: ds.filter(d => d > INP_GOOD_MS).length};
-        };
-        row.input.phases = {paintMs: Math.round(paintAt), beforePaint: phase(0, paintAt), load: phase(paintAt, switchAt), switch: phase(switchAt, Infinity)};
-        row.longOver100 = (await evalJs(`__perf.long.filter(([t, d]) => d > ${LONG_LIST_MS} && t < ${switchAt})`))
-          .map(([t, d]) => [Math.round(t), Math.round(d)]);
-      }
-      if (row.readyMs && COMPILE && load === LOADS) row.compile = await evalJs(COMPILE_BENCH);
-      const problems = logs.filter(l => !/^\[vite\]/.test(l.text)).map(l => `${l.level}: ${l.text}`);
-      row.consoleErrors = problems.length;
-      if (problems.length) row.console = problems.slice(0, 3).map(l => l.slice(0, 200));
-      results.push(row);
-      console.log(JSON.stringify(row));
     } finally {
-      await send('Target.closeTarget', {targetId: target.id}).catch(() => {});
-      ws.close();
+      tapping = false;
+      await tapLoop;
     }
+    if (TAPS) {
+      // One interaction is a keydown and a keyup with the same id; its duration is the longer of the two, its time the earlier.
+      const ev = await evalJs('__perf.events');
+      const byId = new Map();
+      for (const [t, d, id] of ev) { const o = byId.get(id); byId.set(id, o ? [Math.min(o[0], t), Math.max(o[1], d)] : [t, d]); }
+      const durs = [...byId.values()].map(([, d]) => d).sort((a, b) => a - b);
+      const sent = Math.round((await evalJs('performance.now()')) / TAP_EVERY_MS);
+      const q = p => Math.round(durs[Math.min(durs.length - 1, Math.floor(p * durs.length))] ?? 0);
+      // Taps shorter than the threshold are not reported, so p95 over the reported ones is an upper bound.
+      row.input = {sentApprox: sent, reported: durs.length, p95Reported: q(.95), max: q(1),
+        over200: durs.filter(d => d > INP_GOOD_MS).length, gateMs: INP_GOOD_MS};
+      // By phase (L3d, docs/plans/2026-11-26-boot.md): before the first contentful paint there is nothing to press, so the
+      // gate is the load phase (first paint to the switch key); the switch is reported apart.
+      const paintAt = await evalJs(`performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0`);
+      const phase = (from, to) => {
+        const ds = [...byId.values()].filter(([t]) => t >= from && t < to).map(([, d]) => d);
+        return {reported: ds.length, max: Math.round(Math.max(0, ...ds)), over200: ds.filter(d => d > INP_GOOD_MS).length};
+      };
+      row.input.phases = {paintMs: Math.round(paintAt), beforePaint: phase(0, paintAt), load: phase(paintAt, switchAt), switch: phase(switchAt, Infinity)};
+      row.longOver100 = (await evalJs(`__perf.long.filter(([t, d]) => d > ${LONG_LIST_MS} && t < ${switchAt})`))
+        .map(([t, d]) => [Math.round(t), Math.round(d)]);
+    }
+    if (row.readyMs && COMPILE && load === LOADS) row.compile = await evalJs(COMPILE_BENCH);
+    const problems = logs.filter(l => !/^\[vite\]/.test(l.text)).map(l => `${l.level}: ${l.text}`);
+    row.consoleErrors = problems.length;
+    if (problems.length) row.console = problems.slice(0, 3).map(l => l.slice(0, 200));
+    results.push(row);
+    console.log(JSON.stringify(row));
+  } finally {
+    await send('Target.closeTarget', {targetId: target.id}).catch(() => {});
+    ws.close();
   }
-} finally {
-  chrome.kill();
-  await sleep(500);
-  fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
 }
-process.exitCode = results.every(r => r.readyMs) ? 0 : 1;
+process.exit(results.every(r => r.readyMs) ? 0 : 1);

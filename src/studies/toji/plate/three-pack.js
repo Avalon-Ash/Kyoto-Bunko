@@ -7,7 +7,7 @@ import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {PLATE} from './vocab.js';
-import {BOX_VERTEX, MIDDLE_ROLL_PART} from './box.js';
+import {BOX_VERTEX, BOX_WALLS, MIDDLE_ROLL_PART} from './box.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -34,7 +34,7 @@ export function agedSpec(spec, age) {
   return out;
 }
 
-/** The box has its own small material ids (see buildBox in box.js). 25 is the shadow underlay and is not drawn here. */
+/** The box has its own small material ids (see buildBox in box.js). */
 /**
  * The inside of the box and its tray (box ids 22, 28): plain nashiji, as the insides of the Hatsune boxes are: amber lacquer over an even
  * scatter of gold flake, no picture. three.js has already lit the face (the lamp's glow, the shade under the rolls); that light is kept
@@ -44,10 +44,12 @@ export const BOX_INNER_FRAG_GLSL = `
 {
   vec3 nn=abs(normalize(vKyotoSideN)),w=vKyotoSideW;
   vec2 sp=nn.y>.6?w.xz:(nn.x>nn.z?w.zy:w.xy);
-  mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  mWake=0.;mSh=1.;mSetKey(vKyotoSideW);mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float lit=dot(outgoingLight,${lumaGlsl});
   vec3 nj=mNashiji(1.05,M_GOLD)*vec3(1.,.86,.62);
-  outgoingLight=mix(outgoingLight*.55,nj*(.5+2.3*lit),.8);
+  // The flakes have taken the key light once already (mSetLightAt): beside the candle, where that is several times the day's, its second share is held down.
+  lit/=1.+uKeyAt.w*4.*lit;
+  outgoingLight=mix(outgoingLight*mix(.55,.3,uKeyAt.w),nj*(.5+2.3*lit),.8);
 }`;
 /**
  * The paper in the box (box id 23: the sheets in the tray, the rolls): decorated writing paper (ryoshi), as a box of this rank holds. On
@@ -194,7 +196,7 @@ export function bakeSoftLayer(rgba, w, h) {
 }
 
 /** A number as a GLSL float, written out in full (String, not toFixed), so the shader holds exactly the table's value. */
-function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
+export function glslFloat(v) { const text = String(v); return /[.e]/.test(text) ? text : `${text}.`; }
 /** Use the compact spelling of legacy inline colors so the generated shaders keep their cache keys. */
 export function glslCompactVec3(color, separator = ',') {
   return `vec3(${color.map(v => glslFloat(v).replace(/^(-?)0\./, '$1.')).join(separator)})`;
@@ -209,7 +211,7 @@ export const ROOM_GLSL = [
   `const float ${Object.entries({
     ROOM_WIN_EDGE_SHARP: ROOM.window.edge.sharp, ROOM_WIN_EDGE_ROUGH: ROOM.window.edge.rough,
     ROOM_WIN_GAIN_SHARP: ROOM.window.gain.sharp, ROOM_WIN_GAIN_ROUGH: ROOM.window.gain.rough,
-    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon, ROOM_LAMP_SPREAD: ROOM.lamp.spread,
+    ROOM_SKY_FLOOR: ROOM.sky.floor, ROOM_SKY_ZENITH: ROOM.sky.zenith, ROOM_SKY_HORIZON: ROOM.sky.horizon, ROOM_LAMP_SPREAD: ROOM.lamp.spread, ROOM_SHELF_NIGHT: ROOM.shelfNight,
   }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
 ].join('\n');
 /**
@@ -224,7 +226,7 @@ export const roomLightGlsl = ({r, rough, key, keyC, ambC}) => ({
   sky: `${ambC}*(ROOM_SKY_FLOOR+ROOM_SKY_ZENITH*up*up)`,
   window: `${keyC}*win*mix(ROOM_WIN_GAIN_SHARP,ROOM_WIN_GAIN_ROUGH,${rough})`,
 });
-const LID_ROOM = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mKeyC', ambC: 'mAmbC'});
+const LID_ROOM = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mWinC', ambC: 'mAmbC'});
 
 // The projected object axis carries the part's pose, including lean and sway. Keeping both
 // projections unnormalised fades the bend when the axis is end-on or parallel to the normal.
@@ -610,7 +612,8 @@ const MAKIE_COMMON_GLSL = `
 #ifdef KYOTO_COAT_ON
 ${COAT_GLSL}
 #endif
-uniform vec3 uView, uKey, uLamp;
+uniform vec3 uView, uKey, uKeyC, uLamp; uniform float uRoomLit; // uRoomLit: by night, how much of the room's light there is (ROOM.candle.moon until the candle burns)
+uniform vec4 uKeyAt; // the light that shapes things: toward the window (w 0), or where the candle is (w 1); uKeyC: its colour at the middle of the lid. uKey: always toward the window
 uniform float uTime, uNight, uPresence, uPx, uOpening, uAge;
 ${ROOM_GLSL}
 uniform vec3 uTrails[${FEEL.trailMaxPoints}];
@@ -647,7 +650,7 @@ ivec2 mIdent0(vec2 p){
 float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
-vec3 mN, mHk, mHp, mKeyC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
+vec3 mN, mKey, mHk, mHp, mKeyC, mWinC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
 #ifdef KYOTO_WALL
 vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what falls on the open lid; the lid's own is added to its picture (kyotoBakedLid)
 #else
@@ -655,7 +658,7 @@ vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what
 #endif
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
 // The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
-vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*uKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
+vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*mKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
 vec3 mLight(){return mLightOf(1.,1.);}
 vec3 mSpec(float e){return (M_KEY*pow(max(dot(mN,mHk),0.),e)*mKeyC+mPool()*mAtt*pow(max(dot(mN,mHp),0.),e)*mPoolC)*mSh;}
 vec3 mAgedSilver(vec3 f0,vec2 p,float k){return f0*mix(vec3(1.),M_TARNISH,clamp(uAge*k*(.86+.26*smoothstep(.25,.8,mVnoise(p*.05+17.))),0.,1.));}
@@ -664,15 +667,20 @@ vec3 mRoom(float rough){
   ${LID_ROOM.terms}
   return (${LID_ROOM.sky}+${LID_ROOM.window})*mix(1.,mOcc,.7);
 }
+// The light that shapes things, as it comes to this pixel. A shader calls it once, first: the compiler spells out every mSetLight below in full.
+void mSetKey(vec3 worldPos){
+  vec3 toKey=uKeyAt.xyz-worldPos*uKeyAt.w;float k2=dot(toKey,toKey);
+  mKey=toKey*inversesqrt(k2);mKeyC=uKeyC*mix(1.,dot(uKeyAt.xyz,uKeyAt.xyz)/k2,uKeyAt.w);
+}
 void mSetLight(vec3 n,vec3 worldPos){
   mN=n;mWP=worldPos;
-  mKeyC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT,uNight);
-  mPoolC=mix(vec3(1.,.93,.80),vec3(.96,.96,1.),uNight);
-  mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT,uNight);
+  mWinC=mix(ROOM_KEY_DAY,ROOM_KEY_NIGHT*uRoomLit,uNight);
+  mPoolC=mix(vec3(1.,.93,.80),vec3(1.,.80,.52),uNight);
+  mAmbC=mix(ROOM_AMB_DAY,ROOM_AMB_NIGHT*uRoomLit,uNight);
   vec3 toLamp=uLamp-worldPos;float d2=dot(toLamp,toLamp);vec3 lp=toLamp*inversesqrt(max(d2,1.));
   mAtt=(uPresence/(1.+d2/ROOM_LAMP_SPREAD))+mWake*.55;
-  mDk=max(dot(n,uKey),0.);mDp=max(dot(n,lp),0.);
-  mHk=normalize(uKey+uView);mHp=normalize(lp+uView);
+  mDk=max(dot(n,mKey),0.);mDp=max(dot(n,lp),0.);
+  mHk=normalize(mKey+uView);mHp=normalize(lp+uView);
   // Polished lacquer mirrors a soft window: a broad diagonal band whose place follows the reflected ray, so it
   // sweeps across the lid as the box leans toward the hand (the 移光), and rests off-centre when the box is still.
   vec3 r=reflect(-uView,n);
@@ -761,7 +769,7 @@ float mEdgeOut(sampler2D tex,int ch,vec2 p,float r,float lo,float hi){
   return o*.08333;
 }
 #endif
-vec3 mCoat(){return (vec3(1.,.95,.86)*(mSpec(220.)*.42+mSpec(36.)*.10)+mRoom(0.)*.045+mKeyC*mBand*M_BAND_GAIN)*mix(1.,M_AGE_GLOSS*(.45+M_AGE_HAZE*mVnoise(mWP.xz*.035+9.)),uAge);}
+vec3 mCoat(){return (vec3(1.,.95,.86)*(mSpec(220.)*.42+mSpec(36.)*.10)+mRoom(0.)*.045+mWinC*mBand*M_BAND_GAIN)*mix(1.,M_AGE_GLOSS*(.45+M_AGE_HAZE*mVnoise(mWP.xz*.035+9.)),uAge);}
 // Nashiji (梨子地), the Hatsune way: the ground is dark lacquer and the gold is in it as flat chips, large, each of its own
 // shape and size, in several golds (mostly orange, some yellow, some reddish, a few pale). They are laid in three layers
 // at three depths, so chips overlap and some lie deeper (dimmer) than others. The ground is dark because of the lacquer
@@ -790,7 +798,7 @@ struct MChip{float vis,shape,hx,area;vec3 hue,gl,light;}; // area: the share of 
 // Depth: M_CHIP_SINK is the film's thickness between the shallowest and the deepest chip of one layer (COAT.sunk's amber).
 const float M_CHIP_TILT=.5, M_CHIP_LOBE=16., M_CHIP_FLOOR=.14, M_CHIP_SINK=2.2, M_LAYER_SINK=1.6, M_CHIP_TONE=.95;
 // Form (docs/plans/2026-12-19-nashiji-grain.md): nashiji powder is filings beaten flat, so no two are alike. Half-length M_CHIP_LO to
-// M_CHIP_HI of a cell (past .41 a corner would leave its cell); M_SLIVER of them are narrow; the outline is torn by M_CHIP_TEAR.
+// M_CHIP_HI of a cell; M_SLIVER of them are narrow; the outline is torn by M_CHIP_TEAR.
 // A chip is thin: it curls along its length by up to M_CHIP_CURL/2 and M_CRUMPLED of them are creased by M_CHIP_CREASE, so one chip has a
 // bright side and a dark one. It lies aslant, one end deeper than the other: M_CHIP_SLANT is the film its slope crosses in one unit.
 const float M_CHIP_LO=.26, M_CHIP_HI=.42, M_SLIVER=.16, M_CHIP_TEAR=.13, M_CHIP_CURL=.6, M_CRUMPLED=.4, M_CHIP_CREASE=.22, M_CHIP_SLANT=5.;
@@ -815,28 +823,36 @@ const float M_CHIP_WARP=1.1;
 MChip mChipA,mChipB,mChipC; // mNashiji's three layers of chips
 float mMura;                // mNashiji's broad unevenness
 vec3 mMetA,mMetB,mMetC;     // mMetal's diffuse, room and specular terms
-// One layer of chips: one in each cell, a torn piece of five random sides at its own angle, inside its cell. hl, hw are its half-length
-// and half-width as a share of the cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose
-// cells are turned and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
+// One layer of chips: one in each cell, a torn piece of five random sides at its own angle, its middle anywhere in the cell: only when it
+// is as likely in every part of the cell do the cells stop showing as a weave from afar (docs/plans/2026-12-25-paper-and-light.md). So
+// chips lie over one another, and M_CHIP_SPACING sets the cells closer by the gold that hides. hl, hw are its half-length and half-width
+// as a share of cell; q is the pixel in the chip's own axes, its edge near 1. mChipAt: the chip at w, in a layer whose cells are turned
+// and shifted against the other layers'; w*turn takes a direction in the layer back to the plate.
+// Four cells are searched. A corner reaches .58 of a cell at most, so it is cut short only when its chip's middle lies right at the cell's edge (none in 6000 random chips); search nine past M_CHIP_HI=.42.
+const float M_CHIP_SPACING=.97;
 MChip mChipAt(vec2 w,mat2 turn,float shift,float cell){
-  vec2 p=turn*w+shift;
+  vec2 p=(turn*w+shift)/(cell*M_CHIP_SPACING),near=floor(p-.5);
   MChip k;
   float gl=min(M_GRAIN_R/cell,M_CHIP_HI);
   k.area=mix(M_CHIP_AREA,2.86*gl*gl,M_GRAIN_SHARE); // 2.86: a grain .91 as wide as long
   k.vis=smoothstep(1.3,3.2,cell/max(uPx,.05));
-  vec2 g=p/cell,id=floor(g),r=mHash2(id),a=mHash2(id+3.7),b=mHash2(id+9.1),o1=mHash2(id+31.1),o2=mHash2(id+41.3),h=mHash2(id+7.31),f=mHash2(id+17.9);
-  float hl=mix(M_CHIP_LO,M_CHIP_HI,a.x),hw=hl*(f.x<M_SLIVER?mix(.24,.42,a.y):mix(.58,1.,a.y));
-  bool grain=o2.y<M_GRAIN_SHARE;
-  if(grain){hl=min(M_GRAIN_R*mix(.75,1.2,a.x)/cell,M_CHIP_HI);hw=hl*mix(.82,1.,a.y);}
-  vec2 d=fract(g)-.5-(r-.5)*max(1.-2.48*hl,0.);
-  float ang=b.x*6.283,ca=cos(ang),sa=sin(ang);
-  vec2 q=vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)/vec2(hl,hw),e=q+M_CHIP_TEAR*sin(q.yx*vec2(5.1,6.7)+h*6.283);
-  float dist=max(max(max(dot(e,M_PN[0])-(.72+.28*b.y),dot(e,M_PN[1])-(.72+.28*o1.x)),max(dot(e,M_PN[2])-(.72+.28*o1.y),dot(e,M_PN[3])-(.72+.28*o2.x))),dot(e,M_PN[4])-(.72+.28*o2.y));
-  if(grain)dist=length(q)-1.;
-  float aa=max(uPx,.05)*.75/(cell*hw);
-  k.shape=1.-smoothstep(-aa,aa,dist);
+  vec2 id=near,d=vec2(0.),q=vec2(0.),turned=vec2(1.,0.),h=vec2(1.);
+  float top=-1.;k.shape=0.;
+  for(int i=0;i<4;i++){
+    vec2 c=near+vec2(float(i&1),float(i>>1)),a=mHash2(c+3.7),b=mHash2(c+9.1),o1=mHash2(c+31.1),o2=mHash2(c+41.3),t=mHash2(c+7.31);
+    bool ground=o2.y<M_GRAIN_SHARE;
+    float hl=ground?min(M_GRAIN_R*mix(.75,1.2,a.x)/cell,M_CHIP_HI):mix(M_CHIP_LO,M_CHIP_HI,a.x);
+    float hw=hl*(ground?mix(.82,1.,a.y):mHash2(c+17.9).x<M_SLIVER?mix(.24,.42,a.y):mix(.58,1.,a.y));
+    vec2 o=(p-c-mHash2(c+53.8))*M_CHIP_SPACING,cs=vec2(cos(b.x*6.283),sin(b.x*6.283));
+    vec2 u=vec2(cs.x*o.x-cs.y*o.y,cs.y*o.x+cs.x*o.y)/vec2(hl,hw),e=u+M_CHIP_TEAR*sin(u.yx*vec2(5.1,6.7)+t*6.283);
+    float dist=ground?length(u)-1.:max(max(max(dot(e,M_PN[0])-(.72+.28*b.y),dot(e,M_PN[1])-(.72+.28*o1.x)),max(dot(e,M_PN[2])-(.72+.28*o1.y),dot(e,M_PN[3])-(.72+.28*o2.x))),dot(e,M_PN[4])-(.72+.28*o2.y));
+    float aa=max(uPx,.05)*.75/(cell*hw),shape=1.-smoothstep(-aa,aa,dist),over=shape>.5?2.-t.x:shape; // of the chips on this pixel the one present most often (hx) lies on top
+    if(over>top){top=over;id=c;d=o;q=u;turned=cs;h=t;k.shape=shape;}
+  }
   k.hx=h.x;
-  float hh=h.y;
+  vec2 r=mHash2(id),o1=mHash2(id+31.1),o2=mHash2(id+41.3),f=mHash2(id+17.9);
+  float ca=turned.x,sa=turned.y,hh=h.y;
+  bool grain=o2.y<M_GRAIN_SHARE;
   vec2 lie=(r-.5)*M_CHIP_TILT,bend=vec2(ca,-sa)*q.x*(f.y-.5)*M_CHIP_CURL+step(o1.x,M_CRUMPLED)*M_CHIP_CREASE*sin(q*vec2(4.3,3.7)+o2*6.283);
   if(grain)bend=vec2(ca*q.x+sa*q.y,ca*q.y-sa*q.x)*M_GRAIN_DOME-lie;
   vec3 film=exp(-M_CHIP_FILM*max(M_CHIP_SINK*(fract(hh*37.3)-.5)+M_CHIP_SLANT*dot(lie,d*cell),-.5*M_CHIP_SINK)); // no end rises above the shallowest chip
@@ -887,7 +903,7 @@ vec3 mMetal(vec3 f0,float rise){
 void mSetLightAt(vec3 n,vec3 worldPos,vec2 p){
   mSetLight(n,worldPos);
   mFaceK=mFaceMean(mHk);mFaceP=mFaceMean(mHp);
-  // The chips' lay is warped a little so the cells they sit in never read as a lattice.
+  // The chips' lay is warped a little: it draws some out and presses others together.
   vec2 w=p+(vec2(mVnoise(p*.37+3.1),mVnoise(p*.37+11.7))-.5)*M_CHIP_WARP;
   mChipA=mChipAt(w,M_R1,0.,M_CELL_A);mChipB=mChipAt(w,M_R2,13.7,M_CELL_B);mChipC=mChipAt(w,M_R3,41.3,M_CELL_C);
   mMura=mVnoise(p*.011+3.);
@@ -943,7 +959,6 @@ vec3 mCoated(vec3 c){
 vec4 mFinish(vec3 c,float a){
   c=mCoated(c)*1.25;float l=max(dot(c,${lumaGlsl}),1e-4),t=l/(1.+l*.42);
   c=mix(c*(t/l),vec3(t),smoothstep(.9,2.6,l)*.55);c=min(c,vec3(1.));
-  c=mix(c,c*vec3(.92,.96,1.05)+vec3(.003,.005,.009),uNight*.6);
   return vec4(pow(c,vec3(.4545)),a);
 }`;
 
@@ -1010,6 +1025,7 @@ float mPartCoverage(vec2 p,int owner){
 export const MAKIE_GROUND_FRAG_GLSL = `
 // The translated lid still occupies the top of the viewport when fully open.
 vec2 kp=vKyotoPlate;
+mSetKey(vKyotoWorld);
 if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
@@ -1126,7 +1142,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
         across*=min(lipRadius.x,lipRadius.y)/lipRadius;
         float magnitude=length(across),lip=min(1.,magnitude)*inlay;
         grad+=across/max(magnitude,.0001)*T_SHEET_LIP_SLOPE[mi]*lip;
-        mSetLightAt(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld,kp);
+        mSetLight(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld); // the light alone: the chips under the lip keep the ground's
         L=mLight();
         float roughScale=mix(1.,T_EDGE_ROUGH_SCALE[mi],lip);
         c=wS*mSheet(f0,roughScale);
@@ -1209,7 +1225,7 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
     // Halftone kirikane on banks: light-facing slopes and the rim of the bank get the big pieces.
     // Which way the bank faces the light, from the soft relief's slope: the lit face gets big pieces, the far face
     // is left darker with only specks, so the pieces carry the bank's depth.
-    float slope=smoothstep(.02,.25,length(gs)),face=-dot(gs/max(length(gs),1e-4),normalize(uKey.xz))*slope;
+    float slope=smoothstep(.02,.25,length(gs)),face=-dot(gs/max(length(gs),1e-4),normalize(mKey.xz))*slope;
     float rim=smoothstep(.0,.04,hs)*(1.-smoothstep(.1,.7,hs));
     // One gradient from the rim inward, carried by two techniques (Hatsune rocks and sandbars): kirikane at the bright
     // end, thinning; dense nashiji under and between the pieces, carrying on past the last piece and thinning in turn
@@ -1306,7 +1322,15 @@ export const BOX_SIDE_FRAG_GLSL = `
   // The light that does not move: the lip shades the wall below it, and what the wall stands on throws light back. It is that of the closed box.
   vec2 open=vec2(1.);
   if(uLightGain>0.){float shut=1.-smoothstep(0.,.12,uOpening);mThrown=kyotoBakedWall(sp,open)*shut;open=mix(vec2(1.),open,shut);}
-  mWake=0.;mOcc=open.x;mSh=open.y;mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
+  mWake=0.;mOcc=open.x;mSh=open.y;
+  if(uKeyAt.w>0.){ // what the wall sees of the candle: all of it but the strip under the lid's lip
+    vec3 n=normalize(vKyotoSideN),k=normalize(uKeyAt.xyz-vKyotoSideW);
+    float under=${glslFloat(BOX_WALLS.lid.foot)}-vKyotoSideW.y,lip=${glslFloat(BOX_WALLS.lid.halfH - BOX_WALLS.body.halfH)}*k.y/max(dot(k,n),.05);
+    float faces=smoothstep(0.,.12,dot(k,n));
+    mSh=faces*(under<0.?1.:smoothstep(-2.5,2.5,under-lip+uOpening*400.));
+    mThrown*=ROOM_SHELF_NIGHT*faces; // the paper it stands on is dark by night, and on the far side it lies in the box's shadow
+  }
+  mSetKey(vKyotoSideW);mSetLightAt(normalize(vKyotoSideN),vKyotoSideW,sp);
   float body=step(sp.y,-35.);
   float bank=sp.y-(-92.+20.*mVnoise(vec2(sp.x*.011,1.3))+9.*mVnoise(vec2(sp.x*.043,4.1)));
   float land=(1.-smoothstep(-1.5,1.5,bank))*body;

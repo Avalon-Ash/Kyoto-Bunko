@@ -10,7 +10,8 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, BOX_VERTEX, FITTINGS} from './box.js';
+import {buildBox, BOX_VERTEX, FITTINGS, PAPER_Y} from './box.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, READ_BOXES} from './ground-shadow.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -29,7 +30,8 @@ import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
 import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
-import {ROOM, roomTime, BAKED_LIGHT} from './room.js';
+import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
+import {SHADOW_REF} from './static-layout.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchRoomTint} from './room-env.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -60,6 +62,8 @@ const STACK_COAT = `
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
+const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
+const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
 const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
@@ -148,7 +152,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
 
   const ambient = new THREE.AmbientLight('#ffffff', .5);
   const key = new THREE.DirectionalLight('#ffffff', 3);
-  key.position.set(KEY[0] * 700, KEY[1] * 700, KEY[2] * 700);
+  key.position.set(...KEY).multiplyScalar(KEY_DISTANCE);
   const shadowSize = canvas.clientWidth < 700 ? 1024 : 2048;
   Object.assign(key.shadow.camera, {left: -480, right: 480, top: 420, bottom: -420, near: 50, far: 1500});
   key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize); key.shadow.bias = -.0006; key.shadow.normalBias = 1.2;
@@ -190,6 +194,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
+    uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
     uCoatK: {value: 0}, uCoatUp: {value: new THREE.Vector3(0, 1, 0)}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
@@ -229,7 +234,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
-    patchRoomTint(shader, shared.uRoomTint, roomGainOf(material)); // every material lit by three.js mirrors the same room (room-env.js)
+    patchRoomTint(shader, shared.uRoomTint, roomGainOf(material), shared.uKeyAt); // every material lit by three.js mirrors the same room (room-env.js)
     if (spec.brushBend) {
       // Only the base specular environment lookup uses the bent normal. Diffuse, direct light and the lacquer keep their normals.
       const sample = 'getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )';
@@ -273,7 +278,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView, uKey;\n${PART_KIRIKANE_GLSL}${stack ? BAKED_LIGHT_GLSL + FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${stack ? BAKED_LIGHT_GLSL + FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
@@ -281,7 +286,7 @@ vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
 float kyotoGroove = max(1. - 2. * kyotoForm.b, 0.), kyotoLine = max(2. * kyotoForm.b - 1., 0.);
 vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKey)));
+${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKeyAt.xyz)));
 diffuseColor.rgb = kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit));` : ''}
 ${stack ? `vec3 kyotoLay = kyotoStack(kyotoGroove);
 float kyotoSeen = smoothstep(.9, 1.9, uStack.x / max(uPx, .05));
@@ -393,6 +398,12 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   // The box: lid top (ground relief, water, sand, steps, border), then everything from the lid's edge down to the tray and packets.
   const box = buildBox(), boxGroup = new THREE.Group(); scene.add(boxGroup);
   yield 'box-geometry';
+  // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
+  const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
+    vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+  })));
+  paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   const groundMaterial = physical(GROUND_LID);
   groundMaterial.customProgramCacheKey = () => 'kyoto-ground';
   groundMaterial.onBeforeCompile = shader => {
@@ -420,7 +431,7 @@ void main() {`)
   const [lidTop] = [...sliceBox(box.data, 0, box.lidTop).values()];
   boxGroup.add(mesh(buffers(lidTop.position, lidTop.normal, lidTop.uv, lidTop.part), groundMaterial, groundDepth));
   let boxVertices = box.lidTop;
-  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.opaque)) {
+  for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
     const spec = BOX_MATERIALS[id];
     // The fixed red ties travel with their rolls. The hanging cords are drawn separately below.
@@ -473,7 +484,7 @@ void main() {`)
   // The cords take no patch of their own, only the room's tint: they mirror the same environment as everything else.
   tag(cordMaterial, BOX_MATERIALS[CORD_MAT], MATERIAL_KIND.cord);
   cordMaterial.customProgramCacheKey = () => 'kyoto-cord';
-  cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial));
+  cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial), shared.uKeyAt);
   let cordMesh = null, cordCount = 0;
   const setCords = strands => {
     const {position, normal, stride} = BOX_VERTEX;
@@ -946,6 +957,45 @@ void main() {`)
     prefetchTimer = setTimeout(pumpPrefetch, PREFETCH_DELAY_MS);
   }
 
+  let paper = null; // the sheet the hand's lamp has textures of (backdrop.js paper())
+  /** Takes up another sheet, or none. */
+  function setPaper(next) {
+    paper = next;
+    const u = paperShadow.material.uniforms;
+    for (const [slot, image] of [[u.uFibre, paper?.fibre], [u.uMark, paper?.mark]]) {
+      if (slot.value !== dummyRgba) slot.value.dispose();
+      slot.value = dummyRgba;
+      if (!image) continue;
+      slot.value = new THREE.Texture(image);
+      slot.value.wrapS = slot.value.wrapT = THREE.RepeatWrapping; slot.value.flipY = false; slot.value.needsUpdate = true;
+    }
+    if (paper) u.uSheetColor.value.set(paper.color);
+    for (const [i, box] of u.uRead.value.entries()) { const {left, top, right, bottom} = paper?.read[i] ?? {left: -1e4, top: -1e4, right: -1e4, bottom: -1e4}; box.set(left, top, right, bottom); }
+    u.uSheet.value.z = paper?.mark ? paper.mark.width / paper.markDpr : 1; u.uSheet.value.w = paper?.mark ? paper.mark.height / paper.markDpr : 1;
+  }
+  /** The hand's lamp over the page's paper (ground-shadow.js), `bright` of it. */
+  function lightPaper(f, projection, bright) {
+    if ((f.paper ?? null) !== paper) setPaper(f.paper ?? null);
+    const u = paperShadow.material.uniforms;
+    const [x, z] = groundPoint(projection, f.px, -f.py); // where the hand is on the lid's level; on down the same line of sight to the paper
+    u.uHand.value.set(x + VIEW[0] / VIEW[1] * PAPER_Y, ROOM.lamp.height, z + VIEW[2] / VIEW[1] * PAPER_Y, paper ? bright * ROOM.hand.bright : 0);
+    u.uSheet.value.x = canvas.clientWidth / Math.max(1, canvas.width); u.uSheet.value.y = canvas.height;
+  }
+
+  /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still), giving `burn` of its light. */
+  function setKey(night, now, burn = 1) {
+    if (!night) {
+      shared.uKeyAt.value.set(KEY[0], KEY[1], KEY[2], 0); shared.uKeyC.value.fromArray(ROOM.key.day);
+      key.color.set(ROOM.direct.key.day.color); key.intensity = ROOM.direct.key.day.intensity;
+    } else {
+      const {at, color, lid, pieces, waver} = ROOM.candle, [dx, dy, dz] = candleWaver(now);
+      shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
+      key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces * burn;
+    }
+    const {x, y, z} = shared.uKeyAt.value;
+    key.position.set(x, y, z).setLength(KEY_DISTANCE);
+  }
+
   /**
    * @param {import('../renderer.js').Frame & {presence?:number}} f
    * @param {Float32Array} projection camera matrix for this frame (projection × the page's view)
@@ -957,7 +1007,7 @@ void main() {`)
     const want = f.presence ?? 0;
     if (f.still) { presence.x = want; presence.v = 0; } else stepSpring(presence, want, want > presence.x ? 8 : 2.2, dt);
     const [lx, lz] = groundPoint(projection, f.px, -f.py).map(value => Math.max(-430, Math.min(430, value)));
-    const lampH = ROOM.lamp.height, lampAt = [lx - VIEW[0] / VIEW[1] * lampH, lampH, lz - VIEW[2] / VIEW[1] * lampH];
+    const lampH = ROOM.lamp.height, hang = front => [lx + VIEW[0] / VIEW[1] * lampH * front, lampH, lz + VIEW[2] / VIEW[1] * lampH * front], lampAt = hang(-1);
     const now = fixedClock ?? f.time;
     const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
@@ -999,12 +1049,19 @@ void main() {`)
     // An aged box sits in a slightly quieter day. (The ground is dark by its own structure now, so the pieces no longer need the light held down to sit above it.)
     const age = shared.uAge.value, dayDim = night ? 1 : 1 - .14 * age;
     const time = roomTime(night);
-    ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim;
-    key.color.set(ROOM.direct.key[time].color); key.intensity = ROOM.direct.key[time].intensity * dayDim;
-    scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim;
+    const lampLit = night ? f.burn ?? 1 : 1; // the hand's lamp is lit from the candle
+    const roomLit = shared.uRoomLit.value = ROOM.candle.moon + (1 - ROOM.candle.moon) * lampLit;
+    ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
+    setKey(night, quiet || fixedClock !== null ? null : now, f.burn); key.intensity *= dayDim;
+    scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
     shared.uRoomTint.value.fromArray(roomTint(night));
-    placeBakedLight(dayDim * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
-    lamp.position.set(lampAt[0], lampAt[1], lampAt[2]); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x);
+    placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
+    lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
+
+    lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0);
+    paperShadow.material.uniforms.uShadeSky.value = ROOM.shadow[time].sky;
+    paperShadow.material.uniforms.uShadeKey.value = (1 - ROOM.shadow[time].sky) * (night ? f.burn ?? 1 : 1);
+    paperShadow.material.uniforms.uShadeSoft.value = night ? ROOM.candle.flame : ROOM.shadow.day.soft;
 
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);
     shared.uTime.value = (now / 1000) % 3600;
@@ -1012,7 +1069,7 @@ void main() {`)
     // A frame may carry the lid's age in years (the demonstration runs it from new to the Hatsune set's age); without one, the age it was made with.
     shared.uAge.value = f.years == null ? ageValue : ageFromYears(f.years);
     setAge(shared.uAge.value);
-    shared.uPresence.value = presence.x;
+    shared.uPresence.value = presence.x * lampLit;
     shared.uPx.value = unitsPerPx;
     for (let i = 0; i < trails.length; i++) {
       const p = f.trails?.[i];
@@ -1036,13 +1093,37 @@ void main() {`)
     return true;
   }
 
+  // Dev only, for scripts/plate-fallback-shots.mjs: the box without its shadow, drawn at once (a paused page draws no more frames; true when
+  // the paper beside the box came out empty), and the shadow alone for a box at rest: a picture of the camera-plane rectangle SHADOW_REF, its
+  // alpha what the shadow takes from the paper.
+  if (import.meta.env.DEV) {
+    window.__kyotoShadowless = () => {
+      paperShadow.visible = false; renderer.render(scene, camera);
+      const beside = new Uint8Array(4); // under the box's right wall, where the shadow lies by day and by night
+      gl.readPixels(Math.round(canvas.width * .9), Math.round(canvas.height * .2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, beside);
+      renderer.resetState();
+      return beside[3] === 0;
+    };
+    window.__kyotoShadow = scale => {
+      const w = Math.round(SHADOW_REF.w * scale), h = Math.round(SHADOW_REF.h * scale), rows = new Uint8Array(w * h * 4), pixels = new ImageData(w, h);
+      const eye = new THREE.OrthographicCamera(-SHADOW_REF.w / 2, SHADOW_REF.w / 2, SHADOW_REF.h / 2, -SHADOW_REF.h / 2, NEAR, FAR);
+      eye.position.copy(camera.position); eye.quaternion.copy(camera.quaternion);
+      const target = new THREE.WebGLRenderTarget(w, h), only = new THREE.Scene(); only.add(paperShadow); paperShadow.visible = true;
+      renderer.setRenderTarget(target); renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, w, h, rows); renderer.setRenderTarget(null);
+      scene.add(paperShadow); target.dispose();
+      for (let y = 0; y < h; y++) pixels.data.set(rows.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      const picture = doc.createElement('canvas'); picture.width = w; picture.height = h; picture.getContext('2d')?.putImageData(pixels, 0, 0);
+      return picture;
+    };
+  }
+
   if (groundProbe) window.__kyotoGround = texel => {
     const {halfW, halfH} = LID.picture, {run, top, foot} = BAKED_LIGHT.box;
     const above = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, NEAR, FAR);
     above.position.set(0, FAR / 2, 0); above.up.set(0, 0, -1); above.lookAt(0, 0, 0);
     // The lid by itself in plain daylight: no lamp, nothing standing on it, none of the light that is baked from this very picture.
     wardGroup.visible = false; shared.uContact.value = dummyRgba; shared.uTilt.value.identity();
-    shared.uLightGain.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel;
+    shared.uLightGain.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel; setKey(false, null);
     /** @param {number} w @param {number} h */
     const snap = (w, h) => {
       const target = new THREE.WebGLRenderTarget(w, h), rows = new Uint8Array(w * h * 4), picture = doc.createElement('canvas'), pixels = new ImageData(w, h);
@@ -1078,6 +1159,7 @@ void main() {`)
       freeShown();
       evict(new Set());
       if (cordMesh) cordMesh.geometry.dispose();
+      setPaper(null);
       for (const d of disposables.splice(0)) d.dispose?.();
       scene.environment = null;
       renderer.dispose();

@@ -1,11 +1,8 @@
 // Makes each ward's link preview picture, public/og/<slug>.jpg, from its still plate on the site's night colours.
 // Usage: node scripts/og-wards.mjs   (needs Chrome; no dev server). Rerun after the still plates change.
-import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {connectCdp, launchChrome, waitForChrome} from './lib/plate-env.mjs';
+import {connectCdp, launchTempChrome, waitForChrome} from './lib/plate-env.mjs';
 import {withEntryPages} from './lib/with-entry-pages.mjs';
 
 /** Its own port: the plate scripts use 9377-9379, and another line may be running them. */
@@ -20,13 +17,7 @@ const {wards, size, budget} = await withEntryPages(({WARD_KEY_LIST, wardSlug, OG
   ({wards: WARD_KEY_LIST.map(id => ({id, slug: wardSlug(id)})), size: OG_SIZE, budget: OG_MAX_BYTES}));
 
 mkdirSync(file('public/og'), {recursive: true});
-const profile = mkdtempSync(join(tmpdir(), 'og-wards-'));
-const chrome = launchChrome({port: DEBUG_PORT, profileDir: profile});
-process.on('exit', () => {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/T', '/PID', String(chrome.pid)], {stdio: 'ignore'});
-  else chrome.kill();
-  try { rmSync(profile, {recursive: true, force: true}); } catch {}
-});
+launchTempChrome({port: DEBUG_PORT});
 await waitForChrome(DEBUG_PORT);
 const {ws, send, evalJs} = await connectCdp(DEBUG_PORT, {throwOnException: true});
 const page = `<html data-theme="dark"><style>${readFileSync(file('src/theme.css'), 'utf8')}</style></html>`;

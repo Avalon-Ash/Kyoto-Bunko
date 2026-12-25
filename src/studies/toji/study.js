@@ -14,6 +14,7 @@ import {createSound} from './sound.js';
 import {currentSeason,setSeason} from './plate/season.js';
 import {seasonOfMonth} from '../../data/events/seasons';
 import {tokyoToday} from '../../lib/seasonal-query';
+import {candleCatch} from './plate/room.js';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
 // Cabinet timings, distances and feel coefficients: feel.js (one table, read by the expressions below).
@@ -190,6 +191,17 @@ function syncTrack(offset=0){
   if(next)cue('armed');
 }
 function syncNight(){root.classList.toggle('night',night);}
+// The candle is lit when the night begins: on arrival once the box is there to be seen, and whenever the page turns to night.
+/** When it was lit (performance.now()); Infinity: not yet, the box's picture is still to come; null: it has been burning. */
+let lit=night&&!still()?Infinity:null;
+const burnAt=time=>!night||still()||lit===null?1:lit===Infinity?0:candleCatch(time-lit);
+/** The light of this frame on what the renderer does not draw: the paper, and the still picture. The picture was taken by full candlelight. */
+function syncBurn(burn){
+  backdrop.setBurn(burn);
+  canvas.style.filter=burn<1&&canvas.dataset.renderer!=='three'?`brightness(${(.16+.84*burn**.4545).toFixed(3)})`:'';
+  if(burn===1&&lit!==Infinity)lit=null;
+}
+syncBurn(burnAt(0));
 function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h),readOverMist());}
 /**
  * Where the stage's words and controls stand at full view: the caption with the page's controls beside it as one box (its own width
@@ -384,7 +396,7 @@ function tick(time){
   // it runs on for over a second: a full WebGL draw and a forced layout every frame of the unroll). The roll stays in the box until
   // the volume that carries its picture is there, so the box draws on until then; this frame has just drawn it without the roll.
   // The lid itself comes to rest: it would be seen hanging where it was cut short.
-  if(bookProgress!==bookTarget||(rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
+  if(bookProgress!==bookTarget||lit!==null||(rollTaken||zoom!==zoomTarget||panX!==panTX||panY!==panTY||demoStart||trails.length||lift!==target||px!==tx||py!==ty||(options.embedded&&!still()&&bookState==='closed'))&&!coveredByVolume())schedule();
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
@@ -690,13 +702,13 @@ const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();}
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{projection=renderer.draw({time,moving,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,offset:dragOffset,kick,years});kick=0;};
+  render=(time,moving)=>{const burn=burnAt(time);projection=renderer.draw({time,moving,burn,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;syncBurn(burn);if(lit===Infinity&&(canvas.dataset.renderer==='three'||canvas.style.backgroundImage))lit=time;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();
   if(seasonStatus==='changing'||goal)void makeReady(); // asked of the renderer this one replaces
 }
-function failure(error){failed=true;render=null;updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
+function failure(error){failed=true;render=null;lit=null;syncBurn(1);updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
 // A lost context leaves the still picture; if the browser restores the context, three.js is tried again.
 listen(canvas,'webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(frame);frame=0;dispose?.();try{init({static:true});syncMotion();}catch(error){failure(error);}});
 listen(canvas,'webglcontextrestored',()=>{dispose?.();try{init();syncMotion();}catch(e){failure(e);}});
@@ -708,6 +720,7 @@ syncNight();syncLanguage();syncMotion();syncBackdrop();
 return {
   setPreferences(next){
     if(destroyed)return;
+    if(next.night!==night)lit=next.night?performance.now():null;
     night=next.night;paused=next.paused;backdrop.setNight(night);queueSnapshot();
     syncNight();syncMotion();schedule();
   },

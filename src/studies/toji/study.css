@@ -1,5 +1,5 @@
 /* Standalone study page only: the craft controls around the cabinet. The cabinet itself is bunko.css. */
-.bunko-study-page { margin:0; background:var(--entry-paper); }
+.bunko-study-page, .bunko-study-page .bunko { margin:0; background:var(--washi-sheet) var(--entry-paper); }
 .bunko main { max-width:1280px; margin:auto; padding:28px 48px 20px; }
 .bunko header, .bunko footer, .bunko .tools, .bunko .exhibit-top, .bunko .exhibit-bottom, .bunko .actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .bunko header { border-bottom:1px solid var(--line); padding-bottom:20px; }
@@ -18,7 +18,7 @@
 .bunko .comparison { display:flex; gap:4px; }
 .bunko .comparison button { font-size:13px; }
 .bunko .edition { font-size:11px; letter-spacing:.1em; color:var(--muted); }
-.bunko .exhibit-bottom { padding:16px 22px; background:var(--paper); }
+.bunko .exhibit-bottom { padding:16px 22px; background:var(--washi-sheet) var(--paper); }
 .bunko #status { font-size:12px; color:var(--muted); margin:0; line-height:1.8; }
 .bunko .actions { flex-shrink:0; }
 .bunko .actions button { font-size:12px; border-color:var(--line); }

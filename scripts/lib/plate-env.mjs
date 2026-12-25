@@ -1,5 +1,6 @@
 // Shared dev-server URLs, headless Chrome launch parameters, and CDP connection helpers for plate scripts.
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 // DEV_ORIGIN in the environment: a worktree's own dev server, so parallel lines do not share port 3000.
@@ -23,8 +24,7 @@ export const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/C
 // Three debugging ports so the three Chrome lifecycles never interfere with each other:
 // - SHARED_DEBUG_PORT (9377): shared persistent Chrome used by plate-shot.mjs,
 //   with its profile in node_modules/.cache/chrome-profile; kept running after each script exits.
-// - FALLBACK_DEBUG_PORT (9378): ephemeral Chrome spawned per run by plate-fallback-shots.mjs,
-//   with a temporary profile and killed on exit.
+// - FALLBACK_DEBUG_PORT (9378): ephemeral Chrome spawned per run by plate-fallback-shots.mjs (launchTempChrome).
 // - PERF_DEBUG_PORT (9379): ephemeral Chrome spawned per run by perf-home.mjs (a fresh profile is a cold shader cache).
 export const SHARED_DEBUG_PORT = 9377;
 export const FALLBACK_DEBUG_PORT = 9378;
@@ -104,6 +104,32 @@ export function launchChrome({port, profileDir, width = 1440, height = 900, deta
   const child = spawn(CHROME_PATH, args, detached ? {detached: true, stdio: 'ignore'} : {stdio: 'ignore'});
   if (detached) child.unref();
   return child;
+}
+
+/**
+ * launchChrome with a fresh profile that is gone when the script ends, however it ends: by itself, by a throw or by Ctrl+C. The profile is
+ * one folder a port in node_modules/.cache, never in the system's temp folder, and is emptied before use, so a script that was killed
+ * outright leaves at most that one folder and the next run clears it.
+ * @param {Omit<Parameters<typeof launchChrome>[0], 'profileDir' | 'detached'>} options
+ */
+export function launchTempChrome(options) {
+  const profileDir = fileURLToPath(new URL(`../../node_modules/.cache/chrome-${options.port}`, import.meta.url));
+  // Windows lets go of a dead Chrome's files a moment late, and rmSync's own retries do not cover that (EPERM).
+  const clear = () => {
+    for (let left = 50; ; left--) {
+      try { return rmSync(profileDir, {recursive: true, force: true}); } catch (error) { if (!left) throw error; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  };
+  clear();
+  const chrome = launchChrome({...options, profileDir});
+  process.on('exit', () => {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/T', '/PID', String(chrome.pid)], {stdio: 'ignore'}); // kill() leaves Chrome's own children
+    else chrome.kill();
+    try { clear(); } catch (error) { console.error(`left behind: ${profileDir} (${error})`); }
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(signal, () => process.exit(130));
+  return chrome;
 }
 
 /** Ensures the persistent shared headless Chrome (port 9377) is running. */

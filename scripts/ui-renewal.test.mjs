@@ -27,7 +27,7 @@ const inside = (poly, [x, y]) => {
 // the old box. chain-2 V4 refitted it to the three.js box, so the whole box is checked now, all but its ground shadow.)
 test('silhouette encloses the whole box and every relief piece of all eleven plates', () => {
   const box = buildBox(), vertices = [];
-  for (let i = 0; i < box.opaque; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
+  for (let i = 0; i < box.total; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
   for (const ward of Object.keys(PLATES)) {
     for (const {relief} of preparePlate(PLATES[ward]()).parts) {
       if (!relief) continue;
@@ -102,14 +102,12 @@ test('a stage filled edge to edge by the cabinet gets no mist', () => {
   assert.deepEqual(layoutBands(800, 300, [[-50, 0], [850, 0], [850, 300], [-50, 300]]), []);
 });
 
-test('mist stays behind the lacquer: capped strength, day gold, night silver and fainter', () => {
+test('mist stays behind the lacquer: capped strength, gold mud by day and by night, the night one fainter before the candle takes from it', () => {
   const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const {day, night} = BACKDROP_PALETTE;
-  assert.ok(day.alpha <= .65 && night.alpha <= .4);
+  assert.ok(day.alpha <= .65 && night.alpha <= .5);
   assert.ok(night.alpha < day.alpha, 'night mist is more transparent');
-  const [dr, , db] = rgb(day.fill), [nr, , nb] = rgb(night.fill);
-  assert.ok(dr - db > 60, 'day band is warm gold');
-  assert.ok(Math.abs(nr - nb) < 20, 'night band is neutral silver');
+  for (const {fill} of [day, night]) { const [r, , b] = rgb(fill); assert.ok(r - b > 60, 'warm gold'); }
 });
 
 test('motes: each season has its own, what falls comes from above and what rises from below, in bounded numbers', () => {

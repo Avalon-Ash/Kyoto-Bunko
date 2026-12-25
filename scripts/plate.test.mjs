@@ -229,18 +229,17 @@ test('dwelling on a part makes it answer once; the bird changes perch', () => {
 test('the box mesh is closed into the ranges the renderer draws', () => {
   const box = buildBox();
   assert.equal(box.data.length, box.total * BOX_VERTEX.stride);
-  assert.ok(0 < box.lidTop && box.lidTop < box.opaque && box.opaque < box.total);
+  assert.ok(0 < box.lidTop && box.lidTop < box.total);
   for (let i = 0; i < box.lidTop; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 0, 'the lid top comes first');
-  for (let i = box.opaque; i < box.total; i++) assert.equal(box.data[i * BOX_VERTEX.stride + BOX_VERTEX.mat], 25, 'the floor shadow comes last');
   assert.ok(box.data.every(Number.isFinite));
 });
 
 test('only the complete middle scroll follows the paper out of the box', () => {
-  const {data, opaque} = buildBox();
+  const {data, total} = buildBox();
   const {stride, part, mat, position} = BOX_VERTEX;
   const {rolls, rod, cordLift, radius} = SCROLLS;
   const materials = rolls.map(() => []);
-  for (let i = 0; i < opaque * stride; i += stride) {
+  for (let i = 0; i < total * stride; i += stride) {
     const x = data[i + position], z = data[i + position + 2];
     const roll = rolls.findIndex(c => Math.abs(z - c) <= radius + cordLift + 1e-5 && x >= rod[0] && x <= rod[1] &&
       Math.abs(data[i + position + 1] - SCROLLS.y) <= radius + cordLift + 1e-5);
@@ -390,11 +389,11 @@ test('three: every MAT has a material entry with sane physical parameters', () =
 
 test('three: the box splits into materials the renderer knows, losing no vertex', () => {
   const box = buildBox();
-  const lid = sliceBox(box.data, 0, box.lidTop), rest = sliceBox(box.data, box.lidTop, box.opaque);
+  const lid = sliceBox(box.data, 0, box.lidTop), rest = sliceBox(box.data, box.lidTop, box.total);
   assert.equal([...lid.keys()].join(), '0');
   for (const id of rest.keys()) assert.ok(BOX_MATERIALS[id], `box id ${id} has a material`);
   let n = 0; for (const s of [...lid.values(), ...rest.values()]) { n += s.position.length / 3; assert.equal(s.part.length, s.position.length / 3); }
-  assert.equal(n, box.opaque);
+  assert.equal(n, box.total);
 });
 
 test('three: life state packs into one float texture, row 0 = a, row 1 = b', () => {
@@ -595,7 +594,9 @@ test('material table: every fill is painted as its part material says (fine), in
 });
 
 // Behaviour (docs/plans/2026-11-18-material-table.md §8.17): mNashiji and mMetal read what mSetLightAt set for the pixel (its
-// light, and its chips and metal at one position), so every shader that calls them sets it first, and nothing sets the light alone.
+// light, and its chips and metal at one position), so every shader that calls them sets it first. What comes before even that is where the light
+// is (mSetKey, once a pixel); mSetLight alone may only turn the light again afterwards, for a surface without powder (a cut sheet's lip): each
+// mSetLightAt spells the whole search for chips out again, about a second of the lid's cold compile (2026-12-25).
 test('ground shaders: every shader that paints nashiji or metal sets the light and position first (mSetLightAt)', async () => {
   const pack = await import('../src/studies/toji/plate/three-pack.js');
   const shaders = Object.entries(pack).filter(([name, value]) => typeof value === 'string' && name.endsWith('_FRAG_GLSL')).map(([name, src]) => [name, src.includes('void main') ? src.slice(src.indexOf('void main')) : src]); // a shader that carries the library checks its main
@@ -604,7 +605,9 @@ test('ground shaders: every shader that paints nashiji or metal sets the light a
   for (const [name, src] of users) {
     const first = src.search(/\b(mNashiji|mMetal)\(/), set = src.indexOf('mSetLightAt(');
     assert.ok(set >= 0 && set < first, `${name} calls mSetLightAt before its first mNashiji or mMetal`);
+    const key = src.indexOf('mSetKey(');
+    assert.ok(key >= 0 && key < set && key === src.lastIndexOf('mSetKey('), `${name} says where the light is once, before mSetLightAt`);
   }
-  for (const [name, src] of shaders) assert.ok(!/\bmSetLight\(/.test(src), `${name} sets the light only through mSetLightAt`);
+  for (const [name, src] of shaders) { const alone = src.search(/\bmSetLight\(/); assert.ok(alone < 0 || alone > src.indexOf('mSetLightAt('), `${name} sets the light alone only after mSetLightAt`); }
   assert.ok(!/\b(mNashiji|mMetal)\((kp|sp|vKyotoUv),/.test(pack.MAKIE_GROUND_PARS_GLSL + shaders.map(([, s]) => s).join('')), 'no call passes a position of its own');
 });

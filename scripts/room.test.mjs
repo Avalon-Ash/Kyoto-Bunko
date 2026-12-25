@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {ROOM, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -47,7 +47,7 @@ test('room: ROOM_GLSL holds the table exactly, as floats', async () => {
 test('room: the lid and the environment map draw the same room', async () => {
   const {roomLightGlsl, ROOM_GLSL, MAKIE_GROUND_PARS_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
   const {ROOM_ENV_FRAG_GLSL} = await import('../src/studies/toji/plate/room-env.js');
-  const lid = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mKeyC', ambC: 'mAmbC'});
+  const lid = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mWinC', ambC: 'mAmbC'});
   const env = roomLightGlsl({r: 'r', rough: '0.', key: 'uKey', keyC: 'ROOM_KEY_DAY', ambC: 'ROOM_AMB_DAY'});
   for (const piece of Object.values(lid)) assert.ok(MAKIE_GROUND_PARS_GLSL.includes(piece), `the lid spells out ${piece.slice(0, 30)}…`);
   for (const piece of Object.values(env)) assert.ok(ROOM_ENV_FRAG_GLSL.includes(piece), `the environment spells out ${piece.slice(0, 30)}…`);
@@ -77,20 +77,43 @@ test('room: the environment keeps the day\'s colours by day and turns the window
 
 test('room: every material lit by three.js goes through the tint seam, with its own gain', async () => {
   const {patchRoomTint} = await import('../src/studies/toji/plate/room-env.js');
-  const shader = {uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\nvoid main(){\n#include <lights_fragment_maps>\n}'};
-  const tint = {value: [1, 1, 1]}, gain = {value: 1.4};
-  patchRoomTint(shader, tint, gain);
+  const shader = {uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\nvoid main(){\n#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n}'};
+  const tint = {value: [1, 1, 1]}, gain = {value: 1.4}, keyAt = {value: [0, 1, 0, 0]};
+  patchRoomTint(shader, tint, gain, keyAt);
+  assert.equal(shader.uniforms.uKeyFrom, keyAt, 'the key light comes from where the lid takes it from');
+  assert.match(shader.fragmentShader, /if \( uKeyFrom\.w > 0\. \) \{[^}]*directLight\.color \*= dot\( uKeyFrom\.xyz, uKeyFrom\.xyz \) \/ dot\( toKey, toKey \)/, 'and falls off from there by night');
   assert.equal(shader.uniforms.uRoomTint, tint); assert.equal(shader.uniforms.uRoomGain, gain);
   assert.match(shader.fragmentShader, /radiance \*= uRoomTint \* uRoomGain/);
   assert.match(shader.fragmentShader, /iblIrradiance \*= uRoomTint \* uRoomGain/);
   // The lamp is one lantern: on the pieces it falls off as it does on the lid, never as three's point (1 / d², which burnt gold white close up).
   assert.ok(shader.fragmentShader.includes(`1.0 / ( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`), 'the pieces take ROOM.lamp.spread');
   assert.match(read('three-pack.js'), /uPresence\/\(1\.\+d2\/ROOM_LAMP_SPREAD\)/, 'and so does the lid');
-  assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_fragment_maps>'}, tint, gain), /lights_pars_begin/);
+  assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_fragment_maps>'}, tint, gain, keyAt), /lights_pars_begin/);
+  assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\n#include <lights_fragment_maps>'}, tint, gain, keyAt), /lights_fragment_begin/);
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: 'void main(){}'}, tint, gain), /lights_fragment_maps/);
   const renderer = read('three-renderer.js');
   assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
+});
+
+// By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper and the paper itself.
+test('room: the candle is one place and one colour for all it lights, and burns without pulsing', () => {
+  const pack = read('three-pack.js'), renderer = read('three-renderer.js'), shadow = read('ground-shadow.js'), backdrop = readFileSync(new URL('../src/studies/toji/backdrop.js', import.meta.url), 'utf8');
+  for (const [name, src] of Object.entries({pack, renderer, shadow, backdrop})) for (const set of ['at', 'color']) assert.doesNotMatch(src, triple(ROOM.candle[set]), `${name}: candle ${set}`);
+  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); assert.match(backdrop, /ROOM\.candle/);
+  assert.deepEqual(candleWaver(null), [0, 0, 0], 'still when nothing may move');
+  // Its place moves; the strength at the middle of the lid stays within a twentieth of what it is at rest.
+  const {at, waver} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40).map((d, k) => at[k] + d * waver)) ** -2 / rest - 1);
+  assert.ok(Math.max(...swing.map(Math.abs)) <= .05, `swing ${Math.max(...swing.map(Math.abs))}`);
+  assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
+});
+
+test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {
+  const at = Array.from({length: 260}, (_, i) => candleCatch(i * 10));
+  assert.equal(at[0], 0); assert.equal(at.at(-1), 1); assert.equal(candleCatch(1e9), 1);
+  assert.ok(at.every(v => v >= 0 && v <= 1));
+  const flare = Math.max(...at.slice(0, 25));
+  assert.ok(flare > .2 && Math.min(...at.slice(25, 60)) < flare / 2, 'it nearly goes out once');
 });
 
 // The light that does not move (docs/adr/0046): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
