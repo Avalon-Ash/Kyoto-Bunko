@@ -2,7 +2,7 @@
    and dims; a polished lip that takes the light; chrysanthemums (kiku-tsunagi) ground in from a corner and let go before the words; nanako along
    the head's foot. The colours are theme.css's (--glass-*), the cuts scripts/cut-kiriko.py's. Every pane is listed here and nowhere else;
    where each one stands is its own sheet's (bunko-ui.css, studies/toji/bunko.css). */
-:root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.cabinet-actions>*) {
+:root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.loading:where([data-kind="plate"]),.cabinet-actions>*) {
   --pane:rgb(var(--glass-clay)/var(--glass-clay-a));
   isolation:isolate; border:0; border-radius:4px;
   background:linear-gradient(168deg,rgb(var(--glass-lip)/.13),transparent 30% 82%,rgb(var(--glass-lip)/.07)),var(--pane);
@@ -17,7 +17,7 @@
 :root .app-header { border-radius:0; box-shadow:0 12px 30px -14px var(--glass-cast); }
 
 /* On glass, and for the marks that stand on it from outside: the ink is the light one, by day too. */
-:root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.track,.cabinet-actions) {
+:root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.loading:where([data-kind="plate"]),.track,.cabinet-actions) {
   --entry-ink:var(--glass-ink); --ink:var(--glass-ink); --entry-muted:var(--glass-soft); --muted:var(--glass-soft);
   --hira-gold:var(--glass-gold); --gold:var(--glass-gold); --washi-gold:var(--glass-gold); --era-line:var(--glass-soft);
   --entry-line:rgb(var(--glass-lip)/.3); --entry-selected:rgb(var(--glass-lip)/.12);
@@ -34,7 +34,14 @@
   /* Between the title and the tabs, which stand in the middle, and between them and the tools. */
   --ground-in:linear-gradient(90deg,transparent max(330px,50% - 390px),#000 max(370px,50% - 300px),transparent calc(50% - 200px) calc(50% + 200px),#000 min(50% + 320px,100% - 330px),transparent calc(100% - 260px));
 }
-:root .app-header::after { content:""; position:absolute; z-index:-1; inset:auto 0 0; height:15px; pointer-events:none; background:url(./kiriko/rim.png) 0 0/56px 15px; }
+/* The nanako along the head's foot. It is hung from the tab that is on, reaching past both ends of the head (which clips it), because it is let go
+   under that tab: there the glass is bare, and the tab's gold mark lies on it (bunko-ui.css). */
+:root .app-header { overflow-x:clip; }
+:root .app-header .mode-tabs button[aria-pressed=true]::before {
+  content:""; position:absolute; z-index:-1; inset:auto -100vw 0; height:15px; pointer-events:none; background:url(./kiriko/rim.png) 0 0/56px 15px;
+  --let-go:linear-gradient(90deg,#000 calc(100vw - 12px),transparent calc(100vw + 10px) calc(100% - 100vw - 10px),#000 calc(100% - 100vw + 12px));
+  -webkit-mask:var(--let-go); mask:var(--let-go);
+}
 :root .stage-caption::before { --ground-in:radial-gradient(76px 56px at 0 0,#000 55%,transparent),radial-gradient(50px 64px at 100% 100%,#000 50%,transparent); }
 :root .open-box::before { --kiku:28px; background-position:0 50%; --ground-in:linear-gradient(90deg,#000 5px,transparent 18px calc(100% - 18px),#000 calc(100% - 5px)); }
 :root .era-panel::before { background-position:0 100%; --ground-in:radial-gradient(126px 54px at 0 100%,#000 50%,transparent),radial-gradient(112px 52px at 0 0,#000 50%,transparent); }
@@ -51,22 +58,22 @@
 /* Where the room cannot, or should not, be seen through it, the glass is the same clay, solid. The two blocks say the same: a query of
    support and one of the visitor's wishes cannot be written as one. */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.season-picker,.cabinet-actions>*) { --pane:rgb(var(--glass-clay)); }
+  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.season-picker,.loading:where([data-kind="plate"]),.cabinet-actions>*) { --pane:rgb(var(--glass-clay)); }
   :root :is(.open-box,.seal) { --pane:rgb(var(--glass-brick)); }
 }
 @media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
-  :root { --glass-shade:rgb(var(--glass-dark)); --glass-shade-deep:rgb(var(--glass-dark)); } /* the words that have only shade behind them */
-  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.season-picker,.cabinet-actions>*) { --pane:rgb(var(--glass-clay)); }
+  :root { --glass-shade:rgb(var(--glass-dark)); } /* the marks that have only shade behind them */
+  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.season-picker,.loading:where([data-kind="plate"]),.cabinet-actions>*) { --pane:rgb(var(--glass-clay)); }
   :root :is(.open-box,.seal) { --pane:rgb(var(--glass-brick)); }
-  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.cabinet-actions>*) { -webkit-backdrop-filter:none; backdrop-filter:none; }
+  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.loading:where([data-kind="plate"]),.cabinet-actions>*) { -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
 @media (prefers-contrast:more), (forced-colors:active) {
   :root :is(.app-header,.stage-caption,.open-box,.era-panel)::before { display:none; }
-  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.track,.cabinet-actions) { --glass-soft:var(--glass-ink); }
+  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.loading:where([data-kind="plate"]),.track,.cabinet-actions) { --glass-soft:var(--glass-ink); }
 }
 @media (forced-colors:active) {
-  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.cabinet-actions>*) { border:1px solid; background:Canvas; } /* shadows are not drawn here, so the lip is a line */
-  :root .app-header::after { display:none; }
+  :root :is(.app-header,.stage-caption,.cabinet-verse,.era-panel,.zoom-reset,.seal,.season-picker,.open-box,.loading:where([data-kind="plate"]),.cabinet-actions>*) { border:1px solid; background:Canvas; } /* shadows are not drawn here, so the lip is a line */
+  :root .app-header .mode-tabs button[aria-pressed=true]::before { display:none; }
   .ward-select { forced-color-adjust:none; } /* its words stay unseen: the caption under it says them. So its ring has to be given the system's colour */
   .ward-select:focus-visible { outline-color:Highlight; }
   .season-picker input:not(:checked)+span { border-color:Canvas; }
