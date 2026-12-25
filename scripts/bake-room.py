@@ -17,7 +17,7 @@ light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewri
 the candle burning; moon is the same without flame or its light (the page cross-fades the two), so it takes night's exposure and garden,
 and asking for night bakes both.
 """
-import argparse, hashlib, importlib.util, json, math, os, subprocess, sys, time
+import argparse, hashlib, importlib.util, json, math, os, subprocess, sys, time, zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -52,6 +52,8 @@ GARDEN_Y = DESK_Y - float(gmm(640))      # the garden's ground
 LEAF = (SHOIN['window']['open'][1] - SHOIN['window']['open'][0]) / 2 * MM  # mm: two leaves are slid away
 LEAF_SHY, LEAF_THICK = 2., .92           # mm the front track stands back from the sill's edge; a leaf's thickness in its track
 LEAF_DEEP = (SHOIN['window']['deep'] * MM - LEAF_SHY) / (1 + LEAF_THICK)  # mm a track: both fit on the sill, so no light slips under a leaf
+LEAF_LAP = 14.                           # mm of a leaf that shows past the one it stands behind
+EDGE, POST_EDGE = 2.4, .1                # mm planed off the long edges of the shoji's frame; the post's, a share of its width
 STILE, RAIL, KUMIKO, KUMIKO_ACROSS, KUMIKO_UP = 24., 36., 6., 4, 150.  # across: cells a leaf; up: a cell's height
 HEAD, HEAD_HIGH, POST = 1000., 40., 105.  # the head beam's underside over the desk, its height; the post beside the opening
 
@@ -121,6 +123,7 @@ def check_camera(layout):
 rgb = lambda c: {'type': 'rgb', 'value': [float(v) for v in c]}
 two = lambda b: {'type': 'twosided', 'b': b}
 picture = lambda a, wrap='clamp': {'type': 'bitmap', 'bitmap': mi.Bitmap(np.clip(a, 0, .98).astype(np.float32)), 'raw': True, 'wrap_mode': wrap}
+field = lambda a, wrap='clamp': {'type': 'bitmap', 'bitmap': mi.Bitmap(a[..., None].astype(np.float32)), 'raw': True, 'wrap_mode': wrap}  # one channel of numbers, not a colour
 principled = lambda color, **k: two({'type': 'principled', 'base_color': rgb(color), **k})
 diffuse = lambda color: two({'type': 'diffuse', 'reflectance': rgb(color)})
 thin = lambda color, through: {'type': 'principledthin', 'base_color': rgb(color), 'roughness': .9, 'diff_trans': through, 'spec_trans': 0., 'eta': 1.3}
@@ -139,14 +142,32 @@ def add(parts, name, V, F, look, uv=None, smooth=False):
     parts[name] = {'type': 'ply', 'filename': str(path), 'face_normals': not smooth, 'b': look}
 
 
-def boxes(parts, name, items, look):
-    """items: (x0, y0, z0, x1, y1, z1)."""
-    V, F = [], []
-    for x0, y0, z0, x1, y1, z1 in items:
-        n = len(V)
-        V += [[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
-        F += [[n + a for a in f] for f in ((0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3))]
-    add(parts, name, V, F, look)
+def timber(parts, name, items, look, edge):
+    """Sticks of wood, items: (x0, y0, z0, x1, y1, z1), each longer along x or y than along z. The grain runs along the longest side, and
+    each is cut from a place of its own in TIMBER. edge: plate units planed off the two long edges toward the room (面取り)."""
+    R = np.random.default_rng(zlib.crc32(name.encode()))
+    V, F, UV = [], [], []
+    for item in items:
+        lo, hi = np.array(item[:3], float), np.array(item[3:], float)
+        along = int(np.argmax(hi - lo)); across = 1 - along
+        a0, a1, z0, z1 = lo[across], hi[across], lo[2], hi[2]
+        section = np.array([(a0, z0), (a0, z1 - edge), (a0 + edge, z1), (a1 - edge, z1), (a1, z1 - edge), (a1, z0)])
+        cut = R.uniform(0, TIMBER) / MM
+
+        def corner(end, k):
+            p = np.zeros(3); p[along], p[across], p[2] = end, *section[k % 6]
+            return p
+
+        round_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(section, -1, 0) - section, axis=1))])
+        faces = [([corner(e, k + d) for e, d in ((lo[along], 0), (hi[along], 0), (hi[along], 1), (lo[along], 1))],
+                  [(e, round_[k + d]) for e, d in ((0, 0), (hi[along] - lo[along], 0), (hi[along] - lo[along], 1), (0, 1))]) for k in range(6)]
+        faces += [([corner(e, k) for k in range(6)], section - section[0]) for e in (lo[along], hi[along])]
+        for P, at in faces:
+            P, tri = np.array(P), np.array([[0, k, k + 1] for k in range(1, len(P) - 1)])
+            if np.cross(P[1] - P[0], P[2] - P[0]) @ (P.mean(0) - (lo + hi) / 2) < 0:
+                tri = tri[:, ::-1]
+            F += list(tri + len(V)); V += list(P); UV += list((np.array(at) + cut) * MM / TIMBER)
+    add(parts, name, V, F, look, np.array(UV))
 
 
 def noise(x, z, seed, octaves=4):
@@ -256,19 +277,64 @@ def snow_on(parts, name, V, F, thick, look, up=.35, over=0.):
 
 
 # ---- indoors: the desk, the sheet, the window, the candlestick
-def wood_map(w, h, wide, long, seed):
-    """SHOIN.desk with a fine straight grain along x, lines 3 to 8 mm apart; wide, long: the board's size in mm (x, z)."""
-    x, z = np.meshgrid(np.arange(w) / w * wide, np.arange(h) / h * long)
-    z = z + 6 * (noise(x / 500, z / 400, seed, 3) - .5)
-    k = 1 + .5 * (noise(z / 5.5, x / 2500, seed + 1, 2) - .5) + .2 * (noise(z / 60, x / 900, seed + 2, 3) - .5)
-    return k[..., None] / k.mean() * SHOIN['desk']
+TIMBER = np.array((2400., 600.))          # mm: the piece the sticks of the window are cut from, along and across its grain
+
+
+def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clamp'):
+    """A sawn face of a log, u along the grain. size: mm along and across. pith: (mm across the face, mm under it) where the log's heart
+    runs; it tapers and wanders, so the year rings (`ring` mm apart) come out as lines far from it and as nested arches over it. Each ring
+    is pale, soft early wood darkening to a hard line of late wood, which takes the better polish (rough: early, late) and stands `relief`
+    mm proud. depth: how much darker the late wood is (its absorbance). The mean colour is `color`."""
+    R = np.random.default_rng(seed)
+    x, z = np.meshgrid((np.arange(texels[0]) + .5) / texels[0] * size[0], (np.arange(texels[1]) + .5) / texels[1] * size[1])
+    heart = pith[0] + 40 * (noise(x / 600, 0 * x, seed, 2) - .5)
+    under = pith[1] + TAPER * (x - size[0] / 2) + 60 * (noise(x / 420, 0 * x + 9, seed + 1, 2) - .5)
+    r = np.hypot(z - heart, under) + .8 * ring * (noise(x / 150, z / 45, seed + 2, 3) - .5) + .2 * ring * (noise(x / 14, z / 3, seed + 4, 2) - .5)
+    years = int(2 * r.max() / ring) + 40
+    lean = np.convolve(R.normal(size=years + 11), np.full(12, 12 ** -.5), 'valid')  # runs of good years and of lean ones
+    ends = np.cumsum(np.exp(.35 * lean + .25 * R.normal(size=years)))
+    count = np.interp(r / ring, ends, np.arange(years))
+    year, k = count.astype(int), count % 1
+    late = BL.smooth(.25, .95, k) ** 1.5 * (1 - BL.smooth(.95, 1., k)) * R.uniform(.45, 1., years)[year]
+    run = max(int(35 / size[0] * texels[0]), 1)  # fibres and pores: 35 mm streaks
+    streak = np.cumsum(R.normal(size=(texels[1], texels[0] + run)), 1)
+    streak = (streak[:, run:] - streak[:, :-run]) / math.sqrt(run)
+    broad = noise(z / 55, x / 1300, seed + 3, 3) - .5  # heartwood and sapwood, the board's slow changes
+    tone_ = np.exp(-depth * late - .12 * streak + .9 * broad)[..., None] ** np.array((.9, 1.05, 1.2))  # the dark lines are also the redder
+    grain = {'type': 'principled', 'base_color': picture(tone_ / tone_.mean((0, 1)) * color, wrap), 'specular': .4,
+             'roughness': field(rough[0] + (rough[1] - rough[0]) * late + .02 * streak, wrap)}
+    return two({'type': 'bumpmap', 'arbitrary': field(relief * (late + .12 * streak), wrap), 'scale': 1 / MM, 'bsdf': grain})  # the height in plate units
+
+
+TAPER = .05                               # mm the log's surface falls away from its heart line a mm along
 
 
 def desk(parts):
     x, z = np.meshgrid([-DESK_HALF, DESK_HALF], [WINDOW_Z, DESK_HALF], indexing='ij')
-    board = wood_map(1400, 4096, 2 * DESK_HALF * MM, (DESK_HALF - WINDOW_Z) * MM, 5)
-    look = two({'type': 'principled', 'base_color': picture(board), 'roughness': .3, 'specular': .4, 'clearcoat': .4, 'clearcoat_gloss': .9})
+    size = (2 * DESK_HALF * MM, (DESK_HALF - WINDOW_Z) * MM)
+    look = sawn(SHOIN['desk'], size, (2048, 4096), 5, pith=(DESK_HEART, 110.), ring=9., depth=1.2, rough=(.4, .26), relief=.06)
     add(parts, 'desk', np.stack([x, np.full_like(x, DESK_Y), z], -1).reshape(-1, 3), [[0, 1, 3], [0, 3, 2]], look, np.array([[0, 0], [0, 1], [1, 0], [1, 1]], float))
+
+
+DESK_HEART = 800.                         # mm from the window: the arches of the grain run in front of the sheet
+
+
+def washi():
+    """Shoji paper, WASHI mm square: clouded by how the pulp settled, with long kozo fibres in it. The mean colour is the plain paper's."""
+    n, R = 2048, np.random.default_rng(17)
+    u, v = np.meshgrid(np.arange(n) / n, np.arange(n) / n)
+    cloud = .16 * (noise(u * 64, v * 64, 18, 3) - .5) + .08 * (noise(u * 16, v * 16, 19, 3) - .5)
+    im = Image.new('L', (n, n)); draw = ImageDraw.Draw(im)
+    for _ in range(5200):
+        p, a, bend, line = R.uniform(0, n, 2), R.uniform(0, 6.283), R.normal(0, .12), []
+        for _ in range(int(R.uniform(6, 16))):
+            line.append(tuple(p)); p = p + 5 * np.array((np.cos(a), np.sin(a))); a += bend + R.normal(0, .12)
+        draw.line(line, fill=int(R.uniform(60, 255)), width=1)
+    k = 1 + cloud - .16 * np.asarray(im, float) / 255  # a fibre stops a little of the light
+    return {**thin((1, 1, 1), .9), 'base_color': picture((k / k.mean())[..., None] * (.86, .83, .76), 'mirror')}
+
+
+WASHI = 560.                              # mm: the piece of paper the picture covers, mirrored past its ends
 
 
 def sheet_of_paper(parts, time_of):
@@ -290,34 +356,36 @@ def sheet_of_paper(parts, time_of):
 def window(parts):
     """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
     SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
-    wood = principled((.13, .075, .04), roughness=.45, specular=.35)
-    washi = thin((.86, .83, .76), .9)
+    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.013, wrap='mirror')
+    paper = washi()
     left, right = SHOIN['window']['open']
     half = DESK_HALF
-    boxes(parts, 'sill', [(-half, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], half, SILL_Y, WINDOW_Z)], wood)
-    leaf, stile, rail, bar, up, deep, post = (float(mm(v)) for v in (LEAF, STILE, RAIL, KUMIKO, KUMIKO_UP, LEAF_DEEP, POST))
+    leaf, stile, rail, bar, up, deep, post, shy, lap, edge = (float(mm(v)) for v in (LEAF, STILE, RAIL, KUMIKO, KUMIKO_UP, LEAF_DEEP, POST, LEAF_SHY, LEAF_LAP, EDGE))
+    timber(parts, 'sill', [(x0, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], x1, SILL_Y, WINDOW_Z) for x0, x1 in ((-half, right), (right + post, half))], stick, shy)  # planed no farther than the leaves stand back
     head, head_high = DESK_Y + float(mm(HEAD)), float(mm(HEAD_HIGH))
 
     def quad(name, x0, x1, y0, y1, z, look):
-        add(parts, name, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[0, 1, 2], [0, 2, 3]], look)
+        V = np.array([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]])
+        add(parts, name, V, [[0, 1, 2], [0, 2, 3]], look, (V[:, :2] + 7 * z) * MM / WASHI)  # 7 z: two leaves, two pieces of paper
 
     def shoji(name, x0, track):
-        x1, front = x0 + leaf, WINDOW_Z - float(mm(LEAF_SHY)) - track * deep
-        back, foot = front - deep * LEAF_THICK, SILL_Y + rail
-        frame = [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
-                 (x0, SILL_Y, back, x1, foot, front), (x0, head - stile, back, x1, head, front)]
-        inner = ((front + back) / 2, (front + back) / 2 + bar)
-        frame += [(x - bar / 2, foot, inner[0], x + bar / 2, head, inner[1]) for x in x0 + stile + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
-        frame += [(x0, y, inner[0], x1, y + bar, inner[1]) for y in np.arange(foot + up, head - stile, up)]
-        boxes(parts, name + '-frame', frame, wood)
-        quad(name + '-paper', x0, x1, foot, head, inner[0], washi)
+        x1, front = x0 + leaf, WINDOW_Z - shy - track * deep
+        back, foot, top = front - deep * LEAF_THICK, SILL_Y + rail, head - stile
+        inside, face = (x0 + stile, x1 - stile), front - edge  # the rails stand between the stiles, back by what is planed off those
+        timber(parts, name + '-frame', [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
+                                        (inside[0], SILL_Y, back, inside[1], foot, face), (inside[0], top, back, inside[1], head, face)], stick, edge)
+        middle_ = (front + back) / 2
+        bars = [(x - bar / 2, foot, middle_, x + bar / 2, top, middle_ + bar) for x in inside[0] + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
+        bars += [(inside[0], y, middle_, inside[1], y + bar, middle_ + bar - edge / 4) for y in np.arange(foot + up, top, up)]  # a hair behind the uprights they cross
+        timber(parts, name + '-kumiko', bars, stick, edge / 3)
+        quad(name + '-paper', x0, x1, foot, head, middle_ - edge / 8, paper)  # pasted on their backs
 
     for i in range(2):
         x0 = left - (2 - i) * leaf
-        shoji(f'shoji-closed{i}', x0, i % 2)
-        shoji(f'shoji-slid{i}', x0 - float(mm(14)), 1 - i % 2)  # its edge shows behind the one it hides behind
-    boxes(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], wood)
-    boxes(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], wood)
+        shoji(f'shoji-closed{i}', x0 if i else x0 - lap, i % 2)  # the far one leaves its track to the slid leaf that meets it there
+        shoji(f'shoji-slid{i}', x0 - lap, 1 - i % 2)  # the edge of the one behind shows past the one before it
+    timber(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], stick, POST_EDGE * post)
+    timber(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], stick, edge)
     quad('wall', -half, half, head + head_high, head + float(mm(900)), WINDOW_Z - float(mm(20)), diffuse((.34, .27, .17)))
 
 
@@ -407,6 +475,7 @@ CREASE = 25.    # degrees: an edge sharper than this stays sharp
 # clipped round shrubs: x, z, width, height
 SHRUBS = [(2350, -2900, 1250, 520), (4500, -3100, 1400, 580)]  # two low ones, at the picture's edge
 FENCE_Z = -3890
+RAIL_THICK, CAP_THICK = 20, 40  # radius of the fence's rails (押縁) and of its cap (玉縁)
 FENCE_HIGH = 1360           # the canes; the cap and what lies on it sit on their tops
 WOOD_BEHIND = 1500          # how far beyond the fence the wood begins
 GARDEN_ENDS = (-14000, 16000)  # ground and fence along the window: past what the widest stage shows
@@ -549,7 +618,10 @@ def lantern(parts, snow=None):
 
 def fence(parts, snow=None):
     """Kenninji-gaki: split canes, each its own shade and height; four rails; snow along the top, deep and thin."""
-    bamboos = [principled(c, roughness=.5, specular=.3) for c in ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))]
+    shades = ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))
+    bamboos = [principled(c, roughness=.5, specular=.3) for c in shades]
+    # Of the same old bamboo, its darker shades, and weathered dull: lying, they turn their backs to the sun and moon, and a gloss there outshines the canes.
+    rail, cap = diffuse(shades[2]), diffuse(shades[4])
     R = np.random.default_rng(7)
     t = np.linspace(.08, np.pi - .08, 6)
     canes = [([], []) for _ in bamboos]
@@ -564,16 +636,17 @@ def fence(parts, snow=None):
 
     def pole(name, height, radius, out, look):
         xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 3), np.linspace(-.3, np.pi + .3, 9), indexing='ij')
-        P = place(xs, height + radius * np.cos(q - np.pi / 2), FENCE_Z + out + radius * np.sin(q))
+        P = place(xs, height + radius * np.cos(q), FENCE_Z + out + radius * np.sin(q))
         surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
     for i, h in enumerate((150, 450, 840, 1230)):  # intervals from the ground 150, 300, 390, 390, then 150 to the top
-        pole(f'rail{i}', h, 36, 22, bamboos[2])
-    pole('tamabuchi', FENCE_HIGH + 55, 60, 20, bamboos[4])
+        pole(f'rail{i}', h, RAIL_THICK, 22, rail)
+    cap_at = FENCE_HIGH + 25  # low enough to hide the uneven tops of the canes
+    pole('tamabuchi', cap_at, CAP_THICK, 20, cap)
     if snow:
         xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1800), np.linspace(0, np.pi, 10), indexing='ij')
         lie = 15 + 190 * np.clip(noise(xs / 420, q * .3 + 2, 31) - .2, 0, 1)
-        P = place(xs, FENCE_HIGH + 95 + lie * np.sin(q), FENCE_Z + 20 + 78 * np.cos(q))
+        P = place(xs, cap_at + .67 * CAP_THICK + lie * np.sin(q), FENCE_Z + 20 + 1.3 * CAP_THICK * np.cos(q))  # sits on the cap and hangs over its sides
         surface(parts, 'fence-snow', P[..., 0], P[..., 2], P[..., 1], snow)
 
 
@@ -583,13 +656,14 @@ def build_garden(parts, season):
     snow, leaf = spec['snow'], spec['leaf']
     feet = [(r[1], r[2], *rock(parts, i, *r, snow)) for i, r in enumerate(ROCKS)]
     foot, fire = lantern(parts, snow)
-    ground(parts, feet + [foot], spec['ground'], spec.get('ground_tile'))
+    feet += [foot, CHOZUBACHI_FOOT]
+    ground(parts, feet, spec['ground'], spec.get('ground_tile'))
     fence(parts, snow)
     for i, (sx, sz, wide, high) in enumerate(SHRUBS):
         shrub(parts, f'bush{i}', sx, sz, wide, high, 100 + i, leaf, snow)
     wood_behind(parts, spec['wood'])
     if 'dress' in spec:  # what only this season has
-        spec['dress'](parts, feet + [foot])
+        spec['dress'](parts, feet)
     return fire
 
 
@@ -611,6 +685,7 @@ SEASONS = {
 # ---- what stays in the garden all year besides the stones, lantern, fence and bushes: the chozubachi and the maple
 CHOZUBACHI = (760, -2500, 25.)   # x, z, turn: right of the low stone and a step behind it, where one could kneel to it from the window side
 CHOZUBACHI_SIZE = 1.3            # of the model: smaller, and the water does not read through the window
+CHOZUBACHI_FOOT = (*CHOZUBACHI[:2], 490 * CHOZUBACHI_SIZE, 430 * CHOZUBACHI_SIZE)  # its footprint: x, z, width, depth
 
 
 def still_water(tint, alpha=.2):
@@ -620,11 +695,11 @@ def still_water(tint, alpha=.2):
 
 
 def chozubachi(parts, water=(.95, .86, .76), snow=None):
-    """scripts/room/chozubachi.obj: the stone and the water in it (the tint takes the blue out of the sky it mirrors). Returns its
-    footprint and the meshes' triangles."""
+    """scripts/room/chozubachi.obj: the stone and the water in it (the tint takes the blue out of the sky it mirrors). Returns the
+    triangles of each."""
     x, z, turn = CHOZUBACHI
     looks = {'hachi': speckled((.045, .043, .036), 77, 1.3, roughness=.75, specular=.25), 'mizu': still_water(water)}
-    tops = []
+    tops = {}
     for name, (V, F) in load_obj(MODEL['chozubachi']).items():
         P = stand(V * CHOZUBACHI_SIZE, (0, -25, 0), 1., turn)
         W = gmm(P) + place(x, 0, z)
@@ -632,10 +707,10 @@ def chozubachi(parts, water=(.95, .86, .76), snow=None):
         q = edge_split(P, F, CREASE)[0]
         uv = np.stack([(q[:, 0] + .7 * q[:, 2]) / 1200, (q[:, 1] + .45 * q[:, 2]) / 1200], -1)
         add(parts, f'choz-{name}', Q, G, looks[name], uv, True)
-        tops.append((W, F))
+        tops[name] = (W, F)
         if snow and name == 'hachi':  # on the rim only: the bowl is the water's
             snow_on(parts, 'choz-snow', W, F, float(gmm(55)), snow, up=.45, over=.9)
-    return (x, z, 490 * CHOZUBACHI_SIZE, 430 * CHOZUBACHI_SIZE), tops
+    return tops
 
 
 def leaf_shapes(seed, lobes=(5, 7, 7), kinds=8):
@@ -762,7 +837,7 @@ LEAF_LONG = 75.  # mm stalk to tip: the blade is 35 to 60, but at the garden's s
 def maple(parts, looks=(), density=1., size=1., snow=None, hang=1.):
     """The tree, the same every season: its wood, and on it leaves of `looks` (which a leaf takes goes by where it is, so colours run in
     patches) or, on bare boughs, a line of `snow`."""
-    R = np.random.default_rng(91)
+    R, R_leaf = np.random.default_rng(91), np.random.default_rng(92)  # the wood's own, or a season's leaves would bend its boughs
     bark = diffuse((.075, .06, .047))
 
     def wood(name, points, radii, sides):
@@ -798,17 +873,17 @@ def maple(parts, looks=(), density=1., size=1., snow=None, hang=1.):
         if not len(looks):
             continue
         count = int(density * radius ** 2 / 520)
-        T = np.array(tips)[R.integers(0, len(tips), count)]
-        along = R.uniform(.8, 3.15, count)
+        T = np.array(tips)[R_leaf.integers(0, len(tips), count)]
+        along = R_leaf.uniform(.8, 3.15, count)
         k0 = np.clip(along.astype(int), 0, 2)
         on = T[np.arange(count), k0] + (T[np.arange(count), k0 + 1] - T[np.arange(count), k0]) * (along - k0)[:, None]
-        at = on + R.normal(0, 1, (count, 3)) * (radius * .12, radius * .05, radius * .12)
-        normal = np.stack([R.normal(0, .45, count), np.ones(count), R.normal(.12, .45, count)], -1)
+        at = on + R_leaf.normal(0, 1, (count, 3)) * (radius * .12, radius * .05, radius * .12)
+        normal = np.stack([R_leaf.normal(0, .45, count), np.ones(count), R_leaf.normal(.12, .45, count)], -1)
         out = at - middle
         normal[:, [0, 2]] += hang * .45 * out[:, [0, 2]] / radius  # a spray's leaves tip down toward its rim
-        patch = noise(at[:, 0] / 620 + 3, (at[:, 2] + at[:, 1]) / 520 + 9, 57, 3) + R.normal(0, .07, count)
+        patch = noise(at[:, 0] / 620 + 3, (at[:, 2] + at[:, 1]) / 520 + 9, 57, 3) + R_leaf.normal(0, .07, count)
         color = np.clip(((patch - .26) / .48 * len(looks)).astype(int), 0, len(looks) - 1)
-        leaves.put(R, color, place(at[:, 0], at[:, 1], at[:, 2]), normal, gmm(LEAF_LONG * size * R.uniform(.7, 1.2, count)))
+        leaves.put(R_leaf, color, place(at[:, 0], at[:, 1], at[:, 2]), normal, gmm(LEAF_LONG * size * R_leaf.uniform(.7, 1.2, count)))
     leaves.add(parts, 'momiji', looks)
 
 
@@ -840,6 +915,9 @@ def things_of_the_garden(basin):
     return things
 
 
+STREWN_EACH = float(gmm(96)) ** 2  # on a thing that stands, a leaf for each 96 mm square
+
+
 def strew(parts, name, R, shapes, looks, size, spots, feet, basin, many=1.):
     """Leaves or petals lying: on the ground at spots (x, z), and a few on each thing that stands, following its surface; some afloat."""
     xz = np.concatenate(spots)
@@ -850,17 +928,17 @@ def strew(parts, name, R, shapes, looks, size, spots, feet, basin, many=1.):
     patch = noise(xz[:, 0] / 500, xz[:, 1] / 400, 63, 3) + R.normal(0, .12, n)
     color = np.clip(((patch - .28) / .44 * len(looks)).astype(int), 0, len(looks) - 1)
     leaves.put(R, color, place(xz[:, 0], y, xz[:, 1]), normal, gmm(size * R.uniform(.65, 1.1, n)))
-    stone, water = basin
+    stone, water = basin['hachi'], basin['mizu']
     for V, F in things_of_the_garden(stone) + [water]:
         lo, hi = V.min(0), V.max(0)
-        m = int(np.clip(many * (hi[0] - lo[0]) * (hi[2] - lo[2]) / 160, 3, 14 * many))
+        m = int(np.clip(many * (hi[0] - lo[0]) * (hi[2] - lo[2]) / STREWN_EACH, 3, 14 * many))
         if V is water[0]:
             m = int(3 * many)  # afloat
         x, z = R.uniform(lo[0], hi[0], m), R.uniform(lo[2], hi[2], m)
         y, normal, on = upon([(V, F)])(x, z)
-        on &= (y > lo[1] + .5 * (hi[1] - lo[1])) & (normal[:, 1] > .7)
+        on &= (y >= (lo[1] + hi[1]) / 2 - float(gmm(1))) & (normal[:, 1] > .7)  # the upper half; all of what is flat
         if on.any():
-            P = np.stack([x, y + .5, z], -1)[on]
+            P = np.stack([x, y + float(gmm(1 if V is water[0] else 4)), z], -1)[on]
             leaves.put(R, R.integers(0, len(looks), len(P)), P, normal[on], gmm(size * R.uniform(.6, .95, len(P))))
     leaves.add(parts, name, looks)
 
@@ -910,7 +988,7 @@ def moss_picture(dark, bright, brown, seed=3):
 
 def moss(dark, bright, brown):
     return two({'type': 'principled', 'base_color': picture(moss_picture(dark, bright, brown), 'mirror'),  # mirrored: the tile has no seam
-                'type': 'principled', 'roughness': .92, 'specular': .1})
+                'roughness': .92, 'specular': .1})
 
 
 def tufts(parts, feet, look, seed=31):
@@ -972,28 +1050,28 @@ PETAL_LONG = 30.  # mm: a petal is 12 to 15; at the garden's scale that is under
 
 
 def dress_autumn(parts, feet):
-    foot, tops = chozubachi(parts)
+    tops = chozubachi(parts)
     maple(parts, [leaf_look(c) for c in AUTUMN], density=1.7)
     foliage(parts, ((.035, .06, .03), (.055, .082, .036), (.075, .085, .038)))
-    tufts(parts, feet + [foot], SEASONS['autumn']['ground'])
+    tufts(parts, feet, SEASONS['autumn']['ground'])
     R = np.random.default_rng(23)
-    strew(parts, 'fallen', R, leaf_shapes(8), [leaf_look(c, .3) for c in FALLEN], LEAF_LONG * .9, red_leaves_lying(R, feet + [foot]), feet + [foot], tops)
+    strew(parts, 'fallen', R, leaf_shapes(8), [leaf_look(c, .3) for c in FALLEN], LEAF_LONG * .9, red_leaves_lying(R, feet), feet, tops)
 
 
 def dress_summer(parts, feet):
-    foot, tops = chozubachi(parts)
+    tops = chozubachi(parts)
     maple(parts, [leaf_look(c, 1.35) for c in AOKAEDE], density=2.1)
     foliage(parts, ((.035, .07, .030), (.060, .10, .036), (.085, .12, .042)))
-    tufts(parts, feet + [foot], SEASONS['summer']['ground'])
+    tufts(parts, feet, SEASONS['summer']['ground'])
 
 
 def dress_spring(parts, feet):
-    foot, tops = chozubachi(parts)
+    tops = chozubachi(parts)
     maple(parts, [leaf_look(c, 1.35) for c in SHINME], density=.6, size=.68, hang=.6)
     foliage(parts, ((.040, .068, .030), (.070, .10, .038), (.11, .14, .046)))
-    tufts(parts, feet + [foot], SEASONS['spring']['ground'])
+    tufts(parts, feet, SEASONS['spring']['ground'])
     R = np.random.default_rng(29)
-    strew(parts, 'petals', R, petal_shapes(2), [leaf_look(c, .6) for c in PETALS], PETAL_LONG, petals_lying(R, feet + [foot]), feet + [foot], tops, many=2.5)
+    strew(parts, 'petals', R, petal_shapes(2), [leaf_look(c, .6) for c in PETALS], PETAL_LONG, petals_lying(R, feet), feet, tops, many=2.5)
     cherry_beyond(parts)
 
 
@@ -1014,8 +1092,7 @@ SEASONS['winter']['dress'] = dress_winter
 SEASONS['autumn'] = {
     'ground': moss((.034, .054, .022), (.105, .125, .036), (.075, .058, .027)), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.022, .040, .024)),
-    'wood': hills((.022, .038, .028), ('wood-gold', lambda patch: 420 * patch - 366, diffuse((.16, .10, .030))),
-                  ('wood-red', lambda patch: 420 * (1 - patch) - 424, diffuse((.12, .040, .025)))),
+    'wood': hills((.022, .038, .028), ('wood-gold', lambda patch: 420 * patch - 366, diffuse((.16, .10, .030)))),
     'sun_elevation': 34., 'sun': (12.5, 9.0, 5.2), 'haze': .35,   # late November noon: low, warm, the air clear
     'day_sky': (.2, .27, .42), **MOSS_NIGHT, 'dress': dress_autumn,
 }
@@ -1297,8 +1374,8 @@ def contact_sheet(season):
 
 
 def stamp(season, spp):
-    """What a traced npy was made of: the site's numbers, this script and the samples."""
-    return {'site': SITE['digest'], 'script': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'spp': spp}
+    """What a traced npy was made of: the site's numbers, this script with the one it borrows from, and the samples."""
+    return {'site': SITE['digest'], 'script': hashlib.sha256(Path(__file__).read_bytes() + Path(BL.__file__).read_bytes()).hexdigest(), 'spp': spp}
 
 
 def bake(season, lights, spp, resume):
