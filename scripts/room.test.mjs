@@ -1,5 +1,7 @@
 // The room is written once (src/studies/toji/plate/room.js, docs/adr/0028): the lid's shader, the environment map the pieces
 // mirror and the renderer's lights all read it.
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
@@ -113,7 +115,8 @@ test('room: the candle is one place and one colour for all it lights, and burns 
 
 test('room: the candlestick, as wide at the foot as the page leaves for it, ends half a flame under the candle', async () => {
   const {BOX_WALLS, PAPER_Y} = await import('../src/studies/toji/plate/box.js');
-  const LID_MM = 400, FOOT_MM = 6, FLAME_MM = [12, 32]; // the lid is 40 cm wide; the model is in mm, z up, its foot's rim within FOOT_MM of the desk; half a warosoku's flame
+  // The lid's width in mm and how near the desk the foot's rim lies are the baker's too: both read them from scripts/room-places.mjs. FLAME_MM: half a warosoku's flame.
+  const {lidMm: LID_MM, footRimMm: FOOT_MM} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'})), FLAME_MM = [12, 32];
   const mm = LID_MM / (2 * BOX_WALLS.lid.halfW), parts = {};
   let name = '';
   for (const line of readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n')) {

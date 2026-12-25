@@ -1,10 +1,15 @@
-// The traced pictures of the room (scripts/bake-room.py) must have the pixels of the boxes the page lays them over, or they show stretched.
+// The traced pictures of the room (scripts/bake-room.py): they have the pixels of the boxes the page lays them over, or they show
+// stretched; and they were traced from the site's numbers as they are now (manifest.json beside them), every picture of a season.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
 
 const DIR = new URL('../src/studies/toji/plate/room/', import.meta.url);
+const files = readdirSync(DIR).filter(f => f.endsWith('.avif'));
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', DIR), 'utf8'));
 
 /** An AVIF's width and height, from its `ispe` box: the type, 4 bytes of version and flags, then two big-endian numbers. */
 function size(file) {
@@ -14,11 +19,21 @@ function size(file) {
 }
 
 test('every picture of the room has its box\'s pixels; the moon\'s is the same shape, smaller', () => {
-  const files = readdirSync(DIR).filter(f => f.endsWith('.avif'));
   assert.ok(files.length, 'no pictures: bake them with scripts/bake-room.py');
   for (const file of files) {
     const [, light, shape] = file.split('.'), {w, h, texel} = ROOM_REF[shape], full = [w, h].map(v => Math.round(v * texel)), got = size(file);
     if (light !== 'moon') assert.deepEqual(got, full, `${file}: ROOM_REF moved, bake again`);
     else assert.ok(got[0] < full[0] && Math.abs(got[1] - got[0] * full[1] / full[0]) <= 1, `${file}: ${got} is not ${full} scaled down, bake again`);
+  }
+});
+
+test('every season has all its pictures, traced from the site as it is now', () => {
+  const {digest} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'}));
+  const all = season => ['day', 'night', 'moon'].flatMap(light => ['wide', 'tall'].map(shape => `${season}.${light}.${shape}.avif`)).sort();
+  assert.ok(Object.keys(manifest).length, 'manifest.json names no season');
+  assert.deepEqual([...files].sort(), Object.keys(manifest).flatMap(all).sort(), 'a season lacks a picture, or a picture is in no season');
+  for (const [season, pictures] of Object.entries(manifest)) {
+    assert.deepEqual(Object.keys(pictures).sort(), all(season), `${season}: manifest.json lacks a picture`);
+    for (const [file, from] of Object.entries(pictures)) assert.equal(from, digest, `${file}: the site's numbers have changed since it was traced, bake again (scripts/bake-room.py ${season})`);
   }
 });
