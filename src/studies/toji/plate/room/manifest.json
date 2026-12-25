@@ -7,12 +7,28 @@
   "autumn.night.tall.avif": "7460eab84e818ace",
   "autumn.night.wide.avif": "7460eab84e818ace"
  },
+ "spring": {
+  "spring.day.tall.avif": "7460eab84e818ace",
+  "spring.day.wide.avif": "7460eab84e818ace",
+  "spring.moon.tall.avif": "7460eab84e818ace",
+  "spring.moon.wide.avif": "7460eab84e818ace",
+  "spring.night.tall.avif": "7460eab84e818ace",
+  "spring.night.wide.avif": "7460eab84e818ace"
+ },
+ "summer": {
+  "summer.day.tall.avif": "7460eab84e818ace",
+  "summer.day.wide.avif": "7460eab84e818ace",
+  "summer.moon.tall.avif": "7460eab84e818ace",
+  "summer.moon.wide.avif": "7460eab84e818ace",
+  "summer.night.tall.avif": "7460eab84e818ace",
+  "summer.night.wide.avif": "7460eab84e818ace"
+ },
  "winter": {
-  "winter.day.tall.avif": "fc17ae9dce4f368e",
-  "winter.day.wide.avif": "fc17ae9dce4f368e",
-  "winter.moon.tall.avif": "fc17ae9dce4f368e",
-  "winter.moon.wide.avif": "fc17ae9dce4f368e",
-  "winter.night.tall.avif": "fc17ae9dce4f368e",
-  "winter.night.wide.avif": "fc17ae9dce4f368e"
+  "winter.day.tall.avif": "7460eab84e818ace",
+  "winter.day.wide.avif": "7460eab84e818ace",
+  "winter.moon.tall.avif": "7460eab84e818ace",
+  "winter.moon.wide.avif": "7460eab84e818ace",
+  "winter.night.tall.avif": "7460eab84e818ace",
+  "winter.night.wide.avif": "7460eab84e818ace"
  }
 }
