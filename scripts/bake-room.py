@@ -356,7 +356,7 @@ def sheet_of_paper(parts, time_of):
 def window(parts):
     """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
     SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
-    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.04, wrap='mirror')
+    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.013, wrap='mirror')
     paper = washi()
     left, right = SHOIN['window']['open']
     half = DESK_HALF
@@ -475,6 +475,7 @@ CREASE = 25.    # degrees: an edge sharper than this stays sharp
 # clipped round shrubs: x, z, width, height
 SHRUBS = [(2350, -2900, 1250, 520), (4500, -3100, 1400, 580)]  # two low ones, at the picture's edge
 FENCE_Z = -3890
+RAIL_THICK, CAP_THICK = 20, 40  # radius of the fence's rails (押縁) and of its cap (玉縁)
 FENCE_HIGH = 1360           # the canes; the cap and what lies on it sit on their tops
 WOOD_BEHIND = 1500          # how far beyond the fence the wood begins
 GARDEN_ENDS = (-14000, 16000)  # ground and fence along the window: past what the widest stage shows
@@ -617,7 +618,10 @@ def lantern(parts, snow=None):
 
 def fence(parts, snow=None):
     """Kenninji-gaki: split canes, each its own shade and height; four rails; snow along the top, deep and thin."""
-    bamboos = [principled(c, roughness=.5, specular=.3) for c in ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))]
+    shades = ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))
+    bamboos = [principled(c, roughness=.5, specular=.3) for c in shades]
+    # Of the same old bamboo, its darker shades, and weathered dull: lying, they turn their backs to the sun and moon, and a gloss there outshines the canes.
+    rail, cap = diffuse(shades[2]), diffuse(shades[4])
     R = np.random.default_rng(7)
     t = np.linspace(.08, np.pi - .08, 6)
     canes = [([], []) for _ in bamboos]
@@ -636,12 +640,13 @@ def fence(parts, snow=None):
         surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
     for i, h in enumerate((150, 450, 840, 1230)):  # intervals from the ground 150, 300, 390, 390, then 150 to the top
-        pole(f'rail{i}', h, 36, 22, bamboos[2])
-    pole('tamabuchi', FENCE_HIGH + 55, 60, 20, bamboos[4])
+        pole(f'rail{i}', h, RAIL_THICK, 22, rail)
+    cap_at = FENCE_HIGH + 25  # low enough to hide the uneven tops of the canes
+    pole('tamabuchi', cap_at, CAP_THICK, 20, cap)
     if snow:
         xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1800), np.linspace(0, np.pi, 10), indexing='ij')
         lie = 15 + 190 * np.clip(noise(xs / 420, q * .3 + 2, 31) - .2, 0, 1)
-        P = place(xs, FENCE_HIGH + 95 + lie * np.sin(q), FENCE_Z + 20 + 78 * np.cos(q))
+        P = place(xs, cap_at + .67 * CAP_THICK + lie * np.sin(q), FENCE_Z + 20 + 1.3 * CAP_THICK * np.cos(q))  # sits on the cap and hangs over its sides
         surface(parts, 'fence-snow', P[..., 0], P[..., 2], P[..., 1], snow)
 
 
