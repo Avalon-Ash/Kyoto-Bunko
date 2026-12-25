@@ -85,3 +85,15 @@
 C:\Git\Kyoto-Bunko\.shots\wt-1224\plate\venv\Scripts\python.exe scripts/bake-room.py winter
 ```
 改了相機方向、取景（`BASE_HALF`、`HOME_RISE`、`ROOM_ASPECT`、`ROOM_HEAD`）、`SHOIN`、`ROOM.candle`、紙色都要重烘。Mitsuba 偶爾會當掉（CUDA illegal memory access），重跑就過。
+
+## 第一個停點的結果（12-25 傍晚）
+使用者看了新舊對照（`.shots/shoin/stop1/board-desktop.jpg`、`board-mobile.jpg`、`pairs-desktop.jpg`、`garden.jpg`）：
+- 方向：選「可以，推春夏秋」。
+- 燭：選「放低，桌機也要看到火」；看試作（`.shots/shoin/candle/candle-board.jpg`）後選「可以，全面換」。已做完：`ROOM.candle.at` 改到盒子左後角、晃動幅度依距離縮小、燭台模型依 `SHOIN.stand` 縮放、火焰改成水滴形；夜間影子圖、34 張夜間靜態圖與冬季房間圖重出（`fc4d77f`）。
+- 停點前補做的：景石換成 sculta 建的四塊石；夜雪降成低彩度的冷灰藍（OKLCH 彩度 0.072 → 0.041）；後製的亮度上限拿掉；點燭逐格看過（院子不跳、雪只在窗的開口裡飄）。
+
+### 接下來（照順序）
+1. 春、夏、秋的院子（`scripts/bake-room.py` 的 `SEASONS` 現在只有 `winter`）：春是苔與落櫻、夏是青楓與水、秋是紅葉；房間、窗、燭、石組與燈籠不變，只換季節該變的（雪、地面、植栽、光的冷暖）。每季先定標（實物參考）再做，樹與葉找 Neon 用 sculta 建或用出圖轉高度，不要程式硬捏。
+2. 飄落物跟著季節：夏天白天現在是金箔片，落在院子裡不對。
+3. 還沒驗的工程項：首次開啟要量「房間圖何時出現」並和 `main` 同機交錯量、玻璃模糊在內顯上的幀時間；`bake-room.py` 還沒有獨立審查；十一區各看一次（紋樣在紙上、盒子在房間裡）。
+4. 收尾：og 預覽圖與 README 截圖重拍、ADR 0053 補上最後的數字、交接、整套檢查，然後開合併與 push 的卡片。`C:\Git\_ext\kyoto-roomlab`（Neon 建模用的暫存資料夾）要拆，`FOLDERS.md` 的那一列一起刪。
