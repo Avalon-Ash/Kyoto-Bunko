@@ -97,3 +97,16 @@ C:\Git\Kyoto-Bunko\.shots\wt-1224\plate\venv\Scripts\python.exe scripts/bake-roo
 2. 飄落物跟著季節：夏天白天現在是金箔片，落在院子裡不對。
 3. 還沒驗的工程項：首次開啟要量「房間圖何時出現」並和 `main` 同機交錯量、玻璃模糊在內顯上的幀時間；`bake-room.py` 還沒有獨立審查；十一區各看一次（紋樣在紙上、盒子在房間裡）。
 4. 收尾：og 預覽圖與 README 截圖重拍、ADR 0053 補上最後的數字、交接、整套檢查，然後開合併與 push 的卡片。`C:\Git\_ext\kyoto-roomlab`（Neon 建模用的暫存資料夾）要拆，`FOLDERS.md` 的那一列一起刪。
+
+## 收尾（12-25 晚）
+- **烘圖腳本的獨立審查**（Gemini 4 Neon，全文 `.shots/shoin/bake-review.md`）：擋下後修了——窗框邊重複合成的接縫、白天院子另外的曝光（等於用畫的）、燭的光量標定差約三倍、色調曲線的折點、霧色寫死冬天；`SEASONS` 改成資料表；新增 manifest 測試。細節在 ADR 0053。
+- **四季**：同一個院子加一棵伊呂波楓（枝從右上方伸進來）與手水鉢，地面由雪換成苔。春是苔、新葉與成群的櫻花瓣；夏是青楓與苔上的葉影；秋是紅葉與落葉；冬是雪、裸枝。院子的彩度（OKLCH 平均）春 0.042、夏 0.044、秋 0.053、冬 0.024，蓋上的金是 0.081。對照板 `.shots/shoin/seasons/board-day.png`、`board-night.png`。
+- **飄落物**：夏天白天不飄金箔；紋樣與手上的燭讓開整支燭台。
+- **十一區**：白天各拍一張（`.shots/shoin/wards/sheet-day.jpg`），盒子都在房間裡、紋樣在紙上。
+- **效能**（`.shots/shoin/perf/report.md`，分支 `7dd2a26` 對 `main` `25483c3`，RTX 4070 與 AMD 內顯）：盒子出現中位 12.6 秒對 12.9 秒（各 6 次交錯，只能排除一秒以上的退步）；4 Mbps 下靜態圖晚約 0.32 秒；房間圖 2.8 秒掛上（限速 11.2 秒）；玻璃模糊在 4070 上開關都是 18.0 ms 一格，內顯上和 `main` 分不出差別。
+- **圖檔**：二十四張共約 2 MB。日間 61～200 KB、夜間兩張合計 75～195 KB；春夏秋的 `day.wide` 177～200 KB，超過原訂的 170 KB，沒有壓糊。
+- 首頁的 og 圖與 README 截圖重拍；建模用的暫存資料夾 `C:\Git\_ext\kyoto-roomlab` 已拆，`FOLDERS.md` 的登記也刪了。
+
+### 用了哪些 skill 與幫手
+- skill：`dispatch`、`quota`（派工與額度）、`art-benchmark`（定標、對照板）、`scene-lighting`（三個明度、不畫光）、`taste`、`ui-review`（兩次獨立審查的規矩）、`adr`、`windows-env`、`sculta`、`agy-call`。沒有載入：`realtime-rendering`（房間是預先算的圖，沒有動即時管線）、`makie-painting`（沒有動盤面與金粉）、`gemini-api-call` 的 `relief-maps.md`（造形改用 sculta 建模，沒有走出圖轉高度）。
+- 幫手：Claude Sonnet（烘圖腳本與四季、三次只讀審查與量測、兩次查資料）、Claude Opus（首頁接線與切子介面）、Gemini 4 Neon high（燈籠、燭台、景石、手水鉢的建模；烘圖腳本的獨立審查）。請求的模型如上，工具回報的實際設定沒有另外核對。
