@@ -2,8 +2,9 @@
 // Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
 //
 //   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
-//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--shot out.png]       one page, each part left out in turn
+//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile]       one page, each part left out in turn
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
+//   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad] [--lid-grid 3]     the lid under a pinned clock, for plate-diff.mjs (dev server)
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
 //   common: --url http://127.0.0.1:3102/  --gpu (discrete) | --igpu (integrated)  --angle d3d11|gl|vulkan  --size 1440x900  --dpr 1
 //           --edits chips1,trails0 (EDITS below)  --context antialias=false  --cpu 4  --label name
@@ -15,7 +16,7 @@ import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep, studyUrl} from './lib/plate-env.mjs';
 import {cliArg as arg} from './lib/perf-common.mjs';
 import {probeSource, compileSource} from './lib/engine-probe.mjs';
 
@@ -121,12 +122,12 @@ const hits = {};
 const literal = () => ((1 + Math.random()) * 1e-3).toExponential(12); // see compileOnce in engine-probe.mjs for its size
 
 /** Opens the page with the probe in it and waits for the first live frame. */
-async function open({bust = true} = {}) {
+async function open({bust = true, url = URL_} = {}) {
   await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: MOBILE});
   if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
   const edits = editsOf(list('edits'));
   await send('Page.addScriptToEvaluateOnNewDocument', {source: probeSource({context, edits, ...(bust ? {bust: literal()} : {})})});
-  await send('Page.navigate', {url: URL_});
+  await send('Page.navigate', {url});
   const until = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < until && !await evalJs(`Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
   Object.assign(hits, await evalJs('__engine.edits'));
@@ -170,6 +171,17 @@ if (MODE === 'power') {
     writeFileSync(TRACE, JSON.stringify(events));
   }
   print({mode: MODE, label: LABEL, url: URL_, angle: ANGLE, size: [WIDTH, HEIGHT, DPR], ...page, kb: Math.round(bytes / 1024), requests, kbByHost: Object.fromEntries(Object.entries(byHost).map(([k, v]) => [k, Math.round(v / 1024)])), edits: hits, load, console: logs.map(l => l.text.slice(0, 160)).slice(0, 3)});
+} else if (MODE === 'picture') {
+  // Same code, same pixels: a pinned clock, reduced motion, nothing but the canvas showing, the hand at rest on the lid.
+  await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+  await open({bust: false, url: studyUrl('clock=5000&season=winter')});
+  if (await evalJs(`Boolean(__engine.marks['renderer:static'])`)) throw new Error(`the still picture came up: ${logs.map(l => l.text.slice(0, 700)).join(' ')}`);
+  if (arg('lid-grid', '')) await evalJs(`__engine.coarse = [${Number(arg('lid-grid', '1'))}, ${Number(arg('lid-grid', '1'))}]`);
+  await evalJs(`(() => { const s = document.createElement('style'); s.textContent = 'html,body{background:#000!important}body *,body *::before,body *::after{visibility:hidden!important}#scene{visibility:visible!important}'; document.head.append(s); document.querySelector('#scene').scrollIntoView({block: 'center'}); })()`);
+  await sleep(500); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 700, y: 480}); await sleep(3000);
+  mkdirSync(path.dirname(arg('out', '')), {recursive: true});
+  writeFileSync(arg('out', ''), Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+  print({mode: MODE, label: LABEL, out: arg('out', ''), edits: hits, lidGrid: arg('lid-grid', '1'), gpu: await evalJs('__engine.gpu')});
 } else if (MODE === 'frame') {
   await open({bust: false});
   await sleep(SETTLE_MS); // the neighbours are built and compiled in the background first
@@ -180,7 +192,6 @@ if (MODE === 'power') {
   for (const name of list('sets', DEFAULT_SETS)) {
     const {dpr = DPR, ...what} = SETS[name];
     await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: dpr, mobile: MOBILE});
-    if (arg('shot', '') && name === 'base') writeFileSync(arg('shot', ''), Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
     print({mode: MODE, label: LABEL, set: name, dpr, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500')), ...what})})`), ...about, edits: hits, context, angle: ANGLE, load});
   }
   moving = false; await hand;
@@ -200,10 +211,10 @@ if (MODE === 'power') {
   for (const p of wanted) {
     for (let round = 0; round < rounds; round++) for (const v of round % 2 ? [...variants].reverse() : variants) { // original, new, new, original
       const r = await evalJs(compileSource({vs: p.vs, fs: rewrite(p, v), draw: dir && !round ? 'hlsl' : true}));
-      print({mode: MODE, label: LABEL, program: p.label, i: wanted.indexOf(p), variant: v, round, ok: r.ok, linkMs: r.linkMs, drawMs: r.drawMs, ...(r.ok ? {} : {log: r.log}), fsChars: p.fs.length, angle: ANGLE, gpu, load});
+      print({mode: MODE, label: LABEL, program: p.label, i: wanted.indexOf(p), variant: v, round, ok: r.ok, linkMs: r.linkMs, drawMs: r.drawMs, error: r.error, ...(r.ok ? {} : {log: r.log}), fsChars: p.fs.length, angle: ANGLE, gpu, load});
       if (r.hlsl) { mkdirSync(dir, {recursive: true}); writeFileSync(path.join(dir, `${p.label}-${v}.hlsl`), r.hlsl); }
     }
   }
-} else console.error('modes: load, frame, compile, power');
+} else console.error('modes: load, frame, compile, picture, power');
 ws.close();
 process.exit(0);

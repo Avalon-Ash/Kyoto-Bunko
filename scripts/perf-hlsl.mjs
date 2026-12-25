@@ -13,7 +13,7 @@ import path from 'node:path';
 import {cliArg as arg} from './lib/perf-common.mjs';
 
 /** What a piece of HLSL draws, by the names our own GLSL leaves in it (ANGLE only puts an underscore before them). @param {string} text */
-export function hlslLabel(text) {
+function hlslLabel(text) {
   const vertex = !text.includes('SV_TARGET') && text.includes('gl_Position'), has = (/** @type {string} */ name) => text.includes(name);
   const what = has('_mHirame') ? 'lid' : has('_mSideBank') ? 'box-side' : has('_uShadeSky') ? 'paper-shadow' : has('_kyotoReliefPowder(') ? 'relief-powder'
     : has('_kyotoStack(') ? 'relief-stack' : has('_kyotoRelief') ? 'relief' : has('_kyotoGround(') ? 'lid' : has('_kyotoBox(') ? 'box' : has('_mNashiji') ? 'box-inner' : 'other';
@@ -21,9 +21,12 @@ export function hlslLabel(text) {
 }
 
 /** @param {string} asm fxc's listing */
-export function countAsm(asm) {
+function countAsm(asm) {
   const code = asm.split('\n').map(l => l.trim()).filter(l => /^[a-z]/.test(l)), n = (/** @type {RegExp} */ re) => code.filter(l => re.test(l)).length;
-  return {slots: Number(/Approximately (\d+) instruction slots/.exec(asm)?.[1] ?? 0), ifs: n(/^if_/), loops: n(/^loop/), sample: n(/^sample(_c)?(_indexable)?\b/), sampleL: n(/^sample_(l|c_lz|d|b)\b/), ld: n(/^ld/), deriv: n(/^deriv/), movc: n(/^(movc|swapc)/)};
+  // always: instructions no `if` stands around, so every pixel runs them (a flattened branch is among them); branched: the rest.
+  let depth = 0, always = 0, branched = 0;
+  for (const l of code) { if (/^dcl_|^ps_|^vs_/.test(l)) continue; if (/^if_/.test(l)) depth++; else if (/^endif/.test(l)) depth--; else if (!/^(else|loop|endloop)/.test(l)) { if (depth) branched++; else always++; } }
+  return {always, branched, slots: Number(/Approximately (\d+) instruction slots/.exec(asm)?.[1] ?? 0), ifs: n(/^if_/), loops: n(/^loop/), sample: n(/^sample(_c)?(_indexable)?\b/), sampleL: n(/^sample_(l|c_lz|d|b)\b/), ld: n(/^ld/), deriv: n(/^deriv/), movc: n(/^(movc|swapc)/)};
 }
 
 const FXC = process.env.FXC_PATH || 'C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/fxc.exe';
