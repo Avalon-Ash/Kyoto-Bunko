@@ -1,13 +1,13 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-25 晚（美術輪「書院台」做完，在分支 `claude/shoin-room` 上等使用者決定合併與 push；「紙與光」已合併進 `main` 並 push）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
+更新：2026-12-25 晚（美術輪「書院台」合併進 `main` 並 push；使用者看四季日夜的對照板後同意）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-19～12-24 上午各輪的經過與量測數字在[封存的上一份](archive/2026-12-24-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
 - **美術輪「紙與光」已合併進 `main` 並 push**（使用者 12-25 看圖後同意；分支 `claude/art-1225-paper-light`）。每包一個 commit；做法、量測與圖在[開案書](plans/2026-12-25-paper-and-light.md)的「進度」一節。
   - 和紙（全站同一張楮紙，夜間紺紙）、梨子地遠看不再有斜織紋、盒子在紙上有影子（ADR [0051](adr/0051-the-boxs-shadow-is-worked-out-on-the-paper.md)）、夜間一支燭（ADR [0052](adr/0052-by-night-one-candle-lights-everything.md)）。
   - 驚喜兩件，各自一個 commit、可單獨拿掉：入夜時「點燭」；手上的第二支燭照在紙上，各區底紋變成透かし。
   - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（207＋154）、build；正式建置在 `/Kyoto-Bunko/` 子路徑下走過首頁日夜、手燈、開卷、地圖、靜態模式、入口頁（1440 與 375），console 錯誤 0。
-- **美術輪「書院台」做完，還沒合併、沒 push**（分支 `claude/shoin-room`，從 `2a8b9ea` 開，每包一個 commit）。首頁的文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)）：拉開的書院障子看得到院子，春夏秋冬是同一個院子；壓在房間上的介面是使用者選的江戶切子玻璃；夜裡的燭照使用者選的放低，桌機也看得到火。做了什麼、走過的彎路、量到的數字、怎麼重烘，在[開案書](plans/2026-12-25-shoin-room.md)的「進度」與「收尾」兩節。
+- **美術輪「書院台」已合併進 `main` 並 push**（使用者 12-25 晚同意；分支 `claude/shoin-room`，每包一個 commit）。首頁的文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)）：拉開的書院障子看得到院子，春夏秋冬是同一個院子；壓在房間上的介面是使用者選的江戶切子玻璃；夜裡的燭照使用者選的放低，桌機也看得到火。做了什麼、走過的彎路、量到的數字、怎麼重烘，在[開案書](plans/2026-12-25-shoin-room.md)的「進度」與「收尾」兩節。
   - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（214＋154）、build。四季日夜的文字對比最低 5.0，最小字 14 px。首次開啟沒有變慢（盒子出現中位 12.6 秒，`main` 12.9 秒，同機交錯各 6 次）。
 - **12-24 下午那一輪的五包已合併進 `main`、push 上線**（使用者 12-24 看圖後同意）。最新 commit 用 `git log -3 main origin/main` 查。
 - 合併前在整合分支上整套檢查通過：`npm run lint`、`validate_data.js --strict`（ERROR 0、WARN 0）、`npm test`（204＋154 項）、`npm run build`。
@@ -79,7 +79,7 @@
 **都沒看過的**：手機實機、實機輸入法、Safari、Firefox。
 
 ## 要使用者回答的
-- **書院台要不要合併進 `main`、要不要 push**（各自要同意；12-25 晚開卡片問）。使用者這一輪已經定的在 [`DECISIONS.md`](DECISIONS.md)。
+- 書院台的合併與 push 使用者 12-25 晚已同意並做完；那次的同意只管這一輪。這一輪定的幾件在 [`DECISIONS.md`](DECISIONS.md)。
 - Search Console：使用者 12-24 已驗證擁有權並提交 `sitemap.xml`（資源是網址前置字元 `https://avalon-ash.github.io/Kyoto-Bunko/`，HTML 檔案驗證）。**驗證檔 `public/google6f506438711be437.html` 不能刪，刪了驗證會失效。**
 - issue 2 仍開著，要不要關由使用者決定。
 
