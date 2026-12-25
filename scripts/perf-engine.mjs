@@ -1,8 +1,8 @@
 // Accounts for where the home page's plate spends its time: the first visit, one frame, and the cold compile of each program.
 // Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
 //
-//   node scripts/perf-engine.mjs load    [common] [--trace out.json] [--programs out.json] [--driver-warm]   one visit on an empty profile
-//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile]       one page, each part left out in turn
+//   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
+//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--shot out.png]       one page, each part left out in turn
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
 //   common: --url http://127.0.0.1:3102/  --gpu (discrete) | --igpu (integrated)  --angle d3d11|gl|vulkan  --size 1440x900  --dpr 1
@@ -34,6 +34,30 @@ const EDITS = {
   edgeLod: [{find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureLod(tex,mPuv(p+d*r),0.),u=textureLod(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),0.);'}],
   /** No implicit derivative anywhere: a branch that holds one is flattened on D3D, and every pixel runs it. Not the same picture (mip 0, fixed filter widths); the work is alike. */
   explicit: [{find: String.raw`^#version 300 es\n`, put: '#version 300 es\n#define texture(s,p) textureLod(s,p,0.)\n#define fwidth(x) ((x)*0.+.02)\n#define dFdx(x) ((x)*0.+.01)\n#define dFdy(x) ((x)*0.+.01)\n'}],
+  explicitLid: [{only: 'lid', find: String.raw`^#version 300 es\n`, put: '#version 300 es\n#define texture(s,p) textureLod(s,p,0.)\n#define fwidth(x) ((x)*0.+.02)\n#define dFdx(x) ((x)*0.+.01)\n#define dFdy(x) ((x)*0.+.01)\n'}],
+  /** The same end with the picture all but kept: each derivative is taken before the branches, and what is sampled inside one names its level. */
+  lidBranches: [
+    {only: 'lid', find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureLod(tex,mPuv(p+d*r),0.),u=textureLod(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),0.);'},
+    {only: 'lid', find: String.raw`texture\((uFine0|uSoft0),mPuv\(transpose\(M_R2\)\*\(gcen\*M_GY_CELL\)\)\)`, put: 'textureLod($1,mPuv(transpose(M_R2)*(gcen*M_GY_CELL)),0.)'},
+    {only: 'lid', find: String.raw`fwidth\(fine\.g\)`, put: 'mFwG'}, {only: 'lid', find: String.raw`vec4 fine=texture\(uFine0,mPuv\(kp\)\);`, put: '$& float mFwG=fwidth(fine.g);'},
+    {only: 'lid', find: String.raw`float fw=fwidth\(ph\)`, put: 'float fw=uPx*.31'},
+    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+sky)\)`, put: 'textureLod(uLight,$1,0.)'},
+    {only: 'lid', find: String.raw`texture\( shadowMap, (vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \)) \)`, put: 'textureLod( shadowMap, $1, 0. )'},
+  ],
+  /** lidBranches with the same mip levels as now: the derivatives of the lid's coordinates are taken once, at the top, and handed to every sample inside a branch. */
+  lidGrad: [
+    {only: 'lid', find: String.raw`(float mEdgeOut\()`, put: 'vec2 mGx=vec2(0.),mGy=vec2(0.);\n$1'},
+    {only: 'lid', find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureGrad(tex,mPuv(p+d*r),mGx,mGy),u=textureGrad(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),mGx,mGy);'},
+    {only: 'lid', find: String.raw`vec2 kp=vKyotoPlate;`, put: '$& mGx=dFdx(kp)/(2.*LID_PICTURE);mGy=dFdy(kp)/(2.*LID_PICTURE);mLgx=mGx*uLightMap.zw;mLgy=mGy*uLightMap.zw;'},
+    {only: 'lid', find: String.raw`texture\((uFine0|uSoft0),mPuv\(transpose\(M_R2\)\*\(gcen\*M_GY_CELL\)\)\)`, put: 'textureLod($1,mPuv(transpose(M_R2)*(gcen*M_GY_CELL)),0.)'},
+    {only: 'lid', find: String.raw`fwidth\(fine\.g\)`, put: 'mFwG'}, {only: 'lid', find: String.raw`fwidth\(ph\)`, put: 'mFwPh'},
+    {only: 'lid', find: String.raw`vec4 fine=texture\(uFine0,mPuv\(kp\)\);`, put: '$& float mFwG=fwidth(fine.g); vec2 mQ=kp+vec2(mVnoise(kp*.035),mVnoise(kp*.035+7.3))*14.; float mPh=(mQ.y+sin(mQ.x*.085+mQ.y*.02)*5.5+sin(mQ.x*.23+mQ.y*.05)*1.6)/3.4-uTime*.05,mFwPh=fwidth(mPh);'},
+    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+sky)\)`, put: 'textureGrad(uLight,$1,mLgx,mLgy)'},
+    {only: 'lid', find: String.raw`(vec4 kyotoBaked\(vec2 at,vec2 sky\))`, put: 'vec2 mLgx=vec2(0.),mLgy=vec2(0.);\n$1'},
+    {only: 'lid', find: String.raw`texture\( shadowMap, (vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \)) \)`, put: 'textureLod( shadowMap, $1, 0. )'},
+  ],
+  /** The lid without its border's branch, which holds a whole second set of flakes: the main branch reads textures, so both are run. */
+  lidNoBorder: [{only: 'lid', find: String.raw`if\(abs\(kp\.x\)>LID_PICTURE\.x\|\|abs\(kp\.y\)>LID_PICTURE\.y\)\{`, put: 'if(false){'}],
   /** The lid and the box's walls without three.js's own lighting, whose result they overwrite. */
   noPbr: [{only: 'lid', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=// The translated lid)`, put: 'vec3 outgoingLight=vec3(0.);\n'}, {only: 'box-side', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=\{\s*vec2 sp=vKyotoSide;)`, put: 'vec3 outgoingLight=vec3(0.);\n'}],
   flatLid: [{find: String.raw`outgoingLight=mFinish\(c,1\.\)\.rgb;`, put: 'outgoingLight=vec3(.2);'}],
@@ -50,9 +74,9 @@ const context = Object.fromEntries(list('context').map(pair => pair.split('=')).
 const SETS = {
   base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBoxSide: {skip: ['box-side']},
   noRelief: {skip: ['relief-stack', 'relief-stack-wood', 'relief', 'relief-wood', 'relief-powder', 'relief-stack-brush', 'relief-brush', 'relief-powder-brush']},
-  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'},
+  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, lidGrid1: {coarse: [1, 1]}, lidGrid2: {coarse: [2, 2]}, lidGrid3: {coarse: [3, 3]}, lidGrid6: {coarse: [6, 6]}, lid2Triangles: {coarse: [120, 78]}, byProgram: {mode: 'draw'}, byProgramGrid6: {mode: 'draw', coarse: [6, 6]}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
 };
-const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram';
+const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram,byProgramQuarter,byProgram15';
 
 /** `fs` with every body of the function `name` replaced by zeros. @param {string} fs @param {string} name */
 function stub(fs, name) {
@@ -125,7 +149,7 @@ if (MODE === 'power') {
   const TRACE = arg('trace', ''), events = [];
   if (TRACE) {
     ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.method === 'Tracing.dataCollected') for (const event of m.params.value) events.push(event); });
-    await send('Tracing.start', {transferMode: 'ReportEvents', traceConfig: {includedCategories: ['gpu.angle', 'gpu', 'devtools.timeline', 'blink.user_timing', 'v8', 'loading', 'toplevel', 'disabled-by-default-v8.compile', '__metadata'], excludedCategories: ['*']}});
+    await send('Tracing.start', {transferMode: 'ReportEvents', traceConfig: {includedCategories: ['gpu.angle', 'gpu', 'devtools.timeline', 'blink.user_timing', 'v8', 'loading', 'toplevel', 'disabled-by-default-v8.compile', '__metadata', ...list('categories')], excludedCategories: ['*']}});
   }
   await open({bust: !has('driver-warm')});
   await sleep(SETTLE_MS);
@@ -156,6 +180,7 @@ if (MODE === 'power') {
   for (const name of list('sets', DEFAULT_SETS)) {
     const {dpr = DPR, ...what} = SETS[name];
     await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: dpr, mobile: MOBILE});
+    if (arg('shot', '') && name === 'base') writeFileSync(arg('shot', ''), Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
     print({mode: MODE, label: LABEL, set: name, dpr, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500')), ...what})})`), ...about, edits: hits, context, angle: ANGLE, load});
   }
   moving = false; await hand;
@@ -173,14 +198,11 @@ if (MODE === 'power') {
   };
   await evalJs(compileSource({vs: '#version 300 es\nvoid main(){gl_Position=vec4(0.);}', fs: '#version 300 es\nprecision highp float;out vec4 pc_fragColor;void main(){pc_fragColor=vec4(1.);\n}', draw: true})); // the GPU process warm
   for (const p of wanted) {
-    const runs = Object.fromEntries(variants.map(v => [v, {linkMs: [], drawMs: []}]));
     for (let round = 0; round < rounds; round++) for (const v of round % 2 ? [...variants].reverse() : variants) { // original, new, new, original
-      const fs = rewrite(p, v), r = await evalJs(compileSource({vs: p.vs, fs, draw: dir && !round ? 'hlsl' : true}));
-      if (!r.ok) throw new Error(`${p.label} ${v}: ${r.log}`);
-      runs[v].linkMs.push(r.linkMs); runs[v].drawMs.push(r.drawMs); runs[v].error = r.error;
+      const r = await evalJs(compileSource({vs: p.vs, fs: rewrite(p, v), draw: dir && !round ? 'hlsl' : true}));
+      print({mode: MODE, label: LABEL, program: p.label, i: wanted.indexOf(p), variant: v, round, ok: r.ok, linkMs: r.linkMs, drawMs: r.drawMs, ...(r.ok ? {} : {log: r.log}), fsChars: p.fs.length, angle: ANGLE, gpu, load});
       if (r.hlsl) { mkdirSync(dir, {recursive: true}); writeFileSync(path.join(dir, `${p.label}-${v}.hlsl`), r.hlsl); }
     }
-    for (const v of variants) print({mode: MODE, label: LABEL, program: p.label, variant: v, fsChars: p.fs.length, ...runs[v], angle: ANGLE, gpu, load});
   }
 } else console.error('modes: load, frame, compile, power');
 ws.close();

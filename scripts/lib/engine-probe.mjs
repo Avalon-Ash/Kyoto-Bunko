@@ -12,8 +12,8 @@
 function engineProbe(cfg) {
   const now = () => performance.now();
   const P = {
-    gl: null, attrs: null, gpu: '', contextAt: 0, programs: [], marks: {}, edits: {}, frames: [], uploadMs: 0, uploads: 0,
-    skip: new Set(), noA2C: false, mode: 'off', epoch: 0, samples: [],
+    gl: null, attrs: null, gpu: '', contextAt: 0, programs: [], marks: {}, edits: {}, frames: [], vertices: {}, uploadMs: 0, uploads: 0,
+    skip: new Set(), noA2C: false, coarse: null, mode: 'off', epoch: 0, samples: [],
   };
   Object.assign(window, {__engine: P});
   const labelOf = (vs, fs) => {
@@ -31,8 +31,8 @@ function engineProbe(cfg) {
   HTMLCanvasElement.prototype.getContext = /** @type {typeof getContext} */ (function (type, attrs) {
     const plate = type === 'webgl2' && this.id === 'scene';
     const gl = /** @type {WebGL2RenderingContext | null} */ (getContext.call(this, type, plate ? {...attrs, ...cfg.context} : attrs));
-    if (plate && gl && !P.gl) {
-      P.gl = gl; P.contextAt = now(); P.attrs = gl.getContextAttributes();
+    if (plate && gl && gl !== P.gl) { // the last one asked for: React's development mode mounts the page twice
+      P.marks = {}; P.gl = gl; P.contextAt = now(); P.attrs = gl.getContextAttributes();
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       P.gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
       P.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -42,15 +42,19 @@ function engineProbe(cfg) {
   });
   /** When the canvas says it changed hands: webgl, three (the first live frame) or static. */
   const watch = canvas => new MutationObserver(() => {
+    if (P.gl.canvas !== canvas) return;
     const r = canvas.dataset.renderer; if (r && !P.marks[`renderer:${r}`]) P.marks[`renderer:${r}`] = now();
     if (canvas.dataset.buildMs && !P.marks.built) { P.marks.built = now(); P.marks.buildMs = Number(canvas.dataset.buildMs); }
   }).observe(canvas, {attributes: true});
 
   const GL = WebGL2RenderingContext.prototype;
   const wrap = (name, make) => { const was = GL[name]; GL[name] = make(was); };
+  // The shader's type is remembered, not asked for: getShaderParameter waits for the GPU process, and the wait would land in the first frame.
+  const fragments = new WeakSet();
+  wrap('createShader', was => function (type) { const shader = was.call(this, type); if (type === this.FRAGMENT_SHADER) fragments.add(shader); return shader; });
   const sources = new WeakMap(), attached = new WeakMap(), labels = new WeakMap();
   wrap('shaderSource', was => function (shader, text) {
-    if (this === P.gl && this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER) {
+    if (this === P.gl && fragments.has(shader)) {
       const name = labelOf('', text);
       for (const e of cfg.edits ?? []) {
         if (e.only && e.only !== name) continue;
@@ -95,13 +99,33 @@ function engineProbe(cfg) {
       P.gl.deleteQuery(q);
     }
   };
+  /**
+   * The lid's grid (box.js: NX by NZ cells, six vertices a cell) drawn with every kx-th and kz-th line only, by an index buffer over the same
+   * vertices: the same shader and the same pixels in fewer triangles. What it saves is the shading a pixel on a triangle's edge gets twice.
+   */
+  const LID_CELLS = [120, 78], grids = new Map();
+  const coarseLid = (gl, draw, args) => {
+    const [NX, NZ] = LID_CELLS, [kx, kz] = P.coarse, key = `${kx}:${kz}`;
+    if (args[2] !== NX * NZ * 6) throw new Error(`the lid is not ${NX} x ${NZ} cells any more: ${args[2]} vertices`);
+    if (!grids.has(key)) {
+      const at = (i, j) => (Math.min(j, NZ - 1) * NX + Math.min(i, NX - 1)) * 6 + (i === NX ? (j === NZ ? 2 : 1) : j === NZ ? 5 : 0), index = [];
+      for (let j = 0; j < NZ; j += kz) for (let i = 0; i < NX; i += kx) { const a = at(i, j), b = at(i + kx, j), c = at(i + kx, j + kz), d = at(i, j + kz); index.push(a, b, c, a, c, d); }
+      const buffer = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(index), gl.STATIC_DRAW);
+      grids.set(key, {buffer, n: index.length});
+    }
+    const {buffer, n} = grids.get(key);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer); draw.call(gl, gl.TRIANGLES, n, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+  };
+  const drawElements = GL.drawElements;
   for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) wrap(name, was => function (...args) {
     if (this !== P.gl) return was.apply(this, args);
     asked++;
     if (P.skip.has(current) || P.skip.has(pass) || P.skip.has('all')) return;
     draws++;
-    if (P.mode !== 'draw') return was.apply(this, args);
-    const open = begin(`${pass}:${current}`); was.apply(this, args); end(open);
+    const go = P.coarse && current === 'lid' && pass === 'screen' ? () => coarseLid(this, drawElements, args) : () => was.apply(this, args);
+    if (P.mode !== 'draw') return go();
+    P.vertices[`${pass}:${current}`] = Math.max(P.vertices[`${pass}:${current}`] ?? 0, name.startsWith('drawElements') ? args[1] : args[2]);
+    const open = begin(`${pass}:${current}`); go(); end(open);
   });
 
   // One row per animation frame callback that drew: its interval, its main-thread time and (mode 'frame') its GPU time.
@@ -123,17 +147,18 @@ function engineProbe(cfg) {
    * Frames for `ms` with `skip` left out, after `settle` ms that do not count.
    * mode 'frame': interval, main-thread and GPU time a frame; 'draw': GPU time a frame by pass and program (the queries cost a little themselves).
    */
-  P.measure = async ({ms = 2500, settle = 700, mode = 'frame', skip = [], noA2C = false} = {}) => {
-    P.skip = new Set(skip); P.noA2C = noA2C; P.mode = P.timer ? mode : 'off';
+  P.measure = async ({ms = 2500, settle = 700, mode = 'frame', skip = [], noA2C = false, coarse = null} = {}) => {
+    P.skip = new Set(skip); P.noA2C = noA2C; P.coarse = coarse; P.mode = P.timer ? mode : 'off';
     await wait(settle);
-    const epoch = ++P.epoch; await wait(ms); P.epoch++; P.mode = 'off'; P.skip = new Set(); P.noA2C = false;
+    const epoch = ++P.epoch; await wait(ms); P.epoch++; P.mode = 'off'; P.skip = new Set(); P.noA2C = false; P.coarse = null;
     for (let left = 100; left && pending.some(p => p.epoch === epoch); left--) await wait(50);
     const frames = P.frames.filter(f => f.epoch === epoch).slice(1), gpu = P.samples.filter(s => s.epoch === epoch), n = Math.max(1, frames.length);
     const out = {size: [P.gl.canvas.width, P.gl.canvas.height], gap: spread(frames.map(f => f.gap)), cpu: spread(frames.map(f => f.cpu)), draws: quantile(frames.map(f => f.draws), .5)};
-    if (mode === 'frame') out.gpu = spread(gpu.map(s => s.gpu));
+    if (mode === 'frame') out.gpuMs = spread(gpu.map(s => s.gpu));
     else {
       const by = {}; for (const s of gpu) by[s.key] = (by[s.key] ?? 0) + s.gpu;
       out.byProgram = Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(100 * v / n) / 100]));
+      out.vertices = P.vertices;
     }
     P.samples = []; P.frames = [];
     return out;
