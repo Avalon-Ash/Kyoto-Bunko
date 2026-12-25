@@ -122,3 +122,4 @@
 - [0050 烘光用的材質由網站自己的著色器交出來，盒身的光也烘](0050-baked-light-takes-materials-from-the-site.md)：光追的反射率只從開發模式 `?ground` 取，不在 Python 重畫；光圖版面在 `room.js` 的 `BAKED_LIGHT`、手燈落差在 `ROOM.lamp`；盒身的光存成佔蓋面受光的比例（補充 0046）。
 - [0051 盒子的影子由盒子的尺寸與房間的光逐點算出，不存圖](0051-the-boxs-shadow-is-worked-out-on-the-paper.md)：紙平面的著色器讀 `BOX_WALLS`、`keyDir`、`ROOM.shadow` 與開蓋進度；靜態圖用同一個著色器輸出日夜各一張共用的影子；背景不再畫暗池。
 - [0052 夜間的主光是一支燭：蓋面、造形、影子與紙讀同一個位置](0052-by-night-one-candle-lights-everything.md)：`ROOM.candle` 是唯一來源，窗光降成月光；燭在左後方讓金片閃；手燈夜間從觀者側照造形；不另烘夜間光圖（取代 0028、0046 裡「夜間用日間的光調色」的做法）。
+- [0053 盒子後面的房間用光追預先算成圖，盒子照舊即時畫](0053-the-room-behind-the-box-is-traced-ahead.md)：`scripts/bake-room.py` 把書院的桌、紙、窗、院子算成每季六張圖，和盒子同一台相機鋪在畫布後面；範圍在 `ROOM_REF`、房間尺寸在 `SHOIN`，背景不再自己畫紙與光（補充 0008、0052）。
