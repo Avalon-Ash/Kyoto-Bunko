@@ -78,13 +78,22 @@
 
 /* A single masthead with the three indexes between the seal and the tools on wide screens. */
 .kyoto-home { height:100%; display:flex; flex-direction:column; position:relative; overflow:hidden; background:var(--washi-sheet) var(--entry-paper); }
-.app-header { flex-shrink:0; padding-top:env(safe-area-inset-top); background:var(--washi-sheet) var(--entry-surface); border-bottom:1px solid var(--entry-line); }
+/* Over the box's room the head is laid on the top of the page and the room goes on behind it (toji/bunko.css --over-head); what scrolls goes under it too. */
+@supports (grid-template-rows:subgrid) {
+  .kyoto-home:has(.cabinet-frame) { display:grid; grid-template:auto minmax(0,1fr)/minmax(0,1fr); }
+  .kyoto-home:has(.cabinet-frame)>.app-header { grid-area:1/1; }
+  .kyoto-home:has(.cabinet-frame)>.home-body { grid-area:1/1/3/2; display:grid; grid-template:subgrid/minmax(0,1fr); }
+  .home-body>.cabinet-frame { grid-row:2; }
+}
+.app-header { position:relative; z-index:3; flex-shrink:0; padding-top:env(safe-area-inset-top); }
 .app-masthead, .app-brand, .mode-tabs, .mode-tabs button { display:flex; align-items:center; }
 .app-masthead { justify-content:space-between; padding:6px 12px 0; }
 .app-brand { gap:9px; }
-.app-brand h1 { margin:0; font:600 clamp(16px,4.8vw,20px)/1.5 var(--title-font); letter-spacing:.08em; }
+.app-brand h1 { margin:0; white-space:nowrap; font:600 clamp(16px,4.8vw,20px)/1.5 var(--title-font); letter-spacing:.08em; }
 .app-brand p { display:none; margin:2px 0 0; font-size:14px; letter-spacing:.06em; color:var(--entry-muted); }
-.app-seal { display:grid; place-items:center; width:27px; height:31px; border:1px solid var(--seal-paper); outline:1px solid var(--seal-ink); border-radius:2px; background:var(--seal-ink); color:var(--seal-paper); font:600 18px var(--title-font); transform:rotate(-3deg); }
+/* Stamped on the head's glass: one colour of paste, and only how much of it took varies (scripts/stamp-seal.py). The character is cut away, so the glass shows in it. */
+.app-seal { display:grid; place-items:center; flex-shrink:0; width:32px; height:37px; background:var(--seal-ink); --stamped:url(./kiriko/seal-small.png) 0 0/100% 100%; -webkit-mask:var(--stamped); mask:var(--stamped); color:transparent; text-shadow:none; font:600 21px var(--title-font); transform:rotate(-3deg); }
+@media (forced-colors:active) { .app-seal { -webkit-mask:none; mask:none; border:1px solid; color:CanvasText; } }
 .bunko-tools .ui-button { border-color:transparent; background:transparent; padding:0 6px; }
 .bunko-tools .saved-tool-button { gap:3px; padding:0 7px; }
 .bunko-tools .saved-tool-count { font:600 14px/1 var(--font-numeric); color:var(--washi-gold); }
@@ -94,6 +103,7 @@
 .bunko-tools .ui-button:hover, .bunko-tools .ui-button[aria-pressed=true] { background:var(--entry-selected); color:var(--washi-gold); }
 .mode-tabs { align-items:stretch; }
 .mode-tabs button { flex:1; justify-content:center; gap:8px; min-height:48px; font:600 14px var(--title-font); letter-spacing:.1em; white-space:nowrap; color:var(--entry-muted); }
+.app-header .mode-tabs button { padding-bottom:5px; } /* clear of the nanako along the head's foot (kiriko.css) */
 .mode-tabs svg, .view-switch svg { stroke-width:1.5; }
 .mode-tabs button, .view-switch button, .type-selector button, .seasonal-filters button { position:relative; }
 :is(.mode-tabs,.view-switch,.type-selector,.seasonal-filters) button[aria-pressed=true] { color:var(--entry-ink); }
@@ -112,28 +122,27 @@
   .bunko-tools .ui-button:last-child { padding-inline:8px 2px; }
 }
 /* The saved button takes 44px (touch target) from the masthead. Keep the title on one line beside the four tools:
-   tighten the brand from 385px down, and drop the seal from 370px down (it used to go at 350px). */
+   tighten the brand from 385px down. The seal stays: it says the title's first word. */
 @media (max-width:385px) {
   .app-brand { gap:6px; }
   .app-brand h1 { font-size:17px; }
 }
 @media (max-width:340px) {
+  .app-masthead { padding-inline:8px; }
   .app-brand h1 { font-size:15px; letter-spacing:.03em; }
 }
-@media (max-width:370px) {
-  .app-seal { display:none; }
-}
 @media (max-width:350px) {
-  .mode-tabs button { gap:4px; font-size:13px; }
+  .mode-tabs button { gap:4px; }
 }
 @media (min-width:940px) {
+  .app-header .mode-tabs button { padding-bottom:0; }
   .app-header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding-inline:clamp(24px,3vw,52px); }
   .app-masthead { display:contents; }
   .app-header .bunko-tools { grid-column:3; grid-row:1; justify-self:end; }
   .app-brand { gap:16px; padding:14px 0; }
   .app-brand h1 { font-size:24px; letter-spacing:.13em; }
   .app-brand p { display:block; }
-  .app-seal { width:35px; height:40px; font-size:23px; }
+  .app-seal { width:43px; height:49px; font-size:28px; --stamped:url(./kiriko/seal.png) 0 0/100% 100%; }
   .mode-tabs { align-self:stretch; gap:clamp(12px,2vw,32px); }
   .mode-tabs button { padding:0 14px; font-size:16px; letter-spacing:.16em; }
 }
@@ -146,12 +155,12 @@
   --track-top:calc(var(--switch-top) + 71px);
   --caption-gap:5px;
   --caption-width:clamp(142px,42vw,182px);
-  position:relative; height:100%; min-height:280px; overflow:hidden;
+  position:relative; height:100%; min-height:280px; overflow-x:clip; /* not above: the room goes on behind the head */
 }
 .cabinet-frame .stage-caption {
   left:50%; top:calc(var(--caption-top) - 10px); bottom:auto; transform:translateX(-50%);
   align-items:center; gap:var(--caption-gap);
-  width:calc(var(--caption-width) + var(--switch-size)*2); padding:9px 0 26px; /* the title slip holds the two arrows and, along its foot, the track */
+  width:calc(var(--caption-width) + var(--switch-size)*2); padding:9px 0 26px; /* the title's pane holds the two arrows and, along its foot, the track */
 }
 .cabinet-frame #cabinet-place { font-size:clamp(22px,6vw,30px); letter-spacing:.15em; padding-left:.15em; }
 .cabinet-frame .stage-caption small, .cabinet-frame .bunko #cabinet-context { font-size:14px; line-height:18px; max-width:none; }
@@ -164,26 +173,24 @@
   appearance:none; border:0; background:none; color:transparent; font:16px/1.4 var(--title-font); cursor:pointer;
 }
 .ward-select option { color:var(--entry-ink); background:var(--entry-panel); }
-.ward-select:focus-visible { outline:2px solid var(--hira-gold); outline-offset:0; }
+.ward-select:focus-visible { outline:2px solid var(--glass-gold); outline-offset:0; }
 /* What the lid is for, in words; a tap on the lid does the same. */
 .open-box {
   position:absolute; z-index:1; left:50%; top:calc(var(--track-top) + 30px); transform:translateX(-50%); min-height:44px; padding:0 20px; white-space:nowrap;
-  border:1px solid color-mix(in srgb,var(--hira-gold) 65%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
-  color:var(--entry-ink); font:16px/1 var(--title-font); letter-spacing:.12em; cursor:pointer;
+  font:16px/1 var(--title-font); letter-spacing:.12em; cursor:pointer;
 }
 .open-box[aria-disabled=true] { cursor:progress; }
-.open-box:hover { border-color:var(--hira-gold); background:var(--entry-panel); }
-.open-box:focus-visible { outline:2px solid var(--hira-gold); outline-offset:3px; }
+.open-box:focus-visible { outline:2px solid var(--hira-gold); }
 .cabinet-actions {
   position:absolute; z-index:2; inset:0; display:flex; align-items:flex-start; justify-content:center;
   gap:var(--caption-width); padding-top:var(--switch-top); pointer-events:none;
 }
 .cabinet-actions button {
   pointer-events:auto; display:flex; align-items:center; justify-content:center; gap:9px;
-  min-width:var(--switch-size); min-height:var(--switch-size); color:var(--entry-ink);
+  min-width:var(--switch-size); min-height:var(--switch-size);
 }
 .cabinet-actions svg { stroke-width:1.4; }
-.cabinet-actions button:hover { color:var(--hira-gold); background-color:var(--entry-paper); }
+.cabinet-actions button:hover { color:var(--hira-gold); }
 .cabinet-frame:has(.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
 .cabinet-frame:has(#scene[data-zoomed=true]) :is(.season-picker,.open-box) { visibility:hidden; } /* the close-up keeps the rest: bunko.css */
 .cabinet-frame .era-mode button { min-width:44px; min-height:44px; font-size:14px; }
@@ -192,22 +199,24 @@
 .cabinet-frame .era-panel>small, .cabinet-frame .era-scale { font-size:14px; }
 .cabinet-frame :is(.era-panel>small,.era-scale,.era-mode>button) { color:var(--entry-ink); }
 
-/* The season, bottom left, across from the lacquer's age: one strip of five on a slip of the page's own paper, so it reads on whatever stands behind. */
+/* The season, bottom left, across from the lacquer's age: one strip of five. */
 .season-picker {
   position:absolute; z-index:1; left:18px; bottom:calc(var(--era-bottom) + 6px); display:flex; margin:0; padding:0;
-  border:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); border-radius:2px; background:color-mix(in srgb,var(--entry-panel) 78%,transparent);
-  color:var(--entry-ink); font:16px/1.2 var(--title-font); white-space:nowrap;
+  font:16px/1.2 var(--title-font); white-space:nowrap;
 }
-.season-picker>p { position:absolute; left:-1px; bottom:calc(100% + 1px); max-width:calc(100% + 2px); white-space:normal; margin:0; padding:5px 10px 4px; font-size:14px; letter-spacing:.12em; border:inherit; border-bottom:0; background:var(--washi-sheet) var(--entry-paper); }
+.season-picker>p { position:absolute; left:0; width:max-content; max-width:100%; bottom:calc(100% + 4px); white-space:normal; margin:0; padding:3px 6px; border-radius:8px; --shade:var(--glass-shade); background:var(--shade); box-shadow:0 0 9px 5px var(--shade); /* no pane, only shade enough to be read by on the desk */ font-size:14px; letter-spacing:.12em; }
+/* Its longer words, and any on a page of middling width, reach over the pale sheet. */
+.season-picker:not([data-status=idle])>p { --shade:var(--glass-shade-deep); }
+@media (min-width:701px) and (max-width:1300px) { .season-picker>p { --shade:var(--glass-shade-deep); } }
 .season-picker[data-status=changing]>p { animation:season-changing 1.6s ease-in-out infinite; }
 @keyframes season-changing { 50% { opacity:.55; } }
 @media (prefers-reduced-motion:reduce) { .season-picker[data-status=changing]>p { animation:none; } }
 .kyoto-app[data-reduced-motion=true] .season-picker[data-status=changing]>p { animation:none; }
 .season-picker label { position:relative; display:grid; place-items:center; min-width:44px; height:44px; cursor:pointer; }
-.season-picker label[data-season=today] { padding:0 10px; border-right:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); }
+.season-picker label[data-season=today] { padding:0 10px; border-right:1px solid rgb(var(--glass-lip)/.4); }
 .season-picker input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .season-picker span { padding:5px 2px 4px; border-bottom:2px solid transparent; }
-.season-picker label:is(:hover,:has(:checked)) { background:var(--entry-selected); }
+.season-picker label:hover { background:var(--entry-selected); }
 .season-picker input:checked+span { border-bottom-color:var(--hira-gold); }
 .season-picker label:has(:focus-visible) { outline:2px solid var(--hira-gold); outline-offset:-2px; }
 @media (max-width:700px) {
@@ -236,7 +245,6 @@
   /* Wide and low: the box stands in the middle, so its name and the way in go down the left side, in the seal's place. */
   .cabinet-frame .seal { display:none; }
   .cabinet-frame .stage-caption { left:6px; top:calc(var(--caption-top) - 6px); transform:none; align-items:flex-start; width:auto; padding:5px 11px; }
-  .cabinet-actions button { border:1px solid color-mix(in srgb,var(--hira-gold) 40%,transparent); background:var(--washi-sheet) var(--entry-paper); }
   /* Beside the arrows, not over them: from the left edge to the previous-ward button. */
   .ward-select { left:10px; transform:none; width:min(218px,calc(50% - var(--caption-width)/2 - var(--switch-size) - 14px)); }
   .open-box { left:18px; top:calc(var(--caption-top) + 78px); transform:none; }

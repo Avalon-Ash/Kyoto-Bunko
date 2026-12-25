@@ -2,7 +2,9 @@ import { I18nText, Lang } from '../types';
 
 /** Every interface string lives here; components never write their own zh/ja ternaries. */
 export const UI_DICT: Record<string, I18nText> = {
-  app_title: { zh: "京都 雅遊 手帖", ja: "京都 雅遊 手帖" },
+  // On the page the seal beside the title says 京; app_city says it to a screen reader.
+  app_city: { zh: "京都", ja: "京都" },
+  app_title: { zh: "雅遊 手帖", ja: "雅遊 手帖" },
   db_info: { zh: "京都十一行政區 ・ 收錄 {n} 處", ja: "京都市十一区 ・ 全 {n} 件" },
   mode_label: { zh: "首頁分頁", ja: "表示の切り替え" },
   mode_bunko: { zh: "京洛文庫", ja: "京洛文庫" },

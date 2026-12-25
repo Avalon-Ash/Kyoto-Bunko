@@ -47,6 +47,14 @@ test('component class names use theme tokens, not literal colours or Tailwind co
   }
 });
 
+test('the glass takes every colour from theme.css, and goes solid where the room cannot or should not be seen through it', () => {
+  const theme = readFileSync('src/theme.css', 'utf8'), glass = readFileSync('src/kiriko.css', 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  const defined = new Set([...theme.matchAll(/(--glass-[\w-]+):/g)].map(m => m[1]));
+  for (const [, name] of glass.matchAll(/var\((--glass-[\w-]+)/g)) assert.ok(defined.has(name), name);
+  assert.doesNotMatch(glass.replaceAll('#scene', '').replaceAll('#000', ''), /#[0-9a-f]{3,8}\b|rgba?\(\s*\d/i, 'no colour of its own (#000 is a mask)');
+  for (const when of ['@supports not ((backdrop-filter:', 'prefers-reduced-transparency:reduce', 'prefers-contrast:more', 'forced-colors:active']) assert.ok(glass.includes(when), when);
+});
+
 test('theme.css defines every token for both moonlight and day', () => {
   const css = readFileSync('src/theme.css', 'utf8');
   const blocks = css.split('}').filter(b => b.includes('--entry-paper:'));

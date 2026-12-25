@@ -8,13 +8,25 @@ export const REF_W = 950, REF_H = 680;
 export const SHADOW_REF = Object.freeze({w: 1500, h: 1100});
 
 /**
- * The camera-plane boxes the pictures of the room cover (scripts/bake-room.py traces them; docs/adr/0053), centred on the home view (view.js
- * HOME_RISE above the camera's target): `wide` holds the home view of every stage at least as wide as it is high, `tall` of the rest.
- * y: how far that centre is above the target. texel: the picture's pixels a unit.
+ * The home's head lies on the top of the page and the room goes on behind it (bunko-ui.css .app-header, toji/bunko.css --over-head), so its pictures
+ * reach further up than the stage. head: how high the head is, px, on the pages narrow or low enough to need the most (its two rows; the wide page's one row is
+ * lower). narrow: the narrowest stage `tall` is for; low: the lowest `wide` is, a small phone on its side, px: where a pixel is most of the room.
+ */
+export const ROOM_HEAD = Object.freeze({head: 100, narrow: 320, low: 222});
+/** That much in camera-plane units. `wide` has room to spare over a low stage already, being as high as a square one needs. */
+const UP = {
+  wide: ROOM_HEAD.head * 2 * BASE_HALF.h / ROOM_HEAD.low - (BASE_HALF.w - BASE_HALF.h),
+  tall: ROOM_HEAD.head * 2 * BASE_HALF.w / ROOM_HEAD.narrow,
+};
+
+/**
+ * The camera-plane boxes the pictures of the room cover (scripts/bake-room.py traces them; docs/adr/0053): `wide` holds the home view (view.js, centred HOME_RISE
+ * above the camera's target) of every stage at least as wide as it is high, `tall` of the rest, and each what is behind the head over it.
+ * y: how far the box's centre is above the target. texel: the picture's pixels a unit.
  */
 export const ROOM_REF = Object.freeze({
-  wide: Object.freeze({w: 2 * BASE_HALF.h * ROOM_ASPECT.max, h: 2 * BASE_HALF.w, y: HOME_RISE, texel: 1.25}),
-  tall: Object.freeze({w: 2 * BASE_HALF.w, h: 2 * BASE_HALF.w / ROOM_ASPECT.min, y: HOME_RISE, texel: 1}),
+  wide: Object.freeze({w: 2 * BASE_HALF.h * ROOM_ASPECT.max, h: 2 * BASE_HALF.w + UP.wide, y: HOME_RISE + UP.wide / 2, texel: 1.25}),
+  tall: Object.freeze({w: 2 * BASE_HALF.w, h: 2 * BASE_HALF.w / ROOM_ASPECT.min + UP.tall, y: HOME_RISE + UP.tall / 2, texel: 1}),
 });
 
 /**

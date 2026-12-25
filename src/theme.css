@@ -41,7 +41,6 @@
 }
 :root, .kyoto-app {
   --volume-cover:var(--washi-cover);
-  --seal-ink:#a8402f; --seal-paper:#fff8ee;
   --volume-gold-light:#f7d9a0;
   --volume-gold-mid:#c19e56;
   --volume-gold-shade:#62490f;
@@ -91,6 +90,21 @@
   --washi-sizing:color-mix(in srgb,var(--washi-cover) var(--washi-read),transparent);
   --washi-sheet:linear-gradient(var(--washi-tint),var(--washi-tint)),var(--washi-fibre);
   --washi-binding:linear-gradient(var(--washi-sizing),var(--washi-sizing)),var(--washi-fibre);
+}
+/* The interface's glass (kiriko.css), overlaid as Edo kiriko is: a clay of the muted, Morandi kind over the head and the slips, brick for the
+   way in and the seal (the user's choice, 2026-12-25). As r g b, each with how much of it lies over the room by itself; solid where the room
+   cannot be seen through it. through: what the glass does to the room. Its ink is light by day too, so the words read whatever stands behind. */
+:root {
+  --glass-ink:#fbfaf4; --glass-soft:#f1eee6; --glass-gold:#efd798; --glass-lip:255 250 236; --glass-dark:22 19 16; --glass-shade:rgb(30 23 17/.42); --glass-shade-deep:rgb(30 23 17/.7);
+  --glass-through:blur(4px) brightness(.48) saturate(.8);
+}
+:root, .kyoto-app[data-theme="light"], .bunko {
+  --glass-clay:114 89 70; --glass-clay-a:.60; --glass-brick:136 74 55; --glass-brick-a:.66; --glass-cast:rgb(44 38 30/.55);
+  --seal-ink:rgb(226 84 54); /* vermilion paste on that clay: the head's seal; by night a little under it */
+}
+:root[data-theme="dark"], .kyoto-app[data-theme="dark"], .bunko.night {
+  --glass-clay:102 80 63; --glass-clay-a:.52; --glass-brick:125 67 49; --glass-brick-a:.60; --glass-cast:rgb(14 12 10/.55);
+  --seal-ink:rgb(210 78 50);
 }
 :lang(ja) { --font-serif:"Shippori Mincho B1","Noto Serif JP",serif; }
 html { background:var(--entry-paper); color:var(--entry-ink); }

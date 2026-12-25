@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
-import {pictureLayout, REF_W as refW, REF_H as refH, ROOM_REF, SHADOW_REF} from '../src/studies/toji/plate/static-layout.js';
+import {pictureLayout, REF_W as refW, REF_H as refH, ROOM_REF, ROOM_HEAD, SHADOW_REF} from '../src/studies/toji/plate/static-layout.js';
 import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
 import {SEASONS} from '../src/data/events/seasons.ts';
 import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
@@ -39,10 +39,10 @@ test('the picture lands where the camera puts the plate, at any canvas shape, zo
   }
 });
 
-test('the picture of the room for a stage\'s shape reaches past its edges, in the home view and in any close-up', () => {
-  for (const [w, h] of [[375, 713], [390, 700], [320, 540], [768, 933], [1000, 1000], [1280, 924], [1440, 809], [2560, 989], [932, 331], [844, 291], [915, 313]]) {
+test('the picture of the room for a stage\'s shape reaches past its edges and up behind the head, in the home view and in any close-up', () => {
+  for (const [w, h] of [[375, 713], [390, 700], [320, 540], [768, 933], [1000, 1000], [1280, 924], [1440, 809], [2560, 989], [932, 331], [844, 291], [915, 313], [667, 277], [568, 222], [400, 302], [320, 470]]) {
     const {left, top, width, height} = pictureLayout(w, h, 1, 0, 0, ROOM_REF[w >= h ? 'wide' : 'tall']); // a close-up stays within the home view (view.js panLimit)
-    assert.ok(left <= 1e-6 && top <= 1e-6 && left + width >= w - 1e-6 && top + height >= h - 1e-6, `${w}x${h}: ${[left, top, width, height].map(Math.round)}`);
+    assert.ok(left <= 1e-6 && top <= -ROOM_HEAD.head + 1e-6 && left + width >= w - 1e-6 && top + height >= h - 1e-6, `${w}x${h}: ${[left, top, width, height].map(Math.round)}`);
   }
 });
 

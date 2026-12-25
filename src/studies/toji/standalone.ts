@@ -1,6 +1,7 @@
 import '../../theme.css';
 import './bunko.css';
 import './study.css';
+import '../../kiriko.css';
 import { mountStudy } from './study-chrome.js';
 
 const root=document.getElementById('bunko-study');

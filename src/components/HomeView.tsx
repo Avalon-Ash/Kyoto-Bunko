@@ -95,7 +95,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
           <div className="app-brand">
             <span className="app-seal" aria-hidden="true">京</span>
             <div>
-              <h1>{t('app_title')}</h1>
+              <h1><span className="sr-only">{t('app_city')} </span>{t('app_title')}</h1>
               <p>{t('db_info').replace('{n}', totalCount.toString())}</p>
             </div>
           </div>

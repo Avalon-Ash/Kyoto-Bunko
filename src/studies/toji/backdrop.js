@@ -46,7 +46,7 @@ export function openingOnStage(width, height) {
   const left = Math.max(0, foot[0][0]), right = Math.min(width, foot[1][0]), bottom = Math.min(height, foot[0][1] + (foot[1][1] - foot[0][1]) * (right - foot[0][0]) / (foot[1][0] - foot[0][0]));
   if (right <= left || bottom <= 0) return null;
   // What is upright in the room is upright on the page; it goes on up past the stage.
-  return {outline: [foot[0], foot[1], [foot[1][0], 0], [foot[0][0], 0]], left, top: 0, width: right - left, height: bottom};
+  return {outline: [foot[0], foot[1], [foot[1][0], -height], [foot[0][0], -height]], left, top: 0, width: right - left, height: bottom};
 }
 
 /**
@@ -111,6 +111,8 @@ const PRINT_TEXEL = 1.5;
 const PRINT_MARGIN = 8;
 /** The next room, and the next ward's print, come up over this long. */
 const FADE_MS = 420;
+/** The longest a picture that has come waits to be decoded. */
+const DECODE_MS = 1500;
 
 /**
  * Mounts the backdrop as the first child of `host` (the .stage).
@@ -162,7 +164,9 @@ export function mountBackdrop(host, options) {
       const image = doc.createElement('img');
       image.alt = ''; image.decoding = 'async'; image.className = light;
       await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error(url)); image.src = url; });
-      await image.decode?.();
+      // Decoded ahead, so it does not come in pieces. A page in a background tab is not decoded for, and must not go without its room.
+      if (image.decode) await Promise.race([image.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, DECODE_MS))]);
+      image.decoding = 'sync'; // shown with the others, not a frame after them
       images[light] = image;
     } catch (error) { console.warn('A picture of the room did not come:', light, error); } }));
     if (gone || turn !== hangs || !Object.keys(images).length) return;
