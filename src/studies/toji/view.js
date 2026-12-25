@@ -10,6 +10,9 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 /** Half extents of the reference frame, in camera-plane units. */
 export const BASE_HALF = Object.freeze({w: 475, h: 340});
 
+/** How far above the camera's target the home view is centred, in camera-plane units: the box sits low in the frame, so the window behind it shows (plate/room.js SHOIN). */
+export const HOME_RISE = 52;
+
 export function baseHalf(aspect){const halfW=Math.max(BASE_HALF.w,BASE_HALF.h*aspect);return {halfW,halfH:halfW/aspect};}
 export function clampZoom(zoom){return clamp(zoom,ZOOM_MIN,ZOOM_MAX);}
 /** Above this the cabinet is "in hand": one finger pans instead of switching cabinets. */

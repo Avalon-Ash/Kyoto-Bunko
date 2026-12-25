@@ -68,6 +68,17 @@ export const ROOM = {
   shelfNight: .35,
 };
 
+/**
+ * The room round the box: a tsuke-shoin, the desk built under a low window, its shoji half open on a small garden. Traced ahead as pictures the
+ * page lays behind the box (scripts/bake-room.py reads this; docs/adr/0053); the page reads it for what must stay on the sheet and in the window.
+ * Plate units, x and z as the lid's. sheet: the paper the box stands on, its middle on the desk and half its size. window: the plane it stands in
+ * (z), the stretch of it that is open (x), and how high the sill's top is over the desk.
+ */
+export const SHOIN = {
+  sheet: {at: [0, 25], half: [640, 455]},
+  window: {z: -540, open: [-250, 1500], sill: 34},
+};
+
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
 export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]
   .map(([lean, flutter, phase]) => .7 * Math.sin(t / lean + phase) + .3 * Math.sin(t / flutter + 2 * phase));
