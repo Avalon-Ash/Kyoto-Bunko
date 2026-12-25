@@ -72,11 +72,14 @@ export const ROOM = {
  * The room round the box: a tsuke-shoin, the desk built under a low window, its shoji half open on a small garden. Traced ahead as pictures the
  * page lays behind the box (scripts/bake-room.py reads this; docs/adr/0053); the page reads it for what must stay on the sheet and in the window.
  * Plate units, x and z as the lid's. sheet: the paper the box stands on, its middle on the desk and half its size. window: the plane it stands in
- * (z), the stretch of it that is open (x), and how high the sill's top is over the desk.
+ * (z), the stretch of it that is open (x), how high the sill's top is over the desk and how deep it goes back from that plane.
+ * fibre: how wide one tile of the paper's fibres (theme.css --washi-fibre) lies on the sheet. desk: what its dark wood throws back, linear.
+ * stand: the radius of the candlestick's foot, which stands under ROOM.candle.at on a corner of the sheet.
  */
 export const SHOIN = {
-  sheet: {at: [0, 25], half: [640, 455]},
-  window: {z: -540, open: [-250, 1500], sill: 34},
+  sheet: {at: [0, 25], half: [640, 455], fibre: 354},
+  desk: [.045, .02, .01], stand: 69,
+  window: {z: -540, open: [-250, 1500], sill: 34, deep: 47},
 };
 
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */

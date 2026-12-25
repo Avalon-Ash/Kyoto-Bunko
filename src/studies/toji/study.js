@@ -5,8 +5,9 @@ import {translate} from '../../data/i18n';
 import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,kanjiNumber} from './interaction.js';
 import {CABINETS,DEFAULT_CABINET,cabinetFor,adjacentCabinet} from './collection';
 import {LANDMARK_STUDIES} from './landmarks.js';
-import {viewBox,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
-import {mountBackdrop,cabinetKeepout} from './backdrop.js';
+import {viewBox,boxDrop,boxFraction,handOnScreen,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
+import {mountBackdrop} from './backdrop.js';
+import {roomPicture} from './plate/room-picture.js';
 import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
@@ -39,7 +40,7 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
  * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
  * controls?: ()=>Iterable<Element>, onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
- * controls: the page's own controls standing over the stage beside the ward caption; the mist keeps clear of them (backdrop.js).
+ * controls: the page's own controls standing over the stage beside the ward caption; the hand's lamp holds back from them (readOverMist).
  * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
  * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
  */
@@ -105,7 +106,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow()});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)
@@ -195,16 +196,16 @@ function syncNight(){root.classList.toggle('night',night);}
 /** When it was lit (performance.now()); Infinity: not yet, the box's picture is still to come; null: it has been burning. */
 let lit=night&&!still()?Infinity:null;
 const burnAt=time=>!night||still()||lit===null?1:lit===Infinity?0:candleCatch(time-lit);
-/** The light of this frame on what the renderer does not draw: the paper, and the still picture. The picture was taken by full candlelight. */
+/** The light of this frame on what the renderer does not draw: the room, and the still picture. The picture was taken by full candlelight. */
 function syncBurn(burn){
   backdrop.setBurn(burn);
   canvas.style.filter=burn<1&&canvas.dataset.renderer!=='three'?`brightness(${(.16+.84*burn**.4545).toFixed(3)})`:'';
   if(burn===1&&lit!==Infinity)lit=null;
 }
 syncBurn(burnAt(0));
-function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,devicePixelRatio||1,cabinetKeepout(cameraMatrix(w,h),w,h),readOverMist());}
+function syncBackdrop(){const stage=$('stage'),w=stage.clientWidth,h=stage.clientHeight;if(w&&h)backdrop.resize(w,h,readOverMist());}
 /**
- * Where the stage's words and controls stand at full view: the caption with the page's controls beside it as one box (its own width
+ * Where the stage's words and controls stand at full view, for the hand's lamp to hold back from (plate/ground-shadow.js): the caption with the page's controls beside it as one box (its own width
  * changes with ward and language, theirs does not), and the era panel. The close-up moves both, so it is lifted while they are measured.
  */
 function readOverMist(){
@@ -400,7 +401,7 @@ function tick(time){
 }
 function addTrail(x,y,time=performance.now()){
   if(flat||bookState!=='closed'||!projection)return;
-  const [wx,wz]=groundPoint(projection,x,-y);
+  const [wx,wz]=groundPoint(projection,...handOnScreen(aspectNow(),x,y));
   if(Math.abs(wx)>LID_HALF_X-FEEL.trailInset||Math.abs(wz)>LID_HALF_Z-FEEL.trailInset)return;
   const previous=trails.at(-1);
   if(previous&&Math.hypot(wx-previous.x,wz-previous.z)<FEEL.trailMinStep)return;
@@ -422,7 +423,7 @@ function point(e){
     dragOffset=still()?0:cabinetOffset(e.clientX-gesture.x,canvas.clientWidth);
     placeTrack(dragOffset);canvas.dataset.dragging=String(Boolean(dragOffset));syncTrack(dragOffset);
   }
-  const r=canvas.getBoundingClientRect();tx=Math.max(-1,Math.min(1,(e.clientX-r.left)/r.width*2-1));ty=Math.max(-1,Math.min(1,(e.clientY-r.top)/r.height*2-1));
+  const r=canvas.getBoundingClientRect();tx=Math.max(-1,Math.min(1,(e.clientX-r.left)/r.width*2-1));ty=Math.max(-1,Math.min(1,(e.clientY-r.top)/r.height*2-1))-boxDrop(aspectNow());
   addTrail(tx,ty);schedule();
 }
 function demo(){if(still()||failed||bookState!=='closed')return;flat=false;demoStart=performance.now();notify();schedule();}
@@ -686,7 +687,7 @@ listen(canvas,'keydown',e=>{
   }
   if(e.key==='Enter'){e.preventDefault();if(bookState==='reading')closeBook();else openBook(canvas);return;}
   if(bookState!=='closed')return;
-  if(['+','=','-','_','0'].includes(e.key)){e.preventDefault();if(e.key==='0')resetZoom();else setZoom(zoomTarget*(e.key==='-'||e.key==='_'?1/ZOOM_STEP:ZOOM_STEP));return;}
+  if(['+','=','-','_','0'].includes(e.key)){e.preventDefault();if(e.key==='0')resetZoom();else setZoom(zoomTarget*(e.key==='-'||e.key==='_'?1/ZOOM_STEP:ZOOM_STEP),...(isZoomed(zoomTarget)?[]:boxFraction(aspectNow())));return;} // from the full view, onto the box
   if(options.embedded&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();void changeCabinet(e.key==='ArrowLeft'?-1:1,canvas);return;}
   if(e.key===' '){e.preventDefault();if(options.embedded)openBook(canvas);else demo();return;}
   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
@@ -702,7 +703,7 @@ const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();}
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
   updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{const burn=burnAt(time);projection=renderer.draw({time,moving,burn,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;syncBurn(burn);if(lit===Infinity&&(canvas.dataset.renderer==='three'||canvas.style.backgroundImage))lit=time;};
+  render=(time,moving)=>{const burn=burnAt(time);backdrop.setView(zoom,panX,panY);projection=renderer.draw({time,moving,burn,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;syncBurn(burn);if(lit===Infinity&&(canvas.dataset.renderer==='three'||canvas.style.backgroundImage))lit=time;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();

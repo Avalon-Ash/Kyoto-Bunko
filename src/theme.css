@@ -76,15 +76,13 @@
   --washi-stock:#fffbed;
   --washi-cover:#fff2d6;
   --washi-centre:#fff9e9;
-  --washi-edge:#e9d4b4;
 }
 :root[data-theme="dark"], .kyoto-app[data-theme="dark"], .bunko.night, .backdrop[data-theme="night"] {
   --washi-stage-strength:.11;
   --washi-stock:#091132;
   --washi-cover:#060b26;
-  /* The stage's sheet by night as the candle would show it close by; how much of it is seen is the light's (toji/backdrop.js paintLight). */
+  /* The sheet on the desk by night, as the candle would show it close by: scripts/bake-room.py lights it, and by hand toji/plate/ground-shadow.js. */
   --washi-centre:#384a80;
-  --washi-edge:#384a80;
 }
 :root, .kyoto-app, .bunko {
   --washi-gold:color-mix(in srgb,var(--hira-gold) 68%,var(--entry-ink));

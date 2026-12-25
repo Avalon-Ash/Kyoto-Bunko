@@ -13,10 +13,10 @@ test('ground picking inverts the fixed projection on desktop and narrow screens'
       const screen=project(matrix,point),world=groundPoint(matrix,screen[0],screen[1]);
       assert.ok(Math.hypot(world[0]-point[0],world[1]-point[2])<.001);
     }
-    // Actual vertex displacement, not a lighting-only effect.
+    // Actual vertex displacement, not a lighting-only effect: in camera-plane units, whatever the home view's size.
     const flat=project(matrix,[72,241*.025,25]);
     const relief=project(matrix,[72,241,25]);
-    assert.ok(Math.abs(relief[1]-flat[1])*height/2>65);
+    assert.ok(Math.abs(relief[1]-flat[1])*halfH>180);
   }
 });
 test('trail expires completely and reduced motion suppresses every sample',()=>{

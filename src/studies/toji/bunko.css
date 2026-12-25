@@ -20,13 +20,17 @@
 .bunko .stage>canvas.season-veil { position:absolute; left:0; top:0; filter:none; pointer-events:none; mask:linear-gradient(105deg,#000 38%,transparent 62%) 0 0/300% 100% no-repeat; }
 /* A makie plate lays its own shadow on what it stands on. */
 .bunko canvas[data-plate="true"] { filter:none; }
+/* What is read on the stage lies on slips of the page's own paper, whatever part of the room is behind them: the ward's name as a title slip,
+   its verse as a tanzaku, the lacquer's age. The season's strip and the way in (bunko-ui.css) are slips already. */
+.bunko .stage-caption, .bunko .cabinet-verse, .bunko .era-panel { border:var(--slip-line); border-radius:2px; background:var(--washi-sheet) var(--paper); }
+.bunko .stage-caption, .bunko .era-panel { padding:8px 12px; }
 .bunko .loading { position:absolute; inset:0; display:grid; place-content:center; background:var(--panel); padding:40px; text-align:center; line-height:2; }
 .bunko .loading[hidden] { display:none; }
 /* The era panel (template.ts, study.js syncEra): the lid's age, bottom right, mirroring the ward caption at bottom left. A small kicker,
    the age in years, a gold scale from new (新) to the Hatsune set's age (古) with a tick a century, and the two modes, auto and by hand. */
 /* --era-line: hairlines in plain gold sink into the day's paper (2.3:1); half ink keeps them at 3:1. */
 .bunko { --era-scale-w:168px; --era-thumb:9px; --era-line:color-mix(in srgb,var(--gold) 50%,var(--ink)); }
-.bunko .era-panel { position:absolute; right:30px; bottom:24px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:var(--ink); text-shadow:0 0 2px var(--paper),0 0 7px var(--paper); transition:opacity .3s,visibility .3s; }
+.bunko .era-panel { position:absolute; right:30px; bottom:24px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:var(--ink); transition:opacity .3s,visibility .3s; }
 .bunko .era-panel>small { font-size:10px; letter-spacing:.12em; color:var(--muted); }
 .bunko .era { font:600 17px/1.2 var(--bunko-title); letter-spacing:.14em; font-variant-numeric:tabular-nums; }
 .bunko .era-scale { display:flex; align-items:center; gap:8px; font:11px/1 var(--bunko-title); color:var(--muted); }
@@ -53,9 +57,7 @@
 .bunko .stage-caption small { font-size:10px; letter-spacing:.12em; }
 .bunko #cabinet-context { display:none; }
 /* One line of verse for the ward, written down the right edge like a colophon. */
-.bunko .cabinet-verse { position:absolute; right:22px; top:24px; margin:0; writing-mode:vertical-rl; font:13px/1.6 var(--bunko-title); letter-spacing:.34em; isolation:isolate; color:var(--ink); text-shadow:0 0 2px var(--paper),0 0 7px var(--paper); pointer-events:none; }
-/* Let mist pass behind the verse without washing out its strokes. */
-.bunko .cabinet-verse::before { content:""; z-index:-1; position:absolute; inset:-4px; background:var(--washi-stock); opacity:.57; filter:blur(5px); }
+.bunko .cabinet-verse { position:absolute; right:22px; top:24px; margin:0; writing-mode:vertical-rl; font:13px/1.6 var(--bunko-title); letter-spacing:.34em; color:var(--ink); padding:12px 6px 8px; pointer-events:none; }
 .bunko #cabinet-place { font:600 25px var(--bunko-title); letter-spacing:.16em; }
 
 /* The track: eleven cut-gold ticks, the current cabinet's lit, and a light that follows the box along it. */
@@ -71,25 +73,28 @@
 .bunko.reduce-motion .track>b { display:none; }
 .bunko canvas { transition:scale .14s ease-out; }
 
-/* Backdrop: washi, mist bands and motes behind the cabinet (backdrop.js). */
-/* The canvas over it reads this resolved image (the fibres) too, for the exported scene. */
+/* Backdrop: the room behind the cabinet, the print on its sheet, and what floats outside the window (backdrop.js). */
+/* Until the room's picture is here: the garden's light over the desk's wood, along the sill. The first image is not shown: backdrop.js reads its resolved address. */
+.bunko .backdrop { --room-far:#c7bfae; --room-near:#604e3f; }
+.bunko .backdrop[data-theme="night"] { --room-far:#494b55; --room-near:#241b15; }
 .bunko .stage>.backdrop {
   position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate;
-  background:var(--washi-sheet) var(--paper);
+  background:var(--washi-fibre) 0 0/0 0 no-repeat,linear-gradient(195deg,var(--room-far) 25%,var(--room-near) 42%) var(--room-near);
 }
-.bunko .stage>.backdrop>canvas { position:absolute; left:0; top:0; filter:none; cursor:default; touch-action:auto; }
-.bunko .stage>.backdrop>canvas+canvas { will-change:transform; }
-.bunko .stage>.backdrop>.light { position:absolute; inset:0; mix-blend-mode:multiply; }
-.bunko .stage>.backdrop>.light>canvas { position:absolute; inset:0; width:100%; height:100%; filter:none; cursor:default; touch-action:auto; }
-.bunko .stage>.backdrop>.mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }
-.bunko .stage>.backdrop>.mote-day { background:linear-gradient(135deg,#f6dd96,#c99a46 55%,#8f6526); box-shadow:0 0 3px #f0d48a88; }
-.bunko .stage>.backdrop>.mote-night { border-radius:50%; background:radial-gradient(circle,#f2f6f8 0,#c8d4d9 45%,#c8d4d900 72%); box-shadow:0 0 6px 1px #d8e4e866; }
+.bunko .backdrop>.room, .bunko .backdrop .outside { position:absolute; inset:0; }
+.bunko .backdrop>.room { transform-origin:0 0; }
+.bunko .backdrop .room-picture>img { position:absolute; max-width:none; }
+.bunko .backdrop .print[hidden] { display:none; }
+.bunko .backdrop .print { position:absolute; left:0; top:0; transform-origin:0 0; filter:none; transition:none; }
+.bunko .backdrop .mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }
+.bunko .backdrop .mote-day { background:linear-gradient(135deg,#f6dd96,#c99a46 55%,#8f6526); box-shadow:0 0 3px #f0d48a88; }
+.bunko .backdrop .mote-night { border-radius:50%; background:radial-gradient(circle,#f2f6f8 0,#c8d4d9 45%,#c8d4d900 72%); box-shadow:0 0 6px 1px #d8e4e866; }
 /* The season's own: cherry-shell petals, fireflies, vermilion maple leaves, snow (backdrop.js moteKind). */
-.bunko .stage>.backdrop>.mote-petal { border-radius:90% 0 90% 10%; background:linear-gradient(135deg,#fff1ef,#efb7b8 70%,#d98f96); }
-.bunko .stage>.backdrop>.mote-firefly { border-radius:50%; background:#eaf7a0; box-shadow:0 0 8px 3px #cfe96a99; }
-.bunko .stage>.backdrop>.mote-leaf { background:linear-gradient(150deg,#e08a3c,#b8372a 60%,#7f2019); clip-path:polygon(50% 0,59% 26%,82% 12%,76% 38%,100% 46%,74% 58%,80% 82%,55% 68%,52% 100%,47% 68%,20% 82%,26% 58%,0 46%,24% 38%,18% 12%,41% 26%); }
-.bunko .stage>.backdrop>.mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
-.bunko .stage>.backdrop[data-still="true"]>.mote { visibility:hidden; }
+.bunko .backdrop .mote-petal { border-radius:90% 0 90% 10%; background:linear-gradient(135deg,#fff1ef,#efb7b8 70%,#d98f96); }
+.bunko .backdrop .mote-firefly { border-radius:50%; background:#eaf7a0; box-shadow:0 0 8px 3px #cfe96a99; }
+.bunko .backdrop .mote-leaf { background:linear-gradient(150deg,#e08a3c,#b8372a 60%,#7f2019); clip-path:polygon(50% 0,59% 26%,82% 12%,76% 38%,100% 46%,74% 58%,80% 82%,55% 68%,52% 100%,47% 68%,20% 82%,26% 58%,0 46%,24% 38%,18% 12%,41% 26%); }
+.bunko .backdrop .mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
+.bunko .backdrop[data-still="true"] .mote { visibility:hidden; }
 
 /* Close-up: the lid may lie under any part of the stage, so what stays is one low row at the top and one at the bottom, each on a slip of the
    page's paper like the season strip's: the way back in that strip's place, the age where it was, the ward between its two arrows. */
@@ -97,12 +102,12 @@
 .bunko .zoom-reset { position:absolute; left:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); z-index:2; display:flex; align-items:center; gap:7px; height:44px; padding:0 var(--slip-pad); border:var(--slip-line); background:var(--slip); font:15px/1 var(--bunko-title); letter-spacing:.06em; white-space:nowrap; }
 .bunko .zoom-reset:hover { background:var(--panel); }
 .bunko .zoom-reset>[aria-hidden] { color:var(--gold); font-size:18px; }
-.bunko canvas[data-zoomed="true"]~.era-panel { right:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); transform:none; flex-direction:row; align-items:center; gap:0 10px; padding:0 var(--slip-pad); border:var(--slip-line); border-radius:2px; background:var(--slip); text-shadow:none; white-space:nowrap; }
+.bunko canvas[data-zoomed="true"]~.era-panel { right:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); transform:none; flex-direction:row; align-items:center; gap:0 10px; padding:0 var(--slip-pad); background:var(--slip); white-space:nowrap; }
 /* As wide as the longest years on the scale (six characters), so the slip holds still while the age runs. */
 .bunko canvas[data-zoomed="true"]~.era-panel .era { min-width:6.9em; text-align:right; }
 /* The study page names the ward above the stage, and its open button stands over the era panel. */
 .bunko:not([data-embedded]) canvas[data-zoomed="true"]~:is(.stage-caption,.era-panel) { visibility:hidden; }
-.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption { left:50%; top:var(--switch-top); transform:translateX(-50%); align-items:center; justify-content:center; width:calc(var(--caption-width) + var(--switch-size)*2); height:var(--switch-size); border:var(--slip-line); border-radius:2px; background:var(--slip); text-shadow:none; }
+.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption { left:50%; top:var(--switch-top); transform:translateX(-50%); align-items:center; justify-content:center; width:calc(var(--caption-width) + var(--switch-size)*2); height:var(--switch-size); padding:0; background:var(--slip); }
 .cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption>:not(#cabinet-context) { display:none; }
 .cabinet-frame:has(#scene[data-zoomed=true]) .ward-select { left:50%; top:var(--switch-top); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:var(--switch-size); }
 .bunko .zoom-reset[hidden] { display:none; }

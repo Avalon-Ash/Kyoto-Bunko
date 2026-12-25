@@ -10,12 +10,13 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, BOX_VERTEX, FITTINGS, PAPER_Y} from './box.js';
+import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, READ_BOXES} from './ground-shadow.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
+import {handOnScreen} from '../view.js';
 import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
@@ -971,13 +972,15 @@ void main() {`)
     }
     if (paper) u.uSheetColor.value.set(paper.color);
     for (const [i, box] of u.uRead.value.entries()) { const {left, top, right, bottom} = paper?.read[i] ?? {left: -1e4, top: -1e4, right: -1e4, bottom: -1e4}; box.set(left, top, right, bottom); }
-    u.uSheet.value.z = paper?.mark ? paper.mark.width / paper.markDpr : 1; u.uSheet.value.w = paper?.mark ? paper.mark.height / paper.markDpr : 1;
+    [u.uSheet.value.z, u.uSheet.value.w] = paper?.tile ?? [1, 1];
   }
+  /** Where the hand is on the lid's level (x, z): at rest, behind the middle of the box as the page sees it. */
+  const handOnLid = (f, projection) => groundPoint(projection, ...handOnScreen(canvas.width / canvas.height, f.px, f.py));
   /** The hand's lamp over the page's paper (ground-shadow.js), `bright` of it. */
   function lightPaper(f, projection, bright) {
     if ((f.paper ?? null) !== paper) setPaper(f.paper ?? null);
     const u = paperShadow.material.uniforms;
-    const [x, z] = groundPoint(projection, f.px, -f.py); // where the hand is on the lid's level; on down the same line of sight to the paper
+    const [x, z] = handOnLid(f, projection); // where the hand is on the lid's level; on down the same line of sight to the paper
     u.uHand.value.set(x + VIEW[0] / VIEW[1] * PAPER_Y, ROOM.lamp.height, z + VIEW[2] / VIEW[1] * PAPER_Y, paper ? bright * ROOM.hand.bright : 0);
     u.uSheet.value.x = canvas.clientWidth / Math.max(1, canvas.width); u.uSheet.value.y = canvas.height;
   }
@@ -1006,7 +1009,7 @@ void main() {`)
     const quiet = f.still || f.flat, dt = Math.min(.05, Math.max(0, (f.time - lastTime) / 1000) || .016); lastTime = f.time;
     const want = f.presence ?? 0;
     if (f.still) { presence.x = want; presence.v = 0; } else stepSpring(presence, want, want > presence.x ? 8 : 2.2, dt);
-    const [lx, lz] = groundPoint(projection, f.px, -f.py).map(value => Math.max(-430, Math.min(430, value)));
+    const [lx, lz] = handOnLid(f, projection).map(value => Math.max(-430, Math.min(430, value)));
     const lampH = ROOM.lamp.height, hang = front => [lx + VIEW[0] / VIEW[1] * lampH * front, lampH, lz + VIEW[2] / VIEW[1] * lampH * front], lampAt = hang(-1);
     const now = fixedClock ?? f.time;
     const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
@@ -1098,11 +1101,16 @@ void main() {`)
   // alpha what the shadow takes from the paper.
   if (import.meta.env.DEV) {
     window.__kyotoShadowless = () => {
-      paperShadow.visible = false; renderer.render(scene, camera);
-      const beside = new Uint8Array(4); // under the box's right wall, where the shadow lies by day and by night
-      gl.readPixels(Math.round(canvas.width * .9), Math.round(canvas.height * .2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, beside);
+      // On the paper beside the box's right wall, toward the viewer: in the shadow by day and by night, clear of the cord.
+      const beside = new THREE.Vector3(BOX_WALLS.body.halfW + 20, PAPER_Y, BOX_WALLS.body.halfH * .6).project(camera), pixel = new Uint8Array(4);
+      const alpha = shown => {
+        paperShadow.visible = shown; renderer.render(scene, camera);
+        gl.readPixels(Math.round((beside.x + 1) / 2 * canvas.width), Math.round((beside.y + 1) / 2 * canvas.height), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return pixel[3];
+      };
+      const shaded = alpha(true), bare = alpha(false);
       renderer.resetState();
-      return beside[3] === 0;
+      return shaded > 0 && bare === 0; // nothing there with the shadow on: the point is wrong, and says nothing
     };
     window.__kyotoShadow = scale => {
       const w = Math.round(SHADOW_REF.w * scale), h = Math.round(SHADOW_REF.h * scale), rows = new Uint8Array(w * h * 4), pixels = new ImageData(w, h);

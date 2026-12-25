@@ -2,39 +2,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
-import {pictureLayout, SHADOW_REF} from '../src/studies/toji/plate/static-layout.js';
+import {pictureLayout, REF_W as refW, REF_H as refH, ROOM_REF, SHADOW_REF} from '../src/studies/toji/plate/static-layout.js';
 import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
 import {SEASONS} from '../src/data/events/seasons.ts';
 import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
-import {BASE_HALF, viewBox} from '../src/studies/toji/view.js';
+import {BASE_HALF, HOME_RISE, viewBox} from '../src/studies/toji/view.js';
 import {multiply, lookAt, ortho, project} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
 
 const DIR = new URL('../src/studies/toji/plate/static/', import.meta.url);
 
-const refW = BASE_HALF.w * 2, refH = BASE_HALF.h * 2;
+const homeW = BASE_HALF.w * 2, homeH = BASE_HALF.h * 2;
 
-test('a picture of the reference frame fills a canvas of that shape exactly', () => {
-  const l = pictureLayout(refW, refH);
-  assert.deepEqual([l.width, l.height, l.left, l.top].map(v => Math.round(v * 1e6) / 1e6), [refW, refH, 0, 0]);
-  // Twice as large on screen: twice the pixels, still filling it.
-  const big = pictureLayout(refW * 2, refH * 2);
+test('on a stage of a pixel a unit a picture has its own size, its middle on the camera\'s target, HOME_RISE under the stage\'s', () => {
+  const l = pictureLayout(homeW, homeH);
+  assert.deepEqual([l.width, l.height, l.left + refW / 2, l.top + refH / 2].map(v => Math.round(v * 1e6) / 1e6), [refW, refH, homeW / 2, homeH / 2 + HOME_RISE]);
+  assert.ok(l.left >= 0 && l.top >= 0 && l.left + refW <= homeW && l.top + refH <= homeH, 'all of it in the home view: plate-fallback-shots.mjs takes it from there');
+  // Twice as large on screen: twice the pixels.
+  const big = pictureLayout(homeW * 2, homeH * 2);
   assert.deepEqual([big.width, big.height].map(Math.round), [refW * 2, refH * 2]);
 });
 
 test('the picture lands where the camera puts the plate, at any canvas shape, zoom and pan', () => {
-  // The three.js canvas shows view-box (zoom, pan) of the camera plane; the picture covers the reference frame centred on the origin.
+  // The three.js canvas shows view-box (zoom, pan) of the camera plane; a picture covers a box of its own on it: a plate's, or the room's.
   // A point of the plate must therefore sit at the same CSS pixel in the picture's layout and in the camera's own projection.
   const view = lookAt(EYE, TARGET);
   for (const [w, h, zoom, cx, cy] of [[375, 300, 1, 0, 0], [375, 700, 1, 0, 0], [1440, 820, 1, 0, 0], [800, 800, 2, 60, -30], [320, 420, 3, -90, 40]]) {
-    const v = viewBox(w / h, zoom, cx, cy), matrix = multiply(ortho(v.left, v.right, v.bottom, v.top, NEAR, FAR), view), l = pictureLayout(w, h, zoom, cx, cy);
-    for (const point of [[0, 0, 0], [-370, 0, 240], [370, -94, -240], [72, 241, 25]]) {
+    const v = viewBox(w / h, zoom, cx, cy), matrix = multiply(ortho(v.left, v.right, v.bottom, v.top, NEAR, FAR), view);
+    for (const box of [{w: refW, h: refH, y: 0}, ROOM_REF.wide, ROOM_REF.tall]) for (const point of [[0, 0, 0], [-370, 0, 240], [370, -94, -240], [72, 241, 25]]) {
       const [nx, ny] = project(matrix, point), screen = [(nx + 1) / 2 * w, (1 - ny) / 2 * h];
       // (The matrices are float32, hence the tolerance.) The reference picture holds the same point at a pixel of its own: the camera plane box of the reference frame.
-      const ref = project(multiply(ortho(-BASE_HALF.w, BASE_HALF.w, -BASE_HALF.h, BASE_HALF.h, NEAR, FAR), view), point), pixel = [(ref[0] + 1) / 2 * refW, (1 - ref[1]) / 2 * refH];
-      const placed = [l.left + pixel[0] * l.width / refW, l.top + pixel[1] * l.height / refH];
+      const l = pictureLayout(w, h, zoom, cx, cy, box), ref = project(multiply(ortho(-box.w / 2, box.w / 2, box.y - box.h / 2, box.y + box.h / 2, NEAR, FAR), view), point);
+      const placed = [l.left + (ref[0] + 1) / 2 * l.width, l.top + (1 - ref[1]) / 2 * l.height];
       assert.ok(Math.hypot(placed[0] - screen[0], placed[1] - screen[1]) < .01, `${w}x${h} zoom ${zoom}: ${point}`);
     }
+  }
+});
+
+test('the picture of the room for a stage\'s shape reaches past its edges, in the home view and in any close-up', () => {
+  for (const [w, h] of [[375, 713], [390, 700], [320, 540], [768, 933], [1000, 1000], [1280, 924], [1440, 809], [2560, 989], [932, 331], [844, 291], [915, 313]]) {
+    const {left, top, width, height} = pictureLayout(w, h, 1, 0, 0, ROOM_REF[w >= h ? 'wide' : 'tall']); // a close-up stays within the home view (view.js panLimit)
+    assert.ok(left <= 1e-6 && top <= 1e-6 && left + width >= w - 1e-6 && top + height >= h - 1e-6, `${w}x${h}: ${[left, top, width, height].map(Math.round)}`);
   }
 });
 

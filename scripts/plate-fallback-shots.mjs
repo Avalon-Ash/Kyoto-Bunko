@@ -1,6 +1,6 @@
 // Renders the still pictures the cabinet shows when three.js cannot run (src/studies/toji/plate/static-plate.js).
-// Each picture is the real three.js plate at rest (light centred, lid closed), transparent background, drawn at the
-// reference frame the fallback maps onto the canvas: view box REF_W x REF_H camera-plane units.
+// Each picture is the real three.js plate at rest (light centred, lid closed), transparent background: of the home view, on a stage of a
+// pixel a camera-plane unit, the box REF_W x REF_H that the fallback maps onto the canvas.
 // Usage: node scripts/plate-fallback-shots.mjs [outDir] [themes] [wards] [season]
 //   outDir  default src/studies/toji/plate/static          themes  comma list of day,night (default day,night)
 //   wards   comma list of ward ids (default all eleven)    Needs the dev server on 127.0.0.1:3000 (npm run dev) and Chrome.
@@ -12,7 +12,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {FALLBACK_DEBUG_PORT, launchTempChrome, waitForChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from './lib/plate-env.mjs';
 
-import {REF_W, REF_H} from '../src/studies/toji/plate/static-layout.js';
+import {pictureLayout} from '../src/studies/toji/plate/static-layout.js';
+import {BASE_HALF} from '../src/studies/toji/view.js';
 
 const BUDGET = 150 * 1024, SCALE = 1;
 const SHADOW_SCALE = .5; // pixels a camera-plane unit: the shadow has no detail finer
@@ -20,7 +21,7 @@ const [outArg, themeArg, wardArg, season] = process.argv.slice(2);
 const outDir = outArg ?? fileURLToPath(new URL('../src/studies/toji/plate/static', import.meta.url));
 const themes = (themeArg ?? 'day,night').split(',');
 mkdirSync(outDir, {recursive: true});
-const W = Math.round(REF_W * SCALE), H = Math.round(REF_H * SCALE);
+const W = Math.round(2 * BASE_HALF.w * SCALE), H = Math.round(2 * BASE_HALF.h * SCALE), REF = pictureLayout(W, H);
 launchTempChrome({port: FALLBACK_DEBUG_PORT, width: W, height: H});
 await waitForChrome(FALLBACK_DEBUG_PORT);
 const {target, ws, send, evalJs} = await connectCdp(FALLBACK_DEBUG_PORT);
@@ -59,7 +60,7 @@ for (const theme of themes) for (const ward of wards) {
   await sleep(200);
   let quality = 84, bytes; // 92 until the ground became a field of chips (docs/plans/2026-11-16-ground-tone.md): that detail does not compress, and the set must stay within 2.5 MB
   for (; quality >= 40; quality -= 4) {
-    const shot = await send('Page.captureScreenshot', {format: 'webp', quality, fromSurface: true, clip: {x: 0, y: 0, width: W, height: H, scale: 1}});
+    const shot = await send('Page.captureScreenshot', {format: 'webp', quality, fromSurface: true, clip: {x: Math.round(REF.left), y: Math.round(REF.top), width: Math.round(REF.width), height: Math.round(REF.height), scale: 1}});
     bytes = Buffer.from(shot.result.data, 'base64');
     if (bytes.length <= BUDGET) break;
   }

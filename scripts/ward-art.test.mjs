@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MOTIFS,WARD_ART,wardSeed} from '../src/studies/toji/ward-art.js';
-import {layoutBands,cabinetKeepout,centreZone} from '../src/studies/toji/backdrop.js';
-import {lookAt,multiply,ortho} from '../src/studies/toji/geometry.js';
-import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
-import {viewBox} from '../src/studies/toji/view.js';
 
 // The wards in WARD_KEYS order: src/lib/ward-keys.test.ts locks WARD_ART's key order to WARD_KEYS.
 const WARDS=Object.keys(WARD_ART);
@@ -35,22 +31,7 @@ test('pattern tiles are finite, non-empty and stay near their own period',()=>{
   }
 });
 
-test('each ward lays its mist differently, and every layout still keeps the cabinet clear',()=>{
+test('each ward has a seed of its own, the same every time',()=>{
   assert.equal(new Set(WARDS.map(wardSeed)).size,11);
   assert.equal(wardSeed('W_KITA'),wardSeed('W_KITA'));
-  const VIEW=lookAt(EYE,TARGET);
-  for(const [width,height] of [[375,698],[1440,760]]){
-    const v=viewBox(width/height),keep=cabinetKeepout(multiply(ortho(v.left,v.right,v.bottom,v.top,NEAR,FAR),VIEW),width,height),zone=centreZone(keep);
-    const layouts=new Set();
-    for(const id of WARDS){
-      const bands=layoutBands(width,height,keep,wardSeed(id));
-      assert.ok(bands.length>=2,`${id} ${width}px keeps some mist`);
-      layouts.add(JSON.stringify(bands.map(b=>[Math.round(b.x0),Math.round(b.y)])));
-      for(const b of bands){
-        const overlapsRows=b.y+b.h/2>zone.top&&b.y-b.h/2<zone.bottom;
-        if(overlapsRows)assert.ok(b.x1+b.drift<=zone.left||b.x0-b.drift>=zone.right,`${id}: mist never crosses the middle of the cabinet`);
-      }
-    }
-    assert.ok(layouts.size>=9,'the wards do not share one composition');
-  }
 });

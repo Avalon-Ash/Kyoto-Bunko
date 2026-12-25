@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {ROOM, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, SHOIN, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -96,16 +96,27 @@ test('room: every material lit by three.js goes through the tint seam, with its 
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
 });
 
-// By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper and the paper itself.
+// By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
 test('room: the candle is one place and one colour for all it lights, and burns without pulsing', () => {
   const pack = read('three-pack.js'), renderer = read('three-renderer.js'), shadow = read('ground-shadow.js'), backdrop = readFileSync(new URL('../src/studies/toji/backdrop.js', import.meta.url), 'utf8');
   for (const [name, src] of Object.entries({pack, renderer, shadow, backdrop})) for (const set of ['at', 'color']) assert.doesNotMatch(src, triple(ROOM.candle[set]), `${name}: candle ${set}`);
-  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); assert.match(backdrop, /ROOM\.candle/);
+  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); 
+  // The page paints no light of its own on the room: it lays the picture traced from ROOM by candlelight over the one before the candle is lit, as far as it burns.
+  assert.doesNotMatch(backdrop, /ROOM\.(?:key|amb|shadow|lamp|shelf)|candle\.(?:color|lid|pieces)|createImageData|putImageData/);
+  assert.match(backdrop, /images\.night\.style\.opacity/); assert.match(readFileSync(new URL('./room-places.mjs', import.meta.url), 'utf8'), /import \{ROOM,/);
   assert.deepEqual(candleWaver(null), [0, 0, 0], 'still when nothing may move');
   // Its place moves; the strength at the middle of the lid stays within a twentieth of what it is at rest.
   const {at, waver} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40).map((d, k) => at[k] + d * waver)) ** -2 / rest - 1);
   assert.ok(Math.max(...swing.map(Math.abs)) <= .05, `swing ${Math.max(...swing.map(Math.abs))}`);
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
+});
+
+test('room: the candlestick\'s foot is as wide where the page leaves it out as in the model', async () => {
+  const {BOX_WALLS} = await import('../src/studies/toji/plate/box.js');
+  const LID_MM = 400, FOOT_MM = 6; // the lid is 40 cm wide; the model is in mm, z up, and its foot's rim lies within this of the sheet
+  const foot = readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('v ')).map(line => line.split(/\s+/).slice(1).map(Number)).filter(([, , z]) => z < FOOT_MM);
+  const radius = Math.max(...foot.map(([x, y]) => Math.hypot(x, y))) * 2 * BOX_WALLS.lid.halfW / LID_MM;
+  assert.ok(Math.abs(radius - SHOIN.stand) <= 2, `the model's ${radius.toFixed(1)}, SHOIN.stand ${SHOIN.stand}`);
 });
 
 test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {

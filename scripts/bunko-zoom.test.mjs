@@ -1,28 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lookAt,multiply,ortho,groundPoint} from '../src/studies/toji/geometry.js';
+import {readFileSync} from 'node:fs';
+import {lookAt,multiply,ortho,project,groundPoint} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
-import {BASE_HALF,PIXEL_CAP,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
+import {BASE_HALF,HOME_RISE,LEAST_HALF_H,ROOM_ASPECT,PIXEL_CAP,boxFraction,handOnScreen,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
 
 const VIEW=lookAt(EYE,TARGET);
 const camera=(aspect,zoom=1,cx=0,cy=0)=>{const v=viewBox(aspect,zoom,cx,cy);return multiply(ortho(v.left,v.right,v.bottom,v.top,NEAR,FAR),VIEW);};
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 
-test('zoom 1 with no pan is the original home framing',()=>{
+test('zoom 1 with no pan is the home framing, centred HOME_RISE over the box',()=>{
   for(const aspect of [390/550,1,1440/700]){
     const halfW=Math.max(BASE_HALF.w,BASE_HALF.h*aspect),v=viewBox(aspect,1,0,0);
-    assert.deepEqual([v.left,v.right,v.bottom,v.top],[-halfW,halfW,-halfW/aspect,halfW/aspect]);
+    assert.deepEqual([v.left,v.right,v.bottom,v.top],[-halfW,halfW,HOME_RISE-halfW/aspect,HOME_RISE+halfW/aspect]);
   }
+});
+test('an ultrawide stage sees no further to the sides than the picture of the room, until the box would no longer fit',()=>{
+  const widest=BASE_HALF.h*ROOM_ASPECT.max;
+  close(baseHalf(ROOM_ASPECT.max).halfW,widest);close(baseHalf(ROOM_ASPECT.max*1.05).halfW,widest);
+  for(const aspect of [2.6,3,3.2,4])assert.ok(baseHalf(aspect).halfH>=LEAST_HALF_H-1e-9,`${aspect}`);
+  let last=0;for(let aspect=2.4;aspect<3.2;aspect+=.05){const {halfW}=baseHalf(aspect);assert.ok(halfW>=last-1e-9&&halfW<=widest+1e-9,`${aspect}`);last=halfW;}
+});
+test('a zoom from the keys starts from the middle of the box',()=>{
+  for(const aspect of [.5,1.78]){const [x,y]=planePoint(aspect,1,0,0,...boxFraction(aspect));close(x,0);close(y,0);}
 });
 test('zoom shrinks the view box around its centre',()=>{
   const v=viewBox(1,2,30,-20),b=baseHalf(1);
-  close(v.halfW,b.halfW/2);close((v.left+v.right)/2,30);close((v.bottom+v.top)/2,-20);
+  close(v.halfW,b.halfW/2);close((v.left+v.right)/2,30);close((v.bottom+v.top)/2,HOME_RISE-20);
 });
 test('pan stays inside the original frame and is zero at zoom 1',()=>{
   assert.deepEqual(panLimit(1,1),{x:0,y:0});
   for(const zoom of [1.3,2,ZOOM_MAX]){
     const [cx,cy]=clampPan(.7,zoom,1e5,-1e5),v=viewBox(.7,zoom,cx,cy),b=baseHalf(.7);
-    assert.ok(v.right<=b.halfW+1e-9&&v.bottom>=-b.halfH-1e-9);
+    assert.ok(v.right<=b.halfW+1e-9&&v.bottom>=HOME_RISE-b.halfH-1e-9);
   }
 });
 test('rubber band resists but never reverses or jumps',()=>{
@@ -30,6 +40,14 @@ test('rubber band resists but never reverses or jumps',()=>{
   let last=100;
   for(const value of [120,200,600,5000]){const r=rubberBand(value,100,300);assert.ok(r>last&&r<100+300);last=r;}
   assert.ok(rubberBand(-600,100,300)<-100);
+});
+test('at rest the hand is at the middle of the box, not of the stage, and so is the light it holds',()=>{
+  for(const aspect of [.5,1,1.78,2.9]){
+    const [x,y]=project(camera(aspect),TARGET),[hx,hy]=handOnScreen(aspect,0,0);
+    close(x,hx,1e-6);close(y,hy,1e-6);assert.ok(hy<0);
+  }
+  const renderer=readFileSync(new URL('../src/studies/toji/plate/three-renderer.js',import.meta.url),'utf8');
+  assert.doesNotMatch(renderer,/groundPoint\([^)]*f\.px, *-/,'nothing takes the hand from the middle of the stage');
 });
 test('pinch anchor keeps the point under the fingers fixed',()=>{
   const aspect=.7,p=planePoint(aspect,1,0,0,.3,.6),[cx,cy]=anchorPan(aspect,2.4,p,.3,.6),q=planePoint(aspect,2.4,cx,cy,.3,.6);
