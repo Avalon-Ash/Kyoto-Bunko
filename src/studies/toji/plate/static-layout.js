@@ -4,8 +4,8 @@ import {BASE_HALF, HOME_RISE, ROOM_ASPECT, viewBox} from '../view.js';
 /** The camera-plane box every picture of a plate covers, a pixel a unit: centred on the camera's target, it holds the whole box. Of the pictures' own, whatever the home view shows. */
 export const REF_W = 950, REF_H = 680;
 
-/** The camera-plane box the picture of the shadow covers (one a light, for every ward): wider, so the shadow has died away before its edge. */
-export const SHADOW_REF = Object.freeze({w: 1500, h: 1100});
+/** The camera-plane box the picture of the shadow covers (one a light, for every ward): wider, so the shadow has died away before its edge, also the long one of a low candle (room.js ROOM.candle). */
+export const SHADOW_REF = Object.freeze({w: 2000, h: 1200});
 
 /**
  * The home's head lies on the top of the page and the room goes on behind it (bunko-ui.css .app-header, toji/bunko.css --over-head), so its pictures

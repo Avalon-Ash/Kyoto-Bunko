@@ -51,6 +51,7 @@ for (const theme of themes) for (const ward of wards) {
   const info = JSON.parse(await evalJs(`JSON.stringify({ward:document.querySelector('#scene').dataset.renderedWard,w:document.querySelector('#scene').width,h:document.querySelector('#scene').height,plate:document.querySelector('#scene').dataset.plate,renderer:document.querySelector('#scene').dataset.renderer})`));
   if (info.ward !== ward || info.plate !== 'true' || info.renderer !== 'three') throw Error(`not ready: ${JSON.stringify(info)}`);
   if (SHADOW) {
+    await sleep(1000); // the light just chosen has been drawn by: the shadow is read from the last frame's
     const url = await evalJs(`window.__kyotoShadow(${SHADOW_SCALE}).toDataURL('image/webp', .9)`), picture = Buffer.from(url.split(',')[1], 'base64');
     writeFileSync(join(outDir, `shadow.${theme}.webp`), picture);
     console.log(`shadow.${theme}.webp ${picture.length} bytes`);

@@ -96,7 +96,7 @@
    cannot be seen through it. through: what the glass does to the room. Its ink is light by day too, so the words read whatever stands behind. */
 :root {
   --glass-ink:#fbfaf4; --glass-soft:#f1eee6; --glass-gold:#efd798; --glass-lip:255 250 236; --glass-dark:22 19 16; --glass-shade:rgb(30 23 17/.42);
-  --glass-through:blur(4px) brightness(.48) saturate(.8);
+  --glass-through:blur(4px) brightness(.45) saturate(.8);
 }
 :root, .kyoto-app[data-theme="light"], .bunko {
   --glass-clay:114 89 70; --glass-clay-a:.60; --glass-brick:136 74 55; --glass-brick-a:.66; --glass-cast:rgb(44 38 30/.55);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {lookAt,multiply,ortho,project,groundPoint} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
-import {BASE_HALF,HOME_RISE,LEAST_HALF_H,ROOM_ASPECT,PIXEL_CAP,boxFraction,handOnScreen,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX} from '../src/studies/toji/view.js';
+import {BASE_HALF,HOME_RISE,LEAST_HALF_H,ROOM_ASPECT,PIXEL_CAP,boxFraction,handOnScreen,baseHalf,viewBox,clampPan,panLimit,rubberBand,planePoint,anchorPan,dragPan,renderDpr,isZoomed,clampZoom,isDoubleTap,ZOOM_MAX,ZOOM_STEP} from '../src/studies/toji/view.js';
 
 const VIEW=lookAt(EYE,TARGET);
 const camera=(aspect,zoom=1,cx=0,cy=0)=>{const v=viewBox(aspect,zoom,cx,cy);return multiply(ortho(v.left,v.right,v.bottom,v.top,NEAR,FAR),VIEW);};
@@ -40,6 +40,14 @@ test('rubber band resists but never reverses or jumps',()=>{
   let last=100;
   for(const value of [120,200,600,5000]){const r=rubberBand(value,100,300);assert.ok(r>last&&r<100+300);last=r;}
   assert.ok(rubberBand(-600,100,300)<-100);
+});
+test('the closest look and a double tap come as near the gold as they did when it was judged, however wide the home view is',()=>{
+  // Half the width of the page in plate units, as the gold's flakes and the double tap were judged (a home view 475 wide to each side, 3 and 1.4 squared).
+  for(const aspect of [.53,1.78]){
+    const wide=Math.max(1,aspect*340/475);
+    assert.ok(Math.abs(viewBox(aspect,ZOOM_MAX).halfW/(475/3*wide)-1)<.002,`closest at ${aspect}`);
+    assert.ok(Math.abs(viewBox(aspect,ZOOM_STEP**2).halfW/(475/1.4**2*wide)-1)<.002,`double tap at ${aspect}`);
+  }
 });
 test('at rest the hand is at the middle of the box, not of the stage, and so is the light it holds',()=>{
   for(const aspect of [.5,1,1.78,2.9]){

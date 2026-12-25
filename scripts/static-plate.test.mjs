@@ -9,6 +9,8 @@ import {LANDMARK_STUDIES} from '../src/studies/toji/landmarks.js';
 import {BASE_HALF, HOME_RISE, viewBox} from '../src/studies/toji/view.js';
 import {multiply, lookAt, ortho, project} from '../src/studies/toji/geometry.js';
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
+import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
+import {ROOM} from '../src/studies/toji/plate/room.js';
 
 const DIR = new URL('../src/studies/toji/plate/static/', import.meta.url);
 
@@ -57,6 +59,15 @@ test('the shadow under every still picture: one a light, see-through, covering S
   // Laid with its own reference box it stays centred on the plate's picture.
   const plate = pictureLayout(1440, 809), shadow = pictureLayout(1440, 809, 1, 0, 0, SHADOW_REF);
   assert.ok(Math.abs(plate.left + plate.width / 2 - shadow.left - shadow.width / 2) < 1e-6 && Math.abs(plate.top + plate.height / 2 - shadow.top - shadow.height / 2) < 1e-6);
+});
+
+test('the picture of the shadow reaches past the end of the longest one: the lid\'s corners as the candle throws them on the paper', () => {
+  const view = lookAt(EYE, TARGET), {w, h} = SHADOW_REF, frame = multiply(ortho(-w / 2, w / 2, -h / 2, h / 2, NEAR, FAR), view), {halfW, halfH, top} = BOX_WALLS.lid, {at: [x, y, z], flame} = ROOM.candle;
+  // From the lowest and nearest the flame reaches: that throws them furthest.
+  for (const i of [-1, 1]) for (const k of [-1, 1]) {
+    const t = (y - flame - PAPER_Y) / (y - flame - top), thrown = [x + (i * halfW - x) * t, PAPER_Y, z + (k * halfH - z) * t];
+    assert.ok(project(frame, thrown).slice(0, 2).every(v => Math.abs(v) < 1), `${thrown.map(Math.round)}`);
+  }
 });
 
 test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', async () => {

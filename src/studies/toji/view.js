@@ -3,12 +3,16 @@
 // centre on the camera plane. zoom=1 with no pan is exactly the home framing.
 // Pan (cx, cy) is in camera-plane units from the home view's centre; y points up, like ortho's bottom/top.
 
-export const ZOOM_MIN=1,ZOOM_MAX=3,ZOOM_STEP=1.4;
 export const PIXEL_CAP=2.2e6;
-const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
 /** Half extents of the home view on a stage of this very shape, in camera-plane units; a wider or a taller stage shows more on that side. */
 export const BASE_HALF = Object.freeze({w: 556, h: 398});
+
+/** The home view's half width when the close-ups were judged (the gold seen from near, the lid under a double tap). A wider home view has to be zoomed further to come as near. */
+const JUDGED_HALF_W = 475, FURTHER = BASE_HALF.w / JUDGED_HALF_W;
+/** The closest look, and one press of a key; a double tap is two presses, so both land where they did in that view. */
+export const ZOOM_MIN=1,ZOOM_MAX=3*FURTHER,ZOOM_STEP=1.4*Math.sqrt(FURTHER);
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
 /** How far above the camera's target the home view is centred, in camera-plane units: the box sits low in the frame, so the window behind it shows (plate/room.js SHOIN). */
 export const HOME_RISE = 52;

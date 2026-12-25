@@ -6,7 +6,7 @@
   --pane:rgb(var(--glass-clay)/var(--glass-clay-a));
   isolation:isolate; border:0; border-radius:4px;
   background:linear-gradient(168deg,rgb(var(--glass-lip)/.13),transparent 30% 82%,rgb(var(--glass-lip)/.07)),var(--pane);
-  -webkit-backdrop-filter:blur(4px) brightness(.48) saturate(.8); /* --glass-through, which Safari before 18 does not take as a variable */
+  -webkit-backdrop-filter:blur(4px) brightness(.45) saturate(.8); /* --glass-through, which Safari before 18 does not take as a variable */
   backdrop-filter:var(--glass-through);
   box-shadow:inset 0 0 0 1px rgb(var(--glass-lip)/.50),inset 0 0 0 2px rgb(var(--glass-dark)/.42),inset 0 0 0 3px rgb(var(--glass-lip)/.16),inset 1px 1.5px 0 1px rgb(var(--glass-lip)/.45),0 10px 26px -8px var(--glass-cast);
 }
