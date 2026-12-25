@@ -4,7 +4,9 @@
 //   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
 //   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--wards]       one page, each part left out in turn; --wards: every ward
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
-//   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad] [--lid-grid 3]     the lid under a pinned clock, for plate-diff.mjs (dev server)
+//   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad] [--lid-grid 3]     the lid under a pinned clock, for plate-diff.mjs (dev server, or a
+//                                                                   build made with NODE_ENV=development vite build --mode development)
+//   node scripts/perf-engine.mjs picture --gpu --wards --out dir                             every ward by night and day, whole and at its closest: 44 pictures, about 90 s
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
 //   common: --url http://127.0.0.1:3102/  --gpu (discrete) | --igpu (integrated)  --angle d3d11|gl|vulkan  --size 1440x900  --dpr 1
 //           --edits chips1,trails0 (EDITS below)  --context antialias=false  --cpu 4  --label name
@@ -180,9 +182,31 @@ if (MODE === 'power') {
   if (await evalJs(`Boolean(__engine.marks['renderer:static'])`)) throw new Error(`the still picture came up: ${logs.map(l => l.text.slice(0, 700)).join(' ')}`);
   if (arg('lid-grid', '')) await evalJs(`__engine.coarse = [${Number(arg('lid-grid', '1'))}, ${Number(arg('lid-grid', '1'))}]`);
   await evalJs(`(() => { const s = document.createElement('style'); s.textContent = 'html,body{background:#000!important}body *,body *::before,body *::after{visibility:hidden!important}#scene{visibility:visible!important}'; document.head.append(s); document.querySelector('#scene').scrollIntoView({block: 'center'}); })()`);
-  await sleep(500); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: 700, y: 480}); await sleep(3000);
-  mkdirSync(path.dirname(arg('out', '')), {recursive: true});
-  writeFileSync(arg('out', ''), Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+  const rest = {x: 700, y: 480}, hand = () => send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...rest});
+  /** @param {string} file */
+  const shoot = async file => { mkdirSync(path.dirname(file), {recursive: true}); writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64')); };
+  await sleep(500); await hand(); await sleep(3000);
+  if (!has('wards')) await shoot(arg('out', ''));
+  else {
+    const CLOSEST = 3, SETTLE = 900, ward = () => evalJs(`document.querySelector('#scene').dataset.renderedWard`), order = await evalJs('window.__kyotoCabinetIds');
+    if (!order) throw new Error('no window.__kyotoCabinetIds: this is a production build, whose clock cannot be pinned');
+    for (const theme of ['night', 'day']) {
+      if (theme === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(SETTLE); }
+      for (const _ of order) {
+        const now = await ward();
+        for (const view of ['whole', 'near']) {
+          if (view === 'near') await send('Input.dispatchMouseEvent', {type: 'mouseWheel', ...rest, deltaX: 0, deltaY: -Math.log(CLOSEST) / .01, modifiers: 2});
+          await hand(); await sleep(SETTLE);
+          await shoot(path.join(arg('out', ''), `${now}-${theme}-${view}.png`));
+        }
+        await evalJs(`document.querySelector('#scene').dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}))`);
+        await evalJs(`document.querySelector('#next-cabinet').click()`);
+        for (let i = 0; i < 60 && await ward() === now; i++) await sleep(100);
+        if (await ward() === now) throw new Error(`stuck on ${now}`);
+        await sleep(SETTLE);
+      }
+    }
+  }
   print({mode: MODE, label: LABEL, out: arg('out', ''), edits: hits, lidGrid: arg('lid-grid', '1'), gpu: await evalJs('__engine.gpu')});
 } else if (MODE === 'frame') {
   await open({bust: false});
@@ -192,7 +216,7 @@ if (MODE === 'power') {
   const hand = (async () => { for (let i = 0; moving; i++) { await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: WIDTH * (.5 + .12 * Math.cos(i / 9)), y: HEIGHT * (.55 + .08 * Math.sin(i / 9))}); await sleep(40); } })();
   const about = await evalJs('({gpu: __engine.gpu, attrs: __engine.attrs, timer: Boolean(__engine.timer)})');
   for (const name of list('sets', DEFAULT_SETS)) {
-    const {dpr = DPR, ...what} = SETS[name];
+    const {dpr = DPR, ...what} = name.startsWith('dpr:') ? {dpr: Number(name.slice(4))} : SETS[name];
     await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: dpr, mobile: MOBILE});
     print({mode: MODE, label: LABEL, set: name, dpr, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500')), ...what})})`), ...about, edits: hits, context, angle: ANGLE, load});
   }
