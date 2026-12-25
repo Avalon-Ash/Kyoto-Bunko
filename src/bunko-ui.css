@@ -230,7 +230,14 @@
   .cabinet-frame .bunko { --era-scale-w:90px; }
   .cabinet-frame .era-panel { right:8px; padding:6px 6px 0; }
   .cabinet-frame .cabinet-verse { right:8px; }
-  .cabinet-frame { --switch-top:clamp(44px,10vh,100px); --track-top:calc(var(--switch-top) + 63px); }
+  /* On a phone the box is small and what is written over the room must not outweigh it: the ward's pane stands close under the head and is
+     a line shorter (what is on the lid is on the lid), its name a size smaller; the way in is lower than its touch, which ::after keeps at 44px. */
+  .cabinet-frame { --switch-top:44px; --track-top:calc(var(--switch-top) + 33px); }
+  .cabinet-frame #cabinet-place { font-size:20px; }
+  .cabinet-frame #cabinet-landmark { display:none; }
+  .ward-select { height:52px; }
+  .open-box { min-height:36px; padding:0 14px; font-size:14px; }
+  .open-box::after { content:""; position:absolute; inset:-4px 0; }
 }
 @media (max-width:374px) and (min-height:541px) {
   /* Narrower than that, it stands over the strip. */
@@ -244,6 +251,7 @@
   .cabinet-frame { --switch-top:26px; --caption-top:10px; --caption-gap:0; --track-top:80px; }
   .cabinet-frame #cabinet-place { font-size:20px; }
 }
+@media (max-width:700px) and (max-height:740px) { .cabinet-frame { --track-top:62px; } } /* a phone's pane has no third line */
 @media (max-height:540px), (min-aspect-ratio:2/1) {
   /* Wide and low: the box stands in the middle, so its name and the way in go down the left side, in the seal's place. */
   .cabinet-frame .seal { display:none; }
