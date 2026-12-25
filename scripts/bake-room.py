@@ -365,8 +365,11 @@ def place(x, y, z):
 LANTERN = (-540, -2290)
 LANTERN_TURN = 12.
 # x, z; width, depth, height; seed. A sanzon group left of the lantern (main, its two companions) and two low stones to its right.
-ROCKS = [(-1330, -2240, 620, 480, 640, 3), (-1180, -2880, 470, 380, 540, 8), (-1760, -2520, 420, 340, 420, 25),
-         (210, -2200, 560, 380, 210, 11), (550, -2790, 360, 300, 160, 17)]
+# The stones of scripts/room/stones.obj: name, x, z, size (of the model), turn (degrees, a split face toward the camera). A sanzon group
+# left of the lantern (shu, its two companions) and a low one (fuse) to its right.
+ROCKS = [('shu', -1330, -2240, 1.15, 20.), ('fuku_a', -1180, -2880, 1.0, -35.), ('fuku_b', -1760, -2520, 1.0, 60.), ('fuse', 210, -2200, 1.15, 10.)]
+SUNK = 30.      # mm of each stone under the snow
+CREASE = 25.    # degrees: an edge sharper than this stays sharp
 # clipped round shrubs: x, z, width, height
 SHRUBS = [(2350, -2900, 1250, 520), (4500, -3100, 1400, 580)]  # two low ones, at the picture's edge
 FENCE_Z = -3890
@@ -388,36 +391,46 @@ def composed(parts):
     assert .62 <= at <= .72 and v0 > sill_v(u0) and u1 < view['right'] and v1 < view['top'], 'the lantern is out of place'
 
 
-def rock(parts, i, x, z, wide, deep, high, seed, snow):
-    """A split stone: what a ball keeps inside a handful of flat cuts."""
-    R = np.random.default_rng(seed)
-    t, p = np.meshgrid(np.linspace(0, np.pi, 70), np.arange(120) / 120 * 2 * np.pi, indexing='ij')
-    D = np.stack([np.sin(t) * np.cos(p), np.cos(t), np.sin(t) * np.sin(p)], -1)
-    cuts = [(R.uniform(-.2, .2), 1, R.uniform(-.2, .2), .8)]  # the top: nearly flat, for the snow to lie on
-    for k in range(6):  # sides
-        a = k * 1.047 + R.uniform(-.4, .4)
-        cuts.append((np.cos(a), R.uniform(-.15, .45), np.sin(a), R.uniform(.58, .95)))
-    for k in range(3):  # shoulders
-        a = R.uniform(0, 6.28)
-        cuts.append((np.cos(a), R.uniform(.7, 1.3), np.sin(a), R.uniform(.72, .95)))
-    reach = []
-    for nx, ny, nz, far in cuts:
-        n = np.array((nx, ny, nz)); n /= np.linalg.norm(n)
-        reach.append(far / np.maximum(D @ n, 1e-3))
-    edge = .028  # how round the edges between the cuts are
-    r = -edge * np.log(np.exp(-np.minimum(np.array(reach + [np.full(t.shape, 1.3)]), 3) / edge).sum(0))
-    grain = lambda k, s: noise(D[..., 0] * k + D[..., 1] * k * .73 + 11, D[..., 2] * k - D[..., 1] * k * .61 + 5, s, 3) - .5
-    r = r * (1 + .11 * grain(3.5, seed) + .06 * grain(11, seed + 1))
-    V = D * r[..., None] * [wide / 2, high * .66, deep / 2] + [0, high * .39, 0]
-    n, m = t.shape
-    idx = np.arange(n * m).reshape(n, m)
-    a, b, c, d = idx[:-1], idx[1:], np.roll(idx[1:], -1, 1), np.roll(idx[:-1], -1, 1)
-    F = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([a, d, c], -1).reshape(-1, 3)])
-    W = gmm(V.reshape(-1, 3)) + place(x, 0, z)
-    Q = V.reshape(-1, 3)
-    uv = np.stack([(Q[:, 0] + .7 * Q[:, 2]) / 1700, (Q[:, 1] + .45 * Q[:, 2]) / 1700], -1)
-    add(parts, f'rock{i}', W, F, speckled((.016, .02, .021), seed, 1.7, roughness=.3, specular=.4), uv, True)
-    snow_on(parts, f'rock{i}-snow', W, F, float(gmm(min(80, .2 * high))), snow, up=.65 if high > 400 else .4, over=.66 if high > 400 else .5)  # a low stone is capped whole
+def edge_split(V, F, crease):
+    """Vertices parted along every edge sharper than `crease`, so smooth normals keep those edges (the obj carries no normals)."""
+    N = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+    root = np.arange(F.size)  # one node a face's corner
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]; i = root[i]
+        return i
+
+    edges = {}
+    for f, face in enumerate(F):
+        for k in range(3):
+            a, b = 3 * f + k, 3 * f + (k + 1) % 3
+            u, v = face[k], face[(k + 1) % 3]
+            other = edges.pop((min(u, v), max(u, v)), None)
+            if other is None:
+                edges[(min(u, v), max(u, v))] = (f, {u: a, v: b})
+            elif N[f] @ N[other[0]] > np.cos(np.radians(crease)):
+                for vertex, corner in ((u, a), (v, b)):
+                    root[find(corner)] = find(other[1][vertex])
+    used, back = np.unique([find(i) for i in range(F.size)], return_inverse=True)
+    return V[F.ravel()[used]], back.reshape(-1, 3), len(edges)
+
+
+def rock(parts, i, name, x, z, size, turn, snow):
+    """A stone of the model, moved to its own middle and stood in the snow; returns its footprint's width and depth."""
+    V, F = load_obj(ROOT / 'scripts/room/stones.obj')[name]
+    V = (V - [*(V[:, :2].min(0) + V[:, :2].max(0)) / 2, 0]) * size
+    P = stand(V, (0, -SUNK, 0), 1., turn)  # real mm, y up
+    wide, deep, high = np.ptp(P[:, 0]), np.ptp(P[:, 2]), P[:, 1].max()
+    W = gmm(P) + place(x, 0, z)
+    Q, G, open_edges = edge_split(W, F, CREASE)
+    assert not open_edges, f'{name} is not closed'
+    q = edge_split(P, F, CREASE)[0]
+    uv = np.stack([(q[:, 0] + .7 * q[:, 2]) / 1700, (q[:, 1] + .45 * q[:, 2]) / 1700], -1)
+    add(parts, f'rock{i}', Q, G, speckled((.016, .02, .021), 3 + 5 * i, 1.7, roughness=.6, specular=.3), uv, True)
+    snow_on(parts, f'rock{i}-snow', W, F, float(gmm(min(80, .2 * high))), snow, up=.45, over=.62)
+    return wide, deep
 
 
 def shrub(parts, name, x, z, wide, high, seed, leaf, snow):
@@ -461,14 +474,12 @@ def winter(parts):
     # snow on the ground: long soft swells, a hollow and a drift round every foot
     x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 900), np.linspace(-32000, -300, 1000), indexing='ij')
     y = 100 * (noise(x / 800 + 5, z / 800 + 3, 21, 3) - .5) + 10 * (noise(x / 140, z / 140, 22) - .5)
-    for sx, sz, wide, deep in [r[:4] for r in ROCKS] + [(lx, lz, 520, 520)]:
+    feet = [(r[1], r[2], *rock(parts, i, *r, snow)) for i, r in enumerate(ROCKS)]
+    for sx, sz, wide, deep in feet + [(lx, lz, 520, 520)]:
         d = np.hypot((x - sx) / (wide / 2), (z - sz) / (deep / 2))
         y = y + 85 * np.exp(-((d - 1.2) / .42) ** 2) - 12 * np.exp(-((d - .8) / .2) ** 2)
     P = place(x, y, z)
     surface(parts, 'ground', P[..., 0], P[..., 2], P[..., 1], snow)
-
-    for i, r in enumerate(ROCKS):
-        rock(parts, i, *r, snow)
 
     # the yukimi lantern, granite, snow on its roof, its ledge and its jewel
     at, unit = place(lx, -12, lz), float(gmm(1))
