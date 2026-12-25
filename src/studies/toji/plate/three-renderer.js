@@ -771,7 +771,7 @@ void main() {`)
         return `${(blank.ratio * 100).toFixed(1)}%/${blank.radius.toFixed(0)}`;
       };
 
-      const addInterleaved = (byMat, getMaterial, depth) => {
+      const addInterleaved = (byMat, getMaterial, depth, casts = true) => {
         for (const [mat, data] of byMat) {
           const {stride, position, normal, uv, owner, style} = PART_VERTEX;
           const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, stride);
@@ -780,11 +780,12 @@ void main() {`)
           g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, owner - uv, uv));
           g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
           g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
-          group.add(mesh(g, getMaterial(mat), depth));
+          group.add(mesh(g, getMaterial(mat), depth, casts));
         }
       };
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
-      addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null);
+      // Sprinkled powder is ground flush with the lacquer: it takes the others' shadows and casts none.
+      addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null, false);
       const relief = loadReliefPicture(reliefAtlasUrl(ward)), light = loadReliefPicture(reliefLightUrl(ward));
       for (const picture of [relief, light]) if (picture) textures.push(picture.texture);
       yield 'relief-meshes';
