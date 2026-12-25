@@ -1,0 +1,213 @@
+units("mm")
+
+# ============================================================
+# 置き燭台與碇型和蝋燭（5 匁）— 第二輪精修
+# 桌面 Z=0 -> 蠟燭底 Z=89 mm -> 蠟燭頂 Z=209 mm -> 燈芯頂 Z=217 mm
+# ============================================================
+
+# 主要基準尺寸
+candle_base_z = 89
+candle_len = 120
+candle_top_z = candle_base_z + candle_len
+candle_top_d = 22
+candle_top_r = candle_top_d / 2
+candle_waist_r = 5.9
+candle_bot_r = 6.6
+
+wick_d = 4
+wick_r = wick_d / 2
+wick_h = 8
+wick_top_z = candle_top_z + wick_h
+
+# 燭台尺寸（古銅／熟鐵圓座 + 細柱 + 受蠟小皿 + 皿心燭針）
+base_r = 37
+base_bev = 1.4
+base_foot_bev_r = base_r - base_bev
+base_foot_bev_z = 1.0
+base_foot_h = 3.2
+base_step1_r = 34.5
+base_step1_z = 4.6
+base_step2_r = 32.8
+base_step2_z = 6.6
+base_dome1_r = 27.0
+base_dome1_z = 10.2
+base_dome2_r = 17.5
+base_dome2_z = 13.8
+base_dome_h = 15.2
+base_collar_base_r = 11.2
+base_collar_r = 8.8
+base_collar_mid_z = 17.5
+base_collar_neck_r = 7.0
+base_collar_neck_z = 19.6
+base_collar_top_z = 21.2
+
+stem_bot_flare_r = 5.6
+stem_bot_r = 4.1
+stem_bot_z = 25.0
+stem_mid_r = 3.5
+stem_node_z = 53.5
+stem_node_r = 6.0
+stem_node_span = 4.2
+stem_node_half = 1.4
+stem_top_r = 3.8
+stem_top_taper_z = 77.5
+stem_collar_r = 6.6
+stem_collar_z = 80.0
+stem_top_flare_r = 8.0
+stem_top_z = 82.0
+
+dish_outer1_r = 13.0
+dish_outer1_z = 83.4
+dish_outer2_r = 21.5
+dish_outer2_z = 85.4
+dish_outer3_r = 26.8
+dish_outer3_z = 88.5
+dish_outer_r = 28.5
+dish_rim_r = 28.0
+dish_rim_z = 92.5
+dish_rim_bev_z = 91.2
+dish_rim_inner_r = 26.0
+dish_in1_r = 24.4
+dish_in1_z = 89.8
+dish_in2_r = 18.5
+dish_in2_z = 87.6
+dish_inner_floor_z = 87.2
+dish_seat_outer_r = 11.8
+dish_seat_step_r = 10.2
+dish_seat_r = 9.0
+
+spike_base_r = 1.6
+spike_mid_r = 1.1
+spike_tip_r = 0.45
+spike_h = 16.0
+spike_mid_z = candle_base_z + spike_h / 2
+spike_top_z = candle_base_z + spike_h
+spike_tip_bev_z = spike_top_z - 1.0
+
+# 蠟燭底孔（比燭針略寬略深，確保零穿插）
+candle_bore_r = 2.4
+candle_bore_depth = 19.0
+candle_bore_top_z = candle_base_z + candle_bore_depth
+
+# 和蝋燭輪廓站點（碇型：上寬 22 mm、下細、腰略收）
+rosoku_bot_bev_r = candle_bot_r - 0.7
+rosoku_low_r = candle_bot_r - 0.35
+rosoku_mid_r = candle_waist_r + 0.65
+rosoku_up1_r = candle_waist_r + 2.0
+rosoku_flare_r = candle_top_r - 1.7
+rosoku_shld_r = candle_top_r - 0.25
+rosoku_top_bev_r = candle_top_r - 1.2
+
+rosoku_z_b1 = candle_base_z + 1.5
+rosoku_z_b2 = candle_base_z + 12.0
+rosoku_z_waist = candle_base_z + 34.0
+rosoku_z_mid = candle_base_z + 64.0
+rosoku_z_up1 = candle_base_z + 88.0
+rosoku_z_flare = candle_base_z + 104.0
+rosoku_z_shld = candle_top_z - 6.0
+rosoku_z_rim = candle_top_z - 1.8
+
+# 燈芯輪廓站點
+shin_mid_r = wick_r * 0.96
+shin_top_r = wick_r * 0.88
+shin_tip_r = wick_r * 0.55
+shin_mid_z = candle_top_z + wick_h * 0.55
+shin_bev = 0.6
+shin_bev_z = wick_top_z - shin_bev
+
+# 細分與材質（熟鐵／古銅質感，提高線條可讀性）
+segs = 36
+iron_r = 0.29
+iron_g = 0.26
+iron_b = 0.23
+iron_metal = 0.76
+iron_rough = 0.38
+
+wax_r = 0.92
+wax_g = 0.89
+wax_b = 0.80
+wax_metal = 0.0
+wax_rough = 0.44
+
+wick_col_r = 0.24
+wick_col_g = 0.20
+wick_col_b = 0.16
+wick_metal = 0.0
+wick_rough = 0.90
+
+# ============================================================
+# 1. 燭台 (dai): 置き燭台（圓座 + 細柱 + 受蠟小皿 + 皿心燭針）
+# ============================================================
+dai = revolve([
+  (0, 0),
+  (base_foot_bev_r, 0),
+  (base_r, base_foot_bev_z),
+  (base_r, base_foot_h),
+  (base_step1_r, base_step1_z),
+  (base_step2_r, base_step2_z),
+  (base_dome1_r, base_dome1_z),
+  (base_dome2_r, base_dome2_z),
+  (base_collar_base_r, base_dome_h),
+  (base_collar_r, base_collar_mid_z),
+  (base_collar_neck_r, base_collar_neck_z),
+  (stem_bot_flare_r, base_collar_top_z),
+  (stem_bot_r, stem_bot_z),
+  (stem_mid_r, stem_node_z - stem_node_span),
+  (stem_node_r, stem_node_z - stem_node_half),
+  (stem_node_r, stem_node_z + stem_node_half),
+  (stem_mid_r, stem_node_z + stem_node_span),
+  (stem_top_r, stem_top_taper_z),
+  (stem_collar_r, stem_collar_z),
+  (stem_top_flare_r, stem_top_z),
+  (dish_outer1_r, dish_outer1_z),
+  (dish_outer2_r, dish_outer2_z),
+  (dish_outer3_r, dish_outer3_z),
+  (dish_outer_r, dish_rim_bev_z),
+  (dish_rim_r, dish_rim_z),
+  (dish_rim_inner_r, dish_rim_z),
+  (dish_in1_r, dish_in1_z),
+  (dish_in2_r, dish_in2_z),
+  (dish_seat_outer_r, dish_inner_floor_z),
+  (dish_seat_step_r, dish_inner_floor_z),
+  (dish_seat_r, candle_base_z),
+  (spike_base_r, candle_base_z),
+  (spike_mid_r, spike_mid_z),
+  (spike_tip_r, spike_tip_bev_z),
+  (0, spike_top_z)
+], segs=segs)
+  | mat("iron", color=(iron_r, iron_g, iron_b), metallic=iron_metal, roughness=iron_rough)
+
+# ============================================================
+# 2. 和蝋燭蠟身 (rosoku): 碇型（上寬 22 mm、下細、腰略收，底開針孔）
+# ============================================================
+rosoku = revolve([
+  (0, candle_bore_top_z),
+  (candle_bore_r, candle_bore_top_z),
+  (candle_bore_r, candle_base_z),
+  (rosoku_bot_bev_r, candle_base_z),
+  (candle_bot_r, rosoku_z_b1),
+  (rosoku_low_r, rosoku_z_b2),
+  (candle_waist_r, rosoku_z_waist),
+  (rosoku_mid_r, rosoku_z_mid),
+  (rosoku_up1_r, rosoku_z_up1),
+  (rosoku_flare_r, rosoku_z_flare),
+  (rosoku_shld_r, rosoku_z_shld),
+  (candle_top_r, rosoku_z_rim),
+  (rosoku_top_bev_r, candle_top_z),
+  (wick_r, candle_top_z),
+  (0, candle_top_z)
+], segs=segs)
+  | mat("warosoku_wax", color=(wax_r, wax_g, wax_b), metallic=wax_metal, roughness=wax_rough)
+
+# ============================================================
+# 3. 燈芯 (shin): 頂端露出之紙捲燈芯（直徑 4 mm、高 8 mm）
+# ============================================================
+shin = revolve([
+  (0, candle_top_z),
+  (wick_r, candle_top_z),
+  (shin_mid_r, shin_mid_z),
+  (shin_top_r, shin_bev_z),
+  (shin_tip_r, wick_top_z),
+  (0, wick_top_z)
+], segs=segs)
+  | mat("wick", color=(wick_col_r, wick_col_g, wick_col_b), metallic=wick_metal, roughness=wick_rough)

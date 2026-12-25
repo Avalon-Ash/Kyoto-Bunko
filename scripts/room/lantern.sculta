@@ -1,0 +1,407 @@
+units("mm")
+
+# ============================================================
+# 角雪見型灯籠（六角笠、四本脚）— 第三輪精修
+# 實物規格：總高 900 mm、笠最寬處 700 mm
+# ============================================================
+
+# 總尺寸與通用參數
+total_h = 900
+kasa_w = 700
+kasa_r = kasa_w / 2
+stone_bevel = 7
+cut_pad = 30
+hex_sides = 6
+round_segs = 36
+kasa_segs = 48
+ashi_segs = 36
+bevel_segs = 1
+
+# 角度常數（度與弧度）
+deg_rot_x = 90
+deg_step_hex = 60
+deg_step_hex2 = 120
+deg_step_hex3 = 180
+deg_step_hex4 = 240
+deg_step_hex5 = 300
+deg_arch_rot_z = 90
+arch_step_ang = pi / 14
+
+# 花崗岩材質參數
+stone_r = 0.68
+stone_g = 0.67
+stone_b = 0.64
+stone_metal = 0.0
+stone_rough = 0.86
+
+# 五段高度分配（總和 = 900 mm）
+# 脚 38.7%、中台 10.2%、火袋 22.7%、笠 15.3%、宝珠 13.1%
+ashi_h = 348
+chudai_h = 92
+hibukuro_h = 204
+kasa_h = 138
+hoju_h = 118
+
+# 五段 Z 座標基準
+z_ashi_bot = 0
+z_ashi_top = ashi_h
+z_chudai_bot = z_ashi_top
+z_chudai_top = z_chudai_bot + chudai_h
+z_hibukuro_bot = z_chudai_top
+z_hibukuro_top = z_hibukuro_bot + hibukuro_h
+z_kasa_bot = z_hibukuro_top
+z_kasa_top = z_kasa_bot + kasa_h
+z_hoju_bot = z_kasa_top
+z_hoju_top = z_hoju_bot + hoju_h
+
+# ------------------------------------------------------------
+# 輔助巨集：圓角方形截面（Fourier 兩諧波：平邊、飽滿圓角，s 為半邊寬）
+# ------------------------------------------------------------
+sq_c1 = 1.14
+sq_c3 = 0.14
+two_pi = 2 * pi
+six_pi = 6 * pi
+def rsq(s, n=ashi_segs) = [
+  (
+    s * (sq_c1 * cos(two_pi * i / n) - sq_c3 * cos(six_pi * i / n)),
+    s * (sq_c1 * sin(two_pi * i / n) + sq_c3 * sin(six_pi * i / n))
+  )
+  for i in range(n)
+]
+
+# ============================================================
+# 1. 脚 (ashi): 四本向外張開、上粗下收、腳尖微撇、平滑拱門空隙
+# ============================================================
+ashi_foot_hw = 236
+ashi_foot_bev_hw = ashi_foot_hw - stone_bevel
+ashi_flare_hw = 231
+ashi_ankle_hw = 214
+ashi_low_hw = 206
+ashi_mid_hw = 196
+ashi_haunch_hw = 184
+ashi_shoulder_hw = 172
+ashi_neck_hw = 154
+ashi_top_hw = 138
+ashi_top_bev_hw = ashi_top_hw - stone_bevel
+
+ashi_z_bev_bot = 6
+ashi_z_flare = 18
+ashi_z_ankle = 52
+ashi_z_low = 100
+ashi_z_mid = 156
+ashi_z_haunch = 212
+ashi_z_shoulder = 268
+ashi_z_neck = 312
+ashi_z_bev_top = z_ashi_top - stone_bevel
+
+_ashi_outer = loft([
+  (z_ashi_bot, rsq(ashi_foot_bev_hw)),
+  (ashi_z_bev_bot, rsq(ashi_foot_hw)),
+  (ashi_z_flare, rsq(ashi_flare_hw)),
+  (ashi_z_ankle, rsq(ashi_ankle_hw)),
+  (ashi_z_low, rsq(ashi_low_hw)),
+  (ashi_z_mid, rsq(ashi_mid_hw)),
+  (ashi_z_haunch, rsq(ashi_haunch_hw)),
+  (ashi_z_shoulder, rsq(ashi_shoulder_hw)),
+  (ashi_z_neck, rsq(ashi_neck_hw)),
+  (ashi_z_bev_top, rsq(ashi_top_hw)),
+  (z_ashi_top, rsq(ashi_top_bev_hw))
+], segs=ashi_segs)
+
+# 平滑連續拱門挖槽（拱肩無折角，往下順勢外張）
+arch_top_z = 260
+arch_spring_z = 166
+arch_top_hw = 92
+arch_rise = arch_top_z - arch_spring_z
+arch_cut_half = ashi_foot_hw * 1.6
+arch_below_z = -cut_pad
+
+arch_s1_hw = 97
+arch_s1_z = 136
+arch_s2_hw = 108
+arch_s2_z = 100
+arch_s3_hw = 123
+arch_s3_z = 64
+arch_s4_hw = 136
+arch_s4_z = 28
+arch_bot_hw = 143
+arch_bot_z = 0
+
+arch_a1 = arch_step_ang
+arch_a2 = arch_step_ang * 2
+arch_a3 = arch_step_ang * 3
+arch_a4 = arch_step_ang * 4
+arch_a5 = arch_step_ang * 5
+arch_a6 = arch_step_ang * 6
+
+_arch_profile = [
+  (-arch_bot_hw, arch_below_z),
+  (-arch_bot_hw, arch_bot_z),
+  (-arch_s4_hw, arch_s4_z),
+  (-arch_s3_hw, arch_s3_z),
+  (-arch_s2_hw, arch_s2_z),
+  (-arch_s1_hw, arch_s1_z),
+  (-arch_top_hw, arch_spring_z),
+  (-arch_top_hw * cos(arch_a1), arch_spring_z + arch_rise * sin(arch_a1)),
+  (-arch_top_hw * cos(arch_a2), arch_spring_z + arch_rise * sin(arch_a2)),
+  (-arch_top_hw * cos(arch_a3), arch_spring_z + arch_rise * sin(arch_a3)),
+  (-arch_top_hw * cos(arch_a4), arch_spring_z + arch_rise * sin(arch_a4)),
+  (-arch_top_hw * cos(arch_a5), arch_spring_z + arch_rise * sin(arch_a5)),
+  (-arch_top_hw * cos(arch_a6), arch_spring_z + arch_rise * sin(arch_a6)),
+  (0, arch_top_z),
+  (arch_top_hw * cos(arch_a6), arch_spring_z + arch_rise * sin(arch_a6)),
+  (arch_top_hw * cos(arch_a5), arch_spring_z + arch_rise * sin(arch_a5)),
+  (arch_top_hw * cos(arch_a4), arch_spring_z + arch_rise * sin(arch_a4)),
+  (arch_top_hw * cos(arch_a3), arch_spring_z + arch_rise * sin(arch_a3)),
+  (arch_top_hw * cos(arch_a2), arch_spring_z + arch_rise * sin(arch_a2)),
+  (arch_top_hw * cos(arch_a1), arch_spring_z + arch_rise * sin(arch_a1)),
+  (arch_top_hw, arch_spring_z),
+  (arch_s1_hw, arch_s1_z),
+  (arch_s2_hw, arch_s2_z),
+  (arch_s3_hw, arch_s3_z),
+  (arch_s4_hw, arch_s4_z),
+  (arch_bot_hw, arch_bot_z),
+  (arch_bot_hw, arch_below_z)
+]
+
+_arch_cut_y = extrude2d(_arch_profile, -arch_cut_half, arch_cut_half)
+  | rot(deg_rot_x, 0, 0)
+_arch_cut_x = extrude2d(_arch_profile, -arch_cut_half, arch_cut_half)
+  | rot(deg_rot_x, 0, deg_arch_rot_z)
+
+ashi = _ashi_outer
+  | cut(_arch_cut_y)
+  | cut(_arch_cut_x)
+  | mat("granite", color=(stone_r, stone_g, stone_b), metallic=stone_metal, roughness=stone_rough)
+
+# ============================================================
+# 2. 中台 (chudai): 真六角扁台（revolve segs=6），下收上展、稜邊倒角
+# ============================================================
+chudai_r_bot = 174
+chudai_r_s1 = chudai_r_bot + stone_bevel
+chudai_r_mid = 204
+chudai_r_rim = 238
+chudai_r_top = chudai_r_rim - stone_bevel
+
+chudai_z_s1 = z_chudai_bot + stone_bevel
+chudai_z_s2 = z_chudai_bot + 30
+chudai_z_rim_bot = z_chudai_bot + 56
+chudai_z_rim_top = z_chudai_top - stone_bevel
+
+chudai = revolve([
+  (0, z_chudai_bot),
+  (chudai_r_bot, z_chudai_bot),
+  (chudai_r_s1, chudai_z_s1),
+  (chudai_r_mid, chudai_z_s2),
+  (chudai_r_rim, chudai_z_rim_bot),
+  (chudai_r_rim, chudai_z_rim_top),
+  (chudai_r_top, z_chudai_top),
+  (0, z_chudai_top)
+], segs=hex_sides)
+  | bevel(vertical, stone_bevel, segs=bevel_segs)
+  | mat("granite", color=(stone_r, stone_g, stone_b), metallic=stone_metal, roughness=stone_rough)
+
+# ============================================================
+# 3. 火袋 (hibukuro): 真六角筒（revolve segs=6）、六面開窗挖穿、中空放燈
+# ============================================================
+hibukuro_r_outer = 172
+hibukuro_r_trim = 182
+hibukuro_r_trim_bev = hibukuro_r_trim - stone_bevel
+hibukuro_r_inner = 128
+hibukuro_trim_h = 18
+hibukuro_floor_t = 24
+hibukuro_cav_h = hibukuro_h - hibukuro_floor_t - hibukuro_floor_t
+
+win_w = 100
+win_h = 132
+win_hw = win_w / 2
+win_hh = win_h / 2
+win_corner_r = 10
+win_z_mid = z_hibukuro_bot + hibukuro_h / 2
+win_z_bot = win_z_mid - win_hh
+win_z_top = win_z_mid + win_hh
+win_cut_half = hibukuro_r_trim * 1.35
+
+_hibukuro_body = revolve([
+  (0, z_hibukuro_bot),
+  (hibukuro_r_trim_bev, z_hibukuro_bot),
+  (hibukuro_r_trim, z_hibukuro_bot + stone_bevel),
+  (hibukuro_r_trim, z_hibukuro_bot + hibukuro_trim_h),
+  (hibukuro_r_outer, z_hibukuro_bot + hibukuro_trim_h + stone_bevel),
+  (hibukuro_r_outer, z_hibukuro_top - hibukuro_trim_h - stone_bevel),
+  (hibukuro_r_trim, z_hibukuro_top - hibukuro_trim_h),
+  (hibukuro_r_trim, z_hibukuro_top - stone_bevel),
+  (hibukuro_r_trim_bev, z_hibukuro_top),
+  (0, z_hibukuro_top)
+], segs=hex_sides)
+  | bevel(vertical, stone_bevel, segs=bevel_segs)
+
+_hibukuro_cav = cyl(hibukuro_r_inner, hibukuro_cav_h, segs=hex_sides, z0=z_hibukuro_bot + hibukuro_floor_t)
+
+_win_prof = [
+  (-win_hw + win_corner_r, win_z_bot),
+  (win_hw - win_corner_r, win_z_bot),
+  (win_hw, win_z_bot + win_corner_r),
+  (win_hw, win_z_top - win_corner_r),
+  (win_hw - win_corner_r, win_z_top),
+  (-win_hw + win_corner_r, win_z_top),
+  (-win_hw, win_z_top - win_corner_r),
+  (-win_hw, win_z_bot + win_corner_r)
+]
+_win_cut_0 = extrude2d(_win_prof, -win_cut_half, win_cut_half) | rot(deg_rot_x, 0, 0)
+_win_cut_60 = extrude2d(_win_prof, -win_cut_half, win_cut_half) | rot(deg_rot_x, 0, deg_step_hex)
+_win_cut_120 = extrude2d(_win_prof, -win_cut_half, win_cut_half) | rot(deg_rot_x, 0, deg_step_hex2)
+
+hibukuro = _hibukuro_body
+  | cut(_hibukuro_cav)
+  | cut(_win_cut_0)
+  | cut(_win_cut_60)
+  | cut(_win_cut_120)
+  | mat("granite", color=(stone_r, stone_g, stone_b), metallic=stone_metal, roughness=stone_rough)
+
+# ============================================================
+# 4. 笠 (kasa): 寬扁六角屋頂（精準 700 mm 寬）、簷角微翹、頂面緩收
+# ============================================================
+# 倒角補償：六角柱立稜倒角 stone_bevel 使頂點內縮 stone_bevel / 2
+kasa_bevel_comp = stone_bevel / 2
+kasa_mask_r = kasa_r + kasa_bevel_comp
+kasa_over_pad = 16
+kasa_over_r = kasa_mask_r + kasa_over_pad
+
+kasa_eave_t = 40
+kasa_eave_low_z = z_kasa_bot + 4
+kasa_eave_mid_lift = 4
+kasa_eave_up_lift = 11
+kasa_eave_bev = 4
+
+kasa_r_seat = 184
+kasa_r_under = 250
+kasa_r_trough = 298
+kasa_r_flare = 330
+kasa_r_slope1 = 248
+kasa_r_slope2 = 196
+kasa_r_slope3 = 144
+kasa_r_slope4 = 100
+kasa_top_neck_r = 78
+
+kasa_z_under = z_kasa_bot + 2
+kasa_z_eave_top = kasa_eave_low_z + kasa_eave_t
+kasa_z_slope1 = z_kasa_bot + 55
+kasa_z_slope2 = z_kasa_bot + 75
+kasa_z_slope3 = z_kasa_bot + 99
+kasa_z_slope4 = z_kasa_bot + 123
+
+# 六條貼面石屋脊：起點藏於頂台邊緣下方（嚴格低於 z_kasa_top），向簷角漸收貼平
+# 注意 sweep 沿 +X 掃掠時，截面 -Y 朝上（+Z）、+Y 朝下埋入笠內
+kasa_rib_hw = 10
+kasa_rib_top_hw = 4.0
+kasa_rib_bot_d = 16
+kasa_rib_top_h = 3.0
+kasa_rib_start_r = 76
+kasa_rib_end_r = kasa_r - 10
+kasa_rib_start_z = z_kasa_top - 5
+kasa_rib_end_z = kasa_z_eave_top + kasa_eave_up_lift - 2
+kasa_rib_scale_end = 0.45
+kasa_rev_phase_deg = 3.75
+
+_kasa_revolve = revolve([
+  (0, z_kasa_bot),
+  (kasa_r_seat, z_kasa_bot),
+  (kasa_r_under, kasa_z_under),
+  (kasa_r_trough, kasa_eave_low_z),
+  (kasa_r_flare, kasa_eave_low_z + kasa_eave_mid_lift),
+  (kasa_over_r, kasa_eave_low_z + kasa_eave_up_lift),
+  (kasa_over_r, kasa_z_eave_top + kasa_eave_up_lift - kasa_eave_bev),
+  (kasa_over_r - kasa_eave_bev, kasa_z_eave_top + kasa_eave_up_lift),
+  (kasa_r_flare, kasa_z_eave_top + kasa_eave_mid_lift),
+  (kasa_r_trough, kasa_z_eave_top),
+  (kasa_r_slope1, kasa_z_slope1),
+  (kasa_r_slope2, kasa_z_slope2),
+  (kasa_r_slope3, kasa_z_slope3),
+  (kasa_r_slope4, kasa_z_slope4),
+  (kasa_top_neck_r, z_kasa_top),
+  (0, z_kasa_top)
+], segs=kasa_segs)
+  | rot(0, 0, kasa_rev_phase_deg)
+
+_kasa_hex_mask = cyl(kasa_mask_r, kasa_h + cut_pad + cut_pad, segs=hex_sides, z0=z_kasa_bot - cut_pad)
+  | bevel(vertical, stone_bevel, segs=bevel_segs)
+
+_kasa_ridge_path = [
+  (kasa_rib_start_r, 0, kasa_rib_start_z),
+  (kasa_r_slope4, 0, kasa_z_slope4),
+  (kasa_r_slope3, 0, kasa_z_slope3),
+  (kasa_r_slope2, 0, kasa_z_slope2),
+  (kasa_r_slope1, 0, kasa_z_slope1),
+  (kasa_r_trough, 0, kasa_z_eave_top),
+  (kasa_r_flare, 0, kasa_z_eave_top + kasa_eave_mid_lift),
+  (kasa_rib_end_r, 0, kasa_rib_end_z)
+]
+_kasa_rib_prof = [
+  (-kasa_rib_hw, kasa_rib_bot_d),
+  (-kasa_rib_top_hw, -kasa_rib_top_h),
+  (kasa_rib_top_hw, -kasa_rib_top_h),
+  (kasa_rib_hw, kasa_rib_bot_d)
+]
+_kasa_rib_0 = sweep(_kasa_rib_prof, _kasa_ridge_path, scale_end=kasa_rib_scale_end)
+_kasa_rib_60 = _kasa_rib_0 | rot(0, 0, deg_step_hex)
+_kasa_rib_120 = _kasa_rib_0 | rot(0, 0, deg_step_hex2)
+_kasa_rib_180 = _kasa_rib_0 | rot(0, 0, deg_step_hex3)
+_kasa_rib_240 = _kasa_rib_0 | rot(0, 0, deg_step_hex4)
+_kasa_rib_300 = _kasa_rib_0 | rot(0, 0, deg_step_hex5)
+
+kasa = _kasa_revolve
+  | add(_kasa_rib_0)
+  | add(_kasa_rib_60)
+  | add(_kasa_rib_120)
+  | add(_kasa_rib_180)
+  | add(_kasa_rib_240)
+  | add(_kasa_rib_300)
+  | intersect(_kasa_hex_mask)
+  | mat("granite", color=(stone_r, stone_g, stone_b), metallic=stone_metal, roughness=stone_rough)
+
+# ============================================================
+# 5. 宝珠 (hoju): 請花蓮座 + 圓潤飽滿的石雕宝珠
+# ============================================================
+hoju_base_r = 74
+hoju_ukebana_r = 80
+hoju_ukebana_top_r = 73
+hoju_neck_trans_r = 46
+hoju_neck_r = 35
+hoju_bulb_low_r = 49
+hoju_bulb_r = 55
+hoju_bulb_hi_r = 50
+hoju_taper1_r = 38
+hoju_taper2_r = 24
+hoju_taper3_r = 12
+hoju_tip_r = 5
+
+hoju_z_u1 = z_hoju_bot + 10
+hoju_z_u2 = z_hoju_bot + 21
+hoju_z_nt = z_hoju_bot + 28
+hoju_z_neck = z_hoju_bot + 33
+hoju_z_b1 = z_hoju_bot + 45
+hoju_z_b2 = z_hoju_bot + 59
+hoju_z_b3 = z_hoju_bot + 73
+hoju_z_t1 = z_hoju_bot + 87
+hoju_z_t2 = z_hoju_bot + 100
+hoju_z_t3 = z_hoju_bot + 111
+hoju_z_tip_bev = z_hoju_top - 3
+
+hoju = revolve([
+  (0, z_hoju_bot),
+  (hoju_base_r, z_hoju_bot),
+  (hoju_ukebana_r, hoju_z_u1),
+  (hoju_ukebana_top_r, hoju_z_u2),
+  (hoju_neck_trans_r, hoju_z_nt),
+  (hoju_neck_r, hoju_z_neck),
+  (hoju_bulb_low_r, hoju_z_b1),
+  (hoju_bulb_r, hoju_z_b2),
+  (hoju_bulb_hi_r, hoju_z_b3),
+  (hoju_taper1_r, hoju_z_t1),
+  (hoju_taper2_r, hoju_z_t2),
+  (hoju_taper3_r, hoju_z_t3),
+  (hoju_tip_r, hoju_z_tip_bev),
+  (0, z_hoju_top)
+], segs=round_segs)
+  | mat("granite", color=(stone_r, stone_g, stone_b), metallic=stone_metal, roughness=stone_rough)
