@@ -8,7 +8,7 @@
   - 驚喜兩件，各自一個 commit、可單獨拿掉：入夜時「點燭」；手上的第二支燭照在紙上，各區底紋變成透かし。
   - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（207＋154）、build；正式建置在 `/Kyoto-Bunko/` 子路徑下走過首頁日夜、手燈、開卷、地圖、靜態模式、入口頁（1440 與 375），console 錯誤 0。
 - **美術輪「書院台」做完，還沒合併、沒 push**（分支 `claude/shoin-room`，從 `2a8b9ea` 開，每包一個 commit）。首頁的文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)）：拉開的書院障子看得到院子，春夏秋冬是同一個院子；壓在房間上的介面是使用者選的江戶切子玻璃；夜裡的燭照使用者選的放低，桌機也看得到火。做了什麼、走過的彎路、量到的數字、怎麼重烘，在[開案書](plans/2026-12-25-shoin-room.md)的「進度」與「收尾」兩節。
-  - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（212＋154）、build。首次開啟沒有變慢（盒子出現中位 12.6 秒，`main` 12.9 秒，同機交錯各 6 次）。
+  - 整套檢查通過：lint、`validate_data.js --strict`（0／0）、`npm test`（214＋154）、build。四季日夜的文字對比最低 5.0，最小字 14 px。首次開啟沒有變慢（盒子出現中位 12.6 秒，`main` 12.9 秒，同機交錯各 6 次）。
 - **12-24 下午那一輪的五包已合併進 `main`、push 上線**（使用者 12-24 看圖後同意）。最新 commit 用 `git log -3 main origin/main` 查。
 - 合併前在整合分支上整套檢查通過：`npm run lint`、`validate_data.js --strict`（ERROR 0、WARN 0）、`npm test`（204＋154 項）、`npm run build`。
 - 這一輪的五個工作樹與分支都拆了，`FOLDERS.md` 的登記也刪了。各線沒進 git 的截圖與量具搬到主資料夾的 `.shots/wt-1224/<線>/`（盤面那份含 Mitsuba 的 venv 與烘圖中間檔；venv 搬過路徑後若不能用，照盤面報告「怎麼重烘」重建）。給使用者看的圖在 `.shots/report-1224/`。

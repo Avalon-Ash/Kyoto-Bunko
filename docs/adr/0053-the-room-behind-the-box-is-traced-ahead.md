@@ -33,6 +33,7 @@
 ## 後果
 
 - 補充 0008：背景不再用 Canvas 2D 畫和紙與霞帶，`CABINET_SILHOUETTE` 已刪。補充 0052：紙上的光不再由 `backdrop.js` 的 `paintLight` 算；改了 `ROOM.candle` 除了重出影子圖與夜間靜態圖，也要重烘房間圖。0051 不變。
+- 燭的位置在這一輪照使用者的選擇放低、靠近盒子（`ROOM.candle.at`）；0052 背景裡的角度數字（16 度）說的是原本的位置，決定本身（一支燭、四處讀同一個位置）不變。
 - 首頁多下載一張房間圖（夜間兩張）：日間 61～200 KB，夜間兩張合計 75～195 KB（依季節與版面；春夏秋的苔與葉比雪大）。二十四張共約 2 MB 進 repo。
 - 改了相機方向、取景或 `ROOM_ASPECT`、`ROOM_HEAD`、`SHOIN`、`ROOM.candle`、紙色、`scripts/room/` 的模型，都要重烘：`python scripts/bake-room.py <季>`，一季約 5 分鐘，要 NVIDIA 顯示卡與裝了 Mitsuba 3 的 Python。GPU 累加有微小差異，重烘不是逐位元相同。
 - 烘圖的時候不要同時改 `src/`：取景或 `SHOIN` 一變，圖和 manifest 就對不上。
