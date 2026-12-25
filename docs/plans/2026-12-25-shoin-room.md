@@ -96,5 +96,5 @@ C:\Git\Kyoto-Bunko\.shots\wt-1224\plate\venv\Scripts\python.exe scripts/bake-roo
 - 首頁的 og 圖與 README 截圖重拍；建模用的暫存資料夾 `C:\Git\_ext\kyoto-roomlab` 已拆，`FOLDERS.md` 的登記也刪了。
 
 ### 用了哪些 skill 與幫手
-- skill：`dispatch`、`quota`（派工與額度）、`art-benchmark`（定標、對照板）、`scene-lighting`（三個明度、不畫光）、`taste`、`ui-review`（兩次獨立審查的規矩）、`adr`、`windows-env`、`sculta`、`agy-call`。沒有載入：`realtime-rendering`（房間是預先算的圖，沒有動即時管線）、`makie-painting`（沒有動盤面與金粉）、`gemini-api-call` 的 `relief-maps.md`（造形改用 sculta 建模，沒有走出圖轉高度）。
+- skill：`dispatch`、`quota`（派工與額度）、`art-benchmark`（定標、對照板）、`scene-lighting`（三個明度、不畫光）、`taste`、`ui-review`（兩次獨立審查的規矩）、`adr`、`windows-env`、`sculta`、`agy-call`。沒有載入：`makie-painting`（沒有動盤面與金粉）、`gemini-api-call` 的 `relief-maps.md`（造形改用 sculta 建模，沒有走出圖轉高度）。`realtime-rendering` 交辦有點名，主席卻以「沒動即時管線」為由沒載，合併與 push 之後使用者提醒才載入；對照後找到兩件該提的事，記在 `docs/HANDOFF.md`：盒上的金映出的仍是公式畫的房間（`reflections.md`、`gi-env.md`：反射環境要是真的場景）、烘圖的色調曲線和 three 的 Neutral 不是同一條（`post-color-aa.md`）。
 - 幫手：Claude Sonnet（烘圖腳本與四季、三次只讀審查與量測、兩次查資料）、Claude Opus（首頁接線與切子介面）、Gemini 4 Neon high（燈籠、燭台、景石、手水鉢的建模；烘圖腳本的獨立審查）。請求的模型如上，工具回報的實際設定沒有另外核對。
