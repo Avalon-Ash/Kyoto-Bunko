@@ -1,0 +1,176 @@
+// The page half of scripts/perf-engine.mjs: wraps WebGL2 before any page script runs, so the production build can be measured
+// without touching src/. Injected as text (probeSource), so engineProbe may use nothing from outside itself.
+
+/**
+ * @typedef {{context?: Record<string, unknown>, bust?: string, edits?: {name: string, find: string, put: string, only?: string}[]}} ProbeConfig
+ * context: WebGL context attributes to force on the plate's canvas; bust: a literal worked into every fragment shader, so that neither
+ * Chrome's nor the driver's shader cache has seen it; edits: text replaced in the fragment shaders (find: a regular expression;
+ * only: just in the program with this label), each counted in __engine.edits.
+ */
+
+/** @param {ProbeConfig} cfg */
+function engineProbe(cfg) {
+  const now = () => performance.now();
+  const P = {
+    gl: null, attrs: null, gpu: '', contextAt: 0, programs: [], marks: {}, edits: {}, frames: [], uploadMs: 0, uploads: 0,
+    skip: new Set(), noA2C: false, mode: 'off', epoch: 0, samples: [],
+  };
+  window.__engine = P;
+  const labelOf = (vs, fs) => {
+    const depth = fs.includes('DEPTH_PACKING'), named = /#define SHADER_NAME (\w+)/.exec(fs)?.[1] ?? '';
+    if (fs.includes('int rc=T_RECIPE[mi]')) return 'lid';
+    if (fs.includes('K_SIDE_DIM')) return 'box-side';
+    if (fs.includes('uShadeSky')) return 'paper-shadow';
+    if (vs.includes('kyotoRelief(position')) return depth ? 'depth-relief' : fs.includes('kyotoReliefPowder(vRest)') ? 'relief-powder' : (fs.includes('kyotoLay = kyotoStack(') ? 'relief-stack' : 'relief') + (fs.includes('float kyotoTrunkLit') ? '-wood' : '') + (fs.includes('kyotoBrushNormal(geometryNormal') ? '-brush' : '');
+    if (vs.includes('kyotoGround(position')) return 'depth-lid';
+    if (vs.includes('kyotoBox(position')) return depth ? 'depth-box' : vs.includes('vKyotoSide = uv') ? 'box-inner' : 'box' + (fs.includes('KYOTO_COAT_ON') || fs.includes('kyotoCoatPart(kyotoCoatNW') ? '-coat' : '');
+    return depth ? 'depth-other' : named || 'other';
+  };
+
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = /** @type {any} */ (function (type, attrs) {
+    const plate = type === 'webgl2' && this.id === 'scene';
+    const gl = getContext.call(this, type, plate ? {...attrs, ...cfg.context} : attrs);
+    if (plate && gl && !P.gl) {
+      P.gl = gl; P.contextAt = now(); P.attrs = gl.getContextAttributes();
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      P.gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+      P.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      watch(this);
+    }
+    return gl;
+  });
+  /** When the canvas says it changed hands: webgl, three (the first live frame) or static. */
+  const watch = canvas => new MutationObserver(() => {
+    const r = canvas.dataset.renderer; if (r && !P.marks[`renderer:${r}`]) P.marks[`renderer:${r}`] = now();
+    if (canvas.dataset.buildMs && !P.marks.built) { P.marks.built = now(); P.marks.buildMs = Number(canvas.dataset.buildMs); }
+  }).observe(canvas, {attributes: true});
+
+  const GL = WebGL2RenderingContext.prototype;
+  const wrap = (name, make) => { const was = GL[name]; GL[name] = make(was); };
+  const sources = new WeakMap(), attached = new WeakMap(), labels = new WeakMap();
+  wrap('shaderSource', was => function (shader, text) {
+    if (this === P.gl && this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER) {
+      const name = labelOf('', text);
+      for (const e of cfg.edits ?? []) {
+        if (e.only && e.only !== name) continue;
+        const hits = text.match(new RegExp(e.find, 'g'))?.length ?? 0;
+        if (hits) { text = text.replace(new RegExp(e.find, 'g'), e.put); P.edits[e.name] = (P.edits[e.name] ?? 0) + hits; }
+      }
+      if (cfg.bust && text.includes('pc_fragColor')) { const at = text.lastIndexOf('}'); text = text.slice(0, at) + `pc_fragColor.a += ${cfg.bust};\n}`; }
+    }
+    sources.set(shader, text);
+    return was.call(this, shader, text);
+  });
+  wrap('attachShader', was => function (program, shader) { attached.set(program, [...(attached.get(program) ?? []), shader]); return was.call(this, program, shader); });
+  wrap('linkProgram', was => function (program) {
+    const at = now(); was.call(this, program);
+    if (this !== P.gl) return;
+    const [a, b] = attached.get(program).map(s => sources.get(s)), [vs, fs] = a.includes('gl_Position') ? [a, b] : [b, a];
+    const row = {label: labelOf(vs, fs), at, callMs: now() - at, doneMs: null, vsChars: vs.length, fsChars: fs.length, vs, fs};
+    labels.set(program, row.label); P.programs.push(row);
+    const ext = this.getExtension('KHR_parallel_shader_compile');
+    if (!ext) return;
+    const poll = () => { if (this.getProgramParameter(program, ext.COMPLETION_STATUS_KHR)) row.doneMs = now() - at; else setTimeout(poll, 8); };
+    setTimeout(poll, 0);
+  });
+  for (const name of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texStorage2D', 'generateMipmap']) wrap(name, was => function (...args) {
+    const at = now(), r = was.apply(this, args); if (this === P.gl) { P.uploadMs += now() - at; P.uploads++; } return r;
+  });
+
+  // What is being drawn: the program's label, and whether it goes to the screen or into the shadow map.
+  let current = '', pass = 'screen', asked = 0, draws = 0;
+  wrap('useProgram', was => function (program) { if (this === P.gl) current = labels.get(program) ?? ''; return was.call(this, program); });
+  wrap('bindFramebuffer', was => function (target, fb) { if (this === P.gl && target !== this.READ_FRAMEBUFFER) pass = fb ? 'fbo' : 'screen'; return was.call(this, target, fb); });
+  wrap('enable', was => function (cap) { if (this === P.gl && P.noA2C && cap === this.SAMPLE_ALPHA_TO_COVERAGE) return; return was.call(this, cap); });
+  const pending = [];
+  const begin = key => { const q = P.gl.createQuery(); P.gl.beginQuery(P.timer.TIME_ELAPSED_EXT, q); return {q, key, epoch: P.epoch}; };
+  const end = open => { P.gl.endQuery(P.timer.TIME_ELAPSED_EXT); pending.push(open); };
+  const collect = () => {
+    if (!pending.length) return;
+    const lost = P.gl.getParameter(P.timer.GPU_DISJOINT_EXT);
+    while (pending.length && P.gl.getQueryParameter(pending[0].q, P.gl.QUERY_RESULT_AVAILABLE)) {
+      const {q, key, epoch} = pending.shift();
+      if (!lost) P.samples.push({key, epoch, gpu: P.gl.getQueryParameter(q, P.gl.QUERY_RESULT) / 1e6});
+      P.gl.deleteQuery(q);
+    }
+  };
+  for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) wrap(name, was => function (...args) {
+    if (this !== P.gl) return was.apply(this, args);
+    asked++;
+    if (P.skip.has(current) || P.skip.has(pass) || P.skip.has('all')) return;
+    draws++;
+    if (P.mode !== 'draw') return was.apply(this, args);
+    const open = begin(`${pass}:${current}`); was.apply(this, args); end(open);
+  });
+
+  // One row per animation frame callback that drew: its interval, its main-thread time and (mode 'frame') its GPU time.
+  const raf = window.requestAnimationFrame.bind(window); let lastDrawn = 0;
+  window.requestAnimationFrame = cb => raf(time => {
+    if (!P.gl) return cb(time);
+    collect(); asked = draws = 0;
+    const open = P.mode === 'frame' ? begin('frame') : null, epoch = P.epoch, at = now();
+    try { cb(time); } finally {
+      const cpu = now() - at;
+      if (open) { end(open); if (!asked) P.gl.deleteQuery(pending.pop().q); } // another part of the page's callback: not a frame of the plate
+      if (asked) { P.frames.push({epoch, at, gap: lastDrawn ? time - lastDrawn : 0, cpu, draws}); lastDrawn = time; }
+    }
+  });
+  const quantile = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? Math.round(100 * s[Math.min(s.length - 1, Math.floor(p * s.length))]) / 100 : null; };
+  const spread = xs => ({n: xs.length, p50: quantile(xs, .5), p95: quantile(xs, .95)});
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  /**
+   * Frames for `ms` with `skip` left out, after `settle` ms that do not count.
+   * mode 'frame': interval, main-thread and GPU time a frame; 'draw': GPU time a frame by pass and program (the queries cost a little themselves).
+   */
+  P.measure = async ({ms = 2500, settle = 700, mode = 'frame', skip = [], noA2C = false} = {}) => {
+    P.skip = new Set(skip); P.noA2C = noA2C; P.mode = P.timer ? mode : 'off';
+    await wait(settle);
+    const epoch = ++P.epoch; await wait(ms); P.epoch++; P.mode = 'off'; P.skip = new Set(); P.noA2C = false;
+    for (let left = 100; left && pending.some(p => p.epoch === epoch); left--) await wait(50);
+    const frames = P.frames.filter(f => f.epoch === epoch).slice(1), gpu = P.samples.filter(s => s.epoch === epoch), n = Math.max(1, frames.length);
+    const out = {size: [P.gl.canvas.width, P.gl.canvas.height], gap: spread(frames.map(f => f.gap)), cpu: spread(frames.map(f => f.cpu)), draws: quantile(frames.map(f => f.draws), .5)};
+    if (mode === 'frame') out.gpu = spread(gpu.map(s => s.gpu));
+    else {
+      const by = {}; for (const s of gpu) by[s.key] = (by[s.key] ?? 0) + s.gpu;
+      out.byProgram = Object.fromEntries(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(100 * v / n) / 100]));
+    }
+    P.samples = []; P.frames = [];
+    return out;
+  };
+}
+
+/** The probe as a script for Page.addScriptToEvaluateOnNewDocument. @param {ProbeConfig} cfg */
+export const probeSource = cfg => `(${engineProbe})(${JSON.stringify(cfg)});`;
+
+/**
+ * Compiles, links and first draws one program in a WebGL2 context of its own; the literal is new each time, so every cache misses.
+ * linkMs is GLSL to a linked program (on D3D: ANGLE's translation and D3DCompile), drawMs the first draw read back (what the backend
+ * and the driver put off until then: all of the pipeline on Vulkan and GL).
+ */
+function compileOnce({vs, fs, draw}) {
+  const literal = (Math.random() * 1e-6).toExponential(12), at = fs.lastIndexOf('}');
+  const text = fs.includes('pc_fragColor') ? fs.slice(0, at) + `pc_fragColor.a += ${literal};\n}` : fs;
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 4;
+  const gl = canvas.getContext('webgl2'), t0 = performance.now();
+  gl.getExtension('EXT_color_buffer_float');
+  const mk = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; };
+  const p = gl.createProgram(), f = mk(gl.FRAGMENT_SHADER, text); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, f); gl.linkProgram(p);
+  const ok = gl.getProgramParameter(p, gl.LINK_STATUS), linkMs = Math.round(performance.now() - t0);
+  const log = ok ? '' : `${gl.getProgramInfoLog(p)}\n${gl.getShaderInfoLog(f)}`.slice(0, 600);
+  let drawMs = null, error = 0, hlsl = null;
+  if (ok && draw) {
+    const t1 = performance.now(); gl.useProgram(p);
+    for (let i = 0, unit = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+      const u = gl.getActiveUniform(p, i);
+      if ([gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY].includes(u.type)) gl.uniform1iv(gl.getUniformLocation(p, u.name), Array.from({length: u.size}, () => unit++));
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    drawMs = Math.round(performance.now() - t1); error = gl.getError();
+  }
+  if (draw === 'hlsl') hlsl = gl.getExtension('WEBGL_debug_shaders')?.getTranslatedShaderSource(f) ?? null;
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return {ok, linkMs, drawMs, error, log, hlsl};
+}
+/** @param {{vs: string, fs: string, draw?: boolean | 'hlsl'}} program */
+export const compileSource = program => `(${compileOnce})(${JSON.stringify(program)})`;

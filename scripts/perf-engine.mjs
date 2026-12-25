@@ -1,0 +1,166 @@
+// Accounts for where the home page's plate spends its time: the first visit, one frame, and the cold compile of each program.
+// Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
+//
+//   node scripts/perf-engine.mjs load    [common] [--trace out.json] [--programs out.json]   one visit on an empty profile
+//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile]       one page, each part left out in turn
+//   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
+//   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
+//   common: --url http://127.0.0.1:3102/  --gpu (discrete) | --igpu (integrated)  --angle d3d11|gl|vulkan  --size 1440x900  --dpr 1
+//           --edits chips1,trails0 (EDITS below)  --context antialias=false  --cpu 4  --label name
+//
+// Prints one JSON line a result. Every line has the GPU string, the machine's CPU and GPU load in the second before, and the time.
+// `load` and `compile` work a new literal into every fragment shader, so neither Chrome's shader cache nor the driver's has seen it:
+// a changed uniform name alone leaves the driver's cache warm (the compiled code is the same).
+import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {cliArg as arg} from './lib/perf-common.mjs';
+import {probeSource, compileSource} from './lib/engine-probe.mjs';
+
+const MODE = process.argv[2], has = name => process.argv.includes(`--${name}`);
+const URL_ = arg('url', DEV_HOME_URL), ANGLE = arg('angle', 'd3d11'), CPU_RATE = Number(arg('cpu', '1'));
+const MOBILE = has('mobile'), [WIDTH, HEIGHT] = arg('size', MOBILE ? '375x812' : '1440x900').split('x').map(Number), DPR = Number(arg('dpr', MOBILE ? '2' : '1'));
+const list = (name, fallback = '') => arg(name, fallback).split(',').filter(Boolean);
+const LABEL = arg('label', MODE), READY_TIMEOUT_MS = 180_000, SETTLE_MS = 5_000;
+
+/** Parts of the shaders taken out or written another way: what each costs is the difference. Each names the text it looks for; a miss is an error. */
+const EDITS = {
+  trails0: [{find: String.raw`for\(int i=0;i<20;i\+\+\)`, put: 'for(int i=0;i<0;i++)'}],
+  chips1: [{find: String.raw`mChipB=mChipAt\(w,M_R2,13\.7,M_CELL_B\);mChipC=mChipAt\(w,M_R3,41\.3,M_CELL_C\);`, put: 'mChipB=mChipA;mChipC=mChipA;'}],
+  chips0: [{find: String.raw`mChipA=mChipAt\(w,M_R1,0\.,M_CELL_A\);mChipB=mChipAt\(w,M_R2,13\.7,M_CELL_B\);mChipC=mChipAt\(w,M_R3,41\.3,M_CELL_C\);`, put: 'mChipA=MChip(1.,0.,.5,.3,vec3(1.,.4,.1),vec3(0.),vec3(.5));mChipB=mChipA;mChipC=mChipA;'}],
+  shadowTap0: [{find: String.raw`(float getShadow\( sampler2DShadow[^{]*\{)`, put: '$1 return 1.;'}],
+  edgeLod: [{find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureLod(tex,mPuv(p+d*r),0.),u=textureLod(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),0.);'}],
+  flatLid: [{find: String.raw`outgoingLight=mFinish\(c,1\.\)\.rgb;`, put: 'outgoingLight=vec3(.2);'}],
+};
+/** Every edit named, or the program told which file to read more from (--more edits.json: {name: [{find, put, only?}]}). */
+const MORE = arg('more', '') ? JSON.parse(readFileSync(arg('more', ''), 'utf8')) : {};
+const editsOf = names => names.flatMap(name => {
+  const edits = {...EDITS, ...MORE}[name]; if (!edits) throw new Error(`no such edit: ${name}`);
+  return edits.map(e => ({name, ...e}));
+});
+const context = Object.fromEntries(list('context').map(pair => pair.split('=')).map(([k, v]) => [k, v === 'true' ? true : v === 'false' ? false : v]));
+
+/** The parts a frame is measured without: program labels and passes of engine-probe.mjs. */
+const SETS = {
+  base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBoxSide: {skip: ['box-side']},
+  noRelief: {skip: ['relief-stack', 'relief-stack-wood', 'relief', 'relief-wood', 'relief-powder', 'relief-stack-brush', 'relief-brush', 'relief-powder-brush']},
+  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'},
+};
+const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram';
+
+const cpuTimes = () => os.cpus().reduce((sum, {times}) => { for (const k in times) { sum.all += times[k]; if (k !== 'idle') sum.busy += times[k]; } return sum; }, {all: 0, busy: 0});
+/** How busy the machine is before a measurement: other sessions share it. */
+async function machine() {
+  const a = cpuTimes(); await sleep(1000); const b = cpuTimes();
+  const gpu = spawnSync('nvidia-smi', ['--query-gpu=utilization.gpu,clocks.gr,memory.used', '--format=csv,noheader'], {encoding: 'utf8'}).stdout?.trim();
+  return {at: new Date().toLocaleString('sv'), cpuBusy: `${Math.round(100 * (b.busy - a.busy) / (b.all - a.all))}%`, nvidia: gpu};
+}
+const print = row => console.log(JSON.stringify(row));
+/** `--use-adapter-luid` for the integrated GPU: Windows numbers the adapters anew at every start, and --force_low_power_gpu does not reach it here. */
+function integratedAdapter() {
+  const keys = spawnSync('reg', ['query', 'HKLM/SOFTWARE/Microsoft/DirectX'.replaceAll('/', String.fromCharCode(92)), '/s'], {encoding: 'utf8'}).stdout.split(/\r?\n\r?\n/);
+  const key = keys.find(k => /Description +REG_SZ +(AMD|Intel)/.test(k)), luid = key && /AdapterLuid +REG_QWORD +(0x[0-9a-f]+)/i.exec(key)?.[1];
+  if (!luid) throw new Error('no integrated adapter in the registry');
+  return `--use-adapter-luid=0,${Number(luid)}`;
+}
+// Unlocked, the discrete GPU stays at its clock (one that waits for the next refresh slows down, and its times swell). The integrated one
+// stays locked: it cannot keep up anyway, and unlocked its frame intervals come apart from what is shown.
+const FLAGS = [...(has('gpu') ? ['--force_high_performance_gpu'] : []), ...(has('igpu') ? [integratedAdapter()] : []),
+  ...(MODE === 'frame' && !has('igpu') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])];
+
+if (await isChromeAlive(PERF_DEBUG_PORT)) { console.error(`Port ${PERF_DEBUG_PORT} already has a Chrome; close it first.`); process.exit(2); }
+const load = await machine();
+launchTempChrome({port: PERF_DEBUG_PORT, width: WIDTH, height: HEIGHT, extraArgs: FLAGS, angle: ANGLE});
+await waitForChrome(PERF_DEBUG_PORT);
+const {ws, send, evalJs, logs} = await connectCdp(PERF_DEBUG_PORT, {throwOnException: true});
+/** How often each edit matched. @type {Record<string, number>} */
+const hits = {};
+const literal = () => (Math.random() * 1e-6).toExponential(12);
+
+/** Opens the page with the probe in it and waits for the first live frame. */
+async function open({bust = true} = {}) {
+  await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: MOBILE});
+  if (CPU_RATE > 1) await send('Emulation.setCPUThrottlingRate', {rate: CPU_RATE});
+  const edits = editsOf(list('edits'));
+  await send('Page.addScriptToEvaluateOnNewDocument', {source: probeSource({context, edits, ...(bust ? {bust: literal()} : {})})});
+  await send('Page.navigate', {url: URL_});
+  const until = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < until && !await evalJs(`Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
+  Object.assign(hits, await evalJs('__engine.edits'));
+  const never = [...new Set(edits.map(e => e.name))].filter(name => !hits[name]); if (never.length) throw new Error(`edits that matched nothing: ${never}`);
+}
+
+if (MODE === 'power') {
+  for (const powerPreference of ['low-power', 'default', 'high-performance']) {
+    const gpu = await evalJs(`(() => { const g = document.createElement('canvas').getContext('webgl2', {powerPreference: '${powerPreference}'}), x = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(x.UNMASKED_RENDERER_WEBGL); })()`);
+    print({mode: MODE, label: LABEL, flags: FLAGS, powerPreference, gpu, load});
+  }
+} else if (MODE === 'load') {
+  let bytes = 0, requests = 0; const byHost = {}, urls = new Map();
+  ws.addEventListener('message', e => {
+    const m = JSON.parse(e.data);
+    if (m.method === 'Network.requestWillBeSent') { urls.set(m.params.requestId, m.params.request.url); requests++; }
+    if (m.method === 'Network.loadingFinished') { const n = m.params.encodedDataLength, u = urls.get(m.params.requestId) ?? ''; bytes += n; const h = u.startsWith('http') ? new URL(u).host : 'other'; byHost[h] = (byHost[h] ?? 0) + n; }
+  });
+  await send('Network.enable');
+  const TRACE = arg('trace', ''), events = [];
+  if (TRACE) {
+    ws.addEventListener('message', e => { const m = JSON.parse(e.data); if (m.method === 'Tracing.dataCollected') for (const event of m.params.value) events.push(event); });
+    await send('Tracing.start', {transferMode: 'ReportEvents', traceConfig: {includedCategories: ['gpu.angle', 'gpu', 'devtools.timeline', 'blink.user_timing', 'v8', 'loading', 'toplevel', 'disabled-by-default-v8.compile', '__metadata'], excludedCategories: ['*']}});
+  }
+  await open();
+  await sleep(SETTLE_MS);
+  const page = await evalJs(`(() => { const P = __engine, r = Math.round, nav = performance.getEntriesByType('navigation')[0], res = performance.getEntriesByType('resource');
+    const long = performance.getEntriesByType('longtask');
+    return {gpu: P.gpu, attrs: P.attrs, contextAt: r(P.contextAt), marks: Object.fromEntries(Object.entries(P.marks).map(([k, v]) => [k, r(v)])),
+      nav: {responseEnd: r(nav.responseEnd), dcl: r(nav.domContentLoadedEventEnd), load: r(nav.loadEventEnd)}, fcp: r(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
+      uploadMs: r(P.uploadMs), uploads: P.uploads, bakeMs: document.querySelector('#scene').dataset.bakeMs, ward: document.querySelector('#scene').dataset.ward,
+      firstFrames: P.frames.slice(0, 4).map(f => ({at: r(f.at), cpu: r(f.cpu), gap: r(f.gap), draws: f.draws})),
+      programs: P.programs.map(({label, at, callMs, doneMs, vsChars, fsChars}) => ({label, at: r(at), callMs: r(callMs), doneMs: r(doneMs), vsChars, fsChars})),
+      files: res.filter(e => /three-renderer|season|reliefs|room|\\.avif|main-|index-/.test(e.name)).map(e => [e.name.split('/').pop().slice(0, 48), r(e.startTime), r(e.responseEnd), e.encodedBodySize]),
+      steps: performance.getEntriesByType('measure').filter(e => e.name.startsWith('toji:ward:' + document.querySelector('#scene').dataset.ward)).map(e => [e.name.split(':').pop(), r(e.startTime), r(e.duration)]), long: long.length};
+  })()`);
+  if (arg('programs', '')) writeFileSync(arg('programs', ''), JSON.stringify(await evalJs('__engine.programs.map(({label, vs, fs, doneMs}) => ({label, vs, fs, doneMs}))')));
+  if (TRACE) {
+    const done = new Promise(resolve => ws.addEventListener('message', e => { if (JSON.parse(e.data).method === 'Tracing.tracingComplete') resolve(undefined); }));
+    await send('Tracing.end'); await done;
+    writeFileSync(TRACE, JSON.stringify(events));
+  }
+  print({mode: MODE, label: LABEL, url: URL_, angle: ANGLE, size: [WIDTH, HEIGHT, DPR], ...page, kb: Math.round(bytes / 1024), requests, kbByHost: Object.fromEntries(Object.entries(byHost).map(([k, v]) => [k, Math.round(v / 1024)])), edits: hits, load, console: logs.map(l => l.text.slice(0, 160)).slice(0, 3)});
+} else if (MODE === 'frame') {
+  await open({bust: false});
+  await sleep(SETTLE_MS); // the neighbours are built and compiled in the background first
+  // A hand circling over the lid: the state a visitor is in, and one that draws every frame (left alone the box draws at FEEL.idleFps).
+  let moving = true;
+  const hand = (async () => { for (let i = 0; moving; i++) { await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: WIDTH * (.5 + .12 * Math.cos(i / 9)), y: HEIGHT * (.55 + .08 * Math.sin(i / 9))}); await sleep(40); } })();
+  const about = await evalJs('({gpu: __engine.gpu, attrs: __engine.attrs, timer: Boolean(__engine.timer)})');
+  for (const name of list('sets', DEFAULT_SETS)) {
+    const {dpr = DPR, ...what} = SETS[name];
+    await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: dpr, mobile: MOBILE});
+    print({mode: MODE, label: LABEL, set: name, dpr, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500')), ...what})})`), ...about, edits: hits, context, angle: ANGLE, load});
+  }
+  moving = false; await hand;
+} else if (MODE === 'compile') {
+  const programs = JSON.parse(readFileSync(arg('programs', ''), 'utf8')), only = list('only'), dir = arg('hlsl', '');
+  const seen = new Set(), wanted = programs.filter(p => (!only.length || only.includes(p.label)) && !seen.has(p.fs + p.vs) && seen.add(p.fs + p.vs));
+  const variants = list('variants', 'original'), rounds = Number(arg('rounds', '2'));
+  const gpu = await evalJs(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(x.UNMASKED_RENDERER_WEBGL); })()`);
+  const rewrite = (fs, name) => name === 'original' ? fs : editsOf([name]).reduce((text, e) => {
+    const find = new RegExp(e.find, 'g'); if (!find.test(text)) throw new Error(`${name} matched nothing: ${e.find.slice(0, 80)}`); return text.replace(new RegExp(e.find, 'g'), e.put);
+  }, fs);
+  await evalJs(compileSource({vs: '#version 300 es\nvoid main(){gl_Position=vec4(0.);}', fs: '#version 300 es\nprecision highp float;out vec4 pc_fragColor;void main(){pc_fragColor=vec4(1.);\n}', draw: true})); // the GPU process warm
+  for (const p of wanted) {
+    const runs = Object.fromEntries(variants.map(v => [v, {linkMs: [], drawMs: []}]));
+    for (let round = 0; round < rounds; round++) for (const v of round % 2 ? [...variants].reverse() : variants) { // original, new, new, original
+      const fs = rewrite(p.fs, v), r = await evalJs(compileSource({vs: p.vs, fs, draw: dir && !round ? 'hlsl' : true}));
+      if (!r.ok) throw new Error(`${p.label} ${v}: ${r.log}`);
+      runs[v].linkMs.push(r.linkMs); runs[v].drawMs.push(r.drawMs); runs[v].error = r.error;
+      if (r.hlsl) { mkdirSync(dir, {recursive: true}); writeFileSync(path.join(dir, `${p.label}-${v}.hlsl`), r.hlsl); }
+    }
+    for (const v of variants) print({mode: MODE, label: LABEL, program: p.label, variant: v, fsChars: p.fs.length, ...runs[v], angle: ANGLE, gpu, load});
+  }
+} else console.error('modes: load, frame, compile, power');
+ws.close();
+process.exit(0);
