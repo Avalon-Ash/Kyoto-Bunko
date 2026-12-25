@@ -123,3 +123,4 @@
 - [0051 盒子的影子由盒子的尺寸與房間的光逐點算出，不存圖](0051-the-boxs-shadow-is-worked-out-on-the-paper.md)：紙平面的著色器讀 `BOX_WALLS`、`keyDir`、`ROOM.shadow` 與開蓋進度；靜態圖用同一個著色器輸出日夜各一張共用的影子；背景不再畫暗池。
 - [0052 夜間的主光是一支燭：蓋面、造形、影子與紙讀同一個位置](0052-by-night-one-candle-lights-everything.md)：`ROOM.candle` 是唯一來源，窗光降成月光；燭在左後方讓金片閃；手燈夜間從觀者側照造形；不另烘夜間光圖（取代 0028、0046 裡「夜間用日間的光調色」的做法）。
 - [0053 盒子後面的房間用光追預先算成圖，盒子照舊即時畫](0053-the-room-behind-the-box-is-traced-ahead.md)：`scripts/bake-room.py` 把書院的桌、紙、窗、院子算成每季六張圖，和盒子同一台相機鋪在畫布後面；範圍在 `ROOM_REF`、房間尺寸在 `SHOIN`，背景不再自己畫紙與光（補充 0008、0052）。
+- [0054 背景可以算一種光：手上的燭](0054-backdrop-may-light-the-room-with-the-hand-candle.md)：提議修訂 0053，房間那一層只即時算手燭；資料由 `bake-room.py --bare` 輸出（反射率、平面索引、平面表），等每格的額度談定再採用。

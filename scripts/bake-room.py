@@ -1,6 +1,7 @@
 """The room behind the box, path traced ahead of time (docs/adr/0053, docs/plans/2026-12-25-shoin-room.md): a tsuke-shoin's desk, the low
 window of little shoji with two leaves slid away, and a small garden in snow with a yukimi lantern.
     python scripts/bake-room.py <season> [day,night,moon] [--spp N] [--retone] [--resume] [--out DIR]
+    python scripts/bake-room.py --bare [--out DIR]
 Needs Mitsuba 3 (CUDA, an NVIDIA GPU), numpy, pillow and node. On an RTX 4070 all six pictures take about five minutes at the default
 512 samples. Mitsuba now and then dies of a CUDA illegal memory access: run it again, with --resume to keep what was traced.
 
@@ -15,7 +16,8 @@ Bake again when the site's numbers the pictures are made of change (scripts/room
 writes beside the pictures in manifest.json; scripts/room-pictures.test.mjs fails when they differ). What is only the room's is named
 below, what a season changes is in SEASONS; the stones, lantern and candlestick are scripts/room/*.obj.
 Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<wide|tall>.avif and manifest.json, and to .shots/shoin/bake/ the linear
-light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing. night has
+light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing. --bare
+writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.json). night has
 the candle burning; moon is the same without flame or its light (the page cross-fades the two), so it takes night's exposure and garden,
 and asking for night bakes both.
 """
@@ -166,6 +168,7 @@ def timber(parts, name, items, look, edge):
     for item in items:
         lo, hi = np.array(item[:3], float), np.array(item[3:], float)
         along = int(np.argmax(hi - lo)); across = 1 - along
+        assert along in (0, 1), f'{name}: timber must be longest along x or y, got {hi - lo}'
         a0, a1, z0, z1 = lo[across], hi[across], lo[2], hi[2]
         section = np.array([(a0, z0), (a0, z1 - edge), (a0 + edge, z1), (a1 - edge, z1), (a1, z1 - edge), (a1, z0)])
         cut = R.uniform(0, TIMBER) / MM
@@ -390,11 +393,12 @@ def window(parts):
         inside, face = (x0 + stile, x1 - stile), front - edge  # the rails stand between the stiles, back by what is planed off those
         timber(parts, name + '-frame', [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
                                         (inside[0], SILL_Y, back, inside[1], foot, face), (inside[0], top, back, inside[1], head, face)], stick, edge)
-        middle_ = (front + back) / 2
-        bars = [(x - bar / 2, foot, middle_, x + bar / 2, top, middle_ + bar) for x in inside[0] + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
-        bars += [(inside[0], y, middle_, inside[1], y + bar, middle_ + bar - edge / 4) for y in np.arange(foot + up, top, up)]  # a hair behind the uprights they cross
+        inset = back + edge / 4
+        assert back < inset - edge / 8 and inset + bar <= face, f'{name}: kumiko leaves the shoji frame'
+        bars = [(x - bar / 2, foot, inset, x + bar / 2, top, inset + bar) for x in inside[0] + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
+        bars += [(inside[0], y, inset + edge / 8, inside[1], y + bar, inset + bar - edge / 4) for y in np.arange(foot + up, top, up)]  # clear of the uprights front and back
         timber(parts, name + '-kumiko', bars, stick, edge / 3)
-        quad(name + '-paper', x0, x1, foot, head, middle_ - edge / 8, paper)  # pasted on their backs
+        quad(name + '-paper', inside[0], inside[1], foot, top, inset - edge / 8, paper)  # pasted inside the frame, behind the kumiko
 
     for i in range(2):
         x0 = left - (2 - i) * leaf
@@ -651,7 +655,7 @@ def fence(parts, snow=None):
         add(parts, f'canes{i}', V, F, look)
 
     def pole(name, height, radius, out, look):
-        xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 3), np.linspace(-.3, np.pi + .3, 9), indexing='ij')
+        xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 3), np.linspace(-.5 * np.pi, 1.5 * np.pi, 17), indexing='ij')  # closed tube, seam on the far side
         P = place(xs, height + radius * np.cos(q), FENCE_Z + out + radius * np.sin(q))
         surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
@@ -1279,12 +1283,15 @@ def scenes(season, light):
     return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', **out, **garden}), (parts, garden)
 
 
-def trace(scene, cam, spp, per=64):
+def trace(scene, cam, spp, per=64, label=''):
     per = min(per, math.ceil(spp / 3))  # at least three passes, or the specks cannot be told
     sizes = [min(per, spp - k) for k in range(0, spp, per)]
     integrator = mi.load_dict({'type': 'path', 'max_depth': DEPTH})
     passes = np.stack([np.array(mi.render(scene, sensor=cam, integrator=integrator, spp=n, seed=k))[..., :3] for k, n in enumerate(sizes)])
+    raw = np.average(passes, 0, sizes)
     total = np.average(np.minimum(passes, FIREFLY * np.median(passes, 0)), 0, sizes)
+    cut = 1 - float((total @ LUMA).sum()) / max(float((raw @ LUMA).sum()), 1e-12)
+    print(f'firefly{f" ({label})" if label else ""}: {cut * 100:.2f}% cut', flush=True)
     return np.array(mi.OptixDenoiser(input_size=[total.shape[1], total.shape[0]])(mi.TensorXf(total.astype(np.float32))))
 
 
@@ -1357,11 +1364,16 @@ def paper_target(time_of):
     return paper_srgb(time_of, paper_tile().reshape(-1, 3).mean(0)) * 255
 
 
-def traced(season, light, layout):
+def script_hash():
+    return hashlib.sha256(Path(__file__).read_bytes() + Path(BL.__file__).read_bytes()).hexdigest()
+
+
+def traced(season, light, layout, check_script=True):
     path = WORK / f'{season}.{light}.{layout}.npy'
     note = path.with_suffix('.json')
-    if not path.exists() or not note.exists() or json.loads(note.read_text('utf8'))['site'] != SITE['digest']:
-        sys.exit(f'bake {light} first: {path} is missing or was traced from other numbers of the site')
+    meta = json.loads(note.read_text('utf8')) if note.exists() else {}
+    if not path.exists() or meta.get('site') != SITE['digest'] or (check_script and meta.get('script') != script_hash()):
+        sys.exit(f'bake {light} first: {path} is missing or was traced from other numbers or another script')
     return np.load(path).astype(np.float32)
 
 
@@ -1373,9 +1385,9 @@ def curve(time_of, exposure):
     return knee / (1 - knee * SHOULDER), flame_radiance() * exposure
 
 
-def exposure_for(season, time_of):
+def exposure_for(season, time_of, check_script=True):
     """One exposure a time of day, so wide, tall, night and moon agree: the middle of the sheet as bright as the page's paper."""
-    x = sheet_middle(traced(season, time_of, 'wide')[..., :3], 'wide')
+    x = sheet_middle(traced(season, time_of, 'wide', check_script)[..., :3], 'wide')
     want = unsrgb(paper_target(time_of) / 255) @ LUMA
     lo, hi = 1e-3, 1e3
     for _ in range(40):
@@ -1408,10 +1420,10 @@ def air(a, season, time_of, layout):
     return out * (1 - haze) + lit * AIR_LIGHT * haze
 
 
-def shown_as(season, light, layout):
-    a = traced(season, light, layout)
+def shown_as(season, light, layout, check_script=True):
+    a = traced(season, light, layout, check_script)
     time_of = 'day' if light == 'day' else 'night'
-    exposure = exposure_for(season, time_of)
+    exposure = exposure_for(season, time_of, check_script)
     linear = a[..., :3] + air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
     return tone(linear, exposure, *curve(time_of, exposure)), a, exposure
 
@@ -1431,8 +1443,8 @@ def replace(path, write):
     part.unlink()
 
 
-def develop(season, light, layout, facts):
-    shown, a, exposure = shown_as(season, light, layout)
+def develop(season, light, layout, facts, check_script=True):
+    shown, a, exposure = shown_as(season, light, layout, check_script)
     im = Image.fromarray((shown * 255 + .5).astype(np.uint8))
     if light == 'moon':
         im = im.resize((round(im.width * MOON_SCALE), round(im.height * MOON_SCALE)), Image.LANCZOS)
@@ -1479,52 +1491,250 @@ def contact_sheet(season):
     out.save(WORK / f'{season}-sheet.png')
 
 
+BARE_PAD = 4  # pixels of albedo bled into empty areas so lossy AVIF does not pull black across a hard-cut edge
+
+
+def albedo_of(look):
+    """Pure diffuse reflectance of an indoor material, with no light or gloss (for --bare)."""
+    while look['type'] in ('twosided', 'bumpmap'):
+        look = look['b'] if look['type'] == 'twosided' else look['bsdf']
+    if look['type'] == 'diffuse':
+        return look
+    if look['type'] == 'principled':
+        return {'type': 'diffuse', 'reflectance': look['base_color']}
+    if look['type'] == 'principledthin':
+        share = 1 - look.get('diff_trans', 0.) / 2  # front-side diffuse reflection share of thin shoji paper
+        base = look['base_color']
+        if base['type'] == 'bitmap':
+            base = picture(np.array(base['bitmap'], float) * share, base.get('wrap_mode', 'clamp'))
+        else:
+            base = rgb(np.array(base['value'], float) * share)
+        return {'type': 'diffuse', 'reflectance': base}
+    raise ValueError(f'bare: unsupported BSDF {look["type"]}')
+
+
+def pad_albedo(albedo, valid, steps=BARE_PAD):
+    """Bleeds valid albedo a few pixels into empty areas so lossy AVIF does not pull black across a hard-cut edge."""
+    out, mask = albedo.copy(), valid.copy()
+    for _ in range(steps):
+        acc = np.zeros_like(out)
+        cnt = np.zeros(mask.shape, np.float32)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            m = np.roll(mask, (dy, dx), (0, 1))
+            if dy == 1:
+                m[0, :] = False
+            elif dy == -1:
+                m[-1, :] = False
+            if dx == 1:
+                m[:, 0] = False
+            elif dx == -1:
+                m[:, -1] = False
+            acc += np.roll(out, (dy, dx), (0, 1)) * m[..., None]
+            cnt += m
+        fill = ~mask & (cnt > 0)
+        out[fill] = acc[fill] / cnt[fill, None]
+        mask |= fill
+    return out
+
+
+def bare_layout(lit_scene, all_scene, layout):
+    """For one layout: per-pixel linear albedo (averaged only over same-plane subpixels) and center-ray hit geometry (hit, p, n, d)."""
+    w, h = pixels(layout); ref = SITE['ref'][layout]; n = MASK_SAMPLES; mid = n // 2
+    albedos, hits, pts, norms, ds = [], [], [], [], []
+    for top in range(0, h, 128):
+        rows_n = min(128, h - top)
+        c, r = np.meshgrid((np.arange(w * n) + .5) / (w * n), (np.arange(top * n, (top + rows_n) * n) + .5) / (h * n))
+        O = (middle(layout) - VIEW * CAMERA_BACK + ((c - .5) * ref['w'])[..., None] * RIGHT + ((.5 - r) * ref['h'])[..., None] * UP).reshape(-1, 3).astype(np.float32)
+        ray = mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in VIEW]))
+        si_all, si_lit = all_scene.ray_intersect(ray), lit_scene.ray_intersect(ray)
+        t_all = np.where(np.array(si_all.is_valid()), np.array(si_all.t), np.inf)
+        t_lit = np.where(np.array(si_lit.is_valid()), np.array(si_lit.t), np.inf)
+        hit = np.isfinite(t_lit) & (t_lit <= t_all + 1e-2)
+        p = np.nan_to_num(np.array(si_lit.p).T.astype(np.float64), nan=0., posinf=0., neginf=0.)
+        norm = np.nan_to_num(np.array(si_lit.n).T.astype(np.float64), nan=0., posinf=0., neginf=0.)
+        norm[(norm @ VIEW) > 0] *= -1
+        norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-12)
+        d = (norm * p).sum(1)
+        if hit.any():
+            refl = np.array(si_lit.bsdf().eval_diffuse_reflectance(si_lit, si_lit.is_valid())).T.astype(np.float32)
+            refl = np.where(hit[:, None], np.nan_to_num(refl, nan=0., posinf=0., neginf=0.), 0.)
+        else:
+            refl = np.zeros((len(O), 3), np.float32)
+        hit_ = hit.reshape(rows_n, n, w, n)
+        p_ = p.reshape(rows_n, n, w, n, 3)
+        norm_ = norm.reshape(rows_n, n, w, n, 3)
+        d_ = d.reshape(rows_n, n, w, n)
+        refl_ = refl.reshape(rows_n, n, w, n, 3)
+        c_hit, c_p, c_norm, c_d = hit_[:, mid, :, mid], p_[:, mid, :, mid], norm_[:, mid, :, mid], d_[:, mid, :, mid]
+        same = hit_ & c_hit[:, None, :, None] & ((norm_ * c_norm[:, None, :, None]).sum(-1) > .999) & (np.abs(d_ - c_d[:, None, :, None]) < .25)
+        cnt = np.maximum(same.sum((1, 3)), 1)
+        albedos.append(((refl_ * same[..., None]).sum((1, 3)) / cnt[..., None]).astype(np.float32))
+        hits.append(c_hit); pts.append(c_p); norms.append(c_norm); ds.append(c_d)
+    return np.concatenate(albedos), np.concatenate(hits), np.concatenate(pts), np.concatenate(norms), np.concatenate(ds)
+
+
+def cluster_planes(captured):
+    """Finds every unique indoor plane (n, d) across layouts, merges float32 quantization duplicates, and returns (planes, ids_by_layout)."""
+    raw_n, raw_d, raw_cnt = [], [], []
+    layout_keys = {}
+    for layout, (_, hit, _, norm, d) in captured.items():
+        if not hit.any():
+            layout_keys[layout] = None
+            continue
+        hn, hd = norm[hit], d[hit]
+        q = np.column_stack([np.round(hn * 100).astype(np.int32), np.round(hd * 4).astype(np.int32)])
+        uniq, inv, counts = np.unique(q, axis=0, return_inverse=True, return_counts=True)
+        inv = inv.ravel()
+        n_sum = np.column_stack([np.bincount(inv, weights=hn[:, k], minlength=len(uniq)) for k in range(3)])
+        d_sum = np.bincount(inv, weights=hd, minlength=len(uniq))
+        offset = len(raw_n)
+        for i in range(len(uniq)):
+            raw_n.append(n_sum[i] / np.linalg.norm(n_sum[i]))
+            raw_d.append(d_sum[i] / counts[i])
+            raw_cnt.append(int(counts[i]))
+        layout_keys[layout] = inv + offset
+    order = np.argsort(raw_cnt)[::-1]
+    clusters = []
+    bucket_to_cluster = np.zeros(len(raw_n), np.int32)
+    for b in order:
+        bn, bd, bc = raw_n[b], raw_d[b], raw_cnt[b]
+        found = -1
+        for ci, cl in enumerate(clusters):
+            if bn @ cl[3] > .999 and abs(bd - cl[4]) < .25:
+                found = ci
+                break
+        if found < 0:
+            found = len(clusters)
+            clusters.append([bn * bc, bd * bc, bc, bn, bd])
+        else:
+            cl = clusters[found]
+            cl[0] = cl[0] + bn * bc; cl[1] += bd * bc; cl[2] += bc
+            cl[3] = cl[0] / np.linalg.norm(cl[0]); cl[4] = cl[1] / cl[2]
+        bucket_to_cluster[b] = found
+    rank = sorted(range(len(clusters)), key=lambda i: (-clusters[i][2], round(clusters[i][4], 3), *[round(v, 3) for v in clusters[i][3]]))
+    remap = np.zeros(len(clusters), np.int32)
+    planes = []
+    for new_id, old_i in enumerate(rank, 1):
+        remap[old_i] = new_id
+        planes.append((clusters[old_i][3], float(clusters[old_i][4])))
+    assert len(planes) <= 255, f'bare: {len(planes)} planes exceed 8-bit index map'
+    ids = {}
+    for layout, (_, hit, _, _, _) in captured.items():
+        out = np.zeros(hit.shape, np.uint8)
+        if layout_keys[layout] is not None:
+            out[hit] = remap[bucket_to_cluster[layout_keys[layout]]].astype(np.uint8)
+        ids[layout] = out
+    return planes, ids
+
+
+def bake_bare():
+    """Writes light-free indoor data shared across all seasons and times: bare.albedo.<layout>.avif (sRGB linear reflectance),
+    bare.plane.<layout>.png (lossless 8-bit plane index; 0 = garden, candlestick or paper), and bare.json (shared plane table)."""
+    t = time.time()
+    lit_parts, skip_parts = {}, {}
+    desk(lit_parts); window(lit_parts); closed_room(lit_parts, 'day')
+    sheet_of_paper(skip_parts, 'day'); candlestick(skip_parts)
+    assert not (set(lit_parts) & set(skip_parts)), 'bare: lit and skipped part names collide'
+    lit_bare = {k: {**{m: v for m, v in spec.items() if m != 'emitter'}, 'b': albedo_of(spec['b'])} for k, spec in lit_parts.items()}
+    skip_bare = {k: {**spec, 'b': diffuse((0, 0, 0))} for k, spec in skip_parts.items()}
+    lit_scene = mi.load_dict({'type': 'scene', **lit_bare})
+    all_scene = mi.load_dict({'type': 'scene', **lit_bare, **skip_bare})
+    captured = {layout: bare_layout(lit_scene, all_scene, layout) for layout in LAYOUTS}
+    planes, ids = cluster_planes(captured)
+    plane_arr = np.array([[0., 0., 0., 0.]] + [[round(float(v), 6) for v in (*n, d)] for n, d in planes], np.float64)
+    for layout in LAYOUTS:
+        albedo, hit, p, _, _ = captured[layout]
+        pid = ids[layout]
+        if hit.any():
+            w, h = pixels(layout); ref = SITE['ref'][layout]
+            c, r = np.meshgrid((np.arange(w) + .5) / w, (np.arange(h) + .5) / h)
+            O = middle(layout) + ((c - .5) * ref['w'])[..., None] * RIGHT + ((.5 - r) * ref['h'])[..., None] * UP
+            pl = plane_arr[pid[hit]]
+            pn, pd = pl[:, :3], pl[:, 3]
+            rec = O[hit] + ((pd - (pn * O[hit]).sum(1)) / (pn @ VIEW))[:, None] * VIEW
+            err = float(np.linalg.norm(rec - p[hit], axis=1).max())
+            assert err < .5, f'bare {layout}: plane reconstruction error {err:.3f} plate units'
+        else:
+            err = 0.
+        padded = pad_albedo(albedo, hit)
+        albedo_im = Image.fromarray((np.clip(srgb(padded), 0, 1) * 255 + .5).astype(np.uint8))
+        albedo_path, plane_path = OUT / f'bare.albedo.{layout}.avif', OUT / f'bare.plane.{layout}.png'
+        replace(albedo_path, lambda to: albedo_im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4))
+        replace(plane_path, lambda to: Image.fromarray(pid, 'L').save(to, 'PNG', optimize=True, compress_level=9))
+        print('bare', layout, f'{len(planes)} planes', f'max_err={err:.4f}',
+              f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', flush=True)
+    bare_json = OUT / 'bare.json'
+    meta = {'site': SITE['digest'], 'encoding': 'srgb', 'planes': plane_arr.tolist()}
+    replace(bare_json, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode()))
+    print('bare done', round(time.time() - t, 1), 's', f'json={bare_json.stat().st_size}B', flush=True)
+
+
 def stamp(season, spp):
     """What a traced npy was made of: the site's numbers, this script with the one it borrows from, and the samples."""
-    return {'site': SITE['digest'], 'script': hashlib.sha256(Path(__file__).read_bytes() + Path(BL.__file__).read_bytes()).hexdigest(), 'spp': spp}
+    return {'site': SITE['digest'], 'script': script_hash(), 'spp': spp}
+
+
+def saved_npy(season, light, layout, want):
+    path = WORK / f'{season}.{light}.{layout}.npy'
+    note = path.with_suffix('.json')
+    return path if path.exists() and note.exists() and json.loads(note.read_text('utf8')) == want else None
 
 
 def bake(season, lights, spp, resume):
+    want = stamp(season, spp)
     night_garden = {}  # the moon's garden is the night's
     for light in lights:
-        todo = [l for l in LAYOUTS if not (resume and (WORK / f'{season}.{light}.{l}.json').exists() and (WORK / f'{season}.{light}.{l}.npy').exists()
-                                           and json.loads((WORK / f'{season}.{light}.{l}.json').read_text('utf8')) == stamp(season, spp))]
+        todo = [l for l in LAYOUTS if not (resume and saved_npy(season, light, l, want))]
         if not todo:
             continue
         room, garden, parts = scenes(season, light)
         for layout in todo:
             t, cam = time.time(), camera(layout)
             seen = seen_through(parts, layout)
-            indoor = trace(room, cam, spp)
+            indoor = trace(room, cam, spp, label=f'{season} {light} {layout} room')
             if light == 'day':
-                out_there = trace(garden, cam, spp)
+                out_there = trace(garden, cam, spp, label=f'{season} {light} {layout} garden')
             elif light == 'moon' and layout in night_garden:
                 out_there = night_garden[layout]
+            elif light == 'moon' and (night_path := saved_npy(season, 'night', layout, want)):
+                out_there = night_garden[layout] = np.load(night_path).astype(np.float32)[..., 3:6]
             else:
-                out_there = night_garden[layout] = trace(garden, cam, spp * NIGHT_GARDEN, per=256)
+                out_there = night_garden[layout] = trace(garden, cam, spp * NIGHT_GARDEN, per=256, label=f'{season} {light} {layout} garden')
             a = np.dstack([indoor, out_there, seen]).astype(np.float16)
             replace(WORK / f'{season}.{light}.{layout}.npy', lambda to: np.save(to, a))
-            replace(WORK / f'{season}.{light}.{layout}.json', lambda to: to.write(json.dumps(stamp(season, spp)).encode()))
+            replace(WORK / f'{season}.{light}.{layout}.json', lambda to: to.write(json.dumps(want).encode()))
             print('traced', season, light, layout, round(time.time() - t, 1), 's', flush=True)
 
 
 def main():
     global OUT, TMP
-    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    args.add_argument('season', choices=SEASONS)
-    args.add_argument('lights', nargs='?', default=','.join(LIGHTS))
-    args.add_argument('--spp', type=int, default=512)
-    args.add_argument('--retone', action='store_true')
-    args.add_argument('--resume', action='store_true', help='keep what was already traced from the same numbers, script and samples')
-    args.add_argument('--out', type=Path, default=OUT, help='where the avif go')
-    args = args.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('season', nargs='?', choices=SEASONS)
+    parser.add_argument('lights', nargs='?', default=','.join(LIGHTS))
+    parser.add_argument('--spp', type=int, default=512)
+    parser.add_argument('--retone', action='store_true')
+    parser.add_argument('--resume', action='store_true', help='keep what was already traced from the same numbers, script and samples')
+    parser.add_argument('--bare', action='store_true', help='write light-free indoor albedo, plane index and plane table')
+    parser.add_argument('--out', type=Path, default=OUT, help='where the avif go')
+    args = parser.parse_args()
+    OUT = args.out.resolve()
+    if args.bare:
+        TMP = WORK / 'tmp' / 'bare'
+        for d in (OUT, TMP):
+            d.mkdir(parents=True, exist_ok=True)
+        for layout in LAYOUTS:
+            check_camera(layout)
+        bake_bare()
+        return
+    if args.season is None:
+        parser.error('season is required unless --bare is set')
     asked = set(args.lights.split(','))
     if asked - set(LIGHTS):
         sys.exit(f'lights are {LIGHTS}')
     if 'night' in asked:
         asked.add('moon')
     lights = [l for l in LIGHTS if l in asked]  # night before moon
-    season, OUT = args.season, args.out.resolve()
+    season = args.season
     TMP = WORK / 'tmp' / season
     for d in (OUT, TMP):
         d.mkdir(parents=True, exist_ok=True)
@@ -1532,7 +1742,7 @@ def main():
     if args.retone or 'night' not in lights:  # fail before an hour's work, not after it
         for light, layout in needed:
             if args.retone or light == 'night' and 'night' not in lights:
-                traced(season, light, layout)
+                traced(season, light, layout, check_script=not args.retone)
     for layout in LAYOUTS:
         check_camera(layout)
     if not args.retone:
@@ -1542,7 +1752,7 @@ def main():
     made = json.loads(manifest.read_text('utf8')) if manifest.exists() else {}
     for light in lights:
         for layout in LAYOUTS:
-            develop(season, light, layout, facts)
+            develop(season, light, layout, facts, check_script=not args.retone)
             at = WORK / f'{season}.{light}.{layout}.json'
             made.setdefault(season, {})[f'{season}.{light}.{layout}.avif'] = json.loads(at.read_text('utf8'))['site']
     replace(measures, lambda to: to.write(json.dumps(facts, indent=1).encode()))
