@@ -21,7 +21,7 @@ function property(selector, name) {
 const sheet = theme => ({color: property(`.backdrop[data-theme="${theme}"]`, '--washi-centre'), fibre: Number(property(`.backdrop[data-theme="${theme}"]`, '--washi-stage-strength'))});
 
 console.log(JSON.stringify({
-  desktop: viewBox(1440 / 900), // the home view of the desktop the lantern is placed for
+  desktop: viewBox(1440 / 810), // the home view of a 1440x900 desktop's stage (under the 90 px header): the garden is composed for it
   eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, room: ROOM, env: {...ROOM_ENV, scale: roomEnvScale()},
   paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW,
   paper: {day: sheet('day'), night: sheet('night'), tile: property(':root', '--washi-fibre').match(/url\("\/?([^"]+)"\)/)[1]},

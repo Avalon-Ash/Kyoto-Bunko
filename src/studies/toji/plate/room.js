@@ -79,7 +79,7 @@ export const ROOM = {
 export const SHOIN = {
   sheet: {at: [0, 25], half: [640, 455], fibre: 354},
   desk: [.045, .02, .01], stand: 69,
-  window: {z: -540, open: [-250, 1500], sill: 34, deep: 47},
+  window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
 };
 
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */

@@ -32,37 +32,41 @@ LIGHTS, LAYOUTS = ('day', 'night', 'moon'), ('wide', 'tall')
 LID_WIDTH_MM = 400.                      # the lid as a real box
 MM = LID_WIDTH_MM / SITE['lidWidth']     # millimetres a plate unit
 mm = lambda v: np.asarray(v, float) / MM  # real millimetres to plate units: things indoors
-GARDEN_SCALE = .045                      # the camera has no perspective: the garden is built as a model of itself, small enough that
-gmm = lambda v: mm(v) * GARDEN_SCALE     # a whole lantern shows over the yukimi shoji's bottom rail; real millimetres of the garden to plate units
+GARDEN_SCALE = .071                       # the camera has no perspective: the garden is built as a model of itself, small enough that
+gmm = lambda v: mm(v) * GARDEN_SCALE     # a whole lantern and the lower half of the fence show through the open window; real millimetres of the garden to plate units
 
 WINDOW_Z = SHOIN['window']['z']
 DESK_Y = PAPER_Y - float(mm(.6))         # the sheet lies on the desk, and is this thick
 SILL_Y = DESK_Y + SHOIN['window']['sill']
-GARDEN_Y = DESK_Y - float(gmm(900))      # the garden's ground
+GARDEN_Y = DESK_Y - float(gmm(640))      # the garden's ground
 
-# A yukimi shoji (frame 30, bottom rail 90, kumiko 8: the table's ordinary akari-shoji); the leaf and pane sizes are rough, off photographs.
-LEAF, LEAF_HEIGHT, LEAF_DEEP = 900., 1765., 30.
-STILE, RAIL, KUMIKO, KUMIKO_ACROSS, KUMIKO_UP = 30., 90., 8., 225., 300.
-GLASS_TOP = 600.                          # over the sill (rough, off photographs)
+# The shoin's little shoji, four leaves sliding in two tracks on a low sill; sizes rough (no source). Post and head: the same.
+LEAF, LEAF_DEEP = 450., 24.
+STILE, RAIL, KUMIKO, KUMIKO_ACROSS, KUMIKO_UP = 24., 36., 6., 4, 150.  # across: cells a leaf; up: a cell's height
+HEAD, HEAD_HIGH, POST = 1000., 40., 105.  # the head beam's underside over the desk, its height; the post beside the opening
 
 # ---- light
-SUN_ELEVATION, MOON_ELEVATION = 32., 50.  # degrees; their azimuth is ROOM.keyDir's, so the garden's shadows fall as the box's does
-SUN_IRRADIANCE = (4.0, 3.7, 3.1)
-MOON_IRRADIANCE = (.30, .42, .70)
+SUN_ELEVATION, MOON_ELEVATION = 28., 50.  # degrees; their azimuth is ROOM.keyDir's, so the garden's shadows fall as the box's does
+SUN_IRRADIANCE = (5.2, 4.3, 3.1)          # low and warm
+DAY_SKY = (.2, .27, .42)                  # by day the garden's sky, radiance: cold, and against the sun it sets how deep the shadows are
+MOON_IRRADIANCE = (.15, .25, .52)
+NIGHT_SKY = (.008, .015, .038)            # the garden's sky by night, radiance
 CANDELA = 1.0e6                           # plate units: irradiance at d is CANDELA / d²
-EMBER = (np.array((1., .56, .22)) * 55, 60.)  # the lantern's light: radiance, radius in real mm of the garden
-VIEW_MARGIN = 3.                          # plate units: the lantern and the stones stay this far under the top of the desktop's home view
+EMBER = (np.array((1., .56, .22)) * 12, 60.)  # the lantern's light: radiance, radius in real mm of the garden
+FIRE_BOX = (170., 115.)                   # real mm of the garden: half width and height of the lantern's fire box on the picture
+NIGHT_GARDEN = 4                          # times the samples for the garden by night: its small lamp is the last thing to come clean
 
-# ---- the air in the garden: what is farther from the window is paler, colder and softer
-HAZE_NEAR, HAZE_FAR = 4500., 18000.       # real mm beyond the window
-HAZE_MAX = .1
-HAZE_TINT = np.array((.9, .98, 1.14))     # of the garden's own mean brightness
-BLUR_UNITS = 1.8                          # sigma at HAZE_FAR, plate units
+# ---- the air in the garden: the whole of it stands back from the room; screen px of a 1440x900 desktop are about plate units
+SOFT_NEAR, SOFT_FAR = .3, .6              # sigma at the window and at the fence
+SOFT_WOOD = 4.5                           # sigma of the wood behind the fence
+HAZE_NEAR, HAZE_FAR, HAZE_WOOD = .04, .08, .25 # share of the air's own cold grey there
+HAZE_TINT = np.array((.88, .98, 1.16)) * .55  # a mid grey: of the garden's own mean brightness, so darks lift and snow does not veil
+FADE = .08                                # share of the colour the garden loses
 
 # ---- picture
 SHOULDER = .42                            # how hard the tone curve rolls the highlights off
 GARDEN_WHITE = 247 / 255                  # by day the garden has its own exposure: all but its brightest 2% stay under this
-NIGHT_KNEE, NIGHT_CEILING = 135 / 255, 198 / 255  # by night nothing but the flame is brighter: the gold on the box must be
+NIGHT_KNEE, NIGHT_CEILING = 135 / 255, 196 / 255  # by night nothing but the flame is brighter: the gold on the box must be
 PAPER_ALBEDO = .85                        # the sheet throws back this much of its colour as the page shows it (exposure makes up the rest)
 AVIF_QUALITY = 70
 FIREFLY = 2.                              # a pass may be this many times the passes' median at a pixel: rare paths come out as bright specks
@@ -120,12 +124,14 @@ diffuse = lambda color: two({'type': 'diffuse', 'reflectance': rgb(color)})
 thin = lambda color, through: {'type': 'principledthin', 'base_color': rgb(color), 'roughness': .9, 'diff_trans': through, 'spec_trans': 0., 'eta': 1.3}
 
 
-TOPS = {}  # how high up the picture each mesh reaches
+REACH = {}  # where on the picture's plane each mesh reaches: u from, u to, v from, v to (plate units from TARGET)
 
 
 def add(parts, name, V, F, look, uv=None, smooth=False):
     path = TMP / f'{name}.ply'
-    TOPS[name] = float(((np.asarray(V, float) - TARGET) @ UP).max())
+    q = np.asarray(V, float) - TARGET
+    u, v = q @ RIGHT, q @ UP
+    REACH[name] = (u.min(), u.max(), v.min(), v.max())
     BL.write_ply(path, np.asarray(V, float), np.asarray(F), uv)
     parts[name] = {'type': 'ply', 'filename': str(path), 'face_normals': not smooth, 'b': look}
 
@@ -155,26 +161,6 @@ def surface(parts, name, x, z, y, look, uv=None):
     n, m = x.shape; i = np.arange(n * m).reshape(n, m)
     a, b, c, d = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
     add(parts, name, np.stack([x, y, z], -1).reshape(-1, 3), np.concatenate([np.stack([a, d, c], 1), np.stack([a, c, b], 1)]), look, uv, True)
-
-
-def lathe(parts, name, at, profile, look, sides=48, wobble=0, turn=0., smooth=True, squash=(1, 1), spin=0.):
-    """profile: (radius, height) from the bottom up, plate units. squash: x and z; spin: degrees about y, after squash."""
-    t = np.arange(sides) / sides * 2 * np.pi + turn
-    V = np.concatenate([np.stack([r * np.cos(t), np.full(sides, h), r * np.sin(t)], -1) for r, h in profile])
-    if wobble:  # measured in the radius, so it looks the same at any size
-        u = V / max(r for r, _ in profile)
-        V[:, [0, 2]] *= 1 + wobble * (noise(u[:, 0] * 2 + 9, u[:, 2] * 2 + u[:, 1], 3) - .5)[:, None]
-    q, F = len(profile), []
-    for i in range(q - 1):
-        for j in range(sides):
-            a, b = i * sides + j, i * sides + (j + 1) % sides
-            F += [[a, a + sides, b + sides], [a, b + sides, b]]
-    c0, c1 = len(V), len(V) + 1
-    V = np.concatenate([V, [[0, profile[0][1], 0], [0, profile[-1][1], 0]]])
-    F += [[c0, j, (j + 1) % sides] for j in range(sides)] + [[c1, (q - 1) * sides + (j + 1) % sides, (q - 1) * sides + j] for j in range(sides)]
-    c, s = np.cos(np.radians(spin)), np.sin(np.radians(spin))
-    x, z = V[:, 0] * squash[0], V[:, 2] * squash[1]
-    add(parts, name, np.stack([x * c + z * s, V[:, 1], z * c - x * s], -1) + np.asarray(at, float), F, look, None, smooth)
 
 
 def noise_map(n, seed, scale):
@@ -232,28 +218,35 @@ def snow_on(parts, name, V, F, thick, look, up=.35, over=0.):
     over: nothing lower than this share of the mesh's height holds any."""
     add(one := {}, name + '-under', V, F, look)
     scene = mi.load_dict({'type': 'scene', **one})
-    cell = thick / 7
+    cell = thick / 10
     lo, hi = V.min(0) - thick, V.max(0) + thick
     x, z = np.meshgrid(np.arange(lo[0], hi[0], cell), np.arange(lo[2], hi[2], cell))
     O = np.stack([x, np.full_like(x, hi[1] + 10), z], -1).reshape(-1, 3).astype(np.float32)
     si = scene.ray_intersect(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(0, -1, 0)))
     H, ny, hit = (np.array(a).reshape(x.shape) for a in (si.p.y, si.n.y, si.is_valid()))
     holds = hit & (np.abs(ny) > up) & (H > V[:, 1].min() + over * np.ptp(V[:, 1]))
-    m = blur(holds.astype(float), 2.2)
+    if not holds.any():
+        return
+    def grown(a, steps, pick=np.max):
+        for _ in range(steps):
+            a = pick([a] + [np.roll(a, d, k) for d in (-1, 1) for k in (0, 1)], 0)
+        return a
+    holds = grown(grown(holds, 5), 5, np.min) & hit  # holes closed
+    m = blur(holds.astype(float), 3.5)
     filled = np.where(holds, H, -np.inf)
-    for _ in range(14):  # the rim takes the height of the edge it hangs from
+    for _ in range(24):  # the rim takes the height of the edge it hangs from
         near = np.max([np.roll(filled, d, a) for d in (-1, 1) for a in (0, 1)], 0)
         filled = np.where(np.isfinite(filled), filled, near)
-    filled = np.where(np.isfinite(filled), filled, 0)
-    deep = thick * BL.smooth(.2, .75, m) * (.75 + .5 * noise(x / thick / 2 + 7, z / thick / 2 + 3, 41))
-    y = blur(filled, 1.5) + deep
+    filled = grown(np.where(np.isfinite(filled), filled, V[:, 1].min()), 2)  # over the grain of what it lies on
+    deep = thick * BL.smooth(.1, .8, m) * (.9 + .2 * noise(x / thick / 2 + 7, z / thick / 2 + 3, 41))
+    # past its edge the skin dives under the surface, so what is seen ends in a smooth line and a lip that hangs a little
+    y = blur(filled, 3.) + deep - .45 * thick * (1 - BL.smooth(.08, .42, m))
     n, k = x.shape
     i = np.arange(n * k).reshape(n, k)
-    on = (m > .2) & (filled != 0)
+    on = m > .03
     q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[on[:-1, :-1] & on[1:, :-1] & on[1:, 1:] & on[:-1, 1:]]
-    if len(q):
-        used, back = np.unique(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), return_inverse=True)
-        add(parts, name, np.stack([x, y, z], -1).reshape(-1, 3)[used], back.reshape(-1, 3), look, None, True)
+    used, back = np.unique(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), return_inverse=True)
+    add(parts, name, np.stack([x, y, z], -1).reshape(-1, 3)[used], back.reshape(-1, 3), look, None, True)
 
 
 # ---- indoors: the desk, the sheet, the window, the candlestick
@@ -293,31 +286,37 @@ def sheet_of_paper(parts, time_of):
 
 
 def window(parts):
-    """The sill and two yukimi shoji, parted at SHOIN.window.open[0]: the left one's little screen is down, the right one's is up and its glass shows the garden."""
+    """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
+    SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
     wood = principled((.13, .075, .04), roughness=.45, specular=.35)
     washi = thin((.86, .83, .76), .9)
+    left, right = SHOIN['window']['open']
     half = float(mm(1400))
     boxes(parts, 'sill', [(-half, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], half, SILL_Y, WINDOW_Z)], wood)
-    leaf, height, stile, rail, bar, across, up, pane, deep = (float(mm(v)) for v in (LEAF, LEAF_HEIGHT, STILE, RAIL, KUMIKO, KUMIKO_ACROSS, KUMIKO_UP, GLASS_TOP, LEAF_DEEP))
-    front, back = WINDOW_Z - float(mm(2)), WINDOW_Z - float(mm(2)) - deep
-    middle, top, foot = (front + back) / 2, SILL_Y + height, SILL_Y + rail
+    leaf, stile, rail, bar, up, deep, post = (float(mm(v)) for v in (LEAF, STILE, RAIL, KUMIKO, KUMIKO_UP, LEAF_DEEP, POST))
+    head, head_high = DESK_Y + float(mm(HEAD)), float(mm(HEAD_HIGH))
 
     def quad(name, x0, x1, y0, y1, z, look):
         add(parts, name, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[0, 1, 2], [0, 2, 3]], look)
 
-    join = SHOIN['window']['open'][0]
-    for name, x0, glass in (('shoji-left', join - leaf, False), ('shoji-right', join, True)):
-        x1 = x0 + leaf
-        paper = SILL_Y + pane if glass else foot  # where the paper starts
-        frame = [(x0, SILL_Y, back, x0 + stile, top, front), (x1 - stile, SILL_Y, back, x1, top, front), (x0, SILL_Y, back, x1, foot, front)]
-        if glass:
-            frame.append((x0, paper - stile, back, x1, paper, front))
-            quad('glass-pane', x0 + stile, x1 - stile, foot, paper - stile, middle, {'type': 'thindielectric', 'int_ior': 1.5})
-        kumiko = (middle, middle + bar)
-        frame += [(x - bar / 2, paper, kumiko[0], x + bar / 2, top, kumiko[1]) for x in np.arange(x0 + across, x1 - stile, across)]
-        frame += [(x0, y, kumiko[0], x1, y + bar, kumiko[1]) for y in np.arange(foot + up, top, up) if y > paper]
+    def shoji(name, x0, track):
+        x1, front = x0 + leaf, WINDOW_Z - float(mm(2)) - track * deep
+        back, foot = front - deep * .92, SILL_Y + rail
+        frame = [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
+                 (x0, SILL_Y, back, x1, foot, front), (x0, head - stile, back, x1, head, front)]
+        inner = ((front + back) / 2, (front + back) / 2 + bar)
+        frame += [(x - bar / 2, foot, inner[0], x + bar / 2, head, inner[1]) for x in x0 + stile + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
+        frame += [(x0, y, inner[0], x1, y + bar, inner[1]) for y in np.arange(foot + up, head - stile, up)]
         boxes(parts, name + '-frame', frame, wood)
-        quad(name + '-paper', x0, x1, paper, top, middle, washi)
+        quad(name + '-paper', x0, x1, foot, head, inner[0], washi)
+
+    for i in range(2):
+        x0 = left - (2 - i) * leaf
+        shoji(f'shoji-closed{i}', x0, i % 2)
+        shoji(f'shoji-slid{i}', x0 - float(mm(14)), 1 - i % 2)  # its edge shows behind the one it hides behind
+    boxes(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], wood)
+    boxes(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], wood)
+    quad('wall', -half, half, head + head_high, head + float(mm(900)), WINDOW_Z - float(mm(20)), diffuse((.34, .27, .17)))
 
 
 def candlestick(parts):
@@ -352,70 +351,115 @@ def place(x, y, z):
     return np.stack(np.broadcast_arrays(gmm(x), GARDEN_Y + gmm(y), WINDOW_Z + gmm(z)), -1)
 
 
-LANTERN = (-2030, -5380)   # its foot: the picture shows it at 62-72% of a desktop's width (checked)
+# x, z of each thing's foot in the garden's real mm, composed for the desktop's home view (checked below)
+LANTERN = (-540, -2290)
 LANTERN_TURN = 12.
-# x, z of the foot; width, depth, height; lean along x; seed. A sanzon group left of the lantern and two low ones.
-ROCKS = [(-3090, -5390, 540, 420, 660, .14, 3), (-2760, -5720, 450, 340, 440, -.2, 8), (-3400, -5290, 400, 300, 340, -.12, 5),
-         (-1040, -5390, 600, 380, 220, .12, 11), (65, -5550, 430, 330, 180, -.18, 17)]
-GARDEN_ENDS = (-14000, 16000)  # ground, fence and hedges along the window: past what the widest stage shows
-FENCE_Z = -6300
-HEDGES = [(-9100, 1400, 900), (-14500, 1300, 1100), (-22000, 1700, 1400)]  # z, height, depth
+# x, z; width, depth, height; seed. A sanzon group left of the lantern (main, its two companions) and two low stones to its right.
+ROCKS = [(-1330, -2240, 620, 480, 640, 3), (-1180, -2880, 470, 380, 540, 8), (-1760, -2520, 420, 340, 420, 25),
+         (210, -2200, 560, 380, 210, 11), (550, -2790, 360, 300, 160, 17)]
+# clipped round shrubs: x, z, width, height
+SHRUBS = [(2350, -2900, 1250, 520), (4500, -3100, 1400, 580)]  # two low ones, at the picture's edge
+FENCE_Z = -3890
+GARDEN_ENDS = (-14000, 16000)  # ground and fence along the window: past what the widest stage shows
+POEM_U, LABEL_U = 625., 140.  # plate units: the site's paper slips cover the picture's middle up to LABEL_U and its right edge from POEM_U
 
 
-def rock(parts, i, x, z, wide, deep, high, lean, seed, snow):
-    """A standing stone: a few rough sides and flat faces, leaning."""
+def sill_v(u):
+    """How high on the picture the sill's far edge lies at u."""
+    y, z = SILL_Y, WINDOW_Z - SHOIN['window']['deep']
+    x = (u - np.array((0, y - TARGET[1], z - TARGET[2])) @ RIGHT) / RIGHT[0]
+    return np.array((x - TARGET[0], y - TARGET[1], z - TARGET[2])) @ UP
+
+
+def composed(parts):
+    """The lantern and the main stone clear of the sill, the desktop's top edge and the site's paper slips."""
+    view = SITE['desktop']
+    px = 810 / (view['top'] - view['bottom'])  # screen px a unit on a 1440x900 desktop
+    boxes_ = {'lantern': ('ashi', 'chudai', 'hibukuro', 'kasa', 'hoju'), 'main stone': ('rock0',)}
+    for what, names in boxes_.items():
+        r = np.array([REACH[n] for n in parts if n.startswith(names) and not n.endswith('-under')])
+        u0, u1, v0, v1 = r[:, 0].min(), r[:, 1].max(), r[:, 2].min(), r[:, 3].max()
+        print(what, 'on 1440x900: x', round(720 + u0 * px), '-', round(720 + u1 * px), 'height px', round((v1 - v0) * px),
+              'at', round(.5 + (u0 + u1) / 2 / (view['right'] - view['left']), 3), 'over sill', round(float(v0 - sill_v(u0))), 'under top', round(float(view['top'] - v1)))
+        assert LABEL_U < u0 and u1 < POEM_U and v0 > sill_v(u0) and v1 < view['top'], f'{what} is covered'
+
+
+def rock(parts, i, x, z, wide, deep, high, seed, snow):
+    """A split stone: what a ball keeps inside a handful of flat cuts."""
     R = np.random.default_rng(seed)
-    sides = int(R.integers(5, 8))
-    turn = R.uniform(0, 6.28)
-    V = []
-    for level, r in ((-.1, .95), (.2, 1.), (.55, .9), (.8, .78), (1., .46)):
-        t = turn + np.arange(sides) / sides * 2 * np.pi + R.uniform(-.25, .25, sides)
-        k = r * R.uniform(.55, 1.3, sides)
-        V.append(np.stack([np.cos(t) * k * wide / 2 + lean * level * high, (level + R.uniform(-.13, .13, sides) * (level > 0)) * high, np.sin(t) * k * deep / 2], -1))
-    V = np.concatenate(V + [[[lean * high * 1.08, high * 1.06, 0]]])
-    F = []
-    for a in range(4):
-        for j in range(sides):
-            p, q = a * sides + j, a * sides + (j + 1) % sides
-            F += [[p, p + sides, q + sides], [p, q + sides, q]]
-    F += [[4 * sides + j, len(V) - 1, 4 * sides + (j + 1) % sides] for j in range(sides)]
-    W = gmm(V) + place(x, 0, z)
-    F = np.array(F)
-    add(parts, f'rock{i}', W, F, speckled((.05, .05, .047), seed))
-    snow_on(parts, f'rock{i}-snow', W, F, float(gmm(85)), snow, up=.45, over=.68)
+    t, p = np.meshgrid(np.linspace(0, np.pi, 70), np.arange(120) / 120 * 2 * np.pi, indexing='ij')
+    D = np.stack([np.sin(t) * np.cos(p), np.cos(t), np.sin(t) * np.sin(p)], -1)
+    cuts = [(R.uniform(-.2, .2), 1, R.uniform(-.2, .2), .8)]  # the top: nearly flat, for the snow to lie on
+    for k in range(6):  # sides
+        a = k * 1.047 + R.uniform(-.4, .4)
+        cuts.append((np.cos(a), R.uniform(-.15, .45), np.sin(a), R.uniform(.58, .95)))
+    for k in range(3):  # shoulders
+        a = R.uniform(0, 6.28)
+        cuts.append((np.cos(a), R.uniform(.7, 1.3), np.sin(a), R.uniform(.72, .95)))
+    reach = []
+    for nx, ny, nz, far in cuts:
+        n = np.array((nx, ny, nz)); n /= np.linalg.norm(n)
+        reach.append(far / np.maximum(D @ n, 1e-3))
+    edge = .028  # how round the edges between the cuts are
+    r = -edge * np.log(np.exp(-np.minimum(np.array(reach + [np.full(t.shape, 1.3)]), 3) / edge).sum(0))
+    grain = lambda k, s: noise(D[..., 0] * k + D[..., 1] * k * .73 + 11, D[..., 2] * k - D[..., 1] * k * .61 + 5, s, 3) - .5
+    r = r * (1 + .11 * grain(3.5, seed) + .06 * grain(11, seed + 1))
+    V = D * r[..., None] * [wide / 2, high * .66, deep / 2] + [0, high * .39, 0]
+    n, m = t.shape
+    idx = np.arange(n * m).reshape(n, m)
+    a, b, c, d = idx[:-1], idx[1:], np.roll(idx[1:], -1, 1), np.roll(idx[:-1], -1, 1)
+    F = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([a, d, c], -1).reshape(-1, 3)])
+    W = gmm(V.reshape(-1, 3)) + place(x, 0, z)
+    Q = V.reshape(-1, 3)
+    uv = np.stack([(Q[:, 0] + .7 * Q[:, 2]) / 1700, (Q[:, 1] + .45 * Q[:, 2]) / 1700], -1)
+    add(parts, f'rock{i}', W, F, speckled((.016, .02, .021), seed, 1.7, roughness=.3, specular=.4), uv, True)
+    snow_on(parts, f'rock{i}-snow', W, F, float(gmm(min(80, .2 * high))), snow, up=.65 if high > 400 else .4, over=.66 if high > 400 else .5)  # a low stone is capped whole
 
 
-def mound(parts, name, x, z, high, deep, seed, leaf, snow):
-    """A clipped hedge along the window, snow on its top."""
-    xs, t = np.meshgrid(np.linspace(*GARDEN_ENDS, 1300), np.linspace(0, np.pi, 28), indexing='ij')
-    c, s = np.cos(t), np.sin(t)
-    swell = 1 + .28 * (noise(xs / 900 + seed, t * 1.3, seed) - .5)
-    y, w = high * s ** .45 * swell, z + deep / 2 * np.sign(c) * np.abs(c) ** .6 * swell
-    fine = noise(xs / 160, t * 8, seed + 1) - .5
-    P = place(xs, y + 230 * fine * s, w + 230 * fine * c)
-    surface(parts, name, P[..., 0], P[..., 2], P[..., 1], leaf)
-    parts[name]['face_normals'] = True
-    xs, t = np.meshgrid(np.linspace(*GARDEN_ENDS, 1300), np.linspace(.2, .8, 18) * np.pi, indexing='ij')
-    c, s = np.cos(t), np.sin(t)
-    swell = 1 + .28 * (noise(xs / 900 + seed, t * 1.3, seed) - .5)
-    ragged = noise(xs / 230, t * 3, seed + 2)
-    lie = np.sin((t / np.pi - .2) / .6 * np.pi).clip(0) ** .3 * (130 + 150 * ragged)
-    P = place(xs, high * s ** .45 * swell + lie, z + deep / 2 * np.sign(c) * np.abs(c) ** .6 * swell)
-    surface(parts, name + '-snow', P[..., 0], P[..., 2], P[..., 1], snow)
+def shrub(parts, name, x, z, wide, high, seed, leaf, snow):
+    """A clipped bush: a lumpy dome, snow on what of it faces the sky."""
+    R = np.random.default_rng(seed)
+    t, p = np.meshgrid(np.linspace(0, .62, 40) * np.pi, np.arange(72) / 72 * 2 * np.pi, indexing='ij')
+    D = np.stack([np.sin(t) * np.cos(p), np.cos(t), np.sin(t) * np.sin(p)], -1)
+    around = lambda k, s: noise(D[..., 0] * k + D[..., 1] * k * .7 + 9, D[..., 2] * k - D[..., 1] * k * .6 + 4, s, 3) - .5
+    swell = 1 + .14 * around(1.6, seed)
+    size = np.array((wide / 2, high, wide / 2 * R.uniform(.75, 1.)))
+    at = np.array((x, 0, z), float)
+    n, m = t.shape
+    idx = np.arange(n * m).reshape(n, m)
+
+    def mesh(tag, r, look):
+        a, b, c, d = idx[:-1], idx[1:], np.roll(idx[1:], -1, 1), np.roll(idx[:-1], -1, 1)
+        F = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([a, d, c], -1).reshape(-1, 3)])
+        P = (D * r[..., None] * size + at).reshape(-1, 3)
+        add(parts, name + tag, place(P[:, 0], P[:, 1], P[:, 2]), F, look, None, True)
+
+    mesh('', swell * (1 + .05 * around(14, seed + 1)), leaf)
+    lie = BL.smooth(.3, .62, D[..., 1] + .2 * around(2.5, seed + 2))
+    mesh('-snow', swell * (.95 + .17 * lie), snow)
+
+
+def wood_behind(parts):
+    """Behind the fence: one dark mass of evergreens rising away, soft patches of snow on it (air() throws it out of focus)."""
+    x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 600), np.linspace(FENCE_Z - 1500, -24000, 420), indexing='ij')
+    y = np.clip((FENCE_Z - 1500 - z) / 700, 0, 1) * (1200 - .22 * (z - FENCE_Z + 1500)) + 1500 * (noise(x / 1700, z / 1700, 71, 3) - .5) + 350 * (noise(x / 450, z / 450, 72, 2) - .5)
+    lie = BL.smooth(.4, .8, noise(x / 600 + 3, z / 450 + 8, 73, 4))
+    for name, lift, look in (('wood', 0, diffuse((.035, .055, .045))), ('wood-snow', 220 * lie - 120, diffuse((.34, .37, .4)))):
+        P = place(x, y + lift, z)
+        surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
 
 def winter(parts):
-    snow = principled((.82, .84, .89), roughness=.75, specular=.2)
-    bamboo = principled((.17, .13, .065), roughness=.55, specular=.3)
-    leaf = diffuse((.008, .017, .009))
+    snow = principled((.82, .84, .88), roughness=.75, specular=.2)
+    leaf = diffuse((.028, .05, .032))
     lx, lz = LANTERN
 
     # snow on the ground: long soft swells, a hollow and a drift round every foot
     x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 900), np.linspace(-32000, -300, 1000), indexing='ij')
-    y = 110 * (noise(x / 1100 + 5, z / 1100 + 3, 21, 3) - .5) + 14 * (noise(x / 140, z / 140, 22) - .5)
-    for sx, sz, wide, deep in [(r[0], r[1], r[2], r[3]) for r in ROCKS] + [(lx, lz, 520, 520)]:
+    y = 100 * (noise(x / 800 + 5, z / 800 + 3, 21, 3) - .5) + 10 * (noise(x / 140, z / 140, 22) - .5)
+    for sx, sz, wide, deep in [r[:4] for r in ROCKS] + [(lx, lz, 520, 520)]:
         d = np.hypot((x - sx) / (wide / 2), (z - sz) / (deep / 2))
-        y = y + 75 * np.exp(-((d - 1.25) / .45) ** 2) - 14 * np.exp(-((d - .8) / .2) ** 2)
+        y = y + 85 * np.exp(-((d - 1.2) / .42) ** 2) - 12 * np.exp(-((d - .8) / .2) ** 2)
     P = place(x, y, z)
     surface(parts, 'ground', P[..., 0], P[..., 2], P[..., 1], snow)
 
@@ -423,44 +467,47 @@ def winter(parts):
         rock(parts, i, *r, snow)
 
     # the yukimi lantern, granite, snow on its roof, its ledge and its jewel
-    at, unit = place(lx, -15, lz), float(gmm(1))
-    granite = speckled((.15, .14, .125), 61, .9)
+    at, unit = place(lx, -12, lz), float(gmm(1))
+    granite = speckled((.13, .12, .105), 61, .9)
     model = {name: (stand(V, at, unit, LANTERN_TURN), F) for name, (V, F) in load_obj(ROOT / 'scripts/room/lantern.obj').items()}
     for name, (V, F) in model.items():
         uv = np.stack([(V[:, 0] + .7 * V[:, 2]) / gmm(400), (V[:, 1] + .3 * V[:, 2]) / gmm(400)], -1)
         add(parts, name, V, F, granite, uv)
-    for name, thick in (('kasa', 90), ('chudai', 35), ('hoju', 28)):
+    for name, thick in (('kasa', 72), ('chudai', 20), ('hoju', 18)):
         snow_on(parts, name + '-snow', *model[name], float(gmm(thick)), snow, up=.3, over=.0 if name == 'kasa' else .6)
+    composed(parts)
 
-    standing = ('rock', 'ashi', 'chudai', 'hibukuro', 'kasa', 'hoju')
-    tops = {n: round(v) for n, v in TOPS.items() if n in parts and n.startswith(standing) and not n.endswith('-under')}
-    print('tops', tops, 'view top', round(SITE['desktop']['top']))
-    assert max(tops.values()) <= SITE['desktop']['top'] - VIEW_MARGIN, 'the desktop cuts the lantern or a stone'
-
-    # kenninji-gaki: split canes side by side, four rails, a cap, snow along it
+    # kenninji-gaki: split canes, each its own shade and height; four rails; snow along the top, deep and thin
+    bamboos = [principled(c, roughness=.5, specular=.3) for c in ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))]
+    R = np.random.default_rng(7)
     t = np.linspace(.08, np.pi - .08, 6)
-    V, F = [], []
-    for i, extra in enumerate(np.random.default_rng(7).random((GARDEN_ENDS[1] - GARDEN_ENDS[0]) // 41)):
-        k, cx = len(V), GARDEN_ENDS[0] + i * 41
-        for h in (-60, 1390 + 10 * extra):
-            V += list(place(cx + 20 * np.cos(t), h, FENCE_Z + 16 * np.sin(t)))
+    canes = [([], []) for _ in bamboos]
+    for i in range((GARDEN_ENDS[1] - GARDEN_ENDS[0]) // 43):
+        V, F = canes[R.choice(len(bamboos), p=(.3, .28, .17, .17, .08))]
+        k, cx, top = len(V), GARDEN_ENDS[0] + i * 43, 1360 + R.uniform(-15, 45)
+        for h in (-60, top):
+            V += list(place(cx + 19 * np.cos(t), h, FENCE_Z + 16 * np.sin(t)))
         F += [[k + j, k + j + 1, k + 7 + j] for j in range(5)] + [[k + j, k + 7 + j, k + 6 + j] for j in range(5)]
-    add(parts, 'canes', V, F, bamboo)
-    def pole(name, height, radius, look):
+    for i, ((V, F), look) in enumerate(zip(canes, bamboos)):
+        add(parts, f'canes{i}', V, F, look)
+
+    def pole(name, height, radius, out, look):
         xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 3), np.linspace(-.3, np.pi + .3, 9), indexing='ij')
-        P = place(xs, height + radius * np.cos(q - np.pi / 2), FENCE_Z + 20 + radius * np.sin(q))
+        P = place(xs, height + radius * np.cos(q - np.pi / 2), FENCE_Z + out + radius * np.sin(q))
         surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
 
-    lashed = principled((.055, .04, .022), roughness=.6, specular=.2)
-    for i, h in enumerate((150, 450, 840, 1230)):  # intervals from the ground 150, 300, 390, 390, then 150 to the top
-        pole(f'rail{i}', h, 36, lashed)
-    pole('tamabuchi', 1420, 55, principled((.12, .09, .05), roughness=.5, specular=.3))
-    xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1200), np.linspace(0, np.pi, 10), indexing='ij')
-    P = place(xs, 1465 + (30 + 70 * noise(xs / 260, q * .4 + 2, 31)) * np.sin(q), FENCE_Z + 20 + 75 * np.cos(q))
+    rails = (150, 450, 840, 1230)  # intervals from the ground 150, 300, 390, 390, then 150 to the top
+    for i, h in enumerate(rails):
+        pole(f'rail{i}', h, 36, 22, bamboos[2])
+    pole('tamabuchi', 1415, 60, 20, bamboos[4])
+    xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1800), np.linspace(0, np.pi, 10), indexing='ij')
+    lie = 15 + 190 * np.clip(noise(xs / 420, q * .3 + 2, 31) - .2, 0, 1)
+    P = place(xs, 1455 + lie * np.sin(q), FENCE_Z + 20 + 78 * np.cos(q))
     surface(parts, 'fence-snow', P[..., 0], P[..., 2], P[..., 1], snow)
 
-    for i, (hz, high, deep) in enumerate(HEDGES):
-        mound(parts, f'hedge{i}', 0, hz, high, deep, 51 + 3 * i, leaf, snow)
+    for i, (sx, sz, wide, high) in enumerate(SHRUBS):
+        shrub(parts, f'bush{i}', sx, sz, wide, high, 100 + i, leaf, snow)
+    wood_behind(parts)
     return place(lx, 540, lz)  # the middle of the lantern's fire box
 
 
@@ -515,7 +562,10 @@ def scenes(season, light):
     if light == 'night':
         lamps['flame'] = flame_light()
     sky = parallel(SUN_ELEVATION, SUN_IRRADIANCE) if time_of == 'day' else parallel(MOON_ELEVATION, MOON_IRRADIANCE)
-    return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', 'sky': sky, **garden}), (parts, garden)
+    air_light = {'all-round': {'type': 'constant', 'radiance': rgb(DAY_SKY if time_of == 'day' else NIGHT_SKY)}}
+    if time_of == 'night':
+        air_light['ember'] = lamps['ember']
+    return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', 'sky': sky, **air_light, **garden}), (parts, garden)
 
 
 def trace(scene, cam, spp, per=64):
@@ -600,14 +650,22 @@ def exposure_for(season, time_of):
 
 
 def air(a, layout, mean):
-    """The garden's far things paler, colder and softer; `a`: linear rgb, share outdoors, depth, paper;
-    mean: the garden's mean brightness, the wide picture's for both, so they agree."""
+    """The garden set back: softer, paler, colder and less coloured than the room, more so the farther it is, the wood behind the fence
+    most. `a`: linear rgb, share outdoors, depth (real mm beyond the window), paper. mean: the garden's mean brightness, the wide
+    picture's for both layouts, so they agree."""
     c, share, depth = a[..., :3], a[..., 3:4], a[..., 4:5] / np.maximum(a[..., 3:4], 1e-3)
-    far = np.clip((depth - HAZE_NEAR) / (HAZE_FAR - HAZE_NEAR), 0, 1)
-    sigma = BLUR_UNITS * SITE['ref'][layout]['texel']
-    soft = blur(c * share, sigma) / np.maximum(blur(share, sigma), 1e-4)
-    out = c * (1 - far) + soft * far
-    out = out * (1 - HAZE_MAX * far) + HAZE_TINT * mean * HAZE_MAX * far
+    texel = SITE['ref'][layout]['texel']
+    fence = -FENCE_Z
+    reach = np.clip(depth / fence, 0, 1)
+    soft = lambda weight, sigma: blur(c * weight, sigma * texel) / np.maximum(blur(weight, sigma * texel), 1e-4)
+    near = soft(share, SOFT_NEAR)
+    out = near + (soft(share, SOFT_FAR) - near) * reach
+    wood = share * np.clip((depth - fence - 300) / 600, 0, 1)
+    behind = blur(wood / np.maximum(share, 1e-3), 1.5 * texel)  # eased, so the fence's edge is not cut out of it
+    out = out * (1 - behind) + soft(wood, SOFT_WOOD) * behind
+    haze = HAZE_NEAR + (HAZE_FAR - HAZE_NEAR) * reach + (HAZE_WOOD - HAZE_FAR) * behind
+    out = out + ((out @ LUMA)[..., None] - out) * FADE
+    out = out * (1 - haze) + HAZE_TINT * mean * haze
     return c * (1 - share) + out * share
 
 
@@ -621,10 +679,10 @@ def garden_exposure(season, time_of, exposure):
     return float(min(exposure, y / (1 - y * SHOULDER) / bright))
 
 
-def flame_mask(layout):
-    """1 where the picture shows the flame."""
-    (w, h), ref, (hw, hh) = pixels(layout), SITE['ref'][layout], flame_size()
-    c, r = project(ROOM['candle']['at'], layout)
+def flame_mask(layout, at=None, half=None):
+    """1 where the picture shows the flame (or what else burns at `at`, of half size `half` in plate units)."""
+    (w, h), ref, (hw, hh) = pixels(layout), SITE['ref'][layout], half or flame_size()
+    c, r = project(ROOM['candle']['at'] if at is None else at, layout)
     x, y = np.meshgrid(np.arange(w) + .5, np.arange(h) + .5)
     d = np.hypot((x - c) / (hw * w / ref['w'] + 1), (y - r) / (hh * h / ref['h'] + 1))
     return np.clip(2 - d, 0, 1)[..., None]
@@ -647,6 +705,8 @@ def shown_as(season, light, layout):
         if light == 'night':
             flame = flame_mask(layout)
             shown = shown * (1 - flame) + np.clip(srgb(lit / (1 + lit.max(-1, keepdims=True) * SHOULDER)), 0, 1) * flame  # the flame alone may burn to white
+        fire = flame_mask(layout, place(LANTERN[0], 540, LANTERN[1]), tuple(gmm(FIRE_BOX)))  # the lantern's window stays a bright warm point
+        shown = shown * (1 - fire) + tone(lit, 1) * fire
     return shown, a, exposure
 
 
@@ -672,27 +732,15 @@ def develop(season, light, layout, facts):
     print(season, light, layout, facts[key], flush=True)
 
 
-def check_lantern(season):
-    """The lantern stands where the brief puts it on a desktop, and its foot and head show through the glass."""
-    top, foot = place(LANTERN[0], 860, LANTERN[1]), place(LANTERN[0], 120, LANTERN[1])
-    view = SITE['desktop']
-    f = ((top - TARGET) @ RIGHT - view['left']) / (view['right'] - view['left'])
-    seen = np.load(WORK / f'{season}.day.wide.npy')[..., 3]
-    spots = {name: project(p, 'wide') for name, p in (('top', top), ('foot', foot))}
-    print('lantern at', round(float(f), 3), 'of a desktop; outdoors', {n: round(float(seen[int(r), int(c)]), 2) for n, (c, r) in spots.items()},
-          'v', {n: round(float((p - TARGET) @ UP)) for n, p in (('top', top), ('foot', foot))}, 'view top', round(view['top']))
-    assert .62 <= f <= .72, 'the lantern is not at 62-72% of the desktop'
-
-
 def crops(season):
     """What a desktop shows of the wide picture (desktop-*.png), and its garden at the picture's own size (garden-*.png)."""
     view = SITE['desktop']
     (left, top), (right, bottom) = (project(TARGET + RIGHT * u + UP * v, 'wide') for u, v in ((view['left'], view['top']), (view['right'], view['bottom'])))
-    c, r = project(place(LANTERN[0], 500, LANTERN[1]), 'wide')
+    c, r = project(place(LANTERN[0], 500, LANTERN[1]), 'wide')  # the garden crop is round the lantern
     for light in ('day', 'night'):
         im = Image.open(OUT / f'{season}.{light}.wide.avif').convert('RGB')
         im.crop((int(left), int(top), int(right), int(bottom))).save(WORK / f'desktop-{light}.png')
-        im.crop((int(c) - 420, int(top), int(c) + 620, int(top) + 420)).save(WORK / f'garden-{light}.png')
+        im.crop((int(c) - 420, int(top), int(c) + 620, int(top) + 440)).save(WORK / f'garden-{light}.png')
 
 
 def contact_sheet(season):
@@ -736,7 +784,9 @@ def main():
             for layout in LAYOUTS:
                 t, cam = time.time(), camera(layout)
                 seen = seen_through(parts, layout)
-                a = np.dstack([trace(room, cam, args.spp) + trace(garden, cam, args.spp) * seen[..., :1], seen])
+                indoor = trace(room, cam, args.spp) * (1 - seen[..., :1])  # the garden has its own sky and lamps
+                out_there = trace(garden, cam, args.spp) if light == 'day' else trace(garden, cam, args.spp * NIGHT_GARDEN, per=256)
+                a = np.dstack([indoor + out_there * seen[..., :1], seen])
                 np.save(WORK / f'{args.season}.{light}.{layout}.npy', a.astype(np.float16))
                 facts[f'{args.season}.{light}.{layout}'] = {'seconds': round(time.time() - t, 1), 'spp': args.spp}
     for light in LIGHTS:  # every light that was ever traced, so moon never keeps an older night's exposure
@@ -746,7 +796,6 @@ def main():
     measures.write_text(json.dumps(facts, indent=1), 'utf8')
     contact_sheet(args.season)
     if all((WORK / f'{args.season}.{light}.wide.npy').exists() for light in ('day', 'night')):
-        check_lantern(args.season)
         crops(args.season)
 
 
