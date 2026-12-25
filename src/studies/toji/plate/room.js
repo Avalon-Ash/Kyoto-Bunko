@@ -83,6 +83,22 @@ export const SHOIN = {
   window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
 };
 
+/**
+ * The candlestick and its candle (scripts/room/shokudai.obj) as upright rounds, in shares of SHOIN.stand: how wide, from what height over the
+ * sheet, to what height. Not in SHOIN: the pictures are traced from the model itself, so a change here does not call for a new bake.
+ */
+export const CANDLESTICK = [[1, 0, .13], [.75, .13, .28], [.5, .28, .38], [.31, .38, .5], [.2, .5, .57], [.11, .55, 1.4], [.165, 1.38, 1.52], [.105, 1.5, 2.16], [.2, 2.14, 2.24], [.36, 2.2, 2.3], [.6, 2.3, 2.38], [.78, 2.38, 2.52], [.18, 2.4, 4.3], [.23, 4.3, 4.9], [.3, 4.9, 5.87]];
+
+/**
+ * What the candlestick hides of the sheet and the desk from a camera looking along `view`: on their level, a round-ended stroke for each piece of
+ * CANDLESTICK, r wide to each side. The pictures of the room have it in them, so what the page lays on the sheet has to leave these out.
+ * @param {number[]} view @returns {{r: number, from: [number, number], to: [number, number]}[]}
+ */
+export function candlestickOnSheet(view) {
+  const {stand} = SHOIN, [x, , z] = ROOM.candle.at, behind = height => /** @type {[number, number]} */ ([x - view[0] / view[1] * height * stand, z - view[2] / view[1] * height * stand]);
+  return CANDLESTICK.map(([r, foot, top]) => ({r: r * stand, from: behind(foot), to: behind(top)}));
+}
+
 /** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
 export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]
   .map(([lean, flutter, phase]) => .7 * Math.sin(t / lean + phase) + .3 * Math.sin(t / flutter + 2 * phase));

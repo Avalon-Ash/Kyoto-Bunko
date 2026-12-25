@@ -2,7 +2,9 @@
 // follows the lid as it opens and is the same by day, by night and in the still pictures (docs/adr/0051). Pure data: no three.js here.
 import {BOX_WALLS, PAPER_Y} from './box.js';
 import {LID_GLSL, glslFloat} from './three-pack.js';
-import {ROOM, SHOIN} from './room.js';
+import {ROOM, SHOIN, candlestickOnSheet} from './room.js';
+import {EYE, TARGET} from './camera.js';
+import {normalize, subtract} from '../geometry.js';
 
 /** How many boxes of words the hand's light holds back from: the caption with its controls, and the era panel (study.js readOverMist). */
 export const READ_BOXES = 2;
@@ -12,6 +14,8 @@ const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)}
 const HAND_COLOR = [1, 3, 5].map(i => (parseInt(ROOM.lamp.color.slice(i, i + 2), 16) / 255) ** 2.2);
 const vec2Glsl = v => `vec2(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`, vec3Glsl = v => `vec3(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`;
 const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the paper only while the lid is on
+/** How far a point of the sheet's level is from what the candlestick hides of it (0: at its outline), as the least of its strokes' distances. */
+const CANDLESTICK = candlestickOnSheet(normalize(subtract(TARGET, EYE))).map(({r, from, to}) => `off=min(off,toStroke(at.xz,${vec2Glsl(from)},${vec2Glsl(to)})-${glslFloat(r)});`).join('');
 const BODY = `vec2(0.),${slab(BOX_WALLS.body)}`, TOP = `back,${slab(BOX_WALLS.lid, '+up')}`;
 
 export const GROUND_SHADOW_VERT_GLSL = `
@@ -72,12 +76,15 @@ float hidden(vec2 g,vec2 c,vec2 hs,float h0,float h1){
   o/=6.2832;
   return 2.*o*o; // the sky is brightest overhead (ROOM.sky), so a low wall hides less of it the further off it stands; half of it still at its foot
 }
+float toStroke(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
 // Relief from a height picture (Codrops 2026-08-19, Relighting Images with Depth Maps): the slope from four taps, a normal, Lambert's law.
 vec3 handLight(vec3 at){
   // What the page shows past the window's plane stands up (the sill, the shoji) or is the garden: the lamp does not reach it.
   float reach=smoothstep(${glslFloat(SHOIN.window.z)},${glslFloat(SHOIN.window.z + 6)},at.z);
   vec2 inside=SHEET_HALF-abs(at.xz-SHEET_AT);
-  float sheet=smoothstep(0.,6.,min(inside.x,inside.y))*smoothstep(0.,3.,length(at.xz-${vec2Glsl([ROOM.candle.at[0], ROOM.candle.at[2]])})-${glslFloat(SHOIN.stand)}); // its torn edge, and the candlestick's foot on it
+  float sheet=smoothstep(0.,6.,min(inside.x,inside.y)); // its torn edge
+  float off=1e4;${CANDLESTICK}
+  reach*=smoothstep(-.5,1.5,off); // the candlestick stands before it, and is in the picture
   vec2 css=vec2(gl_FragCoord.x,uSheet.y-gl_FragCoord.y)*uSheet.x,size=vec2(textureSize(uFibre,0)),texel=1./size;
   float texels=size.x/${glslFloat(SHOIN.sheet.fibre)};
   vec2 uv=at.xz*texels*texel;

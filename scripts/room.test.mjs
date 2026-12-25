@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {ROOM, SHOIN, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -127,6 +127,10 @@ test('room: the candlestick, as wide at the foot as the page leaves for it, ends
   const scale = SHOIN.stand * mm / Math.max(...parts.dai.filter(([, , z]) => z < FOOT_MM).map(([x, y]) => Math.hypot(x, y)));
   const half = (ROOM.candle.at[1] - PAPER_Y) * mm - Math.max(...parts.rosoku.map(([, , z]) => z)) * scale;
   assert.ok(half >= FLAME_MM[0] && half <= FLAME_MM[1], `half the flame would be ${half.toFixed(1)} mm (model x ${scale.toFixed(2)})`);
+  // CANDLESTICK, by which the page leaves it out of the sheet: every point of the model within one of its rounds, and none much wider than the model there.
+  const foot = Math.max(...parts.dai.map(([x, y]) => Math.hypot(x, y))), points = [...parts.dai, ...parts.rosoku].map(([x, y, z]) => [Math.hypot(x, y) / foot, z / foot]), near = .06;
+  for (const [r, z] of points) assert.ok(CANDLESTICK.some(([wide, from, to]) => r <= wide + near && z >= from - near && z <= to + near), `left out: ${r.toFixed(2)} at ${z.toFixed(2)}`);
+  for (const [wide, from, to] of CANDLESTICK) assert.ok(wide <= Math.max(...points.filter(([, z]) => z >= from - near && z <= to + near).map(([r]) => r)) + near, `too wide: ${wide} at ${from}`);
 });
 
 test('room: the candle catches: from nothing, a flare that sinks back, then its full light and no more', () => {

@@ -6,7 +6,7 @@ import {normalize, cross, subtract} from './geometry.js';
 import {baseHalf, viewBox, HOME_RISE} from './view.js';
 import {EYE, TARGET} from './plate/camera.js';
 import {PAPER_Y} from './plate/box.js';
-import {ROOM, SHOIN} from './plate/room.js';
+import {SHOIN, candlestickOnSheet} from './plate/room.js';
 import {pictureLayout, ROOM_REF} from './plate/static-layout.js';
 import {MOTIFS, WARD_ART, wardSeed} from './ward-art.js';
 
@@ -38,12 +38,15 @@ export function sheetMatrix(width, height) {
 }
 
 /**
- * The open stretch of the window on the stage, over the sill's far edge: its outline, and the part of the stage it lies in (null: out of sight).
+ * The open stretch of the window on the stage: over the sill's far edge, from the far edge of the shoji on its left to the near one of the post on
+ * its right, as the page looks in from the right. Its outline, and the part of the stage it lies in (null: out of sight).
  * @returns {{outline: [number, number][], left: number, top: number, width: number, height: number} | null}
  */
 export function openingOnStage(width, height) {
-  const {z, open, sill, deep} = SHOIN.window, foot = open.map(x => onStage(width, height, [x, PAPER_Y + sill, z - deep]));
-  const left = Math.max(0, foot[0][0]), right = Math.min(width, foot[1][0]), bottom = Math.min(height, foot[0][1] + (foot[1][1] - foot[0][1]) * (right - foot[0][0]) / (foot[1][0] - foot[0][0]));
+  const {z, open, sill, deep} = SHOIN.window, sees = (x, z) => onStage(width, height, [x, PAPER_Y + sill, z]);
+  const near = sees(open[0], z - deep), along = sees(open[1], z - deep), past = sees(open[1], z)[0], slope = (along[1] - near[1]) / (along[0] - near[0]);
+  const foot = /** @type {[number, number][]} */ ([near, [past, near[1] + slope * (past - near[0])]]);
+  const left = Math.max(0, foot[0][0]), right = Math.min(width, foot[1][0]), bottom = Math.min(height, near[1] + slope * (right - near[0]));
   if (right <= left || bottom <= 0) return null;
   // What is upright in the room is upright on the page; it goes on up past the stage.
   return {outline: [foot[0], foot[1], [foot[1][0], -height], [foot[0][0], -height]], left, top: 0, width: right - left, height: bottom};
@@ -54,7 +57,6 @@ export function openingOnStage(width, height) {
  * part; otherwise it rises from below. spins: tumbles as it goes.
  */
 const MOTES = {
-  day: {size: [2.6, 6], falls: true, spins: true}, // kirikane flakes, glinting as they turn
   night: {size: [2, 5], falls: false, spins: false}, // silver dust in the moonlight
   petal: {size: [6, 10], falls: true, spins: true},
   firefly: {size: [3, 5], falls: false, spins: false},
@@ -62,15 +64,15 @@ const MOTES = {
   snow: {size: [2.5, 5.5], falls: true, spins: false},
 };
 /**
- * The season shows behind every box, also one whose plate hardly changes with it (docs/adr/0041). A summer's day keeps the gold flakes.
- * @param {boolean} night @param {import('../../data/events/seasons').Season | null} season @returns {keyof typeof MOTES}
+ * The season shows behind every box, also one whose plate hardly changes with it (docs/adr/0041). Nothing falls or floats in a garden on a summer's day: null.
+ * @param {boolean} night @param {import('../../data/events/seasons').Season | null} season @returns {keyof typeof MOTES | null}
  */
 export function moteKind(night, season) {
   if (season === 'spring') return 'petal';
   if (season === 'autumn') return 'leaf';
   if (season === 'winter') return 'snow';
   if (season === 'summer' && night) return 'firefly';
-  return night ? 'night' : 'day';
+  return night ? 'night' : null;
 }
 
 /**
@@ -191,7 +193,7 @@ export function mountBackdrop(host, options) {
     for (const m of motes) { m.animation?.cancel(); m.element.remove(); }
     motes = [];
     const kind = moteKind(night, season), opening = openingOnStage(size.width, size.height);
-    if (opening) {
+    if (kind && opening) {
       outside.style.clipPath = `polygon(${opening.outline.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)})`;
       for (const spec of particleSpecs(opening.width, opening.height, kind, wardSeed(wardId))) {
         const element = make('span', `mote mote-${kind}`);
@@ -201,7 +203,7 @@ export function mountBackdrop(host, options) {
       }
     }
     layer.dataset.motes = String(motes.length);
-    layer.dataset.mote = kind;
+    layer.dataset.mote = kind ?? '';
     animate();
   }
   /** What the hand's lamp finds on the sheet. */
@@ -340,10 +342,11 @@ function paintPrint(ctx, stamp) {
     keep(ctx.createLinearGradient(0, 0, x, y), [[edge, 0], [3 * edge, 1], [1 - 3 * edge, 1], [1 - edge, 0]]);
   }
   keep(ctx.createRadialGradient(.5, .5, .3, .5, .5, .62), [[0, 0], [.4, .2], [1, 1]]); // the box's sides reach .29 of the sheet from its middle, the sheet's own .5, its corners .71
-  // The candlestick stands on it.
-  const {at: [x, z], half: [halfW, halfH]} = SHOIN.sheet, [flameX, , flameZ] = ROOM.candle.at;
-  ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath();
-  ctx.ellipse((flameX - x) / (2 * halfW) + .5, (flameZ - z) / (2 * halfH) + .5, SHOIN.stand / (2 * halfW), SHOIN.stand / (2 * halfH), 0, 0, 2 * Math.PI); ctx.fill();
+  // The candlestick stands on it, and before it.
+  const {at: [x, z], half: [halfW, halfH]} = SHOIN.sheet;
+  ctx.globalCompositeOperation = 'destination-out'; ctx.strokeStyle = '#000'; ctx.lineCap = 'round';
+  ctx.setTransform(PRINT_TEXEL, 0, 0, PRINT_TEXEL, (halfW - x) * PRINT_TEXEL, (halfH - z) * PRINT_TEXEL); // in the room's own x and z
+  for (const {r, from, to} of candlestickOnSheet(VIEW)) { ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke(); }
 }
 
 /** One tile of a ward's pattern as a canvas, `texel` pixels a plate unit; null without one. The faint print on the sheet and its watermark (paper()) are this same tile. */

@@ -46,9 +46,11 @@ test('what floats keeps to the garden: the open stretch of the window, above the
   for (const [width, height] of STAGES) {
     const opening = openingOnStage(width, height);
     assert.ok(opening, `${width}x${height}`);
-    const {left, top, width: w, height: h, outline: [near, far]} = opening, {z, open} = SHOIN.window;
+    const {left, top, width: w, height: h, outline: [near, far]} = opening, {z, open, sill, deep} = SHOIN.window;
     assert.ok(left >= 0 && top === 0 && left + w <= width && h <= height);
     assert.ok(Math.abs(left - Math.max(0, near[0])) < 1e-6 && far[0] > near[0]);
+    // Neither the shoji's far edge nor the post's near one is crossed: as the page looks in from the right, those are what stands furthest into the opening.
+    for (const at of [z, z - deep]) { assert.ok(near[0] >= onStage(width, height, [open[0], PAPER_Y + sill, at])[0] - 1e-6); assert.ok(far[0] <= onStage(width, height, [open[1], PAPER_Y + sill, at])[0] + 1e-6); }
     for (const [i, foot] of [near, far].entries()) assert.ok(foot[1] < onStage(width, height, [open[i], PAPER_Y, z])[1], 'over where the desk ends');
   }
 });
@@ -60,10 +62,10 @@ test('the seeded numbers are the same every time', () => {
 
 test('motes: each season has its own, what falls comes from above and what rises from below, in bounded numbers', () => {
   const RISING = ['night', 'firefly'];
-  assert.deepEqual([moteKind(false, null), moteKind(true, null)], ['day', 'night']);
+  assert.deepEqual([moteKind(false, null), moteKind(true, null)], [null, 'night']);
   assert.deepEqual(/** @type {const} */ (['spring', 'summer', 'autumn', 'winter']).map(season => moteKind(true, season)), ['petal', 'firefly', 'leaf', 'snow']);
-  assert.equal(moteKind(false, 'summer'), 'day', 'no fireflies in daylight');
-  for (const [w, h] of STAGES) for (const kind of /** @type {const} */ (['day', 'night', 'petal', 'firefly', 'leaf', 'snow'])) {
+  assert.deepEqual(/** @type {const} */ (['spring', 'summer', 'autumn', 'winter']).map(season => moteKind(false, season)), ['petal', null, 'leaf', 'snow'], 'nothing in the garden on a summer\'s day');
+  for (const [w, h] of STAGES) for (const kind of /** @type {const} */ (['night', 'petal', 'firefly', 'leaf', 'snow'])) {
     const motes = particleSpecs(w, h, kind);
     assert.ok(motes.length >= 16 && motes.length <= 32, `${w}x${h} ${motes.length}`);
     for (const m of motes) {
