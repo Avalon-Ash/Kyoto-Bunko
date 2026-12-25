@@ -384,9 +384,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     if (spec.flake) { m.normalMap = flake; m.normalScale.set(spec.flake, spec.flake); }
     return own(m);
   };
+  /** The depth material three.js would take by itself for a mesh that has none, named so that its program can be compiled ahead (compileDepth). */
+  const plainDepth = own(new THREE.MeshDepthMaterial({side: THREE.DoubleSide}));
   const mesh = (geometry, material, depth, shadow = true) => {
     const m = new THREE.Mesh(geometry, material);
-    m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth;
+    m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = depth ?? plainDepth;
     return m;
   };
   const buffers = (position, normal, uv, part) => {
@@ -507,6 +509,8 @@ void main() {`)
     }
     pos.needsUpdate = nor.needsUpdate = true;
   };
+  // In the scene before anything is compiled: made in the first frame, their program would be compiled in it.
+  setCords(cords.flatMap(c => cordTube(c.cord.points, c.out)));
 
   const materialCache = (patch, extra = {}) => {
     const cache = new Map();
@@ -528,9 +532,23 @@ void main() {`)
   // KHR_parallel_shader_compile instead of stalling the page: the ground shader alone takes 10-15 s on a cold D3D cache,
   // docs/plans/2026-11-18-material-table.md §8.12). Until then loading() is true and the page shows the still picture.
   let compiled = false, compiling = false;
+  const WARM_POLL_MS = 16; // how often warmDraw looks whether the GPU is through: about a frame
+  /**
+   * Sends off the shadow pass's programs for what `object` holds. compileAsync leaves them out, and a program first met in a frame is waited
+   * for there, behind all that frame has the GPU do. They draw into the shadow map, so they are asked for with a render target set (three.js
+   * writes a target's colours as they are, the canvas's encoded: another program).
+   */
+  function compileDepth(object) {
+    const casters = new THREE.Group(), target = new THREE.WebGLRenderTarget(1, 1);
+    object.traverse(o => { if (o.isMesh && o.castShadow) casters.add(new THREE.Mesh(o.geometry, o.customDepthMaterial)); });
+    renderer.setRenderTarget(target);
+    renderer.compile(casters, camera, scene);
+    renderer.setRenderTarget(null); target.dispose();
+  }
   async function compilePrograms(object, targetScene) {
     if (failed || disposed) return false;
     try {
+      compileDepth(object);
       await renderer.compileAsync(object, camera, targetScene);
       if (failed || disposed || gl.isContextLost()) return false;
       // compileAsync waits for completion, not link success. First use runs three.js's checkShaderErrors hook.
@@ -546,6 +564,19 @@ void main() {`)
       return false;
     }
   }
+  /**
+   * Draws the scene once, wipes it in the same task (so the still picture stays) and resolves when the GPU is through with it. The driver turns
+   * a program into its own code at the first draw that uses it, about a second for these; until then whatever asks the GPU anything stops the page.
+   */
+  async function warmDraw() {
+    try { renderer.render(scene, camera); } catch (error) { reportFailure(error); return; }
+    renderer.clear(); renderer.resetState();
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do await new Promise(resolve => setTimeout(resolve, WARM_POLL_MS));
+    while (!disposed && !gl.isContextLost() && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED);
+    gl.deleteSync(done);
+  }
   /** Resolves once the plate on show has its relief atlas; a failure there shows the still picture (ADR 0022). */
   async function reliefsReady(entry) {
     try { await entry.reliefReady; return true; }
@@ -555,8 +586,9 @@ void main() {`)
     if (compiled || compiling) return;
     compiling = true;
     const group = wardGroup;
-    void Promise.all([compilePrograms(scene, null), reliefsReady(current)]).then(([programs, reliefs]) => {
+    void Promise.all([compilePrograms(scene, null), reliefsReady(current)]).then(async ([programs, reliefs]) => {
       const ok = programs && reliefs;
+      if (ok && !disposed && !failed && !foreground) await warmDraw();
       compiling = false;
       // An unfinished replacement will compile its own scene when it activates.
       if (!ok || disposed || failed || foreground) return;
@@ -568,6 +600,9 @@ void main() {`)
   }
   const PREFETCH_DELAY_MS = 900; // let the switch animation settle before the neighbours start building
   let lastNeighbours = [], idleHandle = null, prefetchTimer = null;
+  // The lid's program takes longer than all the rest together and needs nothing of the ward: it compiles while the ward is built.
+  // Whoever waits for it is compileScene, which asks for the same programs again and reports a failure.
+  renderer.compile(scene, camera);
   let foreground = null;
   const cache = new Map();
   const presence = {x: 0, v: 0}, drift = {offset: 0, velocity: 0}, size = {w: 0, h: 0};

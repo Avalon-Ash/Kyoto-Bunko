@@ -2,7 +2,7 @@
 // Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
 //
 //   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
-//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile]       one page, each part left out in turn
+//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--wards]       one page, each part left out in turn; --wards: every ward
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
 //   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad] [--lid-grid 3]     the lid under a pinned clock, for plate-diff.mjs (dev server)
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
@@ -193,6 +193,15 @@ if (MODE === 'power') {
     const {dpr = DPR, ...what} = SETS[name];
     await send('Emulation.setDeviceMetricsOverride', {width: WIDTH, height: HEIGHT, deviceScaleFactor: dpr, mobile: MOBILE});
     print({mode: MODE, label: LABEL, set: name, dpr, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500')), ...what})})`), ...about, edits: hits, context, angle: ANGLE, load});
+  }
+  // --wards: the same frame in each of the cabinet's wards, one key press after another.
+  if (has('wards')) for (let left = 11; left; left--) {
+    const ward = await evalJs(`document.querySelector('#scene').dataset.ward`);
+    print({mode: MODE, label: LABEL, set: 'ward', ward, ...await evalJs(`__engine.measure(${JSON.stringify({ms: Number(arg('ms', '2500'))})})`), ...about, edits: hits, angle: ANGLE, load});
+    await evalJs(`document.querySelector('#scene').focus({preventScroll: true})`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39});
+    for (let i = 0; i < 80 && await evalJs(`document.querySelector('#scene').dataset.ward`) === ward; i++) await sleep(100);
+    await sleep(2500);
   }
   moving = false; await hand;
 } else if (MODE === 'compile') {
