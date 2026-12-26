@@ -1471,11 +1471,55 @@ def air(a, season, time_of, layout):
     return out * (1 - haze) + lit * AIR_LIGHT * haze
 
 
+ADAPT_FROM, ADAPT_KEEP, ADAPT_WIDE = 2., .3, 77.  # times the brightness of white paper there; the share of the base's contrast left over that; plate units
+ADAPT_EDGE = .02                          # a step in log10 brightness whose square is well over this is an edge, and the base keeps it sharp
+
+
+def adapted(room, garden, white_there, paper, time_of, layout):
+    """The picture as an eye in the room has it, which takes in a dark room and a bright garden each at its own level, where one exposure burns
+    the garden white. The light is not touched: this is how it is shown (docs/adr/0055). After Durand and Dorsey, Fast Bilateral Filtering for
+    the Display of High-Dynamic-Range Images, 2002: log brightness is parted into a broad base, sharp at the edges (here by a guided filter), and
+    the detail on it; the base is drawn together, the detail stays. Only what is broad and ADAPT_FROM times as bright as the day's white paper would be in the
+    light on the sheet is, so the room itself and the dark are as they were; a flame is no place an eye settles on, and is kept out (shown_as). One set of numbers for every season, time and layout.
+    An eye settles by the light in a place, not by how light the things there are, or moss would come out as bright as snow. Out of the window that
+    light is known: white_there, what white paper sends lying in the garden; so the garden goes down as one, by what is done to that white.
+    room, garden: the light each sends to a pixel, its own share of it. paper: the light the middle of the sheet sends. By day the white is that paper's: it comes out in the colour the page has it. By night the
+    white is already in ROOM.candle.color, and an eye never takes candlelight for white."""
+    if time_of == 'day':
+        white = unsrgb(paper_target('day') / 255) / paper
+        white = white * (LUMA @ paper) / (LUMA @ (white * paper))
+        room, garden = room * white, garden * white
+    pale = lambda time: unsrgb(paper_srgb(time, paper_tile().reshape(-1, 3).mean(0)))
+    settled = LUMA @ (paper / pale(time_of) * pale('day'))
+    small, r = 4, round(ADAPT_WIDE * SITE['ref'][layout]['texel'] / 4)
+    h, w = room.shape[:2]
+    down = lambda base: 10 ** (np.maximum(base, 0) * (ADAPT_KEEP - 1))
+    level = np.log10(np.maximum(room @ LUMA, 1e-7) / settled / ADAPT_FROM).astype(np.float32)
+    a = np.asarray(Image.fromarray(level).resize((w // small, h // small), Image.BOX), float)
+
+    def mean(v):
+        v = np.pad(v, r + 1, mode='edge').cumsum(0).cumsum(1); k = 2 * r + 1; n, m = a.shape
+        return (v[k:k + n, k:k + m] - v[:n, k:k + m] - v[k:k + n, :m] + v[:n, :m]) / k ** 2
+
+    m = mean(a); spread = mean(a * a) - m * m; slope = spread / (spread + ADAPT_EDGE)
+    large = lambda v: np.asarray(Image.fromarray(v.astype(np.float32)).resize((w, h), Image.BICUBIC))
+    base = large(mean(slope)) * level + large(mean(m - slope * m))
+    return room * down(base)[..., None] + garden * down(np.log10(LUMA @ white_there / settled / ADAPT_FROM))
+
+
 def shown_as(season, light, layout, check_script=True):
     a = traced(season, light, layout, check_script)
     time_of = 'day' if light == 'day' else 'night'
     exposure = exposure_for(season, time_of, check_script)
-    linear = a[..., :3] + air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
+    room, garden = a[..., :3].copy(), air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
+    paper = sheet_middle(traced(season, time_of, 'wide', check_script)[..., :3], 'wide')
+    sky, sun, high, _ = weather(season, light)
+    if light == 'night':
+        at, glow, _ = flame_picture(layout)
+        room[at] -= glow
+    linear = adapted(np.maximum(room, 0), garden, (sun * np.sin(high) + np.pi * sky) / np.pi, paper, time_of, layout)
+    if light == 'night':
+        linear[at] += glow
     return tone(linear, exposure, *curve(time_of, exposure)), a, exposure
 
 
