@@ -21,7 +21,7 @@
   - **上線後還是舊的**：README 與 og 圖是舊房間；網頁上的燭火圖還沒換成 `scripts/candle-flame.py` 沿視線積分的圖；夜間的盒子靜態圖與影子圖差一點（燭的高度 230 → 219；靜態圖是透明底、只有盒子，背後的房間已是新的）。窗框邊的光暈只看過縮圖。盒子的樣子在下面第 3、4 步還會動，所以靜態圖等它定案再一次重拍。
 - **12-26 下午引擎這一輪做完**（使用者在卡片上選的）：蓋面網格改疏「採用並合併」「push 上線」，內顯每格約 35 → 27 ms（ADR [0057](adr/0057-the-lids-surface-is-worked-out-per-pixel.md)）；拆邊框補了 ADR [0056](adr/0056-the-lids-border-is-a-program-of-its-own.md)；WebGPU「先不換，金做完再議」；高解析度「不降」。數字與沒驗的在[紀錄](agent-runs/2026-12-26-lid-mesh-and-webgpu.md)。`claude/webgpu-lid`（`b201248`）只有驗證腳本，沒有合併，金做完再議時要用，**不能刪**。
 - **順序**（機器時段是第 10 段，到 12-26 17:00。讀檔與實作派 agy 或 Codex，主席審）：
-  1. 金線：開案書第 3 步，從蓋面中央拍房間給盒子映，做法在 [`2026-12-26-room-for-the-box.md`](agent-runs/2026-12-26-room-for-the-box.md)；再接第 4、5 步（部件、蓋面讀新的房間；蓋面照 ADR 0056、0057）。
+  1. 金線（分支 `claude/box-room`，工作樹 `.claude/worktrees/box-room`，還沒合併）：第 3 步的資料做完（`8d0d98a`，`scripts/bake-box-room.py` 與 `plate/room/box/`，262 KB；照度守恆差 3% 以內，平的蓋面當鏡子和直接光追對得上，總表在本機 `.shots/gold-1226/box/box-sheet.png`）。第 4 步（盒身與部件讀新的房間）12-26 15:10 派給 Codex 6.2 Sol，交辦是工作樹裡的 `CODEX-BRIEF.md`，改前的圖在 `shots-parts/before/`。再接第 5 步蓋面（照 ADR 0056、0057），北區日夜的「改前、改後、光追」並排做好後給使用者看（第二停點）。
   2. 盒子定案後一次重拍：靜態圖、影子圖、燭火圖、og、README（第一屏改動態圖）。
   3. 再問使用者要不要全面換 WebGPU。
 - **沒進 git 的本機檔**在主資料夾：`.shots/engine-1226/`（`work/` 是量測腳本、`notes/` 是筆記與原始數字，WebGPU 小試驗在 `notes/webgpu-trial/`）、`.shots/gold-1226/`（`gold-sketch/` 是對照板與腳本，`shoin/` 是 24 張房間圖的線性資料，2.1 GB，改顯影不必重新追光）、`.shots/arrows-1226/`、`.shots/candle/`。引擎與金線做完前不要清。
