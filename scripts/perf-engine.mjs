@@ -4,7 +4,7 @@
 //   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
 //   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--wards]       one page, each part left out in turn; --wards: every ward
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
-//   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad] [--lid-grid 3]     the lid under a pinned clock, for plate-diff.mjs (dev server, or a
+//   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad]     the lid under a pinned clock, for plate-diff.mjs (dev server, or a
 //                                                                   build made with NODE_ENV=development vite build --mode development)
 //   node scripts/perf-engine.mjs picture --gpu --wards --out dir                             every ward by night and day, whole and at its closest: 44 pictures, about 90 s
 //   node scripts/perf-engine.mjs power                                                       which GPU each powerPreference is given
@@ -77,7 +77,7 @@ const context = Object.fromEntries(list('context').map(pair => pair.split('=')).
 const SETS = {
   base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBoxSide: {skip: ['box-side']},
   noRelief: {skip: ['relief-stack', 'relief-stack-wood', 'relief', 'relief-wood', 'relief-powder', 'relief-stack-brush', 'relief-brush', 'relief-powder-brush']},
-  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, lidGrid1: {coarse: [1, 1]}, lidGrid2: {coarse: [2, 2]}, lidGrid3: {coarse: [3, 3]}, lidGrid6: {coarse: [6, 6]}, lid2Triangles: {coarse: [120, 78]}, byProgram: {mode: 'draw'}, byProgramGrid6: {mode: 'draw', coarse: [6, 6]}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
+  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
 };
 const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram,byProgramQuarter,byProgram15';
 
@@ -180,7 +180,6 @@ if (MODE === 'power') {
   await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
   await open({bust: false, url: studyUrl('clock=5000&season=winter')});
   if (await evalJs(`Boolean(__engine.marks['renderer:static'])`)) throw new Error(`the still picture came up: ${logs.map(l => l.text.slice(0, 700)).join(' ')}`);
-  if (arg('lid-grid', '')) await evalJs(`__engine.coarse = [${Number(arg('lid-grid', '1'))}, ${Number(arg('lid-grid', '1'))}]`);
   await evalJs(`(() => { const s = document.createElement('style'); s.textContent = 'html,body{background:#000!important}body *,body *::before,body *::after{visibility:hidden!important}#scene{visibility:visible!important}'; document.head.append(s); document.querySelector('#scene').scrollIntoView({block: 'center'}); })()`);
   const rest = {x: 700, y: 480}, hand = () => send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...rest});
   /** @param {string} file */
@@ -207,7 +206,7 @@ if (MODE === 'power') {
       }
     }
   }
-  print({mode: MODE, label: LABEL, out: arg('out', ''), edits: hits, lidGrid: arg('lid-grid', '1'), gpu: await evalJs('__engine.gpu')});
+  print({mode: MODE, label: LABEL, out: arg('out', ''), edits: hits, gpu: await evalJs('__engine.gpu')});
 } else if (MODE === 'frame') {
   await open({bust: false});
   await sleep(SETTLE_MS); // the neighbours are built and compiled in the background first
