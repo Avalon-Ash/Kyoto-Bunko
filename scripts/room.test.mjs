@@ -25,7 +25,7 @@ test('room: the shader pack, the renderer and the environment hold no second cop
   assert.doesNotMatch(env, /\bRoomEnvironment\b/, 'the environment is the room of room.js, not three\'s stock room');
   assert.doesNotMatch(pack, new RegExp(`mix\\(${spelt(ROOM.window.edge.sharp)},`), 'the window\'s edge is ROOM_WIN_EDGE_*');
   assert.doesNotMatch(pack, new RegExp(`smoothstep\\(${spelt(ROOM.sky.horizon)},`), 'the horizon is ROOM_SKY_HORIZON');
-  assert.doesNotMatch(renderer, /environmentIntensity\s*=\s*\(/, 'the environment gain is ROOM_ENV.gain');
+  assert.match(renderer, /else \{[^}]+scene\.environmentIntensity = ROOM_ENV\.gain/, 'the procedural gain belongs to the fallback');
 });
 
 test('room: ROOM_GLSL holds the table exactly, as floats', async () => {
@@ -46,7 +46,7 @@ test('room: ROOM_GLSL holds the table exactly, as floats', async () => {
   assert.ok(MAKIE_GROUND_PARS_GLSL.includes(ROOM_GLSL), 'the lid is given the constants');
 });
 
-test('room: the lid and the environment map draw the same room', async () => {
+test('room: the lid and the fallback map draw the same room', async () => {
   const {roomLightGlsl, ROOM_GLSL, MAKIE_GROUND_PARS_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
   const {ROOM_ENV_FRAG_GLSL} = await import('../src/studies/toji/plate/room-env.js');
   const lid = roomLightGlsl({r: 'r', rough: 'rough', key: 'uKey', keyC: 'mWinC', ambC: 'mAmbC'});
@@ -77,7 +77,7 @@ test('room: the environment keeps the day\'s colours by day and turns the window
   assert.equal(roomEnvScale() * ROOM.window.gain.sharp, ROOM_ENV.window, 'the middle of the window comes out at ROOM_ENV.window');
 });
 
-test('room: every material lit by three.js goes through the tint seam, with its own gain', async () => {
+test('room: the legacy tint seam keeps its tint, gain and lamp falloff', async () => {
   const {patchRoomTint} = await import('../src/studies/toji/plate/room-env.js');
   const shader = {uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\nvoid main(){\n#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n}'};
   const tint = {value: [1, 1, 1]}, gain = {value: 1.4}, keyAt = {value: [0, 1, 0, 0]};
@@ -93,16 +93,48 @@ test('room: every material lit by three.js goes through the tint seam, with its 
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_fragment_maps>'}, tint, gain, keyAt), /lights_pars_begin/);
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: '#include <common>\n#include <lights_pars_begin>\n#include <lights_fragment_maps>'}, tint, gain, keyAt), /lights_fragment_begin/);
   assert.throws(() => patchRoomTint({uniforms: {}, fragmentShader: 'void main(){}'}, tint, gain), /lights_fragment_maps/);
+});
+
+test('traced room: the physical shader uses projected specular, SH diffuse and a diffuse-only shoji', async () => {
+  const {ShaderLib} = await import('three');
+  const {patchTracedRoom} = await import('../src/studies/toji/plate/room-env.js');
+  const shader = {uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader};
+  const keyAt = {value: [0, 1, 0, 0]}, light = {uProbeExposure: {value: 1}};
+  const options = {probe: light, tint: {value: [1, 1, 1]}, gain: {value: 1}, keyAt, brush: true, shareReflections: true, bakedRelief: true};
+  patchTracedRoom(shader, options);
+  assert.equal(shader.uniforms.uProbeExposure, light.uProbeExposure);
+  assert.match(shader.fragmentShader, /kyotoProbeRadiance\(kyotoWorldPosition\(\), reflectVec, roughness\)/);
+  assert.match(shader.fragmentShader, /return kyotoProbeDiffuse\( worldNormal \)/);
+  assert.match(shader.fragmentShader, /kyotoDirectSpecularWeight = uProbeExposure > 0\.0 && uKeyFrom\.w == 0\.0 \? 0\.0 : 1\.0/);
+  assert.match(shader.fragmentShader, /getIBLRadiance\( geometryViewDir, kyotoBrushNormal\(geometryNormal, geometryViewDir\), material.roughness \)/);
+  assert.match(shader.fragmentShader, /kyotoProbeBase = kyotoProbePolish = iblRadiance/);
+  assert.match(shader.fragmentShader, /kyotoProbePolish = clearcoatRadiance/);
+  assert.match(shader.fragmentShader, /#define KYOTO_BAKED_RELIEF/);
+  assert.match(shader.fragmentShader, /if \(uLightGain > 0\.0 && hitsDesk\) light \*= 1\.0 - vReliefStill/);
+  assert.throws(() => patchTracedRoom({uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '')}, options), /envmap_physical_pars_fragment/);
   const renderer = read('three-renderer.js');
-  assert.equal((renderer.match(/patchRoomTint\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
-  assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'three ignores material.envMapIntensity without a material envMap: the table\'s roomGain goes through the seam');
+  assert.equal((renderer.match(/bindRoom\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
+  assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'per-material gain belongs to the fallback seam');
+});
+
+test('traced room: the calibration and both background exposures are from this room bake', async () => {
+  const {ROOM_PROBE_SITE, ROOM_PROBE_FACE_SIZE, paperExposure} = await import('../src/studies/toji/plate/room-probe.js');
+  const probe = JSON.parse(read('room/box/box.json')), pictures = JSON.parse(read('room/manifest.json'));
+  assert.equal(probe.site, ROOM_PROBE_SITE);
+  assert.equal(probe.coords.size[0] / 4, ROOM_PROBE_FACE_SIZE);
+  for (const [season, files] of Object.entries(pictures)) {
+    assert.ok(Object.values(files).every(site => site === ROOM_PROBE_SITE), season);
+    assert.ok(paperExposure(season, false) > paperExposure(season, true));
+    assert.ok(paperExposure(season, true) > 0);
+  }
 });
 
 // By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
 test('room: the candle is one place and one colour for all it lights, and burns without pulsing', () => {
   const pack = read('three-pack.js'), renderer = read('three-renderer.js'), shadow = read('ground-shadow.js'), backdrop = readFileSync(new URL('../src/studies/toji/backdrop.js', import.meta.url), 'utf8');
   for (const [name, src] of Object.entries({pack, renderer, shadow, backdrop})) for (const set of ['at', 'color']) assert.doesNotMatch(src, triple(ROOM.candle[set]), `${name}: candle ${set}`);
-  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /roomGainOf\(material\), shared\.uKeyAt\)/); 
+  assert.match(renderer, /uShadeFrom: shared\.uKeyAt/); assert.match(renderer, /keyAt: shared\.uKeyAt/);
+  assert.match(renderer, /roomProbe\.update\(night, lampLit, KEY\[1\], shared\.uKeyAt\.value, ROOM\.candle\.color\)/);
   // The page paints no light of its own on the room: it lays the picture traced from ROOM by candlelight over the one before the candle is lit, as far as it burns.
   assert.doesNotMatch(backdrop, /ROOM\.(?:key|amb|shadow|lamp|shelf)|candle\.(?:color|lid|pieces)|createImageData|putImageData/);
   assert.match(backdrop, /images\.night\.style\.opacity/); assert.match(readFileSync(new URL('./room-places.mjs', import.meta.url), 'utf8'), /import \{ROOM,/);
@@ -163,6 +195,6 @@ test('baked light: the strip covers the two walls that face the camera, and ever
 });
 
 test('box walls: their finish (mFinish) has done the tone curve and the encoding, so three.js does neither again', () => {
-  const side = read('three-renderer.js').split('spec.nashijiSide')[1].split('spec.nashijiInner')[0];
+  const side = read('three-renderer.js').split('if (spec.nashijiSide)')[1].split('} else if (spec.nashijiInner')[0];
   for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);
 });

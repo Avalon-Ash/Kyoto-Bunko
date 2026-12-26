@@ -1,7 +1,5 @@
 // Negative-fill reference: gokayfem/glsl-studies, metals/lib/03_metallic_flake_clearcoat_car_paint.glsl (MIT, © 2026 Gökay Aydoğan).
-// The environment map the pieces mirror (scene.environment), and the seam that tints it by day and night. The only place an
-// environment is built (docs/adr/0028). It is the room of room.js: the same GLSL function the lid calls per pixel
-// (three-pack.js roomLightGlsl), drawn on a sphere around the box and prefiltered by three's PMREMGenerator.
+// The room's lighting seam for three.js materials. The sphere from ADR 0028 stays available while the traced room loads.
 import * as THREE from 'three';
 import {ROOM} from './room.js';
 import {ROOM_GLSL, roomLightGlsl} from './three-pack.js';
@@ -44,7 +42,7 @@ void main(){
 }`;
 
 /** Builds the environment map; the caller owns the returned render target (its .texture goes to scene.environment). */
-export function buildRoomEnvironment(renderer) {
+export function buildRoomEnvironment(renderer, size) {
   const pmrem = new THREE.PMREMGenerator(renderer), room = new THREE.Scene();
   const geometry = new THREE.SphereGeometry(ROOM_ENV.radius, 48, 24);
   const key = new THREE.Vector3(...normalize(ROOM.keyDir));
@@ -62,7 +60,7 @@ export function buildRoomEnvironment(renderer) {
     },
   });
   room.add(new THREE.Mesh(geometry, material));
-  try { return pmrem.fromScene(room, ROOM_ENV.sigma); } finally { pmrem.dispose(); geometry.dispose(); material.dispose(); }
+  try { return pmrem.fromScene(room, ROOM_ENV.sigma, undefined, undefined, {size}); } finally { pmrem.dispose(); geometry.dispose(); material.dispose(); }
 }
 
 const hue = c => c.map(v => v / Math.max(...c));
@@ -77,6 +75,32 @@ const TINT_UNIFORM = 'uRoomTint', GAIN_UNIFORM = 'uRoomGain', KEY_UNIFORM = 'uKe
 const IBL_CHUNK = '#include <lights_fragment_maps>';
 const KEY_CHUNK = '#include <lights_fragment_begin>', KEY_LIGHT = 'getDirectionalLightInfo( directionalLight, directLight );';
 const LIGHTS_CHUNK = '#include <lights_pars_begin>', POINT_FALLOFF = 'max( pow( lightDistance, decayExponent ), 0.01 )';
+const DIRECTIONAL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+
+/** Fails at compile time if the installed version of three no longer provides the intended seam. */
+export function roomShaderReplace(source, anchor, replacement) {
+  if (!source.includes(anchor)) throw new Error(`room-env: missing shader anchor ${anchor}`);
+  return source.replace(anchor, replacement);
+}
+
+function patchLocalLights(shader, keyAt, traced) {
+  const lights = roomShaderReplace(THREE.ShaderChunk.lights_pars_begin, POINT_FALLOFF,
+    `( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`);
+  let near = roomShaderReplace(THREE.ShaderChunk.lights_fragment_begin, KEY_LIGHT, `${KEY_LIGHT}
+		if ( ${KEY_UNIFORM}.w > 0. ) {
+			vec3 toKey = ( viewMatrix * vec4( ${KEY_UNIFORM}.xyz, 1. ) ).xyz - geometryPosition;
+			directLight.color *= dot( ${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz ) / dot( toKey, toKey ); directLight.direction = normalize( toKey );
+		}`);
+  if (traced) {
+    const start = near.indexOf(KEY_LIGHT);
+    near = near.slice(0, start) + roomShaderReplace(near.slice(start), DIRECTIONAL,
+      `kyotoDirectSpecularWeight = uProbeExposure > 0.0 && ${KEY_UNIFORM}.w == 0.0 ? 0.0 : 1.0;
+		${DIRECTIONAL}
+		kyotoDirectSpecularWeight = 1.0;`);
+  }
+  shader.uniforms[KEY_UNIFORM] = keyAt;
+  shader.fragmentShader = roomShaderReplace(roomShaderReplace(shader.fragmentShader, LIGHTS_CHUNK, lights), KEY_CHUNK, near);
+}
 /**
  * Multiplies what a MeshStandard/Physical material takes from the environment map by uRoomTint, right after three.js samples
  * it and before anything else is added: the ambient light and the lights are other lamps and are not tinted.
@@ -87,18 +111,9 @@ const LIGHTS_CHUNK = '#include <lights_pars_begin>', POINT_FALLOFF = 'max( pow( 
  */
 export function patchRoomTint(shader, uniform, gain, keyAt) {
   if (!shader.fragmentShader.includes(IBL_CHUNK)) throw new Error('room-env: three.js fragment shader has no lights_fragment_maps chunk to tint');
-  const lights = THREE.ShaderChunk.lights_pars_begin;
-  if (!shader.fragmentShader.includes(LIGHTS_CHUNK) || !lights.includes(POINT_FALLOFF)) throw new Error('room-env: three.js lights_pars_begin has no point light fall-off to soften');
-  const near = THREE.ShaderChunk.lights_fragment_begin;
-  if (!shader.fragmentShader.includes(KEY_CHUNK) || !near.includes(KEY_LIGHT)) throw new Error('room-env: three.js lights_fragment_begin has no directional light to bring near');
-  shader.uniforms[TINT_UNIFORM] = uniform; shader.uniforms[GAIN_UNIFORM] = gain; shader.uniforms[KEY_UNIFORM] = keyAt;
+  patchLocalLights(shader, keyAt, false);
+  shader.uniforms[TINT_UNIFORM] = uniform; shader.uniforms[GAIN_UNIFORM] = gain;
   shader.fragmentShader = shader.fragmentShader
-    .replace(LIGHTS_CHUNK, lights.replace(POINT_FALLOFF, `( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`))
-    .replace(KEY_CHUNK, near.replace(KEY_LIGHT, `${KEY_LIGHT}
-		if ( ${KEY_UNIFORM}.w > 0. ) {
-			vec3 toKey = ( viewMatrix * vec4( ${KEY_UNIFORM}.xyz, 1. ) ).xyz - geometryPosition;
-			directLight.color *= dot( ${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz ) / dot( toKey, toKey ); directLight.direction = normalize( toKey );
-		}`))
     .replace('#include <common>', `#include <common>\nuniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};`)
     .replace(IBL_CHUNK, `${IBL_CHUNK}
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
@@ -107,4 +122,132 @@ export function patchRoomTint(shader, uniform, gain, keyAt) {
 #if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )
   iblIrradiance *= ${TINT_UNIFORM} * ${GAIN_UNIFORM};
 #endif`);
+}
+
+const PROBE_DECLARATIONS = `
+uniform sampler2D uProbeMap, uProbeCandle;
+uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
+uniform float uProbeExposure, uProbeBurn;
+uniform vec3 uProbeSH[9];
+uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
+float kyotoDirectSpecularWeight = 1.0;
+vec3 kyotoProbeDiffuse(vec3 worldNormal);
+vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness);
+`;
+
+const PROBE_GLSL = `
+vec3 shGetIrradianceAt(in vec3 normal, in vec3 shCoefficients[9]);
+
+vec3 kyotoWorldPosition() {
+  // Invert the rigid view transform of the interpolated, posed vertex, including tilt and relief motion.
+  return ((vec4(-vViewPosition, 1.0) - viewMatrix[3]) * viewMatrix).xyz;
+}
+
+vec3 kyotoProbeDirection(vec3 worldPos, vec3 ray) {
+  // r186 getParallaxCorrectNormal: the nearest outgoing wall, with an independent capture point.
+  vec3 from = clamp(worldPos, uProbeMin, uProbeMax);
+  bvec3 forward = greaterThan(ray, vec3(0.0));
+  vec3 face = mix(uProbeMin, uProbeMax, forward);
+  vec3 denominator = mix(vec3(-1.0), vec3(1.0), forward) * max(abs(ray), vec3(1e-6));
+  vec3 distance = mix((face - from) / denominator, vec3(1e20), lessThan(abs(ray), vec3(1e-6)));
+  return from + ray * min(min(distance.x, distance.y), distance.z) - uProbeOrigin;
+}
+
+vec3 kyotoProbeDiffuse(vec3 worldNormal) {
+  return max(shGetIrradianceAt(worldNormal, uProbeSH), vec3(0.0)) * uProbeExposure;
+}
+
+vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
+  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+    vec3 dir = kyotoProbeDirection(worldPos, ray);
+    vec3 light = textureCubeUV(uProbeMap, dir, roughness).rgb;
+    if (uProbeBurn > 0.0) light += uProbeBurn * textureCubeUV(uProbeCandle, dir, roughness).rgb;
+    #ifdef KYOTO_BAKED_RELIEF
+      // The old still-piece bake already traces the paper below the box. As the piece rises, its baked share goes away.
+      bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
+      if (uLightGain > 0.0 && hitsDesk) light *= 1.0 - vReliefStill;
+    #endif
+    return light * uProbeExposure;
+  #else
+    return vec3(0.0);
+  #endif
+}
+`;
+
+/** Keeps three's BRDFs and roughness filtering. The old PMREM also declares the identically sized CubeUV layout. */
+export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false, shareReflections = false, bakedRelief = false}) {
+  const replace = roomShaderReplace;
+  const envChunk = '#include <envmap_physical_pars_fragment>';
+  const physicalChunk = '#include <lights_physical_pars_fragment>';
+  let env = THREE.ShaderChunk.envmap_physical_pars_fragment;
+  env = replace(env, 'vec4 envMapColor = textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 );',
+    'if (uProbeExposure > 0.0) return kyotoProbeDiffuse( worldNormal );\n\t\t\t$&');
+  env = replace(env, 'return PI * envMapColor.rgb * envMapIntensity;', `return PI * envMapColor.rgb * envMapIntensity * ${TINT_UNIFORM} * ${GAIN_UNIFORM};`);
+  env = replace(env, 'vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );', `
+    vec3 incidentRadiance = vec3(0.0);
+    if (uProbeExposure > 0.0) {
+      incidentRadiance = kyotoProbeRadiance(kyotoWorldPosition(), reflectVec, roughness);
+    } else {
+      incidentRadiance = textureCubeUV(envMap, envMapRotation * reflectVec, roughness).rgb * envMapIntensity * ${TINT_UNIFORM} * ${GAIN_UNIFORM};
+    }`);
+  env = replace(env, 'return envMapColor.rgb * envMapIntensity;', 'return incidentRadiance;');
+  let physical = THREE.ShaderChunk.lights_physical_pars_fragment;
+  for (const lobe of ['clearcoatSpecularDirect += ccIrradiance', 'sheenSpecularDirect += irradiance', 'reflectedLight.directSpecular += irradiance']) {
+    physical = replace(physical, lobe, '$& * kyotoDirectSpecularWeight');
+  }
+  shader.fragmentShader = replace(shader.fragmentShader, envChunk, PROBE_GLSL + env);
+  shader.fragmentShader = replace(shader.fragmentShader, physicalChunk, physical);
+  const sharedLobes = shareReflections ? 'vec3 kyotoProbeBase = vec3(0.0), kyotoProbePolish = vec3(0.0);\n' : '';
+  const bakeDefine = bakedRelief ? '#define KYOTO_BAKED_RELIEF\n' : '';
+  shader.fragmentShader = replace(shader.fragmentShader, '#include <common>', bakeDefine + PROBE_DECLARATIONS + sharedLobes + '$&');
+  let maps = THREE.ShaderChunk.lights_fragment_maps;
+  const sample = 'getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )';
+  if (brush) maps = replace(maps, sample, 'getIBLRadiance( geometryViewDir, kyotoBrushNormal(geometryNormal, geometryViewDir), material.roughness )');
+  if (shareReflections) {
+    maps = replace(maps, 'radiance += iblRadiance;', '$&\n\tkyotoProbeBase = kyotoProbePolish = iblRadiance;');
+    maps = replace(maps, 'clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness );',
+      '$&\n\t\tkyotoProbePolish = clearcoatRadiance;');
+  }
+  shader.fragmentShader = replace(shader.fragmentShader, IBL_CHUNK, maps);
+  Object.assign(shader.uniforms, probe, {[TINT_UNIFORM]: tint, [GAIN_UNIFORM]: gain});
+  patchLocalLights(shader, keyAt, true);
+}
+
+/** The wall and tray use the lid's nashiji grain routines, with the room terms replaced only in these programs. */
+export function patchNashijiRoom(pars) {
+  const replace = roomShaderReplace;
+  let source = replace(pars, 'vec3 mLightOf(float k,float p){', `
+vec3 kyotoBoxKey, kyotoBoxSky;
+float kyotoWallBaked = 0.0;
+vec3 kyotoBoxSpecKey(){
+  if (uProbeExposure <= 0.0) return mKeyC;
+  return uKeyAt.w > 0.0 ? kyotoBoxKey / (PI * M_KEY) : vec3(0.0);
+}
+$&
+  if (uProbeExposure > 0.0) {
+    vec3 bake = mThrown * (M_AMB*mAmbC + M_KEY*mKey.y*mKeyC);
+    vec3 local = (kyotoBoxKey * mDk * k / PI + mPool()*mAtt*mDp*p*mPoolC) * mSh;
+    return kyotoBoxSky * mOcc * (1.0 - kyotoWallBaked) + bake + local;
+  }
+`);
+  source = replace(source, 'vec3 mRoom(float rough){', `$&
+  if (uProbeExposure > 0.0) {
+    // The polished film and all underlying grains share three's two PMREM samples.
+    return (rough == 0.0 ? kyotoProbePolish : kyotoProbeBase) * mix(1.0, mOcc, .7);
+  }
+`);
+  source = replace(source, 'mN=n;mWP=worldPos;', `$&
+  if (uProbeExposure > 0.0) {
+    vec3 toKey = uKeyAt.xyz - worldPos;
+    kyotoBoxKey = uProbeDirect * (uKeyAt.w > 0.0 ? dot(uKeyAt.xyz,uKeyAt.xyz)/dot(toKey,toKey) : 1.0);
+    kyotoBoxSky = kyotoProbeDiffuse(n) / PI;
+  }
+`);
+  source = replace(source, 'mSheen=exp(-s*s*M_SHEEN_WIDTH)*mix(.6,1.,mSh)*dim;', '$&\n  if (uProbeExposure > 0.0) { mBand = 0.0; mSheen = 0.0; }');
+  source = replace(source, '*mKeyC+mPool()*mAtt*pow', '*kyotoBoxSpecKey()+mPool()*mAtt*pow');
+  const veil = 'mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh';
+  source = replace(source, veil, `uProbeExposure > 0.0 ? kyotoBoxSky*.55*mOcc + kyotoBoxKey*mDk*.45*mSh/PI : ${veil}`);
+  const glint = '*mKeyC+M_POOL';
+  if (!source.includes(glint)) throw new Error(`room-env: missing nashiji glint ${glint}`);
+  return source.replaceAll(glint, '*kyotoBoxSpecKey()+M_POOL');
 }

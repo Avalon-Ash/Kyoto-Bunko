@@ -33,7 +33,8 @@ import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
 import {SHADOW_REF} from './static-layout.js';
-import {ROOM_ENV, buildRoomEnvironment, roomTint, patchRoomTint} from './room-env.js';
+import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, roomShaderReplace} from './room-env.js';
+import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
 const COAT_DEFAULT = 1; // the recommended strength once the user has chosen (docs/agent-runs/2026-11-16-coat.md)
@@ -115,7 +116,7 @@ export function createThreeRenderer(gl, canvas, onReady, onFailure) {
 export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const doc = canvas.ownerDocument;
   const renderer = new THREE.WebGLRenderer({canvas, context: gl, antialias: true, alpha: true});
-  let disposed = false, failed = false;
+  let disposed = false, failed = false, compiled = false, compiling = false;
   /** @param {unknown} error */
   function reportFailure(error) {
     if (disposed || failed) return;
@@ -141,9 +142,10 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // Not re-indented: the whole setup below runs inside this try, whose finally frees a setup that was closed or threw.
   try {
   try {
-    const env = own(buildRoomEnvironment(renderer));
+    const env = own(buildRoomEnvironment(renderer, ROOM_PROBE_FACE_SIZE));
     scene.environment = env.texture;
   } catch (error) { if (!failed) console.warn('Environment map unavailable:', error); }
+  const roomProbe = own(createRoomProbe(renderer, doc, () => { if (!disposed && !failed && compiled) onReady?.(); }));
   yield 'renderer-environment';
 
   // The camera is the page's: view and projection come in as one matrix and are split into three's two.
@@ -182,6 +184,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // Dev only: ?ground has the lid and the box's walls paint their reflectance (what they send the camera over what a white thing would, square
   // root); window.__kyotoGround hands over the lid from straight above and the two near walls laid flat, for the path tracer (scripts/bake-light.py).
   const groundProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('ground'), wallsFlat = {value: 0};
+  if (!groundProbe) roomProbe.select(currentSeason());
   // Dev only: ?matSwap=21:19,2:3 draws material 21 as 19 and 2 as 3 on the lid, so that ground-shader paths no ward uses can be exercised.
   const matSwap = new Map(/** @type {[number, number][]} */ (import.meta.env.DEV ? (new URLSearchParams(location.search).get('matSwap') ?? '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)) : []));
   // How old the box looks when no frame says (0 is as new; every ageing effect is scaled by it): ?years=N or ?age=0..1, else the
@@ -198,6 +201,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
+    ...roomProbe.uniforms,
     uCoatK: {value: 0}, uCoatUp: {value: new THREE.Vector3(0, 1, 0)}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
   };
   shared.uCoatK.value = COAT_ON * shared.uAge.value;
@@ -226,7 +230,10 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   yield 'flake-normal';
   const NORMAL_FIX = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
   const GLOW_BASE = {plain: 1, glow: .3}; // how much of its emissive a material shows at rest (a glowing one keeps most for the hand)
-  const bindGlow = (shader, spec, material) => {
+  const bindRoom = (shader, material, options) => patchTracedRoom(shader, {
+    probe: roomProbe.uniforms, tint: shared.uRoomTint, gain: roomGainOf(material), keyAt: shared.uKeyAt, ...options,
+  });
+  const bindGlow = (shader, spec, material, bakedRelief = false) => {
     Object.assign(shader.uniforms, shared);
     if (spec.brushBend) {
       shader.uniforms.uBrushBend = {value: spec.brushBend};
@@ -235,15 +242,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
-    patchRoomTint(shader, shared.uRoomTint, roomGainOf(material), shared.uKeyAt); // every material lit by three.js mirrors the same room (room-env.js)
-    if (spec.brushBend) {
-      // Only the base specular environment lookup uses the bent normal. Diffuse, direct light and the lacquer keep their normals.
-      const sample = 'getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )';
-      const maps = THREE.ShaderChunk.lights_fragment_maps;
-      if (!maps.includes(sample)) throw new Error('missing three.js base specular environment sample');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>',
-        maps.replace(sample, 'getIBLRadiance( geometryViewDir, kyotoBrushNormal(geometryNormal, geometryViewDir), material.roughness )'));
-    }
+    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, bakedRelief});
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
@@ -270,9 +269,9 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const patchReliefMaterial = (material, spec, powder = false) => {
     const wood = spec.wood === 'silver', stack = powder ? null : spec.stack;
     tag(material, spec, MATERIAL_KIND.relief);
-    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material);
+      bindGlow(shader, spec, material, Boolean(stack) && COAT_ON > 0);
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
@@ -444,6 +443,13 @@ void main() {`)
     return buffers(take(lidTop.position, 3), take(lidTop.normal, 3), take(lidTop.uv, 2), take(lidTop.part, 1));
   };
   boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', MAKIE_GROUND_FRAG_GLSL), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
+  const boxNashijiPars = patchNashijiRoom(BOX_SIDE_PARS_GLSL);
+  // The closed-wall bake already accounts for local bounce (including the paper). Give it the same share of diffuse
+  // energy it held before; the room's SH takes over as the wall opens, while room reflections replace the fake window.
+  const boxSideRoom = roomShaderReplace(BOX_SIDE_FRAG_GLSL, 'mThrown=kyotoBakedWall(sp,open)*shut;', '$&kyotoWallBaked=shut;');
+  const boxInnerRoom = roomShaderReplace(roomShaderReplace(BOX_INNER_FRAG_GLSL,
+    'outgoingLight*mix(.55,.3,uKeyAt.w)', 'uProbeExposure>0. ? outgoingLight : $&'),
+    'nj*(.5+2.3*lit)', 'uProbeExposure>0. ? nj : $&');
   let boxVertices = box.lidTop;
   for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
@@ -460,8 +466,8 @@ void main() {`)
           .replace('#include <common>', `#include <common>\n${BOX_SIDE_VERT_GLSL}`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${BOX_SIDE_PARS_GLSL}`)
-          .replace('#include <opaque_fragment>', `${BOX_SIDE_FRAG_GLSL}\n#include <opaque_fragment>`)
+          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${boxNashijiPars}`)
+          .replace('#include <opaque_fragment>', `${boxSideRoom}\n#include <opaque_fragment>`)
           .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''); // mFinish has done both, as on the lid
         if (groundProbe) {
           const {run, top, foot} = BAKED_LIGHT.box;
@@ -473,7 +479,8 @@ void main() {`)
       };
     } else if (spec.nashijiInner || spec.paperFleck) {
       // The inside and the tray are plain nashiji, the paper is flecked with gold, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
-      const innerFrag = spec.paperFleck ? BOX_PAPER_FRAG_GLSL : BOX_INNER_FRAG_GLSL;
+      const innerFrag = spec.paperFleck ? BOX_PAPER_FRAG_GLSL : boxInnerRoom;
+      const innerPars = spec.paperFleck ? BOX_SIDE_PARS_GLSL : boxNashijiPars;
       const hinge = boxMaterial.onBeforeCompile;
       boxMaterial.customProgramCacheKey = () => `kyoto-box-inner-${spec.name}`;
       boxMaterial.onBeforeCompile = shader => {
@@ -482,7 +489,7 @@ void main() {`)
           .replace('#include <common>', `#include <common>\n${BOX_SIDE_VERT_GLSL}`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${BOX_SIDE_PARS_GLSL}`)
+          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${innerPars}`)
           .replace('#include <opaque_fragment>', `${innerFrag}\n#include <opaque_fragment>`);
       };
     }
@@ -495,10 +502,10 @@ void main() {`)
   const cords = FITTINGS.map(f => ({...f, cord: createCord(f)}));
   for (const c of cords) c.cord.settle();
   const cordMaterial = physical(BOX_MATERIALS[CORD_MAT]);
-  // The cords take no patch of their own, only the room's tint: they mirror the same environment as everything else.
+  // The cords mirror the same room as the other three.js materials.
   tag(cordMaterial, BOX_MATERIALS[CORD_MAT], MATERIAL_KIND.cord);
   cordMaterial.customProgramCacheKey = () => 'kyoto-cord';
-  cordMaterial.onBeforeCompile = shader => patchRoomTint(shader, shared.uRoomTint, roomGainOf(cordMaterial), shared.uKeyAt);
+  cordMaterial.onBeforeCompile = shader => bindRoom(shader, cordMaterial);
   let cordMesh = null, cordCount = 0;
   const setCords = strands => {
     const {position, normal, stride} = BOX_VERTEX;
@@ -542,7 +549,6 @@ void main() {`)
   // The first plate is not drawn until every program the scene needs has compiled (renderer.compileAsync, which waits on
   // KHR_parallel_shader_compile instead of stalling the page: the ground shader alone takes 10-15 s on a cold D3D cache,
   // docs/plans/2026-11-18-material-table.md §8.12). Until then loading() is true and the page shows the still picture.
-  let compiled = false, compiling = false;
   const WARM_POLL_MS = 16; // how often warmDraw looks whether the GPU is through: about a frame
   /**
    * Sends off the shadow pass's programs for what `object` holds. compileAsync leaves them out, and a program first met in a frame is waited
@@ -853,6 +859,7 @@ void main() {`)
 
   function activate(slot, started, prefetched) {
     const {entry, buildMs} = slot;
+    if (!groundProbe) roomProbe.select(slot.season);
     bind(entry);
     const before = plate?.ward === entry.ward ? life : null;
     if (shown !== slot) freeShown();
@@ -945,7 +952,7 @@ void main() {`)
    */
   function drawNeighbour(ward, f, projection, unitsPerPx) {
     const slot = cache.get(ward);
-    if (!plate || !compiled || !current || !slot?.entry || !slot.compiled) return false;
+    if (!plate || !compiled || !current || !slot?.entry || !slot.compiled || slot.season !== shown?.season) return false;
     const own = {entry: current, plate, life};
     bind(slot.entry);
     plate = {...slot.entry.plate, frames: 0}; life = slot.life ??= createLife(slot.entry.plate.parts);
@@ -1101,10 +1108,19 @@ void main() {`)
     const time = roomTime(night);
     const lampLit = night ? f.burn ?? 1 : 1; // the hand's lamp is lit from the candle
     const roomLit = shared.uRoomLit.value = ROOM.candle.moon + (1 - ROOM.candle.moon) * lampLit;
-    ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
     setKey(night, quiet || fixedClock !== null ? null : now, f.burn); key.intensity *= dayDim;
-    scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
+    const traced = !groundProbe && roomProbe.update(night, lampLit, KEY[1], shared.uKeyAt.value, ROOM.candle.color);
+    if (traced) {
+      const {x, y, z} = shared.uProbeDirect.value;
+      key.color.setRGB(x, y, z); key.intensity = 1;
+      ambient.intensity = 0; // the room's spherical harmonics do the diffuse work
+    } else {
+      ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
+      scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
+    }
+    if (import.meta.env.DEV) canvas.dataset.roomProbe = traced ? `${shown?.season ?? 'winter'}.${night ? 'moon+candle' : 'day'}` : 'fallback';
     shared.uRoomTint.value.fromArray(roomTint(night));
+    // The old light atlas and both lid programs still use the exposure they were baked against.
     placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
