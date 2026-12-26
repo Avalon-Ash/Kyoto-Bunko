@@ -1021,12 +1021,18 @@ float mPartCoverage(vec2 p,int owner){
 }
 `;
 
-/** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid top. */
-export const MAKIE_GROUND_FRAG_GLSL = `
-// The translated lid still occupies the top of the viewport when fully open.
+/** Whether a point of the lid lies past the painted field, on the border: the lid's two programs share the pixels by it, none twice. */
+const ON_BORDER_GLSL = 'abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y';
+/**
+ * The lid's border, a program of its own. In one program with the picture D3D runs both for every pixel (a loop in the picture's side samples
+ * by implicit derivatives, so ANGLE flattens the branch between them): on an integrated GPU that is
+ * five times the picture's own cost (docs/agent-runs/2026-12-26-engine-audit-accounts.md).
+ */
+export const MAKIE_BORDER_FRAG_GLSL = `
 vec2 kp=vKyotoPlate;
+if(!(${ON_BORDER_GLSL}))discard;
 mSetKey(vKyotoWorld);
-if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
+{
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
   mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
   vec3 bc=out_>7.4?mMetal(M_GOLD*.92,1.):out_>6.4?mMetal(M_GOLD*.6,1.):mNashiji(.9,M_GOLD);
@@ -1035,7 +1041,15 @@ if(abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y){
 #endif
   outgoingLight=mFinish(bc,1.).rgb;
   diffuseColor.a=1.;
-}else{
+}`;
+
+/** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid's painted field. */
+export const MAKIE_GROUND_FRAG_GLSL = `
+// The translated lid still occupies the top of the viewport when fully open.
+vec2 kp=vKyotoPlate;
+if(${ON_BORDER_GLSL})discard;
+mSetKey(vKyotoWorld);
+{
   ivec2 im=mIdent0(kp);int id=im.x,mat=im.y,mi=clamp(mat,0,LOOK_N-1); // mi: the material's row in MAT_LOOK (the T_ arrays)
   float rise=texelFetch(uState,ivec2(id,0),0).z,glow=texelFetch(uState,ivec2(id,0),0).w;
   vec4 fine=texture(uFine0,mPuv(kp));float hs=texture(uSoft0,mPuv(kp)).r;

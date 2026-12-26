@@ -24,7 +24,7 @@ import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
   RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
-  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL,
+  MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
@@ -384,9 +384,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     if (spec.flake) { m.normalMap = flake; m.normalScale.set(spec.flake, spec.flake); }
     return own(m);
   };
+  /** The depth material three.js would take by itself for a mesh that has none, named so that its program can be compiled ahead (compileDepth). */
+  const plainDepth = own(new THREE.MeshDepthMaterial({side: THREE.DoubleSide}));
   const mesh = (geometry, material, depth, shadow = true) => {
     const m = new THREE.Mesh(geometry, material);
-    m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; if (depth) m.customDepthMaterial = depth;
+    m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = depth ?? plainDepth;
     return m;
   };
   const buffers = (position, normal, uv, part) => {
@@ -405,32 +407,43 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
-  const groundMaterial = physical(GROUND_LID);
-  groundMaterial.customProgramCacheKey = () => 'kyoto-ground';
-  groundMaterial.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${BOX_GROUND_GLSL}`)
-      .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoGround(position, normal, kyotoP, objectNormal);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${MAKIE_GROUND_PARS_GLSL}`)
-      .replace('#include <opaque_fragment>', `${MAKIE_GROUND_FRAG_GLSL}\n#include <opaque_fragment>`)
-      .replace('#include <tonemapping_fragment>', '')
-      .replace('#include <colorspace_fragment>', '');
-    if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
-    if (coldProbe) {
-      shader.uniforms[coldProbe] = {value: 0};
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float ${coldProbe};
+  // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
+  const lidMaterial = (key, frag) => {
+    const groundMaterial = physical(GROUND_LID);
+    groundMaterial.customProgramCacheKey = () => key;
+    groundMaterial.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, shared);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${BOX_GROUND_GLSL}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoGround(position, normal, kyotoP, objectNormal);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${MAKIE_GROUND_PARS_GLSL}`)
+        .replace('#include <opaque_fragment>', `${frag}\n#include <opaque_fragment>`)
+        .replace('#include <tonemapping_fragment>', '')
+        .replace('#include <colorspace_fragment>', '');
+      if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
+      if (coldProbe) {
+        shader.uniforms[coldProbe] = {value: 0};
+        shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float ${coldProbe};
 void main() {`)
-        .replace('outgoingLight=mFinish(c,1.).rgb;', `outgoingLight=mFinish(c,1.).rgb+vec3(${coldProbe}*0.);`);
-    }
-    if (import.meta.env.DEV && new URLSearchParams(location.search).get('plate') === 'shaderfail') {
-      shader.fragmentShader += '\n#error KYOTO_TEST_SHADER_FAILURE\n';
-    }
+          .replace('outgoingLight=mFinish(c,1.).rgb;', `outgoingLight=mFinish(c,1.).rgb+vec3(${coldProbe}*0.);`);
+      }
+      if (import.meta.env.DEV && new URLSearchParams(location.search).get('plate') === 'shaderfail') {
+        shader.fragmentShader += '\n#error KYOTO_TEST_SHADER_FAILURE\n';
+      }
+    };
+    return groundMaterial;
   };
   const [lidTop] = [...sliceBox(box.data, 0, box.lidTop).values()];
-  boxGroup.add(mesh(buffers(lidTop.position, lidTop.normal, lidTop.uv, lidTop.part), groundMaterial, groundDepth));
+  /** The triangles of the lid's top with a corner on the wanted side of the painted field's edge; those that cross it are in both parts. */
+  const lidPart = onBorder => {
+    const keep = [], {halfW, halfH} = LID.picture, past = v => Math.abs(lidTop.position[v * 3]) > halfW || Math.abs(lidTop.position[v * 3 + 2]) > halfH;
+    for (let v = 0; v < lidTop.position.length / 3; v += 3) if ([v, v + 1, v + 2].some(i => past(i) === onBorder)) keep.push(v, v + 1, v + 2);
+    const take = (from, size) => { const out = new Float32Array(keep.length * size); keep.forEach((v, i) => out.set(from.subarray(v * size, (v + 1) * size), i * size)); return out; };
+    return buffers(take(lidTop.position, 3), take(lidTop.normal, 3), take(lidTop.uv, 2), take(lidTop.part, 1));
+  };
+  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', MAKIE_GROUND_FRAG_GLSL), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
   let boxVertices = box.lidTop;
   for (const [id, slice] of sliceBox(box.data, box.lidTop, box.total)) {
     if (!BOX_MATERIALS[id]) throw new Error(`three renderer: no material for box id ${id}`);
@@ -507,6 +520,8 @@ void main() {`)
     }
     pos.needsUpdate = nor.needsUpdate = true;
   };
+  // In the scene before anything is compiled: made in the first frame, their program would be compiled in it.
+  setCords(cords.flatMap(c => cordTube(c.cord.points, c.out)));
 
   const materialCache = (patch, extra = {}) => {
     const cache = new Map();
@@ -528,9 +543,23 @@ void main() {`)
   // KHR_parallel_shader_compile instead of stalling the page: the ground shader alone takes 10-15 s on a cold D3D cache,
   // docs/plans/2026-11-18-material-table.md §8.12). Until then loading() is true and the page shows the still picture.
   let compiled = false, compiling = false;
+  const WARM_POLL_MS = 16; // how often warmDraw looks whether the GPU is through: about a frame
+  /**
+   * Sends off the shadow pass's programs for what `object` holds. compileAsync leaves them out, and a program first met in a frame is waited
+   * for there, behind all that frame has the GPU do. They draw into the shadow map, so they are asked for with a render target set (three.js
+   * writes a target's colours as they are, the canvas's encoded: another program).
+   */
+  function compileDepth(object) {
+    const casters = new THREE.Group(), target = new THREE.WebGLRenderTarget(1, 1);
+    object.traverse(o => { if (o.isMesh && o.castShadow) casters.add(new THREE.Mesh(o.geometry, o.customDepthMaterial)); });
+    renderer.setRenderTarget(target);
+    renderer.compile(casters, camera, scene);
+    renderer.setRenderTarget(null); target.dispose();
+  }
   async function compilePrograms(object, targetScene) {
     if (failed || disposed) return false;
     try {
+      compileDepth(object);
       await renderer.compileAsync(object, camera, targetScene);
       if (failed || disposed || gl.isContextLost()) return false;
       // compileAsync waits for completion, not link success. First use runs three.js's checkShaderErrors hook.
@@ -546,6 +575,19 @@ void main() {`)
       return false;
     }
   }
+  /**
+   * Draws the scene once, wipes it in the same task (so the still picture stays) and resolves when the GPU is through with it. The driver turns
+   * a program into its own code at the first draw that uses it, about a second for these; until then whatever asks the GPU anything stops the page.
+   */
+  async function warmDraw() {
+    try { renderer.render(scene, camera); } catch (error) { reportFailure(error); return; }
+    renderer.clear(); renderer.resetState();
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do await new Promise(resolve => setTimeout(resolve, WARM_POLL_MS));
+    while (!disposed && !gl.isContextLost() && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED);
+    gl.deleteSync(done);
+  }
   /** Resolves once the plate on show has its relief atlas; a failure there shows the still picture (ADR 0022). */
   async function reliefsReady(entry) {
     try { await entry.reliefReady; return true; }
@@ -555,8 +597,9 @@ void main() {`)
     if (compiled || compiling) return;
     compiling = true;
     const group = wardGroup;
-    void Promise.all([compilePrograms(scene, null), reliefsReady(current)]).then(([programs, reliefs]) => {
+    void Promise.all([compilePrograms(scene, null), reliefsReady(current)]).then(async ([programs, reliefs]) => {
       const ok = programs && reliefs;
+      if (ok && !disposed && !failed && !foreground) await warmDraw();
       compiling = false;
       // An unfinished replacement will compile its own scene when it activates.
       if (!ok || disposed || failed || foreground) return;
@@ -568,6 +611,9 @@ void main() {`)
   }
   const PREFETCH_DELAY_MS = 900; // let the switch animation settle before the neighbours start building
   let lastNeighbours = [], idleHandle = null, prefetchTimer = null;
+  // The lid's program takes longer than all the rest together and needs nothing of the ward: it compiles while the ward is built.
+  // Whoever waits for it is compileScene, which asks for the same programs again and reports a failure.
+  renderer.compile(scene, camera);
   let foreground = null;
   const cache = new Map();
   const presence = {x: 0, v: 0}, drift = {offset: 0, velocity: 0}, size = {w: 0, h: 0};
@@ -724,7 +770,7 @@ void main() {`)
         return `${(blank.ratio * 100).toFixed(1)}%/${blank.radius.toFixed(0)}`;
       };
 
-      const addInterleaved = (byMat, getMaterial, depth) => {
+      const addInterleaved = (byMat, getMaterial, depth, casts = true) => {
         for (const [mat, data] of byMat) {
           const {stride, position, normal, uv, owner, style} = PART_VERTEX;
           const g = new THREE.BufferGeometry(), buffer = new THREE.InterleavedBuffer(data, stride);
@@ -733,11 +779,12 @@ void main() {`)
           g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, owner - uv, uv));
           g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
           g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
-          group.add(mesh(g, getMaterial(mat), depth));
+          group.add(mesh(g, getMaterial(mat), depth, casts));
         }
       };
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);
-      addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null);
+      // Sprinkled powder is ground flush with the lacquer: it takes the others' shadows and casts none.
+      addInterleaved(reliefsByMaterial(parts, true), powderMaterial, null, false);
       const relief = loadReliefPicture(reliefAtlasUrl(ward)), light = loadReliefPicture(reliefLightUrl(ward));
       for (const picture of [relief, light]) if (picture) textures.push(picture.texture);
       yield 'relief-meshes';

@@ -85,16 +85,16 @@ export const waitForChrome = async (port, attempts = 40, intervalMs = 250) => {
 
 /**
  * Launches headless Chrome with the exact GPU and window flags required by plate scripts.
- * `extraArgs` is for callers that need more flags (perf-home's --gpu); the default flag set stays what the pixel baselines used.
- * @param {{port: number, profileDir: string, width?: number, height?: number, detached?: boolean, extraArgs?: string[]}} options
+ * `extraArgs` is for callers that need more flags (perf-home's --gpu); the default flag set stays what the pixel baselines used. `angle`: ANGLE's backend (perf-engine's --angle).
+ * @param {{port: number, profileDir: string, width?: number, height?: number, detached?: boolean, extraArgs?: string[], angle?: string}} options
  */
-export function launchChrome({port, profileDir, width = 1440, height = 900, detached = false, extraArgs = []}) {
+export function launchChrome({port, profileDir, width = 1440, height = 900, detached = false, extraArgs = [], angle = 'd3d11'}) {
   const args = [
     ...extraArgs,
     '--headless=new',
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profileDir}`,
-    '--use-angle=d3d11',
+    `--use-angle=${angle}`,
     '--enable-gpu',
     '--ignore-gpu-blocklist',
     '--hide-scrollbars',
