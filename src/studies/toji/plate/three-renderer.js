@@ -535,8 +535,7 @@ void main() {`)
     };
   };
   const reliefMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec), {alphaTest: .45, alphaToCoverage: true});
-  // One pass: three.js otherwise draws a see-through double-sided mesh twice, back faces first, and these lie flat, one face up.
-  const powderMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec, true), {transparent: true, depthWrite: false, forceSinglePass: true});
+  const powderMaterial = materialCache((m, spec) => patchReliefMaterial(m, spec, true), {transparent: true, depthWrite: false});
 
   const MAX_CACHED = 3; // Maximum number of ward plate entries kept in cache (active + two neighbours)
   let plate = null, life = null, lastTime = 0, wardGroup = null, current = null;
