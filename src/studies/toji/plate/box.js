@@ -38,6 +38,18 @@ export const MIDDLE_ROLL = 1;
 // scroll handed to the reader must disappear from both colour and shadow.
 export const MIDDLE_ROLL_PART = 3;
 
+/**
+ * Target cell size (plate units) for the lid top dome mesh; gives 40×26 cells over LID.rim (740×480),
+ * 1/3 of the original 120×78 density in each axis, cutting 2×2 quad overdraw on integrated GPUs while
+ * keeping triangles near-square. Visual accuracy is preserved per-pixel in three-pack.js (analytical
+ * dome normal, world position, shadow coord and orthographic height-field parallax).
+ */
+const LID_CELL_SPAN = 18.5;
+export const LID_TOP_CELLS = Object.freeze({
+  x: Math.round(2 * LID.rim.halfW / LID_CELL_SPAN),
+  z: Math.round(2 * LID.rim.halfH / LID_CELL_SPAN),
+});
+
 /** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, and ring fittings. */
 export function buildBox() {
   const out = [];
@@ -51,7 +63,7 @@ export function buildBox() {
   };
   const {halfW: RX, halfH: RZ} = LID.rim, H = LID.dome;
   const dome = (x, z) => H * (1 - (x / RX) ** 2) * (1 - (z / RZ) ** 2);
-  const NX = 120, NZ = 78;
+  const {x: NX, z: NZ} = LID_TOP_CELLS;
   const top = (i, j) => {
     const x = -RX + 2 * RX * i / NX, z = -RZ + 2 * RZ * j / NZ;
     const n = normalize([H * 2 * x / RX ** 2 * (1 - (z / RZ) ** 2), 1, H * 2 * z / RZ ** 2 * (1 - (x / RX) ** 2)]);

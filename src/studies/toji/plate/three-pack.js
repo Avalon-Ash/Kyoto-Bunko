@@ -130,6 +130,8 @@ export const LID_GLSL = [
     LID_STAND_FROM: LID.standUp[0], LID_STAND_TO: LID.standUp[1], LID_SLOPE_STEP: LID.slopeStep,
     LID_OPEN_LIFT: LID.open.lift, LID_OPEN_SLIDE: LID.open.slide, LID_PIVOT_Y: LID.pivotY,
   }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
+  'float lidDomeY(vec2 p){vec2 r=p/LID_RIM;return LID_DOME*(1.-r.x*r.x)*(1.-r.y*r.y);}',
+  'vec3 lidDomeN(vec2 p){vec2 r=p/LID_RIM,rr=1.-r*r;return normalize(vec3(2.*LID_DOME*p.x/(LID_RIM.x*LID_RIM.x)*rr.y,1.,2.*LID_DOME*p.y/(LID_RIM.y*LID_RIM.y)*rr.x));}',
   '#endif',
 ].join('\n');
 
@@ -144,18 +146,19 @@ const lidPoseGlsl = (opens = '') =>
   vec3 centre=vec3(0.,LID_PIVOT_Y,0.); p=uTilt*(p-centre)+centre;`;
 
 /** Layer 0 height field: the shallow dome plus the blurred soft swell modulated by each bank's rise state. */
-export const GROUND_GLSL = `
-uniform sampler2D uSoft0, uIdent0;
-${LID_GLSL}
-float groundY(vec2 p){
+const GROUND_Y_FN_GLSL = `float groundY(vec2 p){
   vec2 c=clamp(p,-LID_PICTURE,LID_PICTURE),uv=(c+LID_PICTURE)/(2.*LID_PICTURE);
   ivec2 sz=textureSize(uIdent0,0);
   int id=int(texelFetch(uIdent0,clamp(ivec2(uv*vec2(sz)),ivec2(0),sz-1),0).r*255.+.5);
   float rise=texelFetch(uState,ivec2(id,0),0).z;
-  float dome=LID_DOME*(1.-(p.x/LID_RIM.x)*(p.x/LID_RIM.x))*(1.-(p.y/LID_RIM.y)*(p.y/LID_RIM.y));
+  float dome=lidDomeY(p);
   vec2 e=1.-smoothstep(LID_PICTURE-LID_FADE_FROM,LID_PICTURE-LID_FADE_TO,abs(c));
   return dome+textureLod(uSoft0,uv,0.).r*LID_SWELL*mix(.3,1.,rise)*e.x*e.y;
 }`;
+export const GROUND_GLSL = `
+uniform sampler2D uSoft0, uIdent0;
+${LID_GLSL}
+${GROUND_Y_FN_GLSL}`;
 
 /**
  * Downsamples the red channel of layer 0 (4×4 box, matching mip 2 of the legacy GPU blur) and runs a
@@ -522,13 +525,13 @@ uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
 attribute float aPart;
 varying float vGlow;
 varying vec2 vKyotoPlate;
-varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
+varying vec3 vKyotoWorld, vKyotoTanX, vKyotoTanZ;
 ${GROUND_GLSL}
 void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(aPos.x,groundY(aPos.xz),aPos.z);
   ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
-  vKyotoPlate=aPos.xz; vKyotoWorld=p; vKyotoNormal=outNormal;
+  vKyotoPlate=aPos.xz; vKyotoWorld=p;
   vKyotoTanX=uTilt*vec3(1.,0.,0.); vKyotoTanZ=uTilt*vec3(0.,0.,1.);
 }`;
 
@@ -995,7 +998,7 @@ export const MAT_LOOK_GLSL = [
 /** Fragment declarations injected into groundMaterial (MeshPhysicalMaterial). */
 export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
-uniform sampler2D uState, uFine0, uDens, uContact; uniform vec3 uRoomTint;
+uniform sampler2D uState, uFine0, uDens, uContact; uniform vec3 uRoomTint; uniform mat3 uTilt;
 ${BAKED_LIGHT_GLSL}
 uniform float uDensView, uDensMean;
 // Where things stand they shut out the room: the lid gets less of the sky's light there (M_OCC_AMB) and a little
@@ -1004,8 +1007,12 @@ const float M_OCC_AMB=.85, M_OCC_ALL=.16;
 ${MAT_LOOK_GLSL}
 const float M_DENS_MORE=${glslFloat(DENSITY.more)}, M_DENS_LESS=${glslFloat(DENSITY.less)};
 varying vec2 vKyotoPlate;
-varying vec3 vKyotoWorld, vKyotoNormal, vKyotoTanX, vKyotoTanZ;
+varying vec3 vKyotoWorld, vKyotoTanX, vKyotoTanZ;
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
+#endif
 ${MAKIE_COMMON_GLSL}
+${GROUND_Y_FN_GLSL}
 // Filter the part's outline itself: the fine.g coverage can also be full on the bank below a leaf.
 float mPartCoverage(vec2 p,int owner){
   ivec2 size=textureSize(uIdent0,0);
@@ -1029,12 +1036,22 @@ const ON_BORDER_GLSL = 'abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y';
  * five times the picture's own cost (docs/agent-runs/2026-12-26-engine-audit-accounts.md).
  */
 export const MAKIE_BORDER_FRAG_GLSL = `
-vec2 kp=vKyotoPlate;
+mat3 invTilt=transpose(uTilt);
+vec3 lidV=invTilt*uView;
+float yMesh=(invTilt*(vKyotoWorld-vec3(0.,LID_PIVOT_Y,0.))).y+LID_PIVOT_Y-uOpening*LID_OPEN_LIFT;
+vec2 kp=vKyotoPlate+(lidDomeY(vKyotoPlate)-yMesh)*(lidV.xz/lidV.y);
 if(!(${ON_BORDER_GLSL}))discard;
-mSetKey(vKyotoWorld);
+vec3 lidW;
+{
+  vec3 p=vec3(kp.x,lidDomeY(kp),kp.y);
+  ${lidPoseGlsl()}
+  lidW=p;
+}
+vec3 lidN=uTilt*lidDomeN(kp);
+mSetKey(lidW);
 {
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
-  mWake=0.;mSh=1.;mSetLightAt(normalize(vKyotoNormal),vKyotoWorld,kp);
+  mWake=0.;mSh=1.;mSetLightAt(lidN,lidW,kp);
   vec3 bc=out_>7.4?mMetal(M_GOLD*.92,1.):out_>6.4?mMetal(M_GOLD*.6,1.):mNashiji(.9,M_GOLD);
 #ifdef KYOTO_COAT_ON
   mKS=0.;mKT=1.; // the lip's gold is thin and bright
@@ -1046,9 +1063,23 @@ mSetKey(vKyotoWorld);
 /** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid's painted field. */
 export const MAKIE_GROUND_FRAG_GLSL = `
 // The translated lid still occupies the top of the viewport when fully open.
-vec2 kp=vKyotoPlate;
+mat3 invTilt=transpose(uTilt);
+vec3 lidV=invTilt*uView;
+float yMesh=(invTilt*(vKyotoWorld-vec3(0.,LID_PIVOT_Y,0.))).y+LID_PIVOT_Y-uOpening*LID_OPEN_LIFT;
+vec2 rayStep=lidV.xz/lidV.y;
+float ly=groundY(vKyotoPlate);
+vec2 kp=vKyotoPlate+(ly-yMesh)*rayStep;
+ly=groundY(kp);
+kp=vKyotoPlate+(ly-yMesh)*rayStep;
 if(${ON_BORDER_GLSL})discard;
-mSetKey(vKyotoWorld);
+vec3 lidN=uTilt*lidDomeN(kp);
+vec3 lidW;
+{
+  vec3 p=vec3(kp.x,ly,kp.y);
+  ${lidPoseGlsl()}
+  lidW=p;
+}
+mSetKey(lidW);
 {
   ivec2 im=mIdent0(kp);int id=im.x,mat=im.y,mi=clamp(mat,0,LOOK_N-1); // mi: the material's row in MAT_LOOK (the T_ arrays)
   float rise=texelFetch(uState,ivec2(id,0),0).z,glow=texelFetch(uState,ivec2(id,0),0).w;
@@ -1063,14 +1094,15 @@ mSetKey(vKyotoWorld);
   grad*=min(1.,2.4/max(length(grad),1e-4));
   mWake=0.;float ring=0.;
   for(int i=0;i<${FEEL.trailMaxPoints};i++){
-    vec2 d=vKyotoWorld.xz-uTrails[i].xy;float dd=dot(d,d),tw=uTrails[i].z;
+    vec2 d=lidW.xz-uTrails[i].xy;float dd=dot(d,d),tw=uTrails[i].z;
     mWake=max(mWake,exp(-dd/900.)*tw);
     float l=sqrt(dd);ring+=tw*exp(-l/46.)*sin(l*.55-(1.-tw)*26.);
   }
   float sh=1.;
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     if(receiveShadow){
-      sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,vDirectionalShadowCoord[0]);
+      vec4 lidSc=directionalShadowMatrix[0]*vec4(lidW+lidN*directionalLightShadows[0].shadowNormalBias,1.);
+      sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,lidSc);
     }
   #endif
   mSh=mix(1.,sh,.86);
@@ -1109,7 +1141,7 @@ mSetKey(vKyotoWorld);
   // Across the outline is perpendicular to the leaf vein. Opposite edges tip toward opposite sides of the room.
   const float MIN_LIP_PX=1.2;
   vec2 lipRadius=max(MIN_LIP_PX*fwidth(kp),2.*LID_PICTURE/vec2(textureSize(uIdent0,0)));
-  mSetLightAt(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld,kp);
+  mSetLightAt(normalize(lidN-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),lidW,kp);
   float line=fine.b;vec3 L=mLight();
   float w=smoothstep(.02,.34,hs);
   float dens=.82+.22*mVnoise(kp*.02),kAmt=0.,wN=0.,wM=0.,wS=0.,bigD=0.,bigCell=6.6,bigSq=0.,kiriV=0.,kiriB=0.;
@@ -1156,7 +1188,7 @@ mSetKey(vKyotoWorld);
         across*=min(lipRadius.x,lipRadius.y)/lipRadius;
         float magnitude=length(across),lip=min(1.,magnitude)*inlay;
         grad+=across/max(magnitude,.0001)*T_SHEET_LIP_SLOPE[mi]*lip;
-        mSetLight(normalize(normalize(vKyotoNormal)-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),vKyotoWorld); // the light alone: the chips under the lip keep the ground's
+        mSetLight(normalize(lidN-grad.x*vKyotoTanX-grad.y*vKyotoTanZ),lidW); // the light alone: the chips under the lip keep the ground's
         L=mLight();
         float roughScale=mix(1.,T_EDGE_ROUGH_SCALE[mi],lip);
         c=wS*mSheet(f0,roughScale);
