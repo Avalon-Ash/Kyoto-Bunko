@@ -126,3 +126,4 @@
 - [0054 背景可以算一種光：手上的燭](0054-backdrop-may-light-the-room-with-the-hand-candle.md)：提議修訂 0053，房間那一層只即時算手燭；資料由 `bake-room.py --bare` 輸出（反射率、平面索引、平面表），等每格的額度談定再採用。
 - [0055 房間圖的光照物理算，顯影用局部適應](0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md)：障子與院子吃同一片天，沒有校準倍數；`adapted()` 只收攏比白紙亮兩倍以上的大塊亮度，一組參數用在 24 張；給盒子映的資料不經過它。
 - [0056 蓋緣的邊框是自己的一支著色器程式](0056-the-lids-border-is-a-program-of-its-own.md)：盤面與邊框兩支程式、共用一個界線條件；蓋面著色器的迴圈裡不用隱含 LOD 的取樣，一個 `if` 的兩邊不各放一套金片。
+- [0057 蓋面的高度與光由片段逐點算，網格只負責輪廓](0057-the-lids-surface-is-worked-out-per-pixel.md)：格數從 `LID.rim` 導出；盤面上的東西讀片段算的 `kp`、`lidN`、`lidW`，不讀內插的頂點值。
