@@ -113,20 +113,20 @@ test('room: the candle is one place and one colour for all it lights, and burns 
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
 });
 
-test('room: the candlestick, as wide at the foot as the page leaves for it, ends half a flame under the candle', async () => {
+test('room: the candlestick, as wide at the foot as the page leaves for it, ends under the candle, as far as its flame\'s light is over the wax', async () => {
   const {BOX_WALLS, PAPER_Y} = await import('../src/studies/toji/plate/box.js');
-  // The lid's width in mm and how near the desk the foot's rim lies are the baker's too: both read them from scripts/room-places.mjs. FLAME_MM: half a warosoku's flame.
-  const {lidMm: LID_MM, footRimMm: FOOT_MM} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'})), FLAME_MM = [12, 32];
+  // The lid's width in mm and how near the desk the foot's rim lies are the baker's too: both read them from scripts/room-places.mjs. FLAME_MM: how high over the wax the light of a warosoku's flame comes from as a whole (scripts/candle-flame.py).
+  const {lidMm: LID_MM, footRimMm: FOOT_MM} = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./room-places.mjs', import.meta.url))], {encoding: 'utf8'})), FLAME_MM = [30, 33];
   const mm = LID_MM / (2 * BOX_WALLS.lid.halfW), parts = {};
   let name = '';
   for (const line of readFileSync(new URL('./room/shokudai.obj', import.meta.url), 'utf8').split('\n')) {
     if (line.startsWith('o ')) name = line.slice(2).trim();
     else if (line.startsWith('v ')) (parts[name] ??= []).push(line.split(/\s+/).slice(1).map(Number));
   }
-  // scripts/bake-room.py scales the model until its foot is SHOIN.stand wide; the wax must then end under ROOM.candle.at, a flame's half below it.
+  // scripts/bake-room.py scales the model until its foot is SHOIN.stand wide; the wax must then end under ROOM.candle.at by that much.
   const scale = SHOIN.stand * mm / Math.max(...parts.dai.filter(([, , z]) => z < FOOT_MM).map(([x, y]) => Math.hypot(x, y)));
   const half = (ROOM.candle.at[1] - PAPER_Y) * mm - Math.max(...parts.rosoku.map(([, , z]) => z)) * scale;
-  assert.ok(half >= FLAME_MM[0] && half <= FLAME_MM[1], `half the flame would be ${half.toFixed(1)} mm (model x ${scale.toFixed(2)})`);
+  assert.ok(half >= FLAME_MM[0] && half <= FLAME_MM[1], `the flame\'s light would be ${half.toFixed(1)} mm over the wax (model x ${scale.toFixed(2)})`);
   // CANDLESTICK, by which the page leaves it out of the sheet: every point of the model within one of its rounds, and none much wider than the model there.
   const foot = Math.max(...parts.dai.map(([x, y]) => Math.hypot(x, y))), points = [...parts.dai, ...parts.rosoku].map(([x, y, z]) => [Math.hypot(x, y) / foot, z / foot]), near = .06;
   for (const [r, z] of points) assert.ok(CANDLESTICK.some(([wide, from, to]) => r <= wide + near && z >= from - near && z <= to + near), `left out: ${r.toFixed(2)} at ${z.toFixed(2)}`);

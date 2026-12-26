@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {viewBox} from '../src/studies/toji/view.js';
 import {ROOM_HEAD, ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
 import {ROOM, SHOIN} from '../src/studies/toji/plate/room.js';
-import {ROOM_ENV, roomEnvScale} from '../src/studies/toji/plate/room-env.js';
 import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
 import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
 
@@ -27,16 +26,15 @@ const LID_MM = 400; // the lid as a real box is this wide
 const FOOT_RIM_MM = 6; // the candlestick's foot is widest within this of the desk (scripts/room/shokudai.obj, chamfered underneath)
 
 const paper = {day: sheet('day'), night: sheet('night'), tile: property(':root', '--washi-fibre').match(/url\("\/?([^"]+)"\)/)[1]};
-const env = {...ROOM_ENV, scale: roomEnvScale()};
-const made = {eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, env, paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW, lidMm: LID_MM, footRimMm: FOOT_RIM_MM, paper};
+const made = {eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW, lidMm: LID_MM, footRimMm: FOOT_RIM_MM, paper};
 
 /** A digest of all that the pictures are traced from, and of nothing that leaves them as they are. */
 function digest() {
-  const {keyDir, key, amb, candle, window, sky, direct, shadow} = ROOM;
+  const {keyDir, key, candle, direct, shadow} = ROOM;
   const inputs = {
-    ...made, env: {day: env.gain.day, scale: env.scale, fill: env.fill},
-    room: {keyDir, key, amb, candle: {at: candle.at, color: candle.color, flame: candle.flame}, window: {sharp: window.edge.sharp, gain: window.gain.sharp}, sky,
-      ambient: direct.ambient.day.intensity, sun: direct.key.day.intensity, share: shadow.night.sky},
+    ...made,
+    room: {keyDir, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
+      sun: direct.key.day.intensity, share: shadow.night.sky},
   };
   const hash = createHash('sha256').update(JSON.stringify(inputs));
   hash.update(readFileSync(new URL(`../public/${paper.tile}`, import.meta.url)));

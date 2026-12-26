@@ -16,13 +16,13 @@ export const ROOM = {
    * show its flame under the header (the user's choice of 2026-12-25; before that it stood higher and further off, out of the wide page). It is
    * across the lid from the viewer, toward where the lid would mirror it to the eye, so the gold catches it and the walls toward us sink; from the
    * near side a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
-   * at: its flame, plate units from the middle of the lid's top. color: linear, its brightest channel 1. lid, pieces: how bright it is at the
+   * at: where its flame's light comes from as a whole (31 mm over the wax, scripts/candle-flame.py), plate units from the middle of the lid's top. color: linear, its brightest channel 1: soot at some 1880 K, white balanced as a photograph of a natsume by a warosoku is (a camera set to about 2300 K). lid, pieces: how bright it is at the
    * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
    * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
    * moves and its strength hardly: gold glints as the angle turns, and nothing pulses). moon: the share of the room's own light (key and amb
    * by night) that is there before it is lit.
    */
-  candle: {at: [-458, 230, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 10, moon: .18},
+  candle: {at: [-458, 219, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 10, moon: .18},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -87,7 +87,7 @@ export const SHOIN = {
  * The candlestick and its candle (scripts/room/shokudai.obj) as upright rounds, in shares of SHOIN.stand: how wide, from what height over the
  * sheet, to what height. Not in SHOIN: the pictures are traced from the model itself, so a change here does not call for a new bake.
  */
-export const CANDLESTICK = [[1, 0, .13], [.75, .13, .28], [.5, .28, .38], [.31, .38, .5], [.2, .5, .57], [.11, .55, 1.4], [.165, 1.38, 1.52], [.105, 1.5, 2.16], [.2, 2.14, 2.24], [.36, 2.2, 2.3], [.6, 2.3, 2.38], [.78, 2.38, 2.52], [.18, 2.4, 4.3], [.23, 4.3, 4.9], [.3, 4.9, 5.87]];
+export const CANDLESTICK = [[1, 0, .13], [.75, .13, .28], [.5, .28, .38], [.31, .38, .5], [.2, .5, .57], [.11, .55, 1.4], [.165, 1.38, 1.52], [.105, 1.5, 2.16], [.2, 2.14, 2.24], [.36, 2.2, 2.3], [.6, 2.3, 2.38], [.78, 2.38, 2.52], [.18, 2.4, 3.76], [.23, 3.76, 4.36], [.3, 4.36, 5.5]];
 
 /**
  * What the candlestick hides of the sheet and the desk from a camera looking along `view`: on their level, a round-ended stroke for each piece of
