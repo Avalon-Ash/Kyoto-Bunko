@@ -49,16 +49,33 @@ const foilGlsl = (name, mat) => { const {r, g, b} = new THREE.Color(lookOf(mat).
 /** Gold ground and polished: the metal's own reflectance at normal incidence (linear), a little under pure gold for its silver. */
 const GOLD_BARE_GLSL = 'const vec3 K_GOLD_BARE=vec3(.96,.70,.31);\n';
 const FOIL_GLSL = GOLD_BARE_GLSL + foilGlsl('K_FOIL_GOLD', MAT.kirikane) + foilGlsl('K_FOIL_SILVER', MAT.kirigin);
+/**
+ * Baked sky visibility (`kyotoBakedPiece`) and Lagarde specular occlusion (`computeSpecularOcclusion`, three r186)
+ * for relief pieces: recesses and eaves see less of the room hemisphere, and smooth mirror/clearcoat lobes lose
+ * visibility faster than diffuse. For `stack` pieces, local inter-reflection (`kyotoLit.rgb`) is skipped under the
+ * traced night candle because it was baked under the daytime window and tinted by legacy `uRoomTint`.
+ */
+const reliefOcclusion = stack => `
+{
+  vec4 kyotoFallback = vec4(0., 0., 0., ${stack ? `1. - ${STACK.shut.toFixed(3)} * kyotoLay.y` : '1.'});
+  vec4 kyotoLit = uLightGain > 0. ? mix(kyotoFallback, kyotoBakedPiece(vReliefUv), vReliefStill) : kyotoFallback;
+  float kyotoOpen = kyotoLit.a;
+  float kyotoDotNV = saturate(dot(geometryNormal, geometryViewDir));
+  reflectedLight.indirectDiffuse *= kyotoOpen;
+  reflectedLight.indirectSpecular *= computeSpecularOcclusion(kyotoDotNV, kyotoOpen, material.roughness);
+  #if defined( USE_CLEARCOAT )
+    float kyotoDotNVcc = saturate(dot(geometryClearcoatNormal, geometryViewDir));
+    clearcoatSpecularIndirect *= computeSpecularOcclusion(kyotoDotNVcc, kyotoOpen, material.clearcoatRoughness);
+  #endif
+  ${stack ? 'if (uProbeExposure <= 0.0 || uKeyAt.w == 0.0) reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;' : ''}
+}`;
 /** The lacquer on a built-up piece (kyotoStack): what fixes the powder of takamaki-e, a pale coat; over a shishiai slope, the ground's own amber. */
 const STACK_COAT = `
 {
   vec3 kyotoCoatNW = inverseTransformDirection(normalize(vNormal), viewMatrix);
   vec3 kyotoCoatTT = kyotoCoatT(mix(K_COAT_AT, K_COAT_AS, uStack.w), kyotoLay.z, clamp(dot(kyotoCoatNW,uCoatV),0.,1.), clamp(dot(kyotoCoatNW,uCoatL),0.,1.));
-  vec4 kyotoLit = uLightGain > 0. ? mix(vec4(0., 0., 0., 1.), kyotoBakedPiece(vReliefUv), vReliefStill) : vec4(0., 0., 0., 1. - ${STACK.shut.toFixed(3)} * kyotoLay.y);
-  float kyotoOpen = kyotoLit.a;
-  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT * kyotoOpen;
-  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT * kyotoOpen;
-  reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;
+  reflectedLight.directDiffuse *= kyotoCoatTT; reflectedLight.indirectDiffuse *= kyotoCoatTT;
+  reflectedLight.directSpecular *= kyotoCoatTT; reflectedLight.indirectSpecular *= kyotoCoatTT;
 }`;
 /** Material kinds emitted by the renderer's dev mask hook. */
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
@@ -271,20 +288,21 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     tag(material, spec, MATERIAL_KIND.relief);
     material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material, Boolean(stack) && COAT_ON > 0);
+      bindGlow(shader, spec, material, !powder);
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${stack ? BAKED_LIGHT_GLSL + FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
 vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
 float kyotoGroove = max(1. - 2. * kyotoForm.b, 0.), kyotoLine = max(2. * kyotoForm.b - 1., 0.);
-vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);`)
+vec3 kyotoFormN = normalize(normalize(vNormal) * sqrt(max(0., 1. - dot(kyotoSlope, kyotoSlope))) + kyotoSlope.x * vTreeTanX + kyotoSlope.y * vTreeTanZ);
+vec3 kyotoMacroN = kyotoFormN;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 ${wood ? `float kyotoTrunkLit = smoothstep(K_TRUNK_LIT_LO, K_TRUNK_LIT_HI, dot(inverseTransformDirection(kyotoFormN, viewMatrix), normalize(uKeyAt.xyz)));
 diffuseColor.rgb = kyotoAgedSilver(mix(K_TRUNK_SILVER_SHADE, K_TRUNK_SILVER_LIT, kyotoTrunkLit), mix(1., .7, kyotoTrunkLit));` : ''}
@@ -312,8 +330,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor = mix(mix(metalnessFactor, 1., uStackFinish.y * max(1. - kyotoDull, kyotoDrawn)) * kyotoGold, 1., kyotoCut.x);\nroughnessFactor = mix(roughnessFactor, .24, kyotoCut.x);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
+        // Clear lacquer follows the sculpted relief form rather than the flat underlying plane (vNormal).
+        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = kyotoMacroN;\n#endif')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (COAT_ON > 0) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${stack ? STACK_COAT : coatApply('vLift', 1)}`);
+      const aoMod = `${COAT_ON > 0 ? (stack ? STACK_COAT : coatApply('vLift', 1)) : ''}${powder ? '' : reliefOcclusion(Boolean(stack))}`;
+      if (aoMod) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${aoMod}`);
     };
     return material;
   };
@@ -355,6 +376,9 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
       m.clearcoat = Math.max(m.clearcoat, COAT.shine * COAT_ON);
       if (spec.clearcoat <= .6) m.clearcoatRoughness = THREE.MathUtils.lerp(spec.clearcoatRoughness, COAT.shineRough, COAT_ON);
     }
+    // Shinnuri black lacquer is homogeneous resin (IOR ≈ 1.5), so the coat-base boundary has zero
+    // dielectric reflectance; clearcoat alone models the single air-to-lacquer Fresnel interface.
+    m.specularIntensity = spec.shinnuri ? 1 - m.clearcoat : 1;
     roomGainOf(m).value = spec.roomGain ?? 1;
   };
   /**
@@ -1118,6 +1142,8 @@ void main() {`)
       ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
       scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
     }
+    // Under the traced room, cast shadows block 100% of direct light because SH + PMREM supply physical indirect fill.
+    key.shadow.intensity = traced ? 1 : SHADOW_STRENGTH;
     if (import.meta.env.DEV) canvas.dataset.roomProbe = traced ? `${shown?.season ?? 'winter'}.${night ? 'moon+candle' : 'day'}` : 'fallback';
     shared.uRoomTint.value.fromArray(roomTint(night));
     // The old light atlas and both lid programs still use the exposure they were baked against.
