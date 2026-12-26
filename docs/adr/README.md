@@ -125,3 +125,4 @@
 - [0053 盒子後面的房間用光追預先算成圖，盒子照舊即時畫](0053-the-room-behind-the-box-is-traced-ahead.md)：`scripts/bake-room.py` 把書院的桌、紙、窗、院子算成每季六張圖，和盒子同一台相機鋪在畫布後面；範圍在 `ROOM_REF`、房間尺寸在 `SHOIN`，背景不再自己畫紙與光（補充 0008、0052）。
 - [0054 背景可以算一種光：手上的燭](0054-backdrop-may-light-the-room-with-the-hand-candle.md)：提議修訂 0053，房間那一層只即時算手燭；資料由 `bake-room.py --bare` 輸出（反射率、平面索引、平面表），等每格的額度談定再採用。
 - [0055 房間圖的光照物理算，顯影用局部適應](0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md)：障子與院子吃同一片天，沒有校準倍數；`adapted()` 只收攏比白紙亮兩倍以上的大塊亮度，一組參數用在 24 張；給盒子映的資料不經過它。
+- [0056 蓋緣的邊框是自己的一支著色器程式](0056-the-lids-border-is-a-program-of-its-own.md)：盤面與邊框兩支程式、共用一個界線條件；蓋面著色器的迴圈裡不用隱含 LOD 的取樣，一個 `if` 的兩邊不各放一套金片。
