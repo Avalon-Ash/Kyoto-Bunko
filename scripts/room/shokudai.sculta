@@ -2,12 +2,12 @@ units("mm")
 
 # ============================================================
 # 置き燭台與碇型和蝋燭（5 匁）— 第二輪精修
-# 桌面 Z=0 -> 蠟燭底 Z=89 mm -> 蠟燭頂 Z=209 mm -> 燈芯頂 Z=217 mm
+# 桌面 Z=0 -> 蠟燭底 Z=89 mm -> 蠟燭頂 Z=189 mm -> 燈芯頂 Z=203 mm（短一號：火尖要留在頁首下；腰以上的站點照長度縮）
 # ============================================================
 
 # 主要基準尺寸
 candle_base_z = 89
-candle_len = 120
+candle_len = 100
 candle_top_z = candle_base_z + candle_len
 candle_top_d = 22
 candle_top_r = candle_top_d / 2
@@ -16,7 +16,7 @@ candle_bot_r = 6.6
 
 wick_d = 4
 wick_r = wick_d / 2
-wick_h = 8
+wick_h = 14
 wick_top_z = candle_top_z + wick_h
 
 # 燭台尺寸（古銅／熟鐵圓座 + 細柱 + 受蠟小皿 + 皿心燭針）
@@ -100,10 +100,10 @@ rosoku_top_bev_r = candle_top_r - 1.2
 
 rosoku_z_b1 = candle_base_z + 1.5
 rosoku_z_b2 = candle_base_z + 12.0
-rosoku_z_waist = candle_base_z + 34.0
-rosoku_z_mid = candle_base_z + 64.0
-rosoku_z_up1 = candle_base_z + 88.0
-rosoku_z_flare = candle_base_z + 104.0
+rosoku_z_waist = candle_base_z + 34.0 * candle_len / 120
+rosoku_z_mid = candle_base_z + 64.0 * candle_len / 120
+rosoku_z_up1 = candle_base_z + 88.0 * candle_len / 120
+rosoku_z_flare = candle_base_z + 104.0 * candle_len / 120
 rosoku_z_shld = candle_top_z - 6.0
 rosoku_z_rim = candle_top_z - 1.8
 
@@ -200,7 +200,7 @@ rosoku = revolve([
   | mat("warosoku_wax", color=(wax_r, wax_g, wax_b), metallic=wax_metal, roughness=wax_rough)
 
 # ============================================================
-# 3. 燈芯 (shin): 頂端露出之紙捲燈芯（直徑 4 mm、高 8 mm）
+# 3. 燈芯 (shin): 頂端露出之紙捲燈芯（直徑 4 mm、高 14 mm）
 # ============================================================
 shin = revolve([
   (0, candle_top_z),
