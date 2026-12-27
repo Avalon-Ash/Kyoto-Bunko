@@ -2,13 +2,15 @@
 docs/plans/2026-12-25-gold-mirrors-the-room.md):
     python scripts/bake-box-room.py --draft
     python scripts/bake-box-room.py
+    python scripts/bake-box-room.py --calibration
     python scripts/bake-box-room.py --check
 
 Imports the closed shoin room and lights from scripts/bake-room.py (without the box and without direct flame
 emission), path traces 512x256 linear physical radiance panoramas from the middle of the lid (0, 0, 0) for
 4 seasons x day, 4 seasons x moon, and 1 candle-lit room, projects 3rd-order SphericalHarmonics3 coefficients
 (excluding the daytime left-wall high shoji's direct emission so diffuse light is not double-counted), and
-writes src/studies/toji/plate/room/box/*.avif + box.json.
+writes src/studies/toji/plate/room/box/*.avif + box.json. The page's exposure comes from the same file (calibration()), so bake-room.py's
+pictures of this site must be there: trace them first.
 """
 import argparse, importlib.util, json, math, os, subprocess, sys, time
 from pathlib import Path
@@ -467,6 +469,44 @@ def pano_masks(parts, sub=4):
     return vis_key / (sub * sub), vis_indoor / (sub * sub)
 
 
+def developed(season, time_of):
+    """How bake-room.py develops this season's picture (shown_as): the exposure, the white it takes the light on the sheet for, and tone()'s curve as
+    where it bends, the scale of its logarithm and SHOULDER."""
+    exposure = BR.exposure_for(season, time_of, check_script=False); bend, white = BR.curve(time_of, exposure)
+    lo, hi = 1e-6, 1e6  # as tone() finds it: the logarithm reaches 1 at `white`
+    for _ in range(80):
+        s = np.sqrt(lo * hi)
+        lo, hi = (s, hi) if s * np.log1p((white - bend) / s) / (1 + BR.SHOULDER * bend) ** 2 < 1 - bend / (1 + BR.SHOULDER * bend) else (lo, s)
+    balance = np.ones(3)
+    if time_of == 'day':  # as adapted() does
+        paper = BR.sheet_middle(BR.traced(season, 'day', 'wide', check_script=False)[..., :3], 'wide')
+        balance = BR.unsrgb(BR.paper_target('day') / 255) / paper
+        balance *= (BR.LUMA @ paper) / (BR.LUMA @ (balance * paper))
+    return {'exposure': round(exposure, 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, s, BR.SHOULDER)]}
+
+
+def calibration(vis_key):
+    """What room-probe.js shows the box by, season by season: developed() by day and by night, so that the box and the room behind it are one picture, and
+    shojiUp, the irradiance the high shoji's own light gives a level lid by day."""
+    up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
+    seen = float((vis_key * up).sum())
+    return {s: {
+        'day': developed(s, 'day'), 'night': developed(s, 'night'),
+        'shojiUp': [round(float(v) * seen, 8) for v in build_room_scene(f'{s}.day')[3]],
+    } for s in SEASONS}
+
+
+def recalibrate():
+    """The calibration alone, into the box.json there is: the panoramas stay as they are."""
+    path = OUT / 'box.json'
+    meta = json.loads(path.read_text('utf8'))
+    assert meta['site'] == BR.SITE['digest'], 'the panoramas are of another site: bake them again'
+    vis_key, _ = pano_masks(build_room_scene('winter.day')[1])
+    meta['calibration'] = calibration(vis_key)
+    replace(path, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode('utf8')))
+    print(json.dumps(meta['calibration'], indent=1))
+
+
 # ---- baking
 def bake_all(draft=False):
     t_all = time.time()
@@ -551,6 +591,7 @@ def bake_all(draft=False):
             'day': '<season>.day',
             'night': '<season>.moon + candleProgress * candle',
         },
+        'calibration': calibration(vis_key),
         'maps': maps_meta,
     }
     box_json = OUT / 'box.json'
@@ -918,10 +959,13 @@ def run_check():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--draft', action='store_true', help='low-sample fast bake (< 1 min)')
+    parser.add_argument('--calibration', action='store_true', help='only work out the exposure and the high shoji again')
     parser.add_argument('--check', action='store_true', help='verify saved maps and write box-sheet.png')
     args = parser.parse_args()
     if args.check:
         run_check()
+    elif args.calibration:
+        recalibrate()
     else:
         bake_all(draft=args.draft)
 
