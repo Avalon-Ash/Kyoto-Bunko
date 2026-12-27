@@ -292,7 +292,10 @@ export function patchLidRoom(shader) {
 export function patchLidPars(pars) {
   const replace = roomShaderReplace;
   let source = replace(patchNashijiRoom(pars), `uniform vec3 ${TINT_UNIFORM};`, ''); // patchLidRoom declares it
-  source = replace(source, 'vec3 mLight(){return mLightOf(1.,1.);}', `$&
+  source = replace(source, 'vec3 mLight(){return mLightOf(1.,1.);}', `
+float kyotoGold = 1.0; // the candle in level gold, over what a white matt surface would send on: 1 by day, when the light is in the mirror
+float kyotoGoldLevel(); // below, once the lobe of a chip is declared
+vec3 mLight(){return mLightOf(kyotoGold,1.);}
 // The levels of kyotoProbeLevel, each the nearest to what it stands for: cut gold and clear lacquer (roughness .11), a chip (.53: M_CHIP_LOBE is .58), ground powder (.67).
 const float LID_POLISH = 6., LID_CHIP = 1., LID_BASE = 0.;
 const float LID_FILM = 220.; // the candle's image in clear lacquer: a lobe about as wide as the flame is seen from the lid
@@ -300,7 +303,7 @@ float kyotoFloor = 1.0; // see patchLidFloors
 vec3 kyotoFace; // the light a level flat chip sends on, as a share of its own colour
 vec3 kyotoMirror(vec3 n, float level) { return kyotoProbeLevel(mWP, reflect(-uView, n), level); }
 // By day the shoji is in the room's picture, so what stands in its way is taken off the mirror by the share of the light that is missing here.
-// By night the candle is not in the picture: a chip takes it by how it is turned (k), and the hand's lamp the same way (p).
+// By night the candle is not in the picture: a chip takes it by how it is turned (k: kyotoFlame), and the hand's lamp the same way (p).
 vec3 kyotoChipLight(vec3 room, float k, float p) {
   vec3 key = kyotoBoxKey * mDk / PI;
   float seen = uKeyAt.w > 0.0 ? mOcc : dot(kyotoBoxSky * mOcc + key * mSh, vec3(1.0)) / max(dot(kyotoBoxSky + key, vec3(1.0)), 1e-5);
@@ -315,15 +318,25 @@ vec3 kyotoFilm() {
 }`);
   source = replace(source, 'if (uProbeExposure > 0.0) { mBand = 0.0; mSheen = 0.0; }', `if (uProbeExposure > 0.0) {
     mBand = 0.0; mSheen = 0.0;
+    kyotoGold = uKeyAt.w > 0.0 ? kyotoGoldLevel() : 1.0;
     kyotoFloor = luminance(mLight()) / luminance(M_AMB * ROOM_AMB_DAY + M_KEY * uKey.y * ROOM_KEY_DAY);
   }`);
   // The two mirrors, once a pixel: spelled out at each use they would be sampled again in every branch.
   source = replace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', '$&\n    kyotoProbePolish = kyotoMirror(n, LID_POLISH);');
   source = replace(source, 'mSetLight(n,worldPos);', `$&
-  if (uProbeExposure > 0.0) { kyotoProbeBase = kyotoMirror(n, LID_BASE); kyotoFace = kyotoChipLight(kyotoProbeBase, 1.0, 1.0); }
+  if (uProbeExposure > 0.0) { kyotoProbeBase = kyotoMirror(n, LID_BASE); kyotoFace = kyotoChipLight(kyotoProbeBase, kyotoGold, 1.0); }
 `);
   source = replace(source, 'rough == 0.0 ? kyotoProbePolish', 'rough < .5 ? kyotoProbePolish');
-  source = replace(source, 'k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));', `if (uProbeExposure > 0.0) k.light = kyotoChipLight(kyotoMirror(nf, LID_CHIP), mFace(nf,mHk,mFaceK), mFace(nf,mHp,mFaceP));
+  // Gold is no paper: turned away from the flame it goes dark. Three's microfacet lobe, in Blinn's form for M_CHIP_LOBE, over the matt surface's N·L / PI.
+  source = replace(source, 'float mFaceMean(vec3 h)', `
+float kyotoFlame(float facing, float lobe, float gain) { // facing: the half vector's cosine; lobe, gain: M_CHIP_LOBE_MEAN's for all chips at once, or one chip's own
+  const float alpha2 = 2. / (M_CHIP_LOBE + 2.);
+  float shade = 2.0 / (mDk + sqrt(alpha2 + (1.0 - alpha2) * mDk * mDk)); // Smith's shadowing, its N·L left to the caller's
+  return shade * (M_CHIP_LOBE + 2.) / (8. * max(dot(mN, uView), .05)) * gain * pow(max(facing, 0.0), lobe);
+}
+float kyotoGoldLevel() { return kyotoFlame(dot(mN, mHk), M_CHIP_LOBE_MEAN, M_CHIP_LOBE_GAIN); }
+$&`);
+  source = replace(source, 'k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));', `if (uProbeExposure > 0.0) k.light = kyotoChipLight(kyotoMirror(nf, LID_CHIP), kyotoFlame(dot(nf, mHk), M_CHIP_LOBE, 1.0), mFace(nf,mHp,mFaceP));
   else $&`);
   source = replace(source, 'vec3 L=mLight(),hueMul', 'vec3 L=uProbeExposure > 0.0 ? kyotoFace : mLight(),hueMul');
   // The lacquer's own shine: the room's and the flame's comes from kyotoFilm, over everything that has a film; here only the hand's lamp is left.
