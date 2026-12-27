@@ -117,15 +117,35 @@ test('traced room: the physical shader uses projected specular, SH diffuse and a
   assert.doesNotMatch(renderer, /\.envMapIntensity\b/, 'per-material gain belongs to the fallback seam');
 });
 
+test('traced room: the lid samples it once for its face, once for its powder and once for each layer of chips, and no floor of light is left in it', async () => {
+  const {ShaderLib} = await import('three');
+  const {patchLidPars, patchLidFloors, patchLidRoom} = await import('../src/studies/toji/plate/room-env.js');
+  const {MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
+  const pars = patchLidPars(MAKIE_GROUND_PARS_GLSL), field = patchLidFloors(MAKIE_GROUND_FRAG_GLSL);
+  assert.equal((pars.match(/kyotoMirror\(/g) ?? []).length, 4, 'its definition, the face, the powder, a chip');
+  assert.equal((pars.match(/uniform vec3 uRoomTint/g) ?? []).length, 0, 'patchLidRoom declares it');
+  assert.doesNotMatch(pars + field, /[(=]\d?\.\d+\+\d?\.\d+\*(?:k\.light|L\b|mLight\(\))/);
+  const shader = {fragmentShader: ShaderLib.physical.fragmentShader};
+  patchLidRoom(shader);
+  assert.match(shader.fragmentShader, /vec3 kyotoProbeLevel\(vec3 worldPos, vec3 ray, float level\) \{/);
+});
+
 test('traced room: the calibration and both background exposures are from this room bake', async () => {
-  const {ROOM_PROBE_SITE, ROOM_PROBE_FACE_SIZE, paperExposure} = await import('../src/studies/toji/plate/room-probe.js');
+  const {ROOM_PROBE_FACE_SIZE} = await import('../src/studies/toji/plate/room-probe.js');
   const probe = JSON.parse(read('room/box/box.json')), pictures = JSON.parse(read('room/manifest.json'));
-  assert.equal(probe.site, ROOM_PROBE_SITE);
   assert.equal(probe.coords.size[0] / 4, ROOM_PROBE_FACE_SIZE);
   for (const [season, files] of Object.entries(pictures)) {
-    assert.ok(Object.values(files).every(site => site === ROOM_PROBE_SITE), season);
-    assert.ok(paperExposure(season, false) > paperExposure(season, true));
-    assert.ok(paperExposure(season, true) > 0);
+    assert.ok(Object.values(files).every(site => site === probe.site), season);
+    const measured = probe.calibration[season];
+    assert.ok(measured.shojiUp.every(v => v > 0), season);
+    // The box is developed as the room's picture is (bake-room.py tone()): straight at first, and without a crease or a clip up to the light it is given.
+    for (const time of ['day', 'night']) {
+      const {exposure, white, curve: [bend, scale, shoulder]} = measured[time], shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
+      assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0, `${season} ${time}`);
+      assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, `${season} ${time}`);
+    }
+    assert.ok(measured.day.exposure > measured.night.exposure, season);
+    assert.deepEqual(measured.night.white, [1, 1, 1], 'candlelight is not taken for white');
   }
 });
 

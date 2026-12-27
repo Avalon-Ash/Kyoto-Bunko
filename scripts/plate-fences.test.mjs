@@ -182,7 +182,8 @@ function bracketed(text, at) {
 // over a second longer to compile, and the branches round it are cheap ones since the border has a program of its own.
 test('the lid and the walls sample by implicit derivatives in no loop but mEdgeOut', async () => {
   const pack = await import('../src/studies/toji/plate/three-pack.js');
-  const glsl = [pack.MAKIE_GROUND_PARS_GLSL, `void lidMain(){${pack.MAKIE_GROUND_FRAG_GLSL}}`, `void borderMain(){${pack.MAKIE_BORDER_FRAG_GLSL}}`, pack.BOX_SIDE_PARS_GLSL, `void wallMain(){${pack.BOX_SIDE_FRAG_GLSL}}`]
+  const {patchLidPars} = await import('../src/studies/toji/plate/room-env.js');
+  const glsl = [patchLidPars(pack.MAKIE_GROUND_PARS_GLSL), `void lidMain(){${pack.MAKIE_GROUND_FRAG_GLSL}}`, `void borderMain(){${pack.MAKIE_BORDER_FRAG_GLSL}}`, pack.BOX_SIDE_PARS_GLSL, `void wallMain(){${pack.BOX_SIDE_FRAG_GLSL}}`]
     .join('\n').replace(/\/\/[^\n]*/g, '');
   const bodies = new Map([...glsl.matchAll(/\b(?:void|bool|int|float|vec[234]|ivec2|mat[23]|MChip)\s+(\w+)\s*\([^()]*\)\s*\{/g)].map(m => [m[1], bracketed(glsl, m.index + m[0].length - 1).inside]));
   assert.ok(bodies.has('mEdgeOut') && bodies.has('mChipAt') && bodies.has('lidMain'), 'the functions are found');

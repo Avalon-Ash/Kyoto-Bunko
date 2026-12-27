@@ -33,7 +33,7 @@ import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
 import {SHADOW_REF} from './static-layout.js';
-import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, roomShaderReplace} from './room-env.js';
+import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -53,19 +53,20 @@ const FOIL_GLSL = GOLD_BARE_GLSL + foilGlsl('K_FOIL_GOLD', MAT.kirikane) + foilG
  * Baked sky visibility (`kyotoBakedPiece`) and Lagarde specular occlusion (`computeSpecularOcclusion`, three r186)
  * for relief pieces: recesses and eaves see less of the room hemisphere, and smooth mirror/clearcoat lobes lose
  * visibility faster than diffuse. For `stack` pieces, local inter-reflection (`kyotoLit.rgb`) is skipped under the
- * traced night candle because it was baked under the daytime window and tinted by legacy `uRoomTint`.
+ * traced night candle because it was baked under the daytime window and tinted by legacy `uRoomTint`. Without the traced
+ * room (uProbeExposure 0) a `stack` piece is shaded by its openness alone and the others not at all, as they were.
  */
 const reliefOcclusion = stack => `
 {
   vec4 kyotoFallback = vec4(0., 0., 0., ${stack ? `1. - ${STACK.shut.toFixed(3)} * kyotoLay.y` : '1.'});
   vec4 kyotoLit = uLightGain > 0. ? mix(kyotoFallback, kyotoBakedPiece(vReliefUv), vReliefStill) : kyotoFallback;
-  float kyotoOpen = kyotoLit.a;
+  float kyotoOpen = ${stack ? 'kyotoLit.a' : 'uProbeExposure > 0. ? kyotoLit.a : 1.'};
   float kyotoDotNV = saturate(dot(geometryNormal, geometryViewDir));
   reflectedLight.indirectDiffuse *= kyotoOpen;
-  reflectedLight.indirectSpecular *= computeSpecularOcclusion(kyotoDotNV, kyotoOpen, material.roughness);
+  reflectedLight.indirectSpecular *= uProbeExposure > 0. ? computeSpecularOcclusion(kyotoDotNV, kyotoOpen, material.roughness) : kyotoOpen;
   #if defined( USE_CLEARCOAT )
     float kyotoDotNVcc = saturate(dot(geometryClearcoatNormal, geometryViewDir));
-    clearcoatSpecularIndirect *= computeSpecularOcclusion(kyotoDotNVcc, kyotoOpen, material.clearcoatRoughness);
+    if (uProbeExposure > 0.) clearcoatSpecularIndirect *= computeSpecularOcclusion(kyotoDotNVcc, kyotoOpen, material.clearcoatRoughness);
   #endif
   ${stack ? 'if (uProbeExposure <= 0.0 || uKeyAt.w == 0.0) reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;' : ''}
 }`;
@@ -83,7 +84,8 @@ export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
-const SHADOW_SOFT = 6; // PCF shadow filter radius in texels for softer window-light penumbra
+/** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
+const SHADOW_EDGE = Object.freeze({day: {soft: 6, bias: 1.2}, night: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
 /** Procedural gold-powder normal map: random small tilted flakes on a flat tangent-space field. No external image. */
@@ -175,8 +177,8 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   key.position.set(...KEY).multiplyScalar(KEY_DISTANCE);
   const shadowSize = canvas.clientWidth < 700 ? 1024 : 2048;
   Object.assign(key.shadow.camera, {left: -480, right: 480, top: 420, bottom: -420, near: 50, far: 1500});
-  key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize); key.shadow.bias = -.0006; key.shadow.normalBias = 1.2;
-  key.shadow.radius = SHADOW_SOFT; key.shadow.intensity = SHADOW_STRENGTH;
+  key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize); key.shadow.bias = -.0006;
+  key.shadow.intensity = SHADOW_STRENGTH;
   key.shadow.camera.updateProjectionMatrix();
   const lamp = new THREE.PointLight(ROOM.lamp.color, 0, 0, 2);
   scene.add(ambient, key, key.target, lamp);
@@ -259,7 +261,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
-    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, bakedRelief});
+    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, bakedRelief, ownFinish: spec.nashijiSide});
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
@@ -431,6 +433,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
+  const lidPars = patchLidPars(MAKIE_GROUND_PARS_GLSL);
   const lidMaterial = (key, frag) => {
     const groundMaterial = physical(GROUND_LID);
     groundMaterial.customProgramCacheKey = () => key;
@@ -441,10 +444,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoGround(position, normal, kyotoP, objectNormal);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${MAKIE_GROUND_PARS_GLSL}`)
-        .replace('#include <opaque_fragment>', `${frag}\n#include <opaque_fragment>`)
+        .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${lidPars}`)
+        .replace('#include <opaque_fragment>', `${patchLidFloors(frag)}\n#include <opaque_fragment>`)
         .replace('#include <tonemapping_fragment>', '')
         .replace('#include <colorspace_fragment>', '');
+      patchLidRoom(shader);
       if (groundProbe) shader.fragmentShader = shader.fragmentShader.replace('outgoingLight=mFinish(c,1.).rgb;', 'outgoingLight=sqrt(clamp(mCoated(c)/max(mLight(),vec3(1e-4)),0.,1.));');
       if (coldProbe) {
         shader.uniforms[coldProbe] = {value: 0};
@@ -466,7 +470,12 @@ void main() {`)
     const take = (from, size) => { const out = new Float32Array(keep.length * size); keep.forEach((v, i) => out.set(from.subarray(v * size, (v + 1) * size), i * size)); return out; };
     return buffers(take(lidTop.position, 3), take(lidTop.normal, 3), take(lidTop.uv, 2), take(lidTop.part, 1));
   };
-  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', MAKIE_GROUND_FRAG_GLSL), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
+  // What the pieces throw on the lid was traced under the window the lid was mixed in: it goes as the light by day, and by candlelight it would come from the wrong side.
+  // And a shadow is the whole of the light gone there: what fills it is counted by itself.
+  const lidField = roomShaderReplace(roomShaderReplace(MAKIE_GROUND_FRAG_GLSL,
+    'c+=baked.rgb*uRoomTint*uLightGain;', 'c+=baked.rgb*(uProbeExposure>0.?vec3(uKeyAt.w>0.?0.:kyotoFloor):uRoomTint)*uLightGain;'),
+    'mSh=mix(1.,sh,.86);', 'mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);');
+  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', lidField), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
   const boxNashijiPars = patchNashijiRoom(BOX_SIDE_PARS_GLSL);
   // The closed-wall bake already accounts for local bounce (including the paper). Give it the same share of diffuse
   // energy it held before; the room's SH takes over as the wall opens, while room reflections replace the fake window.
@@ -1073,6 +1082,7 @@ void main() {`)
       shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
       key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces * burn;
     }
+    ({soft: key.shadow.radius, bias: key.shadow.normalBias} = SHADOW_EDGE[roomTime(night)]);
     const {x, y, z} = shared.uKeyAt.value;
     key.position.set(x, y, z).setLength(KEY_DISTANCE);
   }

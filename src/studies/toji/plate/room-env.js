@@ -125,14 +125,17 @@ export function patchRoomTint(shader, uniform, gain, keyAt) {
 }
 
 const PROBE_DECLARATIONS = `
-uniform sampler2D uProbeMap, uProbeCandle;
+uniform sampler2D uProbeMap;
 uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
-uniform float uProbeExposure, uProbeBurn;
+uniform float uProbeExposure;
+uniform vec3 uProbeWhite, uProbeCurve; // see kyotoShown
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
 float kyotoDirectSpecularWeight = 1.0;
 vec3 kyotoProbeDiffuse(vec3 worldNormal);
 vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness);
+vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level);
+vec3 kyotoShown(vec3 c);
 `;
 
 const PROBE_GLSL = `
@@ -161,7 +164,6 @@ vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
   #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
     vec3 dir = kyotoProbeDirection(worldPos, ray);
     vec3 light = textureCubeUV(uProbeMap, dir, roughness).rgb;
-    if (uProbeBurn > 0.0) light += uProbeBurn * textureCubeUV(uProbeCandle, dir, roughness).rgb;
     #ifdef KYOTO_BAKED_RELIEF
       // The old still-piece bake already traces the paper below the box. As the piece rises, its baked share goes away.
       bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
@@ -172,10 +174,31 @@ vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
     return vec3(0.0);
   #endif
 }
+
+// One level of the blurred room, for a lobe that is always as wide: half the reads of kyotoProbeRadiance, which mixes two (PMREMGenerator, roughnessToMip).
+vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level) {
+  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+    return bilinearCubeUV(uProbeMap, kyotoProbeDirection(worldPos, ray), level) * uProbeExposure;
+  #else
+    return vec3(0.0);
+  #endif
+}
+
+// The box stands in the room's picture, so it is developed as that picture is (bake-room.py tone(), docs/adr/0055): linear light in, linear out. The same
+// curve for every channel, on the brightest: x / (1 + z x) as far as x; from there a logarithm of the scale y, which leaves room up to the flame itself.
+vec3 kyotoShown(vec3 c) {
+  c = max(c * uProbeWhite, vec3(0.0));
+  float light = max(max(c.r, c.g), max(c.b, 1e-6)), low = min(light, uProbeCurve.x);
+  float shown = low / (1.0 + uProbeCurve.z * low) + uProbeCurve.y * log(1.0 + (light - low) / uProbeCurve.y) / pow2(1.0 + uProbeCurve.z * uProbeCurve.x);
+  return c * min(shown, 1.0) / light;
+}
 `;
 
-/** Keeps three's BRDFs and roughness filtering. The old PMREM also declares the identically sized CubeUV layout. */
-export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false, shareReflections = false, bakedRelief = false}) {
+/**
+ * Keeps three's BRDFs and roughness filtering. The old PMREM also declares the identically sized CubeUV layout.
+ * ownFinish: the program ends in mFinish instead of three's tone curve, and is developed there (patchNashijiRoom).
+ */
+export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false, shareReflections = false, bakedRelief = false, ownFinish = false}) {
   const replace = roomShaderReplace;
   const envChunk = '#include <envmap_physical_pars_fragment>';
   const physicalChunk = '#include <lights_physical_pars_fragment>';
@@ -209,6 +232,8 @@ export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false
       '$&\n\t\tkyotoProbePolish = clearcoatRadiance;');
   }
   shader.fragmentShader = replace(shader.fragmentShader, IBL_CHUNK, maps);
+  if (!ownFinish) shader.fragmentShader = replace(shader.fragmentShader, '#include <tonemapping_fragment>',
+    replace(THREE.ShaderChunk.tonemapping_fragment, 'gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );', 'gl_FragColor.rgb = uProbeExposure > 0.0 ? kyotoShown(gl_FragColor.rgb) : toneMapping(gl_FragColor.rgb);'));
   Object.assign(shader.uniforms, probe, {[TINT_UNIFORM]: tint, [GAIN_UNIFORM]: gain});
   patchLocalLights(shader, keyAt, true);
 }
@@ -247,7 +272,76 @@ $&
   source = replace(source, '*mKeyC+mPool()*mAtt*pow', '*kyotoBoxSpecKey()+mPool()*mAtt*pow');
   const veil = 'mAmbC*.55*mOcc+mKeyC*mDk*.45*mSh';
   source = replace(source, veil, `uProbeExposure > 0.0 ? kyotoBoxSky*.55*mOcc + kyotoBoxKey*mDk*.45*mSh/PI : ${veil}`);
+  source = replace(source, 'c=mCoated(c)*1.25;', 'c=mCoated(c);if(uProbeExposure>0.)return sRGBTransferOETF(vec4(kyotoShown(c),a));c*=1.25;');
   const glint = '*mKeyC+M_POOL';
   if (!source.includes(glint)) throw new Error(`room-env: missing nashiji glint ${glint}`);
   return source.replaceAll(glint, '*kyotoBoxSpecKey()+M_POOL');
 }
+
+/** Gives a program of the lid the traced room to read (kyotoProbeRadiance, kyotoProbeDiffuse), without three's own lighting, which the lid does not use. */
+export function patchLidRoom(shader) {
+  shader.fragmentShader = roomShaderReplace(shader.fragmentShader, '#include <common>', `${PROBE_DECLARATIONS}vec3 kyotoProbeBase = vec3(0.0), kyotoProbePolish = vec3(0.0);\n$&`);
+  shader.fragmentShader = roomShaderReplace(shader.fragmentShader, '#include <envmap_physical_pars_fragment>', `${PROBE_GLSL}$&`);
+}
+
+/**
+ * The lid's routines under the traced room, on top of what the walls take from it (patchNashijiRoom). Every chip mirrors the room by its own tilt, in
+ * the lobe it has (M_CHIP_LOBE); its glint is the lobe it had, in the traced light. The lacquer over it all mirrors the room as clear lacquer does.
+ * All of it is behind uProbeExposure: without the panoramas the lid is as it was.
+ */
+export function patchLidPars(pars) {
+  const replace = roomShaderReplace;
+  let source = replace(patchNashijiRoom(pars), `uniform vec3 ${TINT_UNIFORM};`, ''); // patchLidRoom declares it
+  source = replace(source, 'vec3 mLight(){return mLightOf(1.,1.);}', `$&
+// The levels of kyotoProbeLevel, each the nearest to what it stands for: cut gold and clear lacquer (roughness .11), a chip (.53: M_CHIP_LOBE is .58), ground powder (.67).
+const float LID_POLISH = 6., LID_CHIP = 1., LID_BASE = 0.;
+const float LID_FILM = 220.; // the candle's image in clear lacquer: a lobe about as wide as the flame is seen from the lid
+float kyotoFloor = 1.0; // see patchLidFloors
+vec3 kyotoFace; // the light a level flat chip sends on, as a share of its own colour
+vec3 kyotoMirror(vec3 n, float level) { return kyotoProbeLevel(mWP, reflect(-uView, n), level); }
+// By day the shoji is in the room's picture, so what stands in its way is taken off the mirror by the share of the light that is missing here.
+// By night the candle is not in the picture: a chip takes it by how it is turned (k), and the hand's lamp the same way (p).
+vec3 kyotoChipLight(vec3 room, float k, float p) {
+  vec3 key = kyotoBoxKey * mDk / PI;
+  float seen = uKeyAt.w > 0.0 ? mOcc : dot(kyotoBoxSky * mOcc + key * mSh, vec3(1.0)) / max(dot(kyotoBoxSky + key, vec3(1.0)), 1e-5);
+  return room * seen + ((uKeyAt.w > 0.0 ? key * k : vec3(0.0)) + mPool() * mAtt * mDp * p * mPoolC) * mSh;
+}
+// Light off the face of the lacquer itself: Fresnel for a dielectric of 1.5, of the room and, by night, of the flame.
+vec3 kyotoFilm() {
+  float c = clamp(dot(mN, uView), 0.05, 1.0), g = sqrt(1.25 + c * c);
+  float f = .5 * pow2((g - c) / (g + c)) * (1.0 + pow2((c * (g + c) - 1.0) / (c * (g - c) + 1.0)));
+  vec3 flame = uKeyAt.w > 0.0 ? kyotoBoxKey * mDk * mSh * (LID_FILM + 8.0) / (8.0 * PI) * pow(max(dot(mN, mHk), 0.0), LID_FILM) : vec3(0.0);
+  return f * (kyotoProbePolish * mOcc + flame);
+}`);
+  source = replace(source, 'if (uProbeExposure > 0.0) { mBand = 0.0; mSheen = 0.0; }', `if (uProbeExposure > 0.0) {
+    mBand = 0.0; mSheen = 0.0;
+    kyotoFloor = luminance(mLight()) / luminance(M_AMB * ROOM_AMB_DAY + M_KEY * uKey.y * ROOM_KEY_DAY);
+  }`);
+  // The two mirrors, once a pixel: spelled out at each use they would be sampled again in every branch.
+  source = replace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', '$&\n    kyotoProbePolish = kyotoMirror(n, LID_POLISH);');
+  source = replace(source, 'mSetLight(n,worldPos);', `$&
+  if (uProbeExposure > 0.0) { kyotoProbeBase = kyotoMirror(n, LID_BASE); kyotoFace = kyotoChipLight(kyotoProbeBase, 1.0, 1.0); }
+`);
+  source = replace(source, 'rough == 0.0 ? kyotoProbePolish', 'rough < .5 ? kyotoProbePolish');
+  source = replace(source, 'k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));', `if (uProbeExposure > 0.0) k.light = kyotoChipLight(kyotoMirror(nf, LID_CHIP), mFace(nf,mHk,mFaceK), mFace(nf,mHp,mFaceP));
+  else $&`);
+  source = replace(source, 'vec3 L=mLight(),hueMul', 'vec3 L=uProbeExposure > 0.0 ? kyotoFace : mLight(),hueMul');
+  // The lacquer's own shine: the room's and the flame's comes from kyotoFilm, over everything that has a film; here only the hand's lamp is left.
+  source = replace(source, 'vec3 mCoat(){return (', `vec3 mCoat(){
+  if (uProbeExposure > 0.0) { float lamp = max(dot(mN,mHp),0.); return vec3(1.,.95,.86)*mPool()*mAtt*mPoolC*mSh*(pow(lamp,220.)*.42+pow(lamp,36.)*.10)*mix(1.,M_AGE_GLOSS,uAge); }
+  return (`);
+  source = replace(source, 'c=mCoated(c);', `$&
+#ifdef KYOTO_COAT_ON
+  if (uProbeExposure > 0.0) c += kyotoFilm() * clamp(mKS+mKT+mKE, 0.0, 1.0);
+#endif
+`);
+  // A flake's glint is the shoji's by day too: the room's picture is seen in the broad lobe only.
+  source = source.replaceAll('*kyotoBoxSpecKey()+M_POOL', '*(uProbeExposure > 0.0 ? kyotoBoxKey / (PI * M_KEY) : mKeyC)+M_POOL');
+  return patchLidFloors(source);
+}
+
+/**
+ * The lid's materials are written (floor + share × light), the floor being what they gave under the one light they were mixed in: the open lid by day.
+ * Under another light the floor goes as that light does, or gold would glow in an unlit room.
+ */
+export const patchLidFloors = source => source.replace(/(?<=[(=])(\d?\.\d+)\+(\d?\.\d+\*(?:k\.light|L\b|mLight\(\)))/g, '$1*kyotoFloor+$2');

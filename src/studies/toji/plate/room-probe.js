@@ -1,38 +1,5 @@
 import * as THREE from 'three';
 
-// Measured inputs from the same bake as box.json (site a4ed2eb7ebe8fdb8). Paper is the luminance of the
-// 13×13 patch in the linear wide day and fully lit night passes (bake-room.py sheet_middle). Shoji is
-// its emitted radiance integrated against max(0, direction.y) through bake-box-room.py's visibility mask.
-export const ROOM_PROBE_SITE = 'a4ed2eb7ebe8fdb8';
-const MEASURED = {
-  spring: {paper: [0.08307915, 0.02213919], shojiUp: [0.17037285, 0.15041458, 0.11017350]},
-  summer: {paper: [0.06786128, 0.02212543], shojiUp: [0.09808710, 0.09666289, 0.07119045]},
-  autumn: {paper: [0.09204168, 0.02212485], shojiUp: [0.29711214, 0.21163542, 0.11470325]},
-  winter: {paper: [0.08000081, 0.02196360], shojiUp: [0.17370041, 0.14362857, 0.10260237]},
-};
-// paper_target(): theme.css's paper colour mixed with the mean of the fibre tile, in sRGB bytes.
-const PAPER_SRGB = [[236.653841, 231.503974, 217.777841], [63.678187, 79.696740, 127.758187]];
-const PAPER_TARGET = PAPER_SRGB.map(rgb => {
-  const linear = new THREE.Color().setRGB(...rgb.map(v => v / 255), THREE.SRGBColorSpace);
-  return linear.r * .2126 + linear.g * .7152 + linear.b * .0722;
-});
-
-/** Inverse of three r186 NeutralToneMapping for a grey patch (exposure factored out). */
-function exposedGrey(target) {
-  const toe = .08, offset = .04, compression = .8 - offset, shoulder = 1 - compression;
-  if (target < toe - offset) return Math.sqrt(target / 6.25);
-  if (target < compression) return target + offset;
-  return shoulder ** 2 / (1 - target) - shoulder + compression + offset;
-}
-
-/** Match the paper target as exposure_for() does, using the renderer's display curve. Both night terms share one exposure. */
-export const paperExposure = (season, night) => {
-  const time = Number(night);
-  return exposedGrey(PAPER_TARGET[time]) / MEASURED[season].paper[time];
-};
-
-// The directional approximation of the high shoji must reproduce its measured upward irradiance at the lid.
-export const shojiIrradiance = (season, keyUp) => MEASURED[season].shojiUp.map(value => value / keyUp);
 // The flame normalisation used by this bake (bake-room.py CANDELA and flame_scale), in plate units.
 export const BAKED_FLAME_INTENSITY = 1e6;
 
@@ -87,14 +54,43 @@ export async function loadRoomPanorama(doc, box, name, signal) {
   return texture;
 }
 
+/**
+ * The room by night: the moon's and what the candle gives, as far as it burns, added up in one map when that changes (while the candle catches), so
+ * that every lookup in the box's shaders is of one room and not of two.
+ */
+function createNight(renderer) {
+  const moon = {value: null}, wax = {value: null}, burn = {value: -1};
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: {moon, wax, burn}, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D moon, wax; uniform float burn; varying vec2 at; void main() { gl_FragColor = texture2D(moon, at) + burn * texture2D(wax, at); }',
+  }));
+  sheet.frustumCulled = false;
+  const camera = new THREE.Camera(); let sum;
+  return {
+    /** @param {THREE.WebGLRenderTarget} from @param {THREE.WebGLRenderTarget} candle @param {number} amount */
+    texture(from, candle, amount) {
+      if (!sum) { sum = from.clone(); sum.scissorTest = false; sum.viewport.set(0, 0, sum.width, sum.height); }
+      if (moon.value !== from.texture || burn.value !== amount) {
+        moon.value = from.texture; wax.value = candle.texture; burn.value = amount;
+        const before = renderer.getRenderTarget();
+        renderer.setRenderTarget(sum); renderer.render(sheet, camera); renderer.setRenderTarget(before);
+      }
+      return sum.texture;
+    },
+    dispose() { sum?.dispose(); sheet.geometry.dispose(); sheet.material.dispose(); },
+  };
+}
+
 /** Owns two maps for the active season and one shared candle map. An incomplete lighting set uses the legacy room. */
 export function createRoomProbe(renderer, doc, onReady) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = new THREE.PMREMGenerator(renderer), lit = createNight(renderer);
   const sh = new THREE.SphericalHarmonics3().coefficients;
   const candleSH = new THREE.SphericalHarmonics3().coefficients;
   const uniforms = {
-    uProbeMap: {value: null}, uProbeCandle: {value: null}, uProbeBurn: {value: 0}, uProbeExposure: {value: 0},
+    uProbeMap: {value: null}, uProbeExposure: {value: 0},
     uProbeSH: {value: sh}, uProbeDirect: {value: new THREE.Vector3()},
+    uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector3()},
     uProbeMin: {value: new THREE.Vector3()}, uProbeMax: {value: new THREE.Vector3()}, uProbeOrigin: {value: new THREE.Vector3()},
   };
   let active, box;
@@ -108,6 +104,8 @@ export function createRoomProbe(renderer, doc, onReady) {
         const target = pmrem.fromEquirectangular(texture);
         if (renderer.getContext().isContextLost()) { target.dispose(); return; }
         maps.set(name, target);
+        const moon = maps.get(`${active.name}.moon`), wax = maps.get('candle');
+        if (moon && wax) lit.texture(moon, wax, 0); // its program is compiled now, not in the first frame by night
       } finally { texture.dispose(); }
       onReady?.();
     } catch (error) {
@@ -131,8 +129,8 @@ export function createRoomProbe(renderer, doc, onReady) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const manifest = await response.json();
       if (candle.signal.aborted) return;
-      if (manifest.site !== ROOM_PROBE_SITE || manifest.coords.size[0] !== 4 * ROOM_PROBE_FACE_SIZE) {
-        throw new Error('The panorama layout or paper calibration has changed');
+      if (manifest.coords.size[0] !== 4 * ROOM_PROBE_FACE_SIZE) {
+        throw new Error('The panorama layout has changed');
       }
       box = manifest;
       uniforms.uProbeMin.value.fromArray(box.box.min);
@@ -149,7 +147,7 @@ export function createRoomProbe(renderer, doc, onReady) {
   return {
     uniforms,
     select(season) {
-      const name = Object.hasOwn(MEASURED, season) ? season : 'winter'; // the same stand-in as room-picture.js
+      const name = season ?? 'winter'; // the same stand-in as room-picture.js
       if (active?.name === name) return;
       const first = !active;
       releaseSeason();
@@ -161,26 +159,26 @@ export function createRoomProbe(renderer, doc, onReady) {
       const name = active.maps[Number(night)], base = maps.get(name), wax = maps.get('candle');
       if (!base || (night && !wax)) {
         uniforms.uProbeExposure.value = 0;
-        uniforms.uProbeMap.value = uniforms.uProbeCandle.value = null;
+        uniforms.uProbeMap.value = null;
         return false;
       }
-      const exposure = paperExposure(active.name, night), amount = night ? burn : 0;
-      uniforms.uProbeMap.value = base.texture;
-      uniforms.uProbeCandle.value = wax?.texture ?? null;
-      uniforms.uProbeBurn.value = amount;
+      const measured = box.calibration[active.name], {exposure, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
+      uniforms.uProbeMap.value = night ? lit.texture(base, wax, amount) : base.texture;
       uniforms.uProbeExposure.value = exposure;
       for (let i = 0; i < sh.length; i++) {
         sh[i].fromArray(box.maps[name].sh[i]).addScaledVector(candleSH[i], amount);
       }
       const {x, y, z} = keyAt;
-      const direct = night ? candleColor : shojiIrradiance(active.name, keyUp);
+      // The directional approximation of the high shoji must reproduce its measured upward irradiance at the lid.
+      const direct = night ? candleColor : measured.shojiUp.map(value => value / keyUp);
       uniforms.uProbeDirect.value.fromArray(direct).multiplyScalar(exposure * (night ? burn * BAKED_FLAME_INTENSITY / (x * x + y * y + z * z) : 1));
+      uniforms.uProbeWhite.value.fromArray(white); uniforms.uProbeCurve.value.fromArray(curve);
       return true;
     },
     dispose() {
       releaseSeason();
       candle.abort();
-      uniforms.uProbeCandle.value = null;
+      lit.dispose();
       for (const target of maps.values()) target.dispose();
       maps.clear();
       pmrem.dispose();
