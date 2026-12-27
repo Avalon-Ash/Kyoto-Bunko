@@ -26,7 +26,7 @@ export default [
     rules: {'no-unused-vars': ['error', unused]},
   },
   {
-    files: ['scripts/**/*.mjs', 'tools/**/*.js', '*.js'],
+    files: ['scripts/**/*.mjs', 'tools/**/*.{js,mjs}', '*.js'],
     languageOptions: {ecmaVersion: 2024, sourceType: 'module', globals: {...globals.node, ...globals.browser}},
     rules: {'no-unused-vars': ['error', unused]},
   },

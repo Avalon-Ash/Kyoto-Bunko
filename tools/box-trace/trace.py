@@ -1,6 +1,6 @@
-"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA near view).
-Uses scripts/bake-room.py's closed_room(), weather(), outside(), flame_light(), paperExposure from
-src/studies/toji/plate/room-probe.js, and three.js r186 NeutralToneMapping.
+"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA near view), as the page would show it: the room and its light
+are scripts/bake-room.py's, and so are the exposure and the tone curve, for the box as for the room (box.json calibration). What the raised pieces are made of comes from the site's own
+shader, pixel by pixel through the same camera (live.mjs: albedo, finish), as ADR 0050 has it: what is left to differ is how light travels.
 Run:
     python tools/box-trace/trace.py --draft
     python tools/box-trace/trace.py
@@ -78,9 +78,6 @@ class Pose:
 
 metal = lambda c, a: {'type': 'roughconductor', 'material': 'none', 'specular_reflectance': c if isinstance(c, dict) else rgb(c), 'alpha': a}
 coat = lambda c, a: {'type': 'roughplastic', 'diffuse_reflectance': rgb(c), 'int_ior': 1.5, 'alpha': a}
-matte = lambda c: two({'type': 'diffuse', 'reflectance': rgb(c)})
-LOOKS = {'gold': two(metal(BL.GOLD, .17)), 'line': two(metal(BL.GOLD, .07)), 'silver': two(metal(BL.SILVER, .12)), 'lacquer': two(coat(BL.LACQUER, .05)), 'paper': matte(BL.PAPER), 'snow': matte((.84, .83, .80)),
-         'rock': two({'type': 'blendbsdf', 'weight': .45, 'a': coat((.05, .03, .015), .08), 'b': metal(BL.GOLD, .3)})}
 GLINT = .3   # 閃光那一瓣佔的份量：照網站兩瓣的係數（.45 × 1.25 × 1.9 對 .53 × 1.2）與瓣寬估
 FILM = .075  # 漆膜映出的份額：折射率 1.5、視線離法線 56 度的菲涅耳
 ALPHA = {'chip': .33,  # 網站金片本體的瓣寬：指數 16（M_CHIP_LOBE）換算
@@ -92,7 +89,36 @@ def under_film(b):
     return two({'type': 'blendbsdf', 'weight': FILM, 'a': b, 'b': metal((1., 1., 1.), ALPHA['film'])})
 
 
-def pieces(pose, ground, rough, slope, flake):
+def live_terms(name, state):
+    """live.mjs's planes, by name: height, width, rgba, rows from the top."""
+    w, h = (round(v) for v in state['rect'][2:])
+    planes = np.fromfile(LIVE / f'{name}.f16', np.float16).reshape(len(state['terms']), h, w, 4)[:, ::-1].astype(np.float32)
+    return dict(zip(state['terms'], planes))
+
+
+def spread_out(a, there, steps=24):
+    """a, with what lies beside the pieces filled from their edge, so that a ray that lands a pixel off still finds their material."""
+    a, there = a * there[..., None], there.astype(np.float32)
+    for _ in range(steps):
+        near = lambda x: sum(np.roll(x, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1))
+        n = near(there); grown = near(a) / np.maximum(n, 1)[..., None]
+        a, there = np.where(there[..., None] > 0, a, grown), np.where(there > 0, there, n > 0).astype(np.float32)
+    return a
+
+
+def site_looks(terms):
+    """The pieces' materials as the site's shader has them, laid on along the camera's rays: three's physical material is Mitsuba's principled one."""
+    there = terms['albedo'][..., 3] > .5
+    raw = lambda a: {'type': 'bitmap', 'bitmap': mi.Bitmap(np.ascontiguousarray(a, np.float32)), 'raw': True, 'wrap_mode': 'clamp'}
+    albedo, finish = (spread_out(terms[k][..., :3], there) for k in ('albedo', 'finish'))
+    lacquer = there & (terms['finish'][..., 2] > 0)
+    under = np.median(terms['albedo'][lacquer][:, :3], 0) if lacquer.any() else BL.LACQUER
+    gloss = float(np.median(terms['finish'][lacquer][:, 2])) if lacquer.any() else .0525
+    plain = two({'type': 'principled', 'base_color': raw(albedo.clip(0, .99)), 'metallic': raw(finish[..., :1].clip(0, 1)), 'roughness': raw(finish[..., 1:2].clip(.05, 1)), 'specular': .5})
+    return lambda kind: two(coat(under, gloss ** 2)) if kind == 'lacquer' else plain
+
+
+def pieces(pose, ground, rough, slope, flake, looks, frame):
     """Relief meshes posed from the live state; autumn uses the base ward atlas when no season override exists."""
     B, sheets, meshes = BL.baker(), {}, {}
     read = lambda n: json.loads((BL.RELIEFS / f'{n}.json').read_text('utf8'))
@@ -125,9 +151,9 @@ def pieces(pose, ground, rough, slope, flake):
             rough, slope = rough * (1 - thick[..., 0]) + ALPHA['powder'] * thick[..., 0], slope * (1 - thick)
             flake = flake * (1 - thick[..., 0])
             continue
-        p0, p1, p2 = baked
+        _, p1, p2 = baked
         lift = min(layer[2] for layer in part['layers'])
-        cover, high, line = np.dstack([p1, p2[..., 1:]]), p2[..., 0], p0[..., 2]
+        cover, high = np.dstack([p1, p2[..., 1:]]), p2[..., 0]
         solid = cover.sum(-1) > .5
         core = B['spread'](solid.astype(np.float32), BL.RIM, np.minimum) > .5
         high = np.where(solid & ~core, np.maximum(high, B['spread'](high * core, BL.RIM + 1, np.maximum) * .8), high)
@@ -146,8 +172,6 @@ def pieces(pose, ground, rough, slope, flake):
         ok = solid[:-1, :-1] & solid[1:, :-1] & solid[1:, 1:] & solid[:-1, 1:]
         kind = np.array(['gold', 'silver', 'lacquer', 'paper', 'snow'], dtype=object)[cover.argmax(-1)]
         if 'rock' in str(specs[piece]['mats'].get('dark')): kind[cover.argmax(-1) == 2] = 'rock'
-        shiny = (kind == 'gold') | (kind == 'rock')
-        kind[shiny & (line > .62)], kind[shiny & (line < .28)] = 'line', 'lacquer'
         for m in set(kind[solid]):
             q = cells[ok & (kind[:-1, :-1] == m)]
             if len(q):
@@ -157,12 +181,14 @@ def pieces(pose, ground, rough, slope, flake):
     for m, l in meshes.items():
         n, Vs, Fs = 0, [], []
         for a, f in l: Vs.append(a); Fs.append(f + n); n += len(a)
-        BL.write_ply(TMP / f'piece-{m}.ply', np.concatenate(Vs), np.concatenate(Fs))
-        out[f'piece-{m}'] = {'type': 'ply', 'filename': str(TMP / f'piece-{m}.ply'), 'b': LOOKS[m]}
+        V = np.concatenate(Vs); middle, hw, hh = frame[:3]
+        on_film = np.stack([(V - middle) @ BR.RIGHT / hw * .5 + .5, .5 - (V - middle) @ BR.UP / hh * .5], -1)
+        BL.write_ply(TMP / f'piece-{m}.ply', V, np.concatenate(Fs), on_film)
+        out[f'piece-{m}'] = {'type': 'ply', 'filename': str(TMP / f'piece-{m}.ply'), 'b': looks(m)}
     return out, ground, rough, slope, flake
 
 
-def box(state):
+def box(state, looks, frame):
     pose = Pose(state)
     read = lambda n: np.asarray(Image.open(TMP / f'{n}.png').convert('RGB'), np.float32) / 255
     ground, sides, tilt, kinds = read('albedo') ** 2, read('walls') ** 2, read('tilt'), read('class')
@@ -170,7 +196,7 @@ def box(state):
     wM, wS = kinds[..., 1], kinds[..., 2]
     rough = ALPHA['chip'] + (ALPHA['metal'] - ALPHA['chip']) * wM * (1 - wS) + (ALPHA['sheet'] - ALPHA['chip']) * wS
     leaf = np.maximum(tilt[..., 2], np.maximum(wM, wS))
-    parts, ground, rough, slope, flake = pieces(pose, ground, rough, slope, (1 - np.maximum(wM, wS)).clip(0, 1))
+    parts, ground, rough, slope, flake = pieces(pose, ground, rough, slope, (1 - np.maximum(wM, wS)).clip(0, 1), looks, frame)
     leaf = np.maximum(leaf, 1 - flake)
     np.save(TMP / 'lid-albedo.npy', ground.astype(np.float16)); np.save(TMP / 'lid-flake.npy', flake.astype(np.float16))
     rx, rz = LID['rim']['halfW'], LID['rim']['halfH']; texel = ground.shape[1] / (2 * half[0])
@@ -215,26 +241,8 @@ def camera(state, film):
     return mi.load_dict({'type': 'orthographic', 'near_clip': 1., 'far_clip': 14000., 'to_world': to_world, 'film': {'type': 'hdrfilm', 'width': W, 'height': H, 'rfilter': {'type': 'box'}}}), (middle, hw, hh, W, H)
 
 
-def neutral_tone(color, exposure=1.0):
-    """Exact three.js r186 NeutralToneMapping + sRGB encoding."""
-    c = np.maximum(np.asarray(color, np.float32) * float(exposure), 0.0)
-    start_compression = 0.8 - 0.04
-    desaturation = 0.15
-    x = c.min(axis=-1, keepdims=True)
-    offset = np.where(x < 0.08, x - 6.25 * x * x, 0.04)
-    c = np.maximum(c - offset, 0.0)
-    peak = c.max(axis=-1, keepdims=True)
-    d = 1.0 - start_compression
-    new_peak = 1.0 - (d * d) / np.maximum(peak + d - start_compression, 1e-9)
-    compressed = c * (new_peak / np.maximum(peak, 1e-9))
-    g = 1.0 - 1.0 / (desaturation * np.maximum(peak - new_peak, 0.0) + 1.0)
-    compressed = compressed * (1.0 - g) + new_peak * g
-    out = np.where(peak < start_compression, c, compressed)
-    return np.clip(BR.srgb(np.clip(out, 0.0, 1.0)), 0.0, 1.0)
-
-
-def trace(scene, cam, spp, calm, per=16):
-    integrator = mi.load_dict({'type': 'path', 'max_depth': DEPTH})
+def trace(scene, cam, spp, calm, per=16, depth=DEPTH):
+    integrator = mi.load_dict({'type': 'path', 'max_depth': depth})
     n = max(3, spp // per); passes = []
     for k in range(n):
         passes.append(np.array(mi.render(scene, sensor=cam, integrator=integrator, spp=per, seed=k))[..., :3].astype(np.float32))
@@ -251,27 +259,6 @@ def sheet_light(time_of):
     to_world = mi.ScalarTransform4f().look_at(origin=list(map(float, at - BR.VIEW * 1000)), target=list(map(float, at)), up=[0, 1, 0]).scale([20, 20, 1])
     cam = mi.load_dict({'type': 'orthographic', 'near_clip': 1., 'far_clip': 14000., 'to_world': to_world, 'film': {'type': 'hdrfilm', 'width': 16, 'height': 16, 'rfilter': {'type': 'box'}}})
     return np.array(mi.render(sc, sensor=cam, integrator=mi.load_dict({'type': 'path', 'max_depth': DEPTH}), spp=512))[..., :3].mean((0, 1))
-
-
-SHAPE_LABELS = ('other', 'lid', 'piece-gold', 'piece-silver', 'piece-lacquer', 'piece-line', 'piece-rock', 'piece-paper')
-
-
-def geometry_map(sc, frame):
-    """Primary ray hit info: material/shape id, world xz, height y, and shading normal."""
-    middle, hw, hh, W, H = frame
-    c, r = np.meshgrid((np.arange(W) + .5) / W * 2 - 1, 1 - (np.arange(H) + .5) / H * 2)
-    O = (middle - BR.VIEW * 1300 + (c * hw)[..., None] * BR.RIGHT + (r * hh)[..., None] * BR.UP).reshape(-1, 3).astype(np.float32)
-    si = sc.ray_intersect(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in BR.VIEW])))
-    P = np.array(si.p).T.reshape(H, W, 3).astype(np.float32)
-    N = np.array(si.n).T.reshape(H, W, 3).astype(np.float32)
-    valid = np.array(si.is_valid()).reshape(H, W)
-    by_id = {s.id(): s for s in sc.shapes()}
-    mat_id = np.zeros((H, W), np.uint8)
-    for idx, label in enumerate(SHAPE_LABELS[1:], 1):
-        if label in by_id:
-            hit = np.array(si.shape == mi.ShapePtr(by_id[label])).reshape(H, W)
-            mat_id[hit] = idx
-    return {'mat_id': mat_id, 'at': P[..., [0, 2]], 'high': P[..., 1], 'normal': N, 'valid': valid, 'labels': np.array(SHAPE_LABELS)}
 
 
 def main():
@@ -293,7 +280,7 @@ def main():
             raise FileNotFoundError(f'Missing {state_path}; run node tools/box-trace/live.mjs first')
         state = json.loads(state_path.read_text('utf8'))
         cam, frame = camera(state, film)
-        solids = box(state)
+        solids = box(state, site_looks(live_terms(name, state)), frame)
         t = time.time()
         if time_of not in facts['sheets']:
             sh = sheet_light(time_of)
@@ -302,10 +289,12 @@ def main():
         shot = trace(sc, cam, spp, .5, per=16 if spp <= 128 else 32)
         exp = float(SITE['exposure'][time_of])
         np.save(OUT / f'{name}{args.tag}.npy', shot.astype(np.float32))
-        shown = neutral_tone(shot, exp)
+        shown = BR.tone(shot * SITE['white'][time_of], exp, *BR.curve(time_of, exp))  # as the page shows the box and the room behind it
         Image.fromarray((shown * 255 + .5).astype(np.uint8)).save(OUT / f'{name}{args.tag}.png')
-        geom = geometry_map(sc, frame)
-        np.savez_compressed(OUT / f'{name}{args.tag}.seen.npz', **geom)
+        if time_of == 'night':  # the candle alone, to hold against the live key light and its shadow
+            room = shoin(time_of); del room['env']
+            alone = mi.load_dict({'type': 'scene', **room, **solids})
+            np.savez_compressed(OUT / f'{name}{args.tag}.candle.npz', direct=trace(alone, cam, spp, .5, per=16 if spp <= 128 else 32, depth=2).astype(np.float32))
         dt = round(time.time() - t, 1)
         facts['seconds'][name] = dt
         print(f'{name}: {shot.shape} exp={exp:.4f} sheet_Y={facts["sheets"][time_of]["luma"]:.6f} {dt}s', flush=True)

@@ -1,118 +1,91 @@
-// Captures autumn W_KITA near-view state (matching plate-shot.mjs kita-*-near) and per-light isolation shots for diagnosis.
-// Usage: node tools/box-trace/live.mjs
+// The live box in the close view of autumn Kita, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night]   (DEV_ORIGIN: the dev server)
+//   live/<name>.png    the canvas as the page shows it, with the interface hidden and the visitor's lamp out (the tracer has no such lamp)
+//   live/<name>.json   the pose, the light and TERMS' names
+//   live/<name>.f16    half floats [TERMS, h, w, rgba], rows from the bottom: scene-linear, before the tone curve. Only the raised pieces (alpha: whether one is there).
+// Nothing in src/ changes: the additions are made to the program text on its way to the browser.
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {SHARED_DEBUG_PORT, ensureSharedChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from '../../scripts/lib/plate-env.mjs';
 
-const here = new URL('./', import.meta.url);
-const out = p => fileURLToPath(new URL(p, here));
-fs.mkdirSync(out('live'), {recursive: true});
-fs.mkdirSync(out('live/lights-fix'), {recursive: true});
+const out = p => fileURLToPath(new URL(`live/${p}`, import.meta.url));
+fs.mkdirSync(out('.'), {recursive: true});
 
-await ensureSharedChrome();
-
-// Modes for per-light decomposition on kita-night-near (plus day-near baseline).
-// Each mode toggles the five lighting terms without modifying src/ on disk:
-//   direct (candle/shoji directional key), sh (SH diffuse), refl (room PMREM specular + clearcoat),
-//   baked (old kyotoLit.rgb additive bounce), lamp (hand PointLight).
-const JOBS = [
-  {name: 'kita-day-near', theme: 'day', saveState: true, lights: {direct: 1, sh: 1, refl: 1, baked: 1, lamp: 1}},
-  {name: 'kita-night-near', theme: 'night', saveState: true, lights: {direct: 1, sh: 1, refl: 1, baked: 1, lamp: 1}},
-  {name: 'lights-fix/night-nolamp', theme: 'night', lights: {direct: 1, sh: 1, refl: 1, baked: 1, lamp: 0}},
-  {name: 'lights-fix/night-direct', theme: 'night', lights: {direct: 1, sh: 0, refl: 0, baked: 0, lamp: 0}},
-  {name: 'lights-fix/night-sh', theme: 'night', lights: {direct: 0, sh: 1, refl: 0, baked: 0, lamp: 0}},
-  {name: 'lights-fix/night-refl', theme: 'night', lights: {direct: 0, sh: 0, refl: 1, baked: 0, lamp: 0}},
-  {name: 'lights-fix/night-baked', theme: 'night', lights: {direct: 0, sh: 0, refl: 0, baked: 1, lamp: 0}},
-  {name: 'lights-fix/night-lamp', theme: 'night', lights: {direct: 0, sh: 0, refl: 0, baked: 0, lamp: 1}},
-];
-
+/** What a raised piece's shader hands over for each term. */
+const TERMS = {
+  total: null,
+  directDiffuse: 'reflectedLight.directDiffuse',
+  directSpecular: 'reflectedLight.directSpecular',
+  indirectDiffuse: 'reflectedLight.indirectDiffuse',
+  indirectSpecular: 'reflectedLight.indirectSpecular',
+  coat: 'kyotoCoatTerm',
+  albedo: 'diffuseColor.rgb * kyotoTrans',
+  finish: 'vec3(metalnessFactor, material.roughness, kyotoCoatRough)', // the last: 0 without a clear coat
+  normal: 'inverseTransformDirection(normal, viewMatrix)',
+  rest: 'vec3(vRest, vReliefChannel)',
+};
+const once = (text, from, to) => { if (text.split(from).length !== 2) throw new Error('not once: ' + from); return text.replace(from, () => to); };
+const termGlsl = Object.values(TERMS).map((code, i) => code && `if (uTerm == ${i}) outgoingLight = ${code};`).filter(Boolean).join('\n');
+const COAT = `vec3 kyotoCoatTerm = vec3(0.); float kyotoCoatRough = 0.;
+#ifdef USE_CLEARCOAT
+  kyotoCoatTerm = (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat; kyotoCoatRough = material.clearcoat > .5 ? material.clearcoatRoughness : 0.;
+#endif`;
+function patch(text) {
+  text = once(text, '#include <aomap_fragment>${aoMod}', "#include <aomap_fragment>${aoMod.replaceAll('reflectedLight.directDiffuse *= kyotoCoatTT;', 'kyotoTrans = kyotoCoatTT; $&')}");
+  text = once(text, "const aoMod = `", `shader.uniforms.uTerm = window.__kyotoTerm ??= {value: 0};
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\\nuniform int uTerm; vec3 kyotoTrans = vec3(1.);')
+        .replace('#include <opaque_fragment>', ${JSON.stringify(`${COAT}\n${termGlsl}\n#include <opaque_fragment>`)});
+      const aoMod = \``);
+  text = once(text, 'shared.uPresence.value = presence.x * lampLit;', 'shared.uPresence.value = lamp.intensity = 0;');
+  return once(text, 'const w = canvas.width, h = canvas.height;\n    if (size.w', 'window.__kyotoView = {THREE, scene, camera, renderer};\n    const w = canvas.width, h = canvas.height;\n    if (size.w');
+}
 const STATE = `(()=>{const u=window.__kyotoPlateUniforms,c=document.querySelector('#scene'),r=c.getBoundingClientRect(),b=a=>{const x=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<x.length;i+=32768)s+=String.fromCharCode(...x.subarray(i,i+32768));return btoa(s)};
   const im=t=>({w:t.image.width,h:t.image.height,type:t.type,data:b(t.image.data)});
-  return JSON.stringify({rect:[r.x,r.y,r.width,r.height],canvas:[c.width,c.height],data:{...c.dataset},tilt:u.uTilt.value.elements,opening:u.uOpening.value,presence:u.uPresence.value,lamp:u.uLamp.value.toArray(),keyAt:u.uKeyAt.value.toArray(),keyC:u.uKeyC.value.toArray(),probeDirect:u.uProbeDirect.value.toArray(),probeExposure:u.uProbeExposure.value,probeBurn:u.uProbeBurn.value,lightGain:u.uLightGain.value,roomLit:u.uRoomLit.value,age:u.uAge.value,px:u.uPx.value,state:im(u.uState.value),soft:im(u.uSoft0.value),ident:im(u.uIdent0.value)})})()`;
+  return JSON.stringify({rect:[r.x,r.y,r.width,r.height],data:{...c.dataset},terms:${JSON.stringify(Object.keys(TERMS))},tilt:u.uTilt.value.elements,opening:u.uOpening.value,keyAt:u.uKeyAt.value.toArray(),probeDirect:u.uProbeDirect.value.toArray(),probeExposure:u.uProbeExposure.value,lightGain:u.uLightGain.value,age:u.uAge.value,state:im(u.uState.value),soft:im(u.uSoft0.value),ident:im(u.uIdent0.value)})})()`;
+const read = i => `(()=>{const {THREE,scene,camera,renderer}=window.__kyotoView,w=renderer.domElement.width,h=renderer.domElement.height,hidden=[];
+  scene.traverse(o=>{if(o.isMesh&&o.visible&&!(o.material.userData.kyoto?.kind==='relief'&&!o.material.customProgramCacheKey().includes('powder'))){o.visible=false;hidden.push(o)}});
+  const target=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:4}),px=new Uint16Array(w*h*4);
+  window.__kyotoTerm.value=${i};renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,w,h,px);renderer.setRenderTarget(null);
+  window.__kyotoTerm.value=0;for(const o of hidden)o.visible=true;target.dispose();renderer.resetState();
+  const x=new Uint8Array(px.buffer);let s='';for(let j=0;j<x.length;j+=32768)s+=String.fromCharCode(...x.subarray(j,j+32768));return btoa(s)})()`;
 
-const patchSource = (url, text, lights) => {
-  const {direct, sh, refl, baked, lamp} = lights;
-  if (direct && sh && refl && baked && lamp) return text;
-  if (url.includes('room-env.js')) {
-    if (!sh) text = text.replace('return max(shGetIrradianceAt(worldNormal, uProbeSH), vec3(0.0)) * uProbeExposure;', 'return vec3(0.0);');
-    if (!refl) text = text.replace('return light * uProbeExposure;', 'return vec3(0.0);');
-  }
-  if (url.includes('three-renderer.js')) {
-    if (!direct) text = text.replace('key.color.setRGB(x, y, z); key.intensity = 1;', 'key.color.setRGB(0, 0, 0); key.intensity = 0;');
-    if (!lamp) text = text.replace('lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;', 'lamp.intensity = 0;');
-    if (!baked) text = text.replace('if (uProbeExposure <= 0.0 || uKeyAt.w == 0.0) reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;', 'reflectedLight.indirectSpecular += vec3(0.0);');
-  }
-  return text;
-};
-
-const runJob = async job => {
-  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT);
+await ensureSharedChrome();
+for (const theme of (process.argv[2] ?? 'day,night').split(',')) {
+  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `kita-${theme}-near`;
+  const until = async (x, what) => { for (let i = 0; i < 400 && !logs.some(l => l.text?.includes('unavailable')); i++) { if (await evalJs(x)) return; await sleep(150); } throw new Error(`${name}: ${what} ${JSON.stringify(logs.slice(0, 4))}`); };
   try {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-    const needsPatch = Object.values(job.lights).some(v => !v);
-    if (needsPatch) {
-      await send('Network.enable');
-      await send('Network.setCacheDisabled', {cacheDisabled: true});
-      await send('Fetch.enable', {patterns: [
-        {urlPattern: '*room-env.js*', requestStage: 'Response'},
-        {urlPattern: '*three-renderer.js*', requestStage: 'Response'},
-      ]});
-      ws.addEventListener('message', async e => {
-        const m = JSON.parse(e.data);
-        if (m.method !== 'Fetch.requestPaused') return;
-        const {requestId, request, responseHeaders} = m.params;
-        try {
-          const {result} = await send('Fetch.getResponseBody', {requestId});
-          const raw = (result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body).replaceAll('\r\n', '\n');
-          const patched = patchSource(request.url, raw, job.lights);
-          await send('Fetch.fulfillRequest', {
-            requestId, responseCode: 200,
-            responseHeaders: responseHeaders.filter(h => !/content-length|content-encoding|etag/i.test(h.name)),
-            body: Buffer.from(patched).toString('base64'),
-          });
-        } catch (err) {
-          console.log('PATCH FAILED', job.name, request.url, String(err));
-          await send('Fetch.continueRequest', {requestId});
-        }
-      });
-    }
+    await send('Network.enable'); await send('Network.setCacheDisabled', {cacheDisabled: true});
+    await send('Fetch.enable', {patterns: [{urlPattern: '*/plate/three-renderer.js*', requestStage: 'Response'}]});
+    ws.addEventListener('message', async e => {
+      const m = JSON.parse(e.data); if (m.method !== 'Fetch.requestPaused') return;
+      const {requestId, responseHeaders} = m.params, {result} = await send('Fetch.getResponseBody', {requestId});
+      const text = (result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body).replaceAll('\r\n', '\n');
+      let body; try { body = patch(text); } catch (error) { console.error(error); process.exit(1); }
+      await send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: responseHeaders.filter(h => !/content-length|content-encoding|etag/i.test(h.name)), body: Buffer.from(body).toString('base64')});
+    });
     await send('Page.navigate', {url: studyUrl('season=autumn')});
-    for (let i = 0; i < 60 && !(await evalJs(`Boolean(document.querySelector('#scene')?.dataset.lift)`)); i++) await sleep(200);
-    for (let i = 0; i < 150 && (await evalJs(`document.querySelector('#scene')?.dataset.renderer`)) !== 'three'; i++) await sleep(200);
-    // Wait until traced room probe is loaded (not fallback)
-    for (let i = 0; i < 100 && !(await evalJs(`document.querySelector('#scene')?.dataset.roomProbe?.includes('.')`)); i++) await sleep(150);
-    const {order, startWard} = await cabinetOrder(evalJs);
-    const stepCount = stepsTo(order, startWard, 'kita');
-    await evalJs(`document.querySelector('#motion').click()`);
-    await sleep(200);
-    if (job.theme === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(300); }
-    for (let i = 0; i < Math.abs(stepCount); i++) {
-      await evalJs(`document.querySelector('#${stepCount < 0 ? 'previous' : 'next'}-cabinet').click()`);
-      for (let k = 0; k < 40; k++) { await sleep(150); if (!(await evalJs(`document.querySelector('#next-cabinet').disabled`))) break; }
-    }
-    await evalJs(`document.querySelector('#scene').scrollIntoView({block:'center'})`);
+    await until(`document.querySelector('#scene')?.dataset.renderer === 'three' && document.querySelector('#scene').dataset.roomProbe?.includes('.')`, 'the traced room never came');
+    await evalJs(`document.querySelector('#motion').click()`); await sleep(200);
+    if (theme === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(300); }
+    const {order, startWard} = await cabinetOrder(evalJs), steps = stepsTo(order, startWard, 'kita');
+    for (let i = 0; i < Math.abs(steps); i++) { await evalJs(`document.querySelector('#${steps < 0 ? 'previous' : 'next'}-cabinet').click()`); await sleep(150); await until(`!document.querySelector('#next-cabinet').disabled`, 'the cabinet did not come round'); }
+    await evalJs(`document.querySelector('#scene').scrollIntoView({block:'center'})`); await sleep(300);
+    const [left, top, w, h] = await evalJs(`(()=>{const r=document.querySelector('#scene').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), x = left + w * .5, y = top + h * .45;
+    for (const at of [{x: x - 30, y: y - 20}, {x, y}]) { await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...at}); await sleep(120); }
+    await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2}); // as plate-shot.mjs zoom 3
+    await sleep(2800); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + 1, y}); await sleep(400);
+    const state = await evalJs(STATE), {data, probeExposure} = JSON.parse(state);
+    if (data.renderedWard !== 'W_KITA' || data.roomProbe !== (theme === 'day' ? 'autumn.day' : 'autumn.moon+candle')) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
+    fs.writeFileSync(out(`${name}.json`), state);
+    const planes = [];
+    for (const i of Object.keys(TERMS).keys()) planes.push(Buffer.from(await evalJs(read(i)), 'base64'));
+    fs.writeFileSync(out(`${name}.f16`), Buffer.concat(planes));
+    // The interface sits over the canvas: only the canvases and what they stand in stay visible.
+    await evalJs(`(()=>{const s=document.createElement('style');s.textContent='body *{visibility:hidden!important}#scene,.room-picture,.room-picture *{visibility:visible!important}';document.head.append(s)})()`);
     await sleep(300);
-    const r = await evalJs(`(()=>{const c=document.querySelector('#scene').getBoundingClientRect();return [c.x,c.y,c.width,c.height,scrollX,scrollY];})()`);
-    const x = r[0] + r[2] * 0.5, y = r[1] + r[3] * 0.45;
-    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x - 30, y: y - 20});
-    await sleep(120);
-    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
-    await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2});
-    await sleep(2800);
-    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + 1, y});
-    await sleep(400);
-    const shot = await send('Page.captureScreenshot', {format: 'png', clip: {x: Math.max(0, r[0] + r[4]), y: Math.max(0, r[1] + r[5]), width: r[2], height: r[3], scale: 1}});
-    fs.writeFileSync(out(`live/${job.name}.png`), Buffer.from(shot.result.data, 'base64'));
-    const stateStr = await evalJs(STATE);
-    if (job.saveState) fs.writeFileSync(out(`live/${job.name}.json`), stateStr);
-    const s = JSON.parse(stateStr);
-    console.log(job.name, 'rect', s.rect.map(v => Math.round(v)), 'zoom', s.data.zoom, 'pan', s.data.pan, 'probe', s.data.roomProbe, 'exp', s.probeExposure.toFixed(3), 'pres', s.presence.toFixed(3), 'direct', s.probeDirect.map(v => +v.toFixed(2)), 'lightGain', s.lightGain.toFixed(3));
-    if (logs.length) console.log('  logs:', logs.slice(0, 4).map(l => `${l.level}: ${l.text}`).join(' | '));
-  } finally {
-    await send('Target.closeTarget', {targetId: target.id}).catch(() => {});
-    ws.close();
-  }
-};
-
-for (const job of JOBS) await runJob(job);
+    const scroll = await evalJs('[scrollX,scrollY]'), shot = await send('Page.captureScreenshot', {format: 'png', clip: {x: left + scroll[0], y: top + scroll[1], width: w, height: h, scale: 1}});
+    fs.writeFileSync(out(`${name}.png`), Buffer.from(shot.result.data, 'base64'));
+    console.log(name, w, h, data.roomProbe, 'zoom', data.zoom, 'pan', data.pan, 'exposure', probeExposure.toFixed(3), planes.length, 'terms', logs.length ? JSON.stringify(logs.slice(0, 3)) : '');
+  } finally { await send('Target.closeTarget', {targetId: target.id}).catch(() => {}); ws.close(); }
+}
 process.exit(0);
