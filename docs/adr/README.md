@@ -127,3 +127,4 @@
 - [0055 房間圖的光照物理算，顯影用局部適應](0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md)：障子與院子吃同一片天，沒有校準倍數；`adapted()` 只收攏比白紙亮兩倍以上的大塊亮度，一組參數用在 24 張；給盒子映的資料不經過它。
 - [0056 蓋緣的邊框是自己的一支著色器程式](0056-the-lids-border-is-a-program-of-its-own.md)：盤面與邊框兩支程式、共用一個界線條件；蓋面著色器的迴圈裡不用隱含 LOD 的取樣，一個 `if` 的兩邊不各放一套金片。
 - [0057 蓋面的高度與光由片段逐點算，網格只負責輪廓](0057-the-lids-surface-is-worked-out-per-pixel.md)：格數從 `LID.rim` 導出；盤面上的東西讀片段算的 `kp`、`lidN`、`lidW`，不讀內插的頂點值。
+- [0058 盒子映光追的書院，和房間圖用同一個曝光與顯影](0058-the-box-mirrors-the-traced-room.md)：全景圖、球諧與顯影的數字都在 `box.json`，`room-probe.js` 唯一載入；`kyotoShown()` 是盒子唯一的曲線；金收燭光用金屬的瓣；沒載到圖時退回 0028 的公式房間（取代 0055 裡盒子色調映射那一段）。
