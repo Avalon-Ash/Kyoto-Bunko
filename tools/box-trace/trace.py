@@ -81,7 +81,7 @@ coat = lambda c, a: {'type': 'roughplastic', 'diffuse_reflectance': rgb(c), 'int
 GLINT = .3   # 閃光那一瓣佔的份量：照網站兩瓣的係數（.45 × 1.25 × 1.9 對 .53 × 1.2）與瓣寬估
 FILM = .075  # 漆膜映出的份額：折射率 1.5、視線離法線 56 度的菲涅耳
 ALPHA = {'chip': .33,  # 網站金片本體的瓣寬：指數 16（M_CHIP_LOBE）換算
-          'metal': .3, 'sheet': .12, 'powder': .35, 'glint': .167,  # 網站金片的閃光：指數 70
+          'metal': .3, 'sheet': .12, 'glint': .167,  # 網站金片的閃光：指數 70
           'film': .05}
 
 
@@ -120,7 +120,7 @@ def site_looks(terms):
 
 def pieces(pose, ground, rough, slope, flake, looks, frame):
     """Relief meshes posed from the live state; autumn uses the base ward atlas when no season override exists."""
-    B, sheets, meshes = BL.baker(), {}, {}
+    B, sheets, meshes, matte = BL.baker(), {}, {}, np.zeros(flake.shape)
     read = lambda n: json.loads((BL.RELIEFS / f'{n}.json').read_text('utf8'))
     specs = read(WARD)
     season_path = BL.RELIEFS / f'{WARD}-{SEASON}.json'
@@ -148,8 +148,9 @@ def pieces(pose, ground, rough, slope, flake, looks, frame):
             on = (i >= 0) & (j >= 0) & (i < cover.shape[0]) & (j < cover.shape[1])
             thick = np.where(on, cover[np.where(on, i, 0), np.where(on, j, 0)], 0)[..., None]
             ground = ground * (1 - thick) + BL.linear(part['color']) * thick
-            rough, slope = rough * (1 - thick[..., 0]) + ALPHA['powder'] * thick[..., 0], slope * (1 - thick)
-            flake = flake * (1 - thick[..., 0])
+            own, thick = SITE['powder'][part['id']], thick[..., 0]
+            rough, slope = rough * (1 - thick) + own['rough'] ** 2 * thick, slope * (1 - thick[..., None])
+            flake, matte = flake * (1 - thick), matte * (1 - thick) + (1 - own['metal']) * thick
             continue
         _, p1, p2 = baked
         lift = min(layer[2] for layer in part['layers'])
@@ -185,7 +186,7 @@ def pieces(pose, ground, rough, slope, flake, looks, frame):
         on_film = np.stack([(V - middle) @ BR.RIGHT / hw * .5 + .5, .5 - (V - middle) @ BR.UP / hh * .5], -1)
         BL.write_ply(TMP / f'piece-{m}.ply', V, np.concatenate(Fs), on_film)
         out[f'piece-{m}'] = {'type': 'ply', 'filename': str(TMP / f'piece-{m}.ply'), 'b': looks(m)}
-    return out, ground, rough, slope, flake
+    return out, ground, rough, slope, flake, matte
 
 
 def box(state, looks, frame):
@@ -196,8 +197,8 @@ def box(state, looks, frame):
     wM, wS = kinds[..., 1], kinds[..., 2]
     rough = ALPHA['chip'] + (ALPHA['metal'] - ALPHA['chip']) * wM * (1 - wS) + (ALPHA['sheet'] - ALPHA['chip']) * wS
     leaf = np.maximum(tilt[..., 2], np.maximum(wM, wS))
-    parts, ground, rough, slope, flake = pieces(pose, ground, rough, slope, (1 - np.maximum(wM, wS)).clip(0, 1), looks, frame)
-    leaf = np.maximum(leaf, 1 - flake)
+    parts, ground, rough, slope, flake, matte = pieces(pose, ground, rough, slope, (1 - np.maximum(wM, wS)).clip(0, 1), looks, frame)
+    leaf = np.maximum(leaf, 1 - flake) * (1 - matte)  # powder's grains face every way: that share of it is no mirror
     np.save(TMP / 'lid-albedo.npy', ground.astype(np.float16)); np.save(TMP / 'lid-flake.npy', flake.astype(np.float16))
     rx, rz = LID['rim']['halfW'], LID['rim']['halfH']; texel = ground.shape[1] / (2 * half[0])
     grow = [(round((rz - half[1]) * texel),) * 2, (round((rx - half[0]) * texel),) * 2]
