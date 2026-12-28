@@ -16,7 +16,8 @@ async function visit(t) {
   const globals = {window, document, matchMedia: () => ({matches: false}), requestAnimationFrame: callback => queueMicrotask(callback), performance: {now: () => 0}};
   const own = Object.keys(globals).map(key => /** @type {const} */ ([key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
-  const server = await createServer({server: {middlewareMode: true, hmr: false}, appType: 'custom', logLevel: 'silent'});
+  // Nothing watched, so without the site's config, whose list a null does not take away: the watcher clears timers of its own, and the clock here is the test's.
+  const server = await createServer({configFile: false, server: {middlewareMode: true, hmr: false, watch: null}, appType: 'custom', logLevel: 'silent'});
   t.after(async () => { await server.close(); window.close(); for (const [key, was] of own) if (was) Object.defineProperty(globalThis, key, was); else Reflect.deleteProperty(globalThis, key); });
   const opening = /** @type {typeof import('../src/lib/opening')} */ (await server.ssrLoadModule('/src/lib/opening.ts'));
   const {UI_DICT} = /** @type {typeof import('../src/data/i18n')} */ (await server.ssrLoadModule('/src/data/i18n.ts'));

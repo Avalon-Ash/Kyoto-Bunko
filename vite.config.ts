@@ -66,6 +66,8 @@ export default defineConfig({
   server: {
     // Set DISABLE_HMR=true to stop file watching from reloading the page while agents edit files.
     hmr: process.env.DISABLE_HMR !== 'true',
-    watch: {ignored: ['**/.shots/**']}, // tens of thousands of pictures of tests: watching them held every server, and npm test with a dozen of them, up for half a minute
+    // Tens of thousands of pictures of tests, and the other checkouts of this repo: watching them held every server, and npm test with a dozen of them, up for half a minute.
+    // The checkouts by their full path: one of them serving itself has .claude in its own.
+    watch: {ignored: ['**/.shots/**', `${path.resolve(__dirname, '.claude').replaceAll('\\', '/')}/**`]},
   },
 });

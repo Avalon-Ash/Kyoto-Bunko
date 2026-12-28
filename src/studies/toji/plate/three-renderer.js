@@ -87,10 +87,10 @@ export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
 /**
- * The sun's shadow camera takes in the box where the lid is now, shut or open. plate units. headroom: the tallest a piece stands over the lid;
+ * The sun's shadow camera takes in the box where the lid is now, shut or open. plate units. headroom: the tallest a piece stands over the lid, W_MINAMI's pagoda;
  * sway: how far the vertex shader may move a piece from where it rests (standing, leaning); margin: from the camera to the nearest of the box, as NEAR
  */
-const SUN_SHADOW = Object.freeze({headroom: 150, sway: 60, margin: 50});
+const SUN_SHADOW = Object.freeze({headroom: 280, sway: 60, margin: 50});
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
 const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black

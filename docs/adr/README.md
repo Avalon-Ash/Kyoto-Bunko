@@ -122,13 +122,13 @@
 - [0050 烘光用的材質由網站自己的著色器交出來，盒身的光也烘](0050-baked-light-takes-materials-from-the-site.md)：光追的反射率只從開發模式 `?ground` 取，不在 Python 重畫；光圖版面在 `room.js` 的 `BAKED_LIGHT`、手燈落差在 `ROOM.lamp`；盒身的光存成佔蓋面受光的比例（補充 0046）。
 - [0051 盒子的影子由盒子的尺寸與房間的光逐點算出，不存圖](0051-the-boxs-shadow-is-worked-out-on-the-paper.md)：紙平面的著色器讀 `BOX_WALLS`、`keyDir`、`ROOM.shadow` 與開蓋進度；靜態圖用同一個著色器輸出日夜各一張共用的影子；背景不再畫暗池（天光的分法由 0060 修訂）。
 - [0052 夜間的主光是一支燭：蓋面、造形、影子與紙讀同一個位置](0052-by-night-one-candle-lights-everything.md)：`ROOM.candle` 是唯一來源，窗光降成月光；燭在左後方讓金片閃；手燈夜間從觀者側照造形；不另烘夜間光圖（取代 0028、0046 裡「夜間用日間的光調色」的做法）。
-- [0053 盒子後面的房間用光追預先算成圖，盒子照舊即時畫](0053-the-room-behind-the-box-is-traced-ahead.md)：`scripts/bake-room.py` 把書院的桌、紙、窗、院子算成每季六張圖，和盒子同一台相機鋪在畫布後面；範圍在 `ROOM_REF`、房間尺寸在 `SHOIN`，背景不再自己畫紙與光（補充 0008、0052）。
+- [0053 盒子後面的房間用光追預先算成圖，盒子照舊即時畫](0053-the-room-behind-the-box-is-traced-ahead.md)：`scripts/bake-room.py` 把書院的桌、紙、窗、院子算成每季六張圖，和盒子同一台相機鋪在畫布後面；範圍在 `ROOM_REF`、房間尺寸在 `SHOIN`，背景不再自己畫紙與光（補充 0008、0052；院子的尺寸與每季幾張由 0062 修訂）。
 - [0054 背景可以算一種光：手上的燭](0054-backdrop-may-light-the-room-with-the-hand-candle.md)：房間那一層只即時算手燭；資料由 `bake-room.py --bare` 輸出（反射率、平面索引、平面表與漆膜），加在夜間圖還原成的光上再顯影；算式的正本是 `tools/box-trace/hand_model.py`（修訂 0053）。
 - [0055 房間圖的光照物理算，顯影用局部適應](0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md)：障子與院子吃同一片天，沒有校準倍數；`adapted()` 只收攏比白紙亮兩倍以上的大塊亮度，一組參數用在 24 張；給盒子映的資料不經過它（顯影曲線由 0060 修訂）。
 - [0056 蓋緣的邊框是自己的一支著色器程式](0056-the-lids-border-is-a-program-of-its-own.md)：盤面與邊框兩支程式、共用一個界線條件；蓋面著色器的迴圈裡不用隱含 LOD 的取樣，一個 `if` 的兩邊不各放一套金片。
 - [0057 蓋面的高度與光由片段逐點算，網格只負責輪廓](0057-the-lids-surface-is-worked-out-per-pixel.md)：格數從 `LID.rim` 導出；盤面上的東西讀片段算的 `kp`、`lidN`、`lidW`，不讀內插的頂點值。
 - [0058 盒子映光追的書院，和房間圖用同一個曝光與顯影](0058-the-box-mirrors-the-traced-room.md)：全景圖、球諧與顯影的數字都在 `box.json`，`room-probe.js` 唯一載入；`kyotoShown()` 是盒子唯一的曲線；金收燭光用金屬的瓣；沒載到圖時退回 0028 的公式房間（取代 0055 裡盒子色調映射那一段）（顯影曲線由 0060 修訂）。
 - [0059 燭火是事先算好的流體，頁面只播放](0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)：`flame.json` 存 288 格的光心，火和盒上的光讀同一份光心、同一個時鐘。
-- [0060 白天的太陽從開著的窗照進來，盒子另有一盞日光](0060-the-sun-comes-in-at-the-window.md)：`ROOM.sun` 是唯一的太陽；日光在盒子附近只有一條邊界，寫在 `box.json`；即時盒子多一盞有影子的方向光；顯影曲線改成分色版。
+- [0060 白天的太陽從開著的窗照進來，盒子另有一盞日光](0060-the-sun-comes-in-at-the-window.md)：`ROOM.sun` 是唯一的太陽；日光在盒子附近只有一條邊界，寫在 `box.json`；即時盒子多一盞有影子的方向光；顯影曲線改成分色版（固定的太陽與一條邊界由 0062 修訂）。
 - [0061 首頁先放載入頁，第一個畫面到齊才開](0061-the-page-opens-once-its-first-view-is-here.md)：載入頁內嵌在 `index.html`；到齊只在 `src/lib/opening.ts` 判斷，失敗也算到了，最多等 20 秒；修訂 0018「期間顯示降級圖」。
 - [0062 院子只有一個、真尺寸，太陽與月亮照京都的時刻走](0062-one-garden-of-real-size-under-kyotos-own-sky.md)：看到的、映到的、擋光的是同一個院子，書房在二樓，窗景從坐在桌前的眼睛看；每季五個日格四種月，格名只在 `room-sky.js`；一天只有一個白（修訂 0053 的縮小院子與 0060 的固定太陽、一條邊界）。
