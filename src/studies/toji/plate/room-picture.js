@@ -26,11 +26,11 @@ export async function roomFlame() {
 
 /**
  * The unlit room data for the hand's candle (scripts/bake-room.py --bare; docs/adr/0054): shared plane/finish metadata
- * plus the layout's sRGB albedo AVIF and lossless 8-bit plane-index PNG addresses.
+ * plus the addresses of the layout's sRGB albedo AVIF, its lossless 8-bit plane-index PNG and its relief AVIF (numbers, not a colour).
  * @param {'wide' | 'tall'} shape
- * @returns {Promise<{bare: import('./room-hand.js').BareRoom, albedo: string, plane: string}>}
+ * @returns {Promise<{bare: import('./room-hand.js').BareRoom, albedo: string, plane: string, relief: string}>}
  */
 export async function roomBare(shape) {
-  const [{default: bare}, albedo, plane] = await Promise.all([import('./room/bare.json'), pictures[`./room/bare.albedo.${shape}.avif`](), planes[`./room/bare.plane.${shape}.png`]()]);
-  return {bare: /** @type {import('./room-hand.js').BareRoom} */ (bare), albedo: /** @type {string} */ (albedo), plane: /** @type {string} */ (plane)};
+  const [{default: bare}, albedo, plane, relief] = await Promise.all([import('./room/bare.json'), pictures[`./room/bare.albedo.${shape}.avif`](), planes[`./room/bare.plane.${shape}.png`](), pictures[`./room/bare.relief.${shape}.avif`]()]);
+  return {bare: /** @type {import('./room-hand.js').BareRoom} */ (bare), albedo: /** @type {string} */ (albedo), plane: /** @type {string} */ (plane), relief: /** @type {string} */ (relief)};
 }

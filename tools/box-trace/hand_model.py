@@ -2,10 +2,11 @@
 the same sums, in NumPy, against what hand.py traced. It is what the shader is written from, and tells which term is off when the two part.
 Shares: what the model gives over what was traced, 1.00 when alike; first the light itself, then what it adds to the night's picture as shown.
 Run after hand.py (any Python with NumPy and Pillow; the site's numbers come from scripts/room-places.mjs):
-    python tools/box-trace/hand_model.py [--trace .shots/hand-candle/trace] [--layout wide|tall] [--season autumn] [--without term ...]
+    python tools/box-trace/hand_model.py [--trace .shots/hand-candle/trace] [--bare <folder>] [--layout wide|tall] [--season autumn] [--without term ...]
+--bare: where bake-room.py --bare put its files, if not in plate/room/; hand.py is told the same.
 With --live <folder of hand-live.mjs>, the page itself against the trace: what the lamp adds on the screen, of 255, and the page's share of it.
 """
-import argparse, json, re, subprocess
+import argparse, json, re, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ROOM_DIR = ROOT / 'src/studies/toji/plate/room'
 LUMA = np.array((.2126, .7152, .0722))
 SHRINK, SKIP = 2, 2                       # the trace is half the picture's size (hand.py), and every other pixel of that is enough
-TERMS = ('box', 'candlestick', 'lattice', 'film', 'mirror')
+TERMS = ('box', 'candlestick', 'lattice', 'film', 'mirror', 'relief')  # relief: what changes over a board; without it each has the means of its finish
 FLAME_WIDENS = .4                         # of (its half size / its distance)^2, added to a film's alpha^2: a flame is no point (fitted at three places, checked at a fourth and on `tall`)
 STEPS, THICK, CLEAR = 12, 16., 1.         # of the walk from a point of the shoji out to the front of the sill: steps; how deep a stick is along the view, and how far under it counts, plate units
 
@@ -33,25 +34,95 @@ def site():
     return out
 
 
+def between(picture, u, v):
+    """A picture as the graphics card takes it: between the four texels round each place."""
+    h, w = picture.shape[:2]; x, y = np.clip(u * w - .5, 0, w - 1), np.clip(v * h - .5, 0, h - 1)
+    c, r = np.minimum(x.astype(int), w - 2), np.minimum(y.astype(int), h - 2); f, g = (x - c)[..., None], (y - r)[..., None]
+    return (picture[r, c] * (1 - f) + picture[r, c + 1] * f) * (1 - g) + (picture[r + 1, c] * (1 - f) + picture[r + 1, c + 1] * f) * g
+
+
 def fresnel(c, ior):
     g = np.sqrt(ior * ior - 1 + c * c); a, b = (g - c) / (g + c), (c * (g + c) - 1) / (c * (g - c) + 1)
     return .5 * a * a * (1 + b * b)
 
 
+# The film on the wood, function for function as room-hand.js has it: filmAt, underFilm, coatSpec, fibreSpec, filmLight, shojiMirror. its: the finish (bare.json), a number or an
+# array for each of its keys; eye: toward the eye, the same everywhere; flame: half the lamp's size.
+KEYS = ('alpha', 'ior', 'share', 'along', 'across', 'gain')
+along_ = lambda v, n: unit(v - n * dot(v, n)[..., None])
+
+
+def film_at(its, texel, n, grain, relief):
+    """The film at a point: its normal, along and across its grain, and its finish there. texel: of bare.relief (bake-room.py relief_picture), 0 to 1; relief: how it is read (bare.json)."""
+    told = (texel * 255 / relief['even'] - 1) * relief['span']  # the tilt; how much rougher than the finish; how much more of it is the fibres'
+    along = along_(grain, n); own = unit(n - told[..., :1] * np.cross(along, n)); u = along_(along, own)
+    return own, u, np.cross(u, own), {**its, 'alpha': its['alpha'] * (1 + told[..., 1]) ** 2, 'share': np.minimum(its['share'] * (1 + told[..., 2]), 1)}
+
+
+def under_film(nl, nv, vh, alpha):
+    """Under its film wood is not quite matte: darker at a slant, and brighter back toward the light (Burley 2012, as Mitsuba's principled has it)."""
+    slant = lambda x: np.clip(1 - x, 0, 1) ** 5
+    fl, fv, back = slant(nl), slant(nv), 2 * np.sqrt(alpha) * vh * vh
+    return (1 - .5 * fl) * (1 - .5 * fv) + back * (fl + fv + fl * fv * (back - 1))
+
+
+def coat_spec(nh, nl, nv, vh, d2, alpha, ior, flame):
+    alpha2, wide = alpha ** 2, alpha ** 2 + FLAME_WIDENS * flame ** 2 / d2
+    masked = lambda x: 2 * x / (x + np.sqrt(alpha2 + (1 - alpha2) * x * x))
+    return wide / (np.pi * (nh * nh * (wide - 1) + 1) ** 2) * fresnel(vh, ior) * masked(nv) * masked(np.maximum(nl, 1e-3)) / (4 * nv)
+
+
+def fibre_spec(film, l, half, nh, nl, nv, eye):
+    """The wood's fibres shine along themselves."""
+    _, u, v, its = film; a, c = np.maximum(its['along'], 1e-3), np.maximum(its['across'], 1e-3)  # any number does where there are none
+    lean = lambda w, up: (np.sqrt(1 + ((a * dot(w, u)) ** 2 + (c * dot(w, v)) ** 2) / np.maximum(up, 1e-3) ** 2) - 1) / 2
+    spread = 1 / (np.pi * a * c * ((dot(half, u) / a) ** 2 + (dot(half, v) / c) ** 2 + nh ** 2) ** 2)
+    return spread / ((1 + lean(eye, nv)) * (1 + lean(l, nl))) / (4 * nv)
+
+
+def film_light(film, albedo, l, d2, strikes, eye, flame):
+    n, _, _, its = film; half = unit(l + eye); share = its['share']
+    nl, nv, nh, vh = np.maximum(dot(n, l), 0), np.maximum(dot(n, eye), 1e-3), dot(n, half), np.maximum(dot(half, eye), 0)
+    matte = albedo * (nl * (1 - share) * under_film(nl, nv, vh, its['alpha']))[..., None]
+    shine = ((1 - share) * coat_spec(nh, nl, nv, vh, d2, its['alpha'], its['ior'], flame))[..., None]
+    shine = shine + np.minimum(np.asarray(its['gain'])[..., None] * albedo, 1) * (share * fibre_spec(film, l, half, nh, nl, nv, eye))[..., None]
+    return np.asarray(strikes)[..., None] * (matte + np.pi * shine)
+
+
+def shoji_mirror(film, at, lamp, falls, eye, leaf):
+    """The lit shoji in the desk's film. falls: the lamp's light at a distance, squared; leaf: bare.json `shoji`."""
+    n, _, _, its = film; nv = np.maximum(dot(n, eye), 1e-3); back = 2 * nv[..., None] * n - eye
+    k = (leaf['z'] - at[..., 2]) / np.minimum(back[..., 2], -1e-3); q = at + back * k[..., None]; to = lamp - q; e2 = dot(to, to)
+    blur = np.maximum(its['alpha'] * 2 * k, 1); edge = smooth(-1, 1, (leaf['right'] - q[..., 0]) / blur) * smooth(-1, 1, (q[..., 1] - leaf['foot']) / blur)
+    return (falls(e2) * np.maximum(to[..., 2], 0) / np.sqrt(e2) * edge * fresnel(nv, its['ior']) * (1 - its['share']))[..., None] * leaf['color']
+
+
+def sums(asked):
+    """The film's light at single points, to which scripts/room-hand.test.mjs holds the shader's own functions. asked: bare.json's tables (bare), toward the eye (eye), the
+    lamp (flame, spread, bright), and points: the number of a plane, the texel of bare.relief, the wood's colour, the place and the lamp's."""
+    bare, eye, out = asked['bare'], np.array(asked['eye']), []
+    falls = lambda d2: asked['bright'] * asked['spread'] / (asked['spread'] + d2)
+    for plane, texel, albedo, at, lamp in asked['points']:
+        its = {k: bare['finishes'][bare['finish'][plane]].get(k, 0.) for k in KEYS}; at, lamp = np.array(at, float), np.array(lamp, float); to = lamp - at; d2 = dot(to, to)
+        film = film_at(its, np.array(texel), np.array(bare['planes'][plane][:3]), np.eye(3)[bare['grain'][plane]], bare['relief'])
+        out.append((film_light(film, np.array(albedo), to / np.sqrt(d2), d2, falls(d2), eye, asked['flame']) + (its['share'] > 0) * shoji_mirror(film, at, lamp, falls, eye, bare['shoji'])).tolist())
+    return out
+
+
 class Model:
-    def __init__(self, layout, season):
-        self.site = s = site(); self.bare = json.loads((ROOM_DIR / 'bare.json').read_text('utf8'))
-        self.all_ids = np.asarray(Image.open(ROOM_DIR / f'bare.plane.{layout}.png')); self.planes = np.array(self.bare['planes'])
-        pick = lambda a: a[SHRINK // 2::SHRINK * SKIP, SHRINK // 2::SHRINK * SKIP]
+    def __init__(self, layout, season, bare=ROOM_DIR, skip=SKIP):
+        self.site = s = site(); self.bare = json.loads((bare / 'bare.json').read_text('utf8'))
+        self.all_ids = np.asarray(Image.open(bare / f'bare.plane.{layout}.png')); self.planes = np.array(self.bare['planes'])
+        pick = lambda a: a[SHRINK // 2::SHRINK * skip, SHRINK // 2::SHRINK * skip]
         self.ids = pick(self.all_ids)
-        self.albedo = linear(pick(np.asarray(Image.open(ROOM_DIR / f'bare.albedo.{layout}.avif').convert('RGB'))) / 255)
+        self.albedo = linear(pick(np.asarray(Image.open(bare / f'bare.albedo.{layout}.avif').convert('RGB'))) / 255)
         self.under = linear(pick(np.asarray(Image.open(ROOM_DIR / f'{season}.night.{layout}.avif').convert('RGB'))) / 255)
         self.curve = json.loads((ROOM_DIR / 'box/box.json').read_text('utf8'))['calibration'][season]['night']['curve']
         eye, target, up = np.array(s['eye'], float), np.array(s['target'], float), np.array((0., 1, 0))
         self.view = unit(target - eye); self.right = unit(np.cross(self.view, up)); self.up = np.cross(self.right, self.view)
         self.ref, self.size = s['ref'][layout], np.array(self.all_ids.shape[::-1])
         self.middle = target + self.up * self.ref['y']
-        h, w = self.ids.shape; step = SHRINK * SKIP
+        h, w = self.ids.shape; step = SHRINK * skip
         c, r = np.meshgrid((np.arange(w) * step + SHRINK // 2 + .5) / self.size[0], (np.arange(h) * step + SHRINK // 2 + .5) / self.size[1])
         self.ray = self.middle + ((c - .5) * self.ref['w'])[..., None] * self.right + ((.5 - r) * self.ref['h'])[..., None] * self.up
         self.n, d = self.planes[self.ids][..., :3], self.planes[self.ids][..., 3]
@@ -59,6 +130,10 @@ class Model:
         self.at = self.ray + ((d - dot(self.n, self.ray)) / np.where(self.lit, self.n @ self.view, -1))[..., None] * self.view
         self.color = np.array([int(s['lamp']['color'][i:i + 2], 16) / 255 for i in (1, 3, 5)]) ** 2.2
         self.finish = np.array(self.bare['finish'])[self.ids]
+        self.its = {k: np.array([f.get(k, 0.) for f in self.bare['finishes']])[self.finish] for k in KEYS}
+        c, r = np.meshgrid((np.arange(w) * step + SHRINK / 2) / self.size[0], (np.arange(h) * step + SHRINK / 2) / self.size[1])  # the middle of what was traced as one pixel
+        self.told = between(np.asarray(Image.open(bare / f'bare.relief.{layout}.avif').convert('RGB')) / 255, c, r)
+        self.grain = np.eye(3)[np.array(self.bare['grain'])[self.ids]]
 
     def surface(self, q):
         """How far along the view the picture's surface is from the points q, less than 0 where they are behind it; 0 at none."""
@@ -106,36 +181,18 @@ class Model:
         site, eye = self.site, -self.view
         self.site_flame = flame = site['hand']['flame']; spread, bright = site['lamp']['spread'], site['hand']['bright']
         falls = lambda d2: bright * spread / (d2 if square else spread + d2)
-        to = lamp - self.at; d2 = dot(to, to); l = to / np.sqrt(d2)[..., None]; nl = np.maximum(dot(self.n, l), 0); nv = np.maximum(self.n @ eye, 1e-3)
+        to = lamp - self.at; d2 = dot(to, to); l = to / np.sqrt(d2)[..., None]; faces = dot(self.n, l) > 0
         seen = np.ones(self.ids.shape)
         if 'box' in terms: seen *= 1 - np.maximum(*(self.box(lamp, site['box'][k]) for k in ('body', 'lid')))
         if 'candlestick' in terms: seen *= 1 - self.candlestick(lamp)
         if 'lattice' in terms: seen *= ~self.lattice(lamp)
-        strikes = falls(d2) * seen                     # irradiance over pi, on a face square to it
-        out = self.albedo * (strikes * nl)[..., None]
-        half = unit(l + eye); nh, vh = dot(self.n, half), half @ eye
-        for i, f in enumerate(self.bare['finishes']):
-            if not f or 'film' not in terms: continue
-            alpha2, wide = f['alpha'] ** 2, f['alpha'] ** 2 + FLAME_WIDENS * flame ** 2 / d2
-            masked = lambda x: 2 * x / (x + np.sqrt(alpha2 + (1 - alpha2) * x * x))
-            coat = wide / (np.pi * (nh * nh * (wide - 1) + 1) ** 2) * fresnel(vh, f['ior']) * masked(nv) * masked(np.maximum(nl, 1e-3)) / (4 * nv)
-            matte = out
-            if 'share' in f:  # a film over wood: under it the wood is darker, and its fibres shine along themselves
-                through = (1 - fresnel(nl, f['ior'])) * (1 - fresnel(nv, f['ior'])) / f['ior'] ** 2
-                matte = out * ((1 - f['share']) * through)[..., None]
-                a, c = f['along'], f['across']
-                spread_ = 1 / (np.pi * a * c * ((half[..., 0] / a) ** 2 + (half[..., 2] / c) ** 2 + nh ** 2) ** 2)
-                lean = lambda v: (np.sqrt(1 + ((a * v[..., 0]) ** 2 + (c * v[..., 2]) ** 2) / np.maximum(v[..., 1], 1e-3) ** 2) - 1) / 2
-                fibres = spread_ / (1 + lean(np.broadcast_to(eye, l.shape)) + lean(l)) / (4 * nv)
-                shine = (1 - f['share']) * coat[..., None] + f['share'] * np.minimum(f['gain'] * self.albedo, 1) * fibres[..., None]
-            else:
-                shine = coat[..., None]
-            out = np.where((self.finish == i)[..., None], matte + np.pi * (strikes * (nl > 0))[..., None] * shine, out)
-            if 'share' in f and 'mirror' in terms:     # the lit shoji in the desk's film
-                leaf = self.bare['shoji']; back = eye * (-1, 1, -1); k = (leaf['z'] - self.at[..., 2]) / back[2]; q = self.at + back * k[..., None]; to_ = lamp - q; e2 = dot(to_, to_)
-                blur = np.maximum(f['alpha'] * 2 * k, 1); edge = smooth(-1, 1, (leaf['right'] - q[..., 0]) / blur) * smooth(-1, 1, (q[..., 1] - leaf['foot']) / blur)
-                glow = falls(e2) * np.maximum(to_[..., 2], 0) / np.sqrt(e2) * edge * fresnel(eye[1], f['ior']) * (1 - f['share'])
-                out = out + np.where((self.finish == i)[..., None], glow[..., None] * leaf['color'], 0)
+        strikes = falls(d2) * seen * faces             # irradiance over pi, on a face square to it
+        out = self.albedo * (strikes * dot(self.n, l))[..., None]
+        if 'film' in terms:
+            m = self.its['ior'] > 0; its = {k: v[m] for k, v in self.its.items()}; told = self.told[m] if 'relief' in terms else np.full((m.sum(), 3), self.bare['relief']['even'] / 255)
+            film = film_at(its, told, self.n[m], self.grain[m], self.bare['relief']); eyes = np.broadcast_to(eye, film[0].shape)
+            out[m] = film_light(film, self.albedo[m], l[m], d2[m], strikes[m], eyes, flame)
+            if 'mirror' in terms: out[m] += (its['share'] > 0)[..., None] * shoji_mirror(film, self.at[m], lamp, falls, eyes, self.bare['shoji'])
         return out * self.color * self.lit[..., None]
 
     def shown(self, add):
@@ -175,11 +232,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--trace', type=Path, default=ROOT / '.shots/hand-candle/trace')
     parser.add_argument('--layout', choices=('wide', 'tall'), default='wide')
+    parser.add_argument('--bare', type=Path, default=ROOM_DIR)
     parser.add_argument('--season', default='autumn')
     parser.add_argument('--without', nargs='*', default=[], choices=TERMS)
     parser.add_argument('--live', type=Path)
+    parser.add_argument('--sums', action='store_true', help='of the points asked for on stdin (sums), and nothing else')
     args = parser.parse_args()
-    model, terms, rows = Model(args.layout, args.season), [t for t in TERMS if t not in args.without], []
+    if args.sums: return print(json.dumps(sums(json.load(sys.stdin))))
+    model, terms, rows = Model(args.layout, args.season, args.bare), [t for t in TERMS if t not in args.without], []
     places = eval(re.search(r'^HANDS = (\{.*?\})', (Path(__file__).parent / 'hand.py').read_text('utf8'), re.M | re.S)[1])
     leaf = np.abs(model.n[..., 2] - 1) < 1e-3
     kinds = {'desk': model.ids == 1, 'sill': (model.n[..., 1] > .9) & (model.finish > 0) & (model.at[..., 1] < 0) & (model.ids != 1), 'shoji': leaf & (model.finish == 0) & model.lit,

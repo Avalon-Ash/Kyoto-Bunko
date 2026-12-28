@@ -2,7 +2,7 @@
 at a few places of the hand. What the page should add to the desk, the sill and the shoji, and what that light is made of: thrown back by the
 colour of the wood (matte), mirrored in its film (gloss), and come round by way of something else (bounce). Linear, in the page's own numbers.
 Run (a Python with Mitsuba 3, as scripts/bake-room.py):
-    python tools/box-trace/hand.py [--out .shots/hand-candle/trace] [--layout wide|tall] [--spp 96] [place ...]
+    python tools/box-trace/hand.py [--out .shots/hand-candle/trace] [--bare <folder of bake-room.py --bare>] [--layout wide|tall] [--spp 96] [place ...]
 """
 import argparse, importlib.util, json, sys, time
 from pathlib import Path
@@ -57,6 +57,7 @@ def camera(layout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', type=Path, default=ROOT / '.shots/hand-candle/trace')
+    parser.add_argument('--bare', type=Path, default=BR.OUT)
     parser.add_argument('--layout', choices=BR.LAYOUTS, default='wide')
     parser.add_argument('--spp', type=int, default=96)
     parser.add_argument('places', nargs='*', default=[], help=f'of {", ".join(HANDS)}; all of them if none is named')
@@ -64,8 +65,8 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     BR.TMP = args.out / 'tmp'
     made, cam, table = {matte: room(matte) for matte in (False, True)}, camera(args.layout), {}
-    ids = np.asarray(Image.open(BR.OUT / f'bare.plane.{args.layout}.png'))[SHRINK // 2::SHRINK, SHRINK // 2::SHRINK]
-    planes = np.array(json.loads((BR.OUT / 'bare.json').read_text('utf8'))['planes'])
+    ids = np.asarray(Image.open(args.bare / f'bare.plane.{args.layout}.png'))[SHRINK // 2::SHRINK, SHRINK // 2::SHRINK]
+    planes = np.array(json.loads((args.bare / 'bare.json').read_text('utf8'))['planes'])
     facing = np.where(ids == 0, 'none', np.where(ids == 1, 'desk', np.where(planes[ids][..., 1] > .9, 'flat wood', 'upright')))
     rows = []
     for name in args.places or HANDS:
