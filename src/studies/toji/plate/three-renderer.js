@@ -11,7 +11,7 @@ import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
-import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, READ_BOXES} from './ground-shadow.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
 import {PART_VERTEX} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -83,7 +83,6 @@ const STACK_COAT = `
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
-const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
 const SUN_OVER = Object.freeze({at: [230, 0, -160], reach: 300}); // plate units: the corner of the lid the sun comes to, shut or open, and what its shadow map takes in about it
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
@@ -437,9 +436,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   const box = buildBox(), boxGroup = new THREE.Group(); scene.add(boxGroup);
   yield 'box-geometry';
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
+  const windowOf = windowShade(), windowTexture = own(new THREE.DataTexture(windowOf.data, windowOf.width, windowOf.height, THREE.RedFormat));
+  windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
@@ -1179,9 +1180,8 @@ void main() {`)
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
     lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0);
-    paperShadow.material.uniforms.uShadeSky.value = ROOM.shadow[time].sky;
-    paperShadow.material.uniforms.uShadeKey.value = (1 - ROOM.shadow[time].sky) * (night ? f.burn ?? 1 : 1);
-    paperShadow.material.uniforms.uShadeSoft.value = night ? ROOM.candle.flame : ROOM.shadow.day.soft;
+    const {uShadeSky, uShadeKey} = paperShadow.material.uniforms;
+    uShadeKey.value.setScalar(1).sub(uShadeSky.value).multiplyScalar(night ? f.burn ?? 1 : 0);
 
     shared.uLamp.value.set(lampAt[0], lampAt[1], lampAt[2]);
     shared.uTime.value = (now / 1000) % 3600;

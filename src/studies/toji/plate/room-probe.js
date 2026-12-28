@@ -89,17 +89,23 @@ const sunAt = season => {
   return [x * flat, Math.sin(up), z * flat];
 };
 
+/** Irradiance on a face turned straight up, from three's nine coefficients (shGetIrradianceAt at y = 1). */
+const upward = (sh, to) => to.fromArray(sh[0]).multiplyScalar(.886227).addScaledVector(scratch.fromArray(sh[1]), 2 * .511664).addScaledVector(scratch.fromArray(sh[6]), -.247708).addScaledVector(scratch.fromArray(sh[8]), -.429043);
+const scratch = new THREE.Vector3(), moonUp = new THREE.Vector3(), waxUp = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+/** What the paper right by the box keeps of the light from out of doors, on the side the shadows fall (the traced box: .35 to .4 by day, .44 by night). */
+const IN_SHADE = .4;
+
 /** Owns two maps for the active season and one shared candle map. An incomplete lighting set uses the legacy room. */
 export function createRoomProbe(renderer, doc, onReady) {
   const pmrem = new THREE.PMREMGenerator(renderer), lit = createNight(renderer);
   const sh = new THREE.SphericalHarmonics3().coefficients;
   const candleSH = new THREE.SphericalHarmonics3().coefficients;
   const uniforms = {
-    uProbeMap: {value: null}, uProbeExposure: {value: 0}, uProbePaper: {value: 1},
+    uProbeMap: {value: null}, uProbeExposure: {value: 0}, uProbePaper: {value: new THREE.Vector3(1, 1, 1)},
     uProbeSH: {value: sh}, uProbeDirect: {value: new THREE.Vector3()},
     uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector4()},
     uProbeMin: {value: new THREE.Vector3()}, uProbeMax: {value: new THREE.Vector3()}, uProbeOrigin: {value: new THREE.Vector3()},
-    uSun: {value: new THREE.Vector3()}, uSunAt: {value: new THREE.Vector3(0, 1, 0)}, uSunEdge: {value: new THREE.Vector4(1, 0, 0, 1)}, uSunPaper: {value: new THREE.Vector3()}, uPaperLight: {value: new THREE.Vector3()},
+    uSun: {value: new THREE.Vector3()}, uSunAt: {value: new THREE.Vector3(0, 1, 0)}, uSunEdge: {value: new THREE.Vector4(1, 0, 0, 1)}, uSunPaper: {value: new THREE.Vector3()}, uPaperLight: {value: new THREE.Vector3(.5, .5, .5)}, uPaperSky: {value: new THREE.Vector3(1, 1, 1)},
   };
   let active, box;
   const candle = new AbortController();
@@ -173,7 +179,7 @@ export function createRoomProbe(renderer, doc, onReady) {
       }
       const measured = box.calibration[active.name], {exposure, sheet, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
       uniforms.uProbeMap.value = night ? lit.texture(base, wax, amount) : base.texture;
-      uniforms.uProbeExposure.value = exposure; uniforms.uProbePaper.value = night ? 1 - (1 - ROOM.shadow.night.sky) * burn : ROOM.shadow.day.sky; // as the shadow on the page's own paper
+      uniforms.uProbeExposure.value = exposure; 
       for (let i = 0; i < sh.length; i++) {
         sh[i].fromArray(box.maps[name].sh[i]).addScaledVector(candleSH[i], amount);
       }
@@ -183,6 +189,14 @@ export function createRoomProbe(renderer, doc, onReady) {
       uniforms.uProbeDirect.value.fromArray(direct).multiplyScalar(exposure * (night ? burn * BAKED_FLAME_INTENSITY / (x * x + y * y + z * z) : 1));
       uniforms.uProbeWhite.value.fromArray(white); uniforms.uProbeCurve.value.fromArray(curve);
       uniforms.uPaperLight.value.fromArray(sheet);
+      // What the paper has from out of doors, by night the moon's share of what falls on it under the box's middle (`sheet` is lit by both, the candle full).
+      const sky = uniforms.uPaperSky.value.set(1, 1, 1);
+      if (night) {
+        upward(box.maps[name].sh, moonUp); upward(box.maps.candle.sh, waxUp).addScaledVector(uniforms.uProbeDirect.value, y / Math.hypot(x, y, z) / (exposure * Math.max(burn, 1e-3)));
+        sky.copy(moonUp).divide(waxUp.add(moonUp));
+      }
+      // The paper beside the box, as its walls mirror it: the shoji's light does not reach it, nor most of the window's, nor the candle's while it burns.
+      uniforms.uProbePaper.value.setScalar(IN_SHADE).multiply(night ? waxUp.copy(sky).lerp(ONE, 1 - burn) : sky);
       if (!night && measured.sun) {
         uniforms.uSun.value.fromArray(measured.sun.light).multiplyScalar(exposure); uniforms.uSunAt.value.fromArray(sunAt(active.name));
         uniforms.uSunEdge.value.fromArray(measured.sun.edge); uniforms.uSunPaper.value.fromArray(measured.sun.over);

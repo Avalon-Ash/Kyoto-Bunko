@@ -53,10 +53,12 @@ export const ROOM = {
    */
   lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3, front: {day: -1, night: 1.6}},
   /**
-   * The box's shadow on the paper (ground-shadow.js), from the window at keyDir or from the candle. sky: the share of the paper's light that
-   * comes from all round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
+   * The box's shadow on the paper (ground-shadow.js). What light there is from out of doors comes in three ways, by day and, the moon's, by night: window: its share
+   * through the open window, red, green and blue (the sky is blue); round: from all round, off the wood and the gold; the rest through the shoji, at keyDir. soft: half the shoji's
+   * size, as the tangent of the angle they are seen under. Read off the traced box on the traced sheet (tools/box-trace, autumn). night.sky: the moon's share by which
+   * the room's pictures were lit; what the paper has of it is worked out from them (room-probe.js).
    */
-  shadow: {day: {sky: .62, soft: .2}, night: {sky: .16}},
+  shadow: {day: {window: [.36, .42, .5], round: [.2, .11, .1], soft: .2}, night: {sky: .16}},
   /**
    * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
    * gives where it is nearest, linear, on the paper's own colour. tooth: how high the fibres stand for it; mark: how much more of it the

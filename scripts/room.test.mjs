@@ -228,3 +228,14 @@ test('box walls: their finish (mFinish) has done the tone curve and the encoding
   const side = read('three-renderer.js').split('if (spec.nashijiSide)')[1].split('} else if (spec.nashijiInner')[0];
   for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);
 });
+
+test('room: the box keeps from the paper what of the open window it stands before', async () => {
+  const {windowShade, PAPER_REACH} = await import('../src/studies/toji/plate/ground-shadow.js'), {data, width, height} = windowShade();
+  const at = (x, z) => { // between texels, as the graphics card reads it
+    const u = (x / PAPER_REACH[0] + 1) / 2 * width - .5, v = (z / PAPER_REACH[1] + 1) / 2 * height - .5, i = Math.floor(u), j = Math.floor(v), t = (a, b) => data[b * width + a] / 255;
+    return (t(i, j) * (i + 1 - u) + t(i + 1, j) * (u - i)) * (j + 1 - v) + (t(i, j + 1) * (i + 1 - u) + t(i + 1, j + 1) * (u - i)) * (v - j);
+  };
+  // Counted apart with 1152 rays a point against the two boxes: before the box, and to its right.
+  for (const [x, z, share] of [[0, 265, 1], [0, 315, .71], [0, 355, .43], [0, 405, .29], [395, 0, .31], [445, 0, .12], [535, 0, .03]]) assert.ok(Math.abs(at(x, z) - share) < .05, `${x}, ${z}: ${at(x, z)} for ${share}`);
+  assert.equal(at(0, -600), 0, 'nothing past the window');
+});

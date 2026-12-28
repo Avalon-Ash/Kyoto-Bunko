@@ -12,7 +12,7 @@ emission), path traces 512x256 linear physical radiance panoramas from the middl
 writes src/studies/toji/plate/room/box/*.avif + box.json. The page's exposure comes from the same file (calibration()), so bake-room.py's
 pictures of this site must be there: trace them first.
 """
-import argparse, importlib.util, json, math, os, subprocess, sys, time
+import argparse, importlib.util, json, math, os, re, subprocess, sys, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -289,6 +289,9 @@ def build_room_scene(kind):
     BR.TMP.mkdir(parents=True, exist_ok=True)
     season, light = ('winter', 'night') if kind == 'candle' else kind.split('.')
     parts, lamps = BR.lit(season, light, alone=kind == 'candle')
+    # Not the maple, nor its crown: they stand before the window as seen from the middle of the lid, but the lid, looked at from the page's camera, mirrors the
+    # sky beside them (leaves on a hundredth of it, in autumn), and the panorama, looked up by where a ray leaves the room, would lay the leaves all over it.
+    parts = {k: v for k, v in parts.items() if not re.match('garden-(crown-|momiji|limb-|branch|twig)', k)}
     scene = mi.load_dict({'type': 'scene', **lamps, **parts})
     # the key paper's glow, so the denoiser keeps the high shoji's lattice crisp
     key_glow = np.array(parts['key-paper']['emitter']['radiance']['value'], np.float64) if 'emitter' in parts['key-paper'] else np.zeros(3)

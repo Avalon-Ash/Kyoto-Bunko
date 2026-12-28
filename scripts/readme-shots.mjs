@@ -1,19 +1,19 @@
 // Reshoots all README pictures (home cabinet views and ward volume list/map views) and the OG source from the live app
 // (three.js and Leaflet on the shared headless Chrome).
 // Usage: node scripts/readme-shots.mjs [outDir]   (the dev server must be on 127.0.0.1:3000)
-// Writes PNGs and shots.json (the list scripts/readme-shots.py converts) to outDir (default .shots/readme). Converting to
+// Writes PNGs (of a `motion` shot also its frames, <name>/0000.png …) and shots.json (the list scripts/readme-shots.py converts) to outDir (default .shots/readme). Converting to
 // WebP / JPEG and copying into docs/images and public/ is done by readme-shots.py so this script needs no image library.
 // A shot whose ward, view mode, map tiles/markers, theme, language or renderer is not what it asked for is not written,
 // and the script exits 1.
-import {writeFileSync, mkdirSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {FEEL} from '../src/studies/toji/feel.js';
 import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, wardId, PLATE_READY} from './lib/plate-env.mjs';
 
 /** The README layout (README*.md link docs/images/<name>.webp) and the OG crop (readme-shots.py) depend on these. */
 export const README_SHOTS = [
-  {name: 'home-night', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.36, .42]},
-  {name: 'home-night-ja', ward: 'sakyo', night: true, lang: 'ja', size: [1440, 900, 1], light: [.36, .42]},
+  {name: 'home-night', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.36, .42], motion: true},
+  {name: 'home-night-ja', ward: 'sakyo', night: true, lang: 'ja', size: [1440, 900, 1], light: [.36, .42], motion: true},
   {name: 'home-day', ward: 'kita', night: false, lang: 'zh', size: [1440, 900, 1], light: [.40, .45]},
   {name: 'lid', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.45, .70], open: true},
   {name: 'mobile-home', ward: 'sakyo', night: true, lang: 'zh', size: [390, 844, 2], light: [.40, .55]},
@@ -22,6 +22,16 @@ export const README_SHOTS = [
   {name: 'mobile-volume', ward: 'sakyo', night: true, lang: 'zh', size: [390, 844, 2], volume: 'card'},
   {name: 'og', ward: 'sakyo', night: true, lang: 'zh', size: [1440, 900, 1], light: [.36, .42], bare: true},
 ];
+/** A motion shot is one round of the candle's loop: the hand's light goes once round over the lid (shares of the canvas about shot.light) and is back where it began. */
+const {period: MOTION_MS} = JSON.parse(readFileSync(new URL('../src/studies/toji/plate/room/flame.json', import.meta.url), 'utf8'));
+const MOTION_FPS = 12, MOTION_ROUND = [.16, .12];
+/** The page's clock: the real one until __hold(), then moved on by __step(ms), so that each frame is taken however long it takes. */
+const HELD_CLOCK = `(()=>{const now=performance.now.bind(performance),raf=requestAnimationFrame.bind(window),cancel=cancelAnimationFrame.bind(window),waiting=new Map();let held=null,id=1e6;
+  performance.now=()=>held??now();
+  window.requestAnimationFrame=f=>{if(held===null)return raf(t=>f(held??t));waiting.set(++id,f);return id};
+  window.cancelAnimationFrame=i=>{waiting.delete(i);cancel(i)};
+  window.__hold=()=>{held=now()};
+  window.__step=ms=>new Promise(done=>raf(()=>{held+=ms;const due=[...waiting.values()];waiting.clear();for(const f of due)f(held);raf(()=>done(held))}))})()`;
 /** The OG card is a crop of the box: what stands on the page around it would be cut through. */
 const BARE_CSS = '.cabinet-frame :is(.cabinet-actions,.ward-select,.open-box,.season-picker,.stage-caption,.track,.era-panel,.cabinet-verse,.seal){visibility:hidden!important}';
 /** The page opens in the night theme and Chinese (App.tsx, useKyotoEngine.ts) and keeps neither between visits. */
@@ -60,6 +70,7 @@ const outDir = process.argv[2] ?? '.shots/readme';
 mkdirSync(outDir, {recursive: true});
 await ensureSharedChrome();
 const {target, ws, send, evalJs, logs} = await connectCdp(SHARED_DEBUG_PORT);
+await send('Page.addScriptToEvaluateOnNewDocument', {source: HELD_CLOCK});
 const scene = `document.querySelector('#scene')`;
 const key = async (k, code, vk) => {
   await send('Input.dispatchKeyEvent', {type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk});
@@ -114,7 +125,21 @@ async function attempt(shot) {
     (shot.open ? !(Number(state.opening) >= LID_OPENING_RANGE[0] && Number(state.opening) <= LID_OPENING_RANGE[1]) : Number(state.opening) > 0) &&
       `opening ${state.opening}`,
   ].filter(Boolean);
+  if (shot.motion && !problems.length) await takeMotion(shot, r);
   return {png, state, problems};
+}
+
+async function takeMotion(shot, [left, top, width, height]) {
+  const dir = join(outDir, shot.name), frames = Math.round(MOTION_MS / 1000 * MOTION_FPS);
+  rmSync(dir, {recursive: true, force: true}); mkdirSync(dir, {recursive: true});
+  await evalJs('__hold()');
+  for (let i = 0; i < frames; i++) {
+    const turn = i / frames * 2 * Math.PI, x = left + width * (shot.light[0] + MOTION_ROUND[0] * (1 - Math.cos(turn))), y = top + height * (shot.light[1] + MOTION_ROUND[1] * Math.sin(turn));
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
+    await send('Runtime.evaluate', {expression: `__step(${1000 / MOTION_FPS})`, awaitPromise: true});
+    writeFileSync(join(dir, `${String(i).padStart(4, '0')}.png`), Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).result.data, 'base64'));
+  }
+  writeFileSync(join(dir, 'fps'), String(MOTION_FPS));
 }
 
 const mapReadyExpr = `(() => {

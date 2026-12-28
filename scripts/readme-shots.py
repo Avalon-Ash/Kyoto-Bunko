@@ -19,10 +19,19 @@ WEBP_QUALITY = 80
 # whole box with its cords inside (the box spans about x 235-1200, y 340-865 in that picture).
 OG_ORIGIN, OG_SIZE, OG_QUALITY = (140, 255), (1200, 630), 85
 
+# A motion shot (its frames lie in <name>/) becomes one looping WebP of that width: the README shows it no wider.
+MOTION_WIDTH, MOTION_QUALITY = 1000, 60
+
 for name in NAMES:
     im = Image.open(SRC / f'{name}.png').convert('RGB')
     out = ROOT / 'docs' / 'images' / f'{name}.webp'
-    im.save(out, 'WEBP', quality=WEBP_QUALITY, method=6)
+    frames = sorted((SRC / name).glob('*.png'))
+    if frames:
+        size = (MOTION_WIDTH, round(im.height * MOTION_WIDTH / im.width))
+        first, *rest = (Image.open(f).convert('RGB').resize(size, Image.LANCZOS) for f in frames)
+        first.save(out, 'WEBP', save_all=True, append_images=rest, duration=round(1000 / int((SRC / name / 'fps').read_text())), loop=0, quality=MOTION_QUALITY, method=4)
+    else:
+        im.save(out, 'WEBP', quality=WEBP_QUALITY, method=6)
     print(out.relative_to(ROOT), im.size, out.stat().st_size)
 
 og = Image.open(SRC / f'{OG_SOURCE}.png').convert('RGB')

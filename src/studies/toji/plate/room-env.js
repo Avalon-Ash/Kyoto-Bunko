@@ -131,9 +131,10 @@ export function patchRoomTint(shader, uniform, gain, keyAt) {
 const PROBE_DECLARATIONS = `
 uniform sampler2D uProbeMap;
 uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
-uniform float uProbeExposure, uProbePaper; // uProbePaper: the share of its light the paper keeps in the box's shadow
+uniform float uProbeExposure; uniform vec3 uProbePaper; // the share of its light the paper keeps in the box's shadow
 uniform vec3 uProbeWhite; // see kyotoShown
 uniform vec3 uSun; // on a face turned to it, exposed
+uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed and for its white
 ${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
@@ -142,7 +143,7 @@ vec3 kyotoProbeDiffuse(vec3 worldNormal);
 vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness);
 vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level);
 vec3 kyotoShown(vec3 c);
-vec3 kyotoPaperLit(vec3 from, vec3 ray, float roughness);
+vec3 kyotoOnPaper(vec3 light, vec3 from, vec3 ray, float roughness);
 `;
 
 const PROBE_GLSL = `
@@ -171,15 +172,19 @@ float kyotoThroughBox(vec3 at, vec3 k) {
   vec2 enters = (-side * HALF - at.xz) / flat_, leaves = (side * HALF - at.xz) / flat_;
   return min(min(leaves.x, leaves.y), ${glslFloat(BOX_WALLS.lid.top - PAPER_Y)} / k.y) - max(max(enters.x, enters.y), 0.0);
 }
-vec3 kyotoPaperLit(vec3 from, vec3 ray, float roughness) {
-  if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return vec3(1.0); // what is on the lid sees the lid, not the paper
+/** light: what the panorama, taken with no box there, shows that way. */
+vec3 kyotoOnPaper(vec3 light, vec3 from, vec3 ray, float roughness) {
+  if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return light; // what is on the lid sees the lid, not the paper
   vec3 at = from - ray * ((from.y - ${glslFloat(PAPER_Y)}) / ray.y);
-  float left = mix(1.0, uProbePaper, smoothstep(0.0, ${KEY_UNIFORM}.w > 0.0 ? 8.0 : 60.0, kyotoThroughBox(at, normalize(${KEY_UNIFORM}.xyz - at * ${KEY_UNIFORM}.w))));
-  if (uSunPaper.g <= 0.0) return vec3(left);
-  // The sun's shadow is sharp; what mirrors it takes it in over as much paper as its lobe spreads to on the way there.
-  float wide = max(2.0, 2.0 * roughness * roughness * distance(from, at));
-  vec3 sun = uSunPaper * kyotoSunBeam(at);
-  return (left + sun * (1.0 - smoothstep(-.5 * wide, .5 * wide, kyotoThroughBox(at, uSunAt)))) / (1.0 + sun);
+  // How much of GGX's lobe lies past a straight edge on the paper is known: its slopes along one way are spread as alpha^2 / 2 (alpha^2 + m^2)^1.5, and the ray turns by twice the slope.
+  float spread = max(1.0, 2.0 * roughness * roughness * distance(from, at) / -ray.y), soft = max(spread, ${KEY_UNIFORM}.w > 0.0 ? 4.0 : 30.0); // by day the shoji's own size blurs it as well
+  float deep = kyotoThroughBox(at, normalize(${KEY_UNIFORM}.xyz - at * ${KEY_UNIFORM}.w));
+  vec3 left = mix(vec3(1.0), uProbePaper, .5 + .5 * deep / sqrt(soft * soft + deep * deep));
+  if (uSunPaper.g <= 0.0) return light * left;
+  // So near, the lobe takes in another stretch of the paper than it does from where the panorama was taken, and the sun is on some of it: worked out from what the
+  // sheet sends on.
+  vec2 edge = vec2(dot(at.xz, uSunEdge.xy) - uSunEdge.z, -kyotoThroughBox(at, uSunAt)), past = .5 + .5 * edge / sqrt(spread * spread + edge * edge);
+  return uPaperLight / uProbeWhite * (left + uSunPaper * past.x * past.y);
 }
 
 vec3 kyotoProbeDiffuse(vec3 worldNormal) {
@@ -195,7 +200,7 @@ vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
       bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
       if (uLightGain > 0.0 && hitsDesk) light *= 1.0 - vReliefStill;
     #else
-      light *= kyotoPaperLit(worldPos, ray, roughness);
+      light = kyotoOnPaper(light, worldPos, ray, roughness);
     #endif
     return light * uProbeExposure;
   #else
@@ -403,7 +408,7 @@ if (uSunPaper.g > 0.0) {
  * lies in that mirror, not from their front.
  */
 export function patchWallPars(pars) {
-  let source = roomShaderReplace(patchLidPars(pars), 'return kyotoProbeLevel(mWP, reflect(-uView, n), level);', 'vec3 r = reflect(-uView, n); return kyotoProbeLevel(mWP, r, level) * kyotoPaperLit(mWP, r, level < LID_POLISH ? .6 : .11);');
+  let source = roomShaderReplace(patchLidPars(pars), 'return kyotoProbeLevel(mWP, reflect(-uView, n), level);', 'vec3 r = reflect(-uView, n); return kyotoOnPaper(kyotoProbeLevel(mWP, r, level), mWP, r, level < LID_POLISH ? .6 : .11);');
   source = roomShaderReplace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', 'kyotoBoxSky = kyotoMirror(n, LID_BASE);');
   return roomShaderReplace(source, 'kyotoProbeBase = kyotoMirror(n, LID_BASE);', 'kyotoProbeBase = kyotoBoxSky;');
 }

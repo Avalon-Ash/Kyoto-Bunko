@@ -9,6 +9,36 @@ import {normalize, subtract} from '../geometry.js';
 /** How many boxes of words the hand's light holds back from: the caption with its controls, and the era panel (study.js readOverMist). */
 export const READ_BOXES = 2;
 
+/** Half size of the paper the box's shadow is worked out on: past the widest page. */
+export const PAPER_REACH = [1400, 1100];
+/** The open window's picture of the box: texels over PAPER_REACH, the upright strips the window is taken in, and its head over the desk, 1 m (HEAD in scripts/bake-room.py). */
+const WINDOW_SHADE = {width: 128, height: 100, strips: 24, head: 1863};
+/**
+ * How much of what the open window sends to each point of the paper the shut box keeps from it, 0 to 255, a row a z. The window is wide and near, so its shadow is no
+ * line: strip by strip, the light up to a height is known (cosine at the paper times cosine at the window over the distance squared), and so is how high the box hides it.
+ */
+export function windowShade() {
+  const {width, height, strips, head} = WINDOW_SHADE, {z, open: [from, to], sill} = SHOIN.window, {halfW, halfH, top} = BOX_WALLS.lid;
+  const tall = top - PAPER_Y, data = new Uint8Array(width * height);
+  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+    let px = ((i + .5) / width * 2 - 1) * PAPER_REACH[0], pz = ((j + .5) / height * 2 - 1) * PAPER_REACH[1];
+    if (pz <= z) continue; // past the window
+    if (Math.abs(px) < halfW && Math.abs(pz) < halfH) { // under the box: as at its nearest side, for the texels next to it
+      if (halfW - Math.abs(px) < halfH - Math.abs(pz)) px = Math.sign(px) * halfW; else pz = Math.sign(pz) * halfH;
+    }
+    let all = 0, hidden = 0;
+    for (let k = 0; k < strips; k++) {
+      const dx = from + (k + .5) / strips * (to - from) - px, dz = z - pz, flat = dx * dx + dz * dz, foot = 1 / (flat + sill * sill), over = 1 / (flat + head * head);
+      all += foot - over;
+      const x = [(-halfW - px) / dx, (halfW - px) / dx], y = [(-halfH - pz) / dz, (halfH - pz) / dz];
+      const near = Math.max(Math.min(...x), Math.min(...y), 0), far = Math.min(Math.max(...x), Math.max(...y));
+      if (near < far) hidden += foot - Math.min(foot, Math.max(over, 1 / (flat + (tall / near) ** 2))); // from there up the ray is over the lid
+    }
+    data[j * width + i] = Math.round(hidden / all * 255);
+  }
+  return {data, width, height};
+}
+
 /** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
 const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)},${glslFloat(halfH)}),${glslFloat(foot - PAPER_Y)}${lift},${glslFloat(top - PAPER_Y)}${lift}`;
 const HAND_COLOR = [1, 3, 5].map(i => (parseInt(ROOM.lamp.color.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -17,25 +47,27 @@ const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the pape
 /** How far a point of the sheet's level is from what the candlestick hides of it (0: at its outline), as the least of its strokes' distances. */
 const CANDLESTICK = candlestickOnSheet(normalize(subtract(TARGET, EYE))).map(({r, from, to}) => `off=min(off,toStroke(at.xz,${vec2Glsl(from)},${vec2Glsl(to)})-${glslFloat(r)});`).join('');
 const BODY = `vec2(0.),${slab(BOX_WALLS.body)}`, TOP = `back,${slab(BOX_WALLS.lid, '+up')}`;
+const BODY_TOP = `vec2(0.),vec2(${glslFloat(BOX_WALLS.body.halfW)},${glslFloat(BOX_WALLS.body.halfH)}),${glslFloat(BOX_WALLS.body.top - PAPER_Y)}`, TOP_UNDER = `back,vec2(${glslFloat(BOX_WALLS.lid.halfW)},${glslFloat(BOX_WALLS.lid.halfH)}),${glslFloat(BOX_WALLS.lid.foot - PAPER_Y)}+up`;
 
 export const GROUND_SHADOW_VERT_GLSL = `
 varying vec2 vPaper;
 void main(){vPaper=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 
 /**
- * uShadeFrom: toward the light (w 0) or where it is (w 1). uShadeSky: the share of the paper's light that comes from all round, with nothing
- * in the way; uShadeKey: the light's, the rest of it while it burns full. uShadeSoft: the light's half size, as the tangent of the angle it
- * is seen under (w 0) or in plate units (w 1).
+ * uShadeSky: the share of the paper's light that comes from out of doors, colour by colour (all of it by day), with nothing in the way; uShadeFrom: where the candle's flame is just now (by night),
+ * uShadeKey: its share, the rest while it burns full. uWindowShade: windowShade().
  *
  * shutOut: how much of the light a box (half size `hs`, from h0 to h1 over the paper, middle at c) keeps from the point g. A ray from g
  * passes height h at g + slope h; inside the box it clears each of the four sides by p w + q of the light's half size, w = 1/h. The clearest
  * height is the highest point of the lowest of those four lines: at an end of the box, or where a rising and a falling one cross.
- * hidden: how much of the sky it hides (Lambert's formula, over the box's faces that look at g).
+ * sides, under: how much of all round a box's upright faces that look at g hide, and its underside (Lambert's formula).
  */
 export const GROUND_SHADOW_FRAG_GLSL = `
 precision highp float;
 varying vec2 vPaper;
-uniform float uOpening, uShadeSky, uShadeKey, uShadeSoft;
+uniform float uOpening;
+uniform vec3 uShadeSky, uShadeKey;
+uniform sampler2D uWindowShade;
 uniform vec4 uShadeFrom;
 // The hand's lamp on the sheet and the desk: uHand, where it is and how bright (0: none); the sheet's fibres as a height and its watermark, both
 // lying on the sheet; uSheet: CSS pixels a device pixel, the canvas's height in device pixels, and the size of the watermark's tile in plate units.
@@ -47,7 +79,8 @@ const vec2 SHEET_AT=${vec2Glsl(SHOIN.sheet.at)},SHEET_HALF=${vec2Glsl(SHOIN.shee
 const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
 ${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed
-const float SUN_SOFT=.0047; // the sun's half size, as uShadeSoft
+const vec3 WINDOW=${vec3Glsl(ROOM.shadow.day.window)},ROUND=${vec3Glsl(ROOM.shadow.day.round)},SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
+const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
 float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
   vec2 d=g-c;
   vec4 p=vec4(hs-d,hs+d)/soft,q=vec4(-slope,slope)/soft;
@@ -65,7 +98,7 @@ float edgeOf(vec3 a,vec3 b){
   vec3 u=normalize(a),v=normalize(b),n=cross(u,v);
   return acos(clamp(dot(u,v),-1.,1.))*n.y/max(length(n),1e-5);
 }
-float hidden(vec2 g,vec2 c,vec2 hs,float h0,float h1){
+float sides(vec2 g,vec2 c,vec2 hs,float h0,float h1){
   vec2 d=c-g;float o=0.;
   if(h0<1.&&all(lessThan(abs(d),hs)))return 1.; // under a box that stands on the paper: seen when the hand tips it
   vec2 lo=d-hs,hi=d+hs;
@@ -74,9 +107,11 @@ float hidden(vec2 g,vec2 c,vec2 hs,float h0,float h1){
   if(hi.y<0.)o+=abs(edgeOf(e,f)+edgeOf(f,f+up)+edgeOf(f+up,e+up)+edgeOf(e+up,e));
   if(lo.x>0.)o+=abs(edgeOf(f,a)+edgeOf(a,a+up)+edgeOf(a+up,f+up)+edgeOf(f+up,f));
   if(hi.x<0.)o+=abs(edgeOf(b,e)+edgeOf(e,e+up)+edgeOf(e+up,b+up)+edgeOf(b+up,b));
-  if(h0>.6)o+=abs(edgeOf(a,b)+edgeOf(b,e)+edgeOf(e,f)+edgeOf(f,a)); // its underside
-  o/=6.2832;
-  return 2.*o*o; // the sky is brightest overhead (ROOM.sky), so a low wall hides less of it the further off it stands; half of it still at its foot
+  return o/6.2832;
+}
+float under(vec2 g,vec2 c,vec2 hs,float h){
+  vec4 r=vec4(c-g-hs,c-g+hs);vec3 a=vec3(r.x,h,r.y),b=vec3(r.z,h,r.y),e=vec3(r.z,h,r.w),f=vec3(r.x,h,r.w);
+  return abs(edgeOf(a,b)+edgeOf(b,e)+edgeOf(e,f)+edgeOf(f,a))/6.2832;
 }
 float toStroke(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
 // Relief from a height picture (Codrops 2026-08-19, Relighting Images with Depth Maps): the slope from four taps, a normal, Lambert's law.
@@ -101,28 +136,32 @@ vec3 handLight(vec3 at){
   return HAND_COLOR*mix(DESK_COLOR,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*texture(uMark,(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw).a);
 }
 void main(){
-  vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at*uShadeFrom.w;
+  vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at;
   vec2 slope=to.xz/to.y;
-  float soft=uShadeSoft/mix(1.,to.y,uShadeFrom.w);
   // The light of something near falls off over the paper: by the square of the distance, and by how flat it strikes. 1 under the box's middle.
   vec3 middle=vec3(uShadeFrom.x,to.y,uShadeFrom.z);
-  float key=uShadeKey*mix(1.,pow(dot(middle,middle)/dot(to,to),1.5),uShadeFrom.w);
+  vec3 key=uShadeKey*pow(dot(middle,middle)/dot(to,to),1.5);
   float up=LID_OPEN_LIFT*uOpening;
   vec2 back=vec2(0.,-LID_OPEN_SLIDE*uOpening);
-  float shut=max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft));
-  float sky=min(hidden(vPaper,${BODY})+hidden(vPaper,${TOP}),1.);
-  float left=(uShadeSky*(1.-sky)+key*(1.-shut))/(uShadeSky+key);
-  // In the sun the sheet is so bright that the picture bends (kyotoDeveloped): the shares are taken of what is shown, colour by colour: the colour that keeps least is what is covered, and the others' more (keeps) is added. A pixel's width at least, or the edge is a stair.
-  vec3 sun=uSunPaper.g>0.?uSunPaper*kyotoSunBeam(at):vec3(0.),keeps=vec3(0.);
-  if(sun.g>0.){
-    vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,length(dFdx(vPaper))/${glslFloat(-PAPER_Y)});
-    vec3 lit=left+sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));
-    vec3 open=pow(kyotoDeveloped(uPaperLight*(1.+sun)),vec3(.4545)),shade=pow(kyotoDeveloped(uPaperLight*lit),vec3(.4545)),share=shade/open;
-    float least=min(share.r,min(share.g,share.b));
-    keeps=shade-least*open;left=pow(least,2.2);
+  // Of the light from out of doors. A low box hides less of all round the further off it stands than its size there: most of that comes from higher up.
+  vec2 lean=SHOJI.xz/SHOJI.y;
+  float window=texture(uWindowShade,vPaper/${vec2Glsl(PAPER_REACH.map(v => 2 * v))}+.5).r,
+    shoji=max(shutOut(vPaper,${BODY},lean,${glslFloat(ROOM.shadow.day.soft)}),shutOut(vPaper,${TOP},lean,${glslFloat(ROOM.shadow.day.soft)})),
+    round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
+  vec3 left=uShadeSky*(1.-WINDOW*window-(1.-WINDOW-ROUND)*shoji-ROUND*min(2.*round*round,1.)),bare=uShadeSky;
+  if(uShadeKey.r>0.){
+    float soft=${glslFloat(ROOM.candle.flame)}/to.y;
+    left+=key*(1.-max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft)));bare+=key;
   }
-  // The page lays this over its paper in encoded colour, so the share of light that is left is encoded too.
+  if(uSunPaper.g>0.){ // a pixel's width at least, or the edge is a stair
+    vec3 sun=uSunPaper*kyotoSunBeam(at);vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,length(dFdx(vPaper))/${glslFloat(-PAPER_Y)});
+    left+=sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));bare+=sun;
+  }
+  // The page lays this over its paper in encoded colour and the picture bends where it is bright (kyotoDeveloped), so the shares are taken of what is shown, colour by
+  // colour: the colour that keeps least is what is covered, and the others' more (keeps) is added.
+  vec3 open=pow(kyotoDeveloped(uPaperLight*bare),vec3(.4545)),shade=pow(kyotoDeveloped(uPaperLight*left),vec3(.4545)),share=shade/open;
+  float least=min(share.r,min(share.g,share.b));vec3 keeps=shade-least*open;
   // The hand's lamp is added to the paper, encoded over the dim paper it falls on.
   vec3 hand=uHand.w>0.?pow(handLight(at)+PAPER_DIM,vec3(.4545))-pow(vec3(PAPER_DIM),vec3(.4545)):vec3(0.);
-  gl_FragColor=vec4(hand+keeps,1.-pow(left,.4545));
+  gl_FragColor=vec4(hand+keeps,1.-least);
 }`;
