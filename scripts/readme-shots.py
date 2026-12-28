@@ -15,12 +15,12 @@ if not manifest['complete']:
 OG_SOURCE = 'og'  # only for public/og.jpg: the box without the page's controls
 NAMES = [name for name in manifest['names'] if name != OG_SOURCE]
 WEBP_QUALITY = 80
-# The OG card is that picture (1440 x 900) cropped to the box: 1200 x 630 is the OG size, and the origin keeps the
-# whole box with its cords inside (the box spans about x 235-1200, y 340-865 in that picture).
-OG_ORIGIN, OG_SIZE, OG_QUALITY = (140, 255), (1200, 630), 85
+# The OG card is that picture (1440 x 900) below the page's head, from the candle's flame (y about 135) to the box's cords (y about 865),
+# scaled to the OG size.
+OG_BOX, OG_SIZE, OG_QUALITY = (0, 118, 1440, 874), (1200, 630), 85
 
 # A motion shot (its frames lie in <name>/) becomes one looping WebP of that width: the README shows it no wider.
-MOTION_WIDTH, MOTION_QUALITY = 1000, 60
+MOTION_WIDTH, MOTION_QUALITY = 880, 50
 
 for name in NAMES:
     im = Image.open(SRC / f'{name}.png').convert('RGB')
@@ -35,8 +35,7 @@ for name in NAMES:
     print(out.relative_to(ROOT), im.size, out.stat().st_size)
 
 og = Image.open(SRC / f'{OG_SOURCE}.png').convert('RGB')
-x, y = OG_ORIGIN
-og = og.crop((x, y, x + OG_SIZE[0], y + OG_SIZE[1]))
+og = og.crop(OG_BOX).resize(OG_SIZE, Image.LANCZOS)
 og_path = ROOT / 'public' / 'og.jpg'
 og.save(og_path, 'JPEG', quality=OG_QUALITY, optimize=True)
 print(og_path.relative_to(ROOT), og.size, og_path.stat().st_size)

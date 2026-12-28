@@ -33,6 +33,7 @@ const HELD_CLOCK = `(()=>{const now=performance.now.bind(performance),raf=reques
   window.__hold=()=>{held=now()};
   window.__step=ms=>new Promise(done=>raf(()=>{held+=ms;const due=[...waiting.values()];waiting.clear();for(const f of due)f(held);raf(()=>done(held))}))})()`;
 /** The OG card is a crop of the box: what stands on the page around it would be cut through. */
+const KEYLESS_CSS = '.bunko canvas:focus-visible{outline:none!important}'; // the wards are gone through by key here, and the ring that shows a visitor where the keys go is not part of the picture
 const BARE_CSS = '.cabinet-frame :is(.cabinet-actions,.ward-select,.open-box,.season-picker,.stage-caption,.track,.era-panel,.cabinet-verse,.seal){visibility:hidden!important}';
 /** The page opens in the night theme and Chinese (App.tsx, useKyotoEngine.ts) and keeps neither between visits. */
 const DEFAULT_NIGHT = true, DEFAULT_LANG = 'zh';
@@ -100,7 +101,7 @@ async function attempt(shot) {
     await sleep(AFTER_SWITCH_MS);
   }
   await evalJs(`window.scrollTo(0,0)`);
-  if (shot.bare) await evalJs(`document.head.append(Object.assign(document.createElement('style'), {textContent: ${JSON.stringify(BARE_CSS)}}))`);
+  await evalJs(`document.head.append(Object.assign(document.createElement('style'), {textContent: ${JSON.stringify(KEYLESS_CSS + (shot.bare ? BARE_CSS : ''))}}))`);
   if (shot.volume) return attemptVolume(shot, want);
   const r = await evalJs(`(()=>{const c=${scene}.getBoundingClientRect();return [c.x,c.y,c.width,c.height];})()`);
   const x = r[0] + r[2] * shot.light[0], y = r[1] + r[3] * shot.light[1];

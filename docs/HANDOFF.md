@@ -1,6 +1,6 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-28 早上（主席第三棒，金線已合併進 `main`、還沒 push；現在磨書院的受光）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-24～12-25 各輪的經過與數字在[封存的上一份](archive/2026-12-25-HANDOFF.md)，要查才讀。
+更新：2026-12-28 下午（主席第三棒：書院受光與流體燭火做完，圖已送使用者，等他同意後合併與 push）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-24～12-25 各輪的經過與數字在[封存的上一份](archive/2026-12-25-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
 - **`main` 已上線**：美術輪「紙與光」「書院台」都合併、push、部署成功（使用者 12-25 看圖後同意）。push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`。
@@ -18,12 +18,12 @@
 - **12-26 中午：兩條線都已收回、全部上線**（`main` 21db5a8，部署成功；兩位線主席已封存，分支已刪）。之後的工作都從乾淨的 `main` 開始，不疊未合併的分支（使用者：「因為引擎要乾淨環境」）。
   - **新房間**（使用者：「採用，往下做」）：書院補成封閉的房間，光照物理一致，顯影用局部適應（ADR [0055](adr/0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md)），燭火換成物理算的和蝋燭；四季 24 張已重烘。紀錄與沒確認的在 [`2026-12-26-room-physical.md`](agent-runs/2026-12-26-room-physical.md)。手上的燭照桌與窗只有資料，網頁端沒寫（ADR [0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md) 還是提議）。
   - **引擎**：盒子出現時的卡頓獨顯約 880 → 42 ms；拆邊框後內顯每格 121 → 38 ms、首開獨顯 10.1 → 8.6 秒，畫面不變。紀錄在[蓋面方案](plans/2026-12-26-lid-programs.md)。
-  - **上線後還是舊的**：README 與 og 圖是舊房間；燭火是 `scripts/candle-flame.py` 的穩態公式畫進夜間圖裡的，不會動；夜間的盒子靜態圖與影子圖差一點（燭的高度 230 → 219；靜態圖是透明底、只有盒子，背後的房間已是新的）。窗框邊的光暈只看過縮圖。盒子的樣子在下面第 3、4 步還會動，所以靜態圖等它定案再一次重拍。
+  - 那時還是舊的 README、og 圖、靜態圖與不會動的燭火，12-28 都換了（見下面「接手從這裡開始」）。
 - **12-26 下午引擎這一輪做完**（使用者在卡片上選的）：蓋面網格改疏「採用並合併」「push 上線」，內顯每格約 35 → 27 ms（ADR [0057](adr/0057-the-lids-surface-is-worked-out-per-pixel.md)）；拆邊框補了 ADR [0056](adr/0056-the-lids-border-is-a-program-of-its-own.md)；WebGPU「先不換，金做完再議」；高解析度「不降」。數字與沒驗的在[紀錄](agent-runs/2026-12-26-lid-mesh-and-webgpu.md)。`claude/webgpu-lid`（`b201248`）只有驗證腳本，沒有合併，金做完再議時要用，**不能刪**。
-- **接手從這裡開始**：金線第 3～5 步使用者 12-28 看圖後同意，已合併進本機 `main`，**還沒 push**（他選「重拍完再 push」）。接著他說「應該說書院現在材質受光看起來假假的要再磨一下」「燭火現在像玩具是沒用流體技術??」，所以先做[書院的材質與受光](plans/2026-12-28-shoin-light-and-materials.md)，靜態圖、README 與 push 都排在它後面。機器照時段表，輪到前不開瀏覽器量測、不跑整套測試與建置；時段的事找「合約總管（Fable）：12-27 接班」。
+- **接手從這裡開始**：分支 `claude/box-room` 有一包還沒進 `main`：書院受光重做（太陽從窗照進來、每種表面照自己的樣子收光）、燭火改成流體模擬、盒子與影子跟著新的光，靜態圖、影子圖、og、README（第一屏是會動的圖）也都重拍了。`npm run lint`、資料驗證、`npm test`、`npm run build` 全過。決定在 ADR [0059](adr/0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)、[0060](adr/0060-the-sun-comes-in-at-the-window.md)，經過、數字與還差的在[計畫](plans/2026-12-28-shoin-light-and-materials.md)。本機 `main` 另有金線 14 個提交沒 push。下一步是使用者看圖同意，再合併、push、看部署。
 - **順序**（讀檔與實作派 agy 或 Codex，主席審）：
   1. 金線（分支 `claude/box-room`，工作樹 `.claude/worktrees/box-room`）：盒身、部件、蓋面都映光追的書院，和房間圖用同一個曝光與顯影，數字都在 `box.json`（ADR [0058](adr/0058-the-box-mirrors-the-traced-room.md)）。秋、北區對光追：夜間正面對屋面差 0%，白天 −19%（檢查點 −20%）；盒側夜裡近黑、白天亮起來，都和光追同方向。內顯每格 GPU 時間約 32 → 35 ms，畫面間隔不變（約 36 ms，動態桌布開著）；獨顯第一次打開到看到即時盒子 8.7 → 11.2 秒，期間照舊是靜態圖。量具：`tools/box-trace/`（`live.mjs [day,night] [near,whole]` → `trace.py` → `compare.py`，約 1.5 分鐘；盒側只有 `whole` 看得到；Python 用下面重烘房間圖那一支）。**還沒做**：開案書第 6 步，蓋面烘好的「部件投光」還是公式房間底下的量，現在日間照蓋面受光的比例縮放、夜間不用；部件在蓋面上的影子比光追短（網格邊緣緩降，標準圖是直牆）；夜裡紙上的盒影比光追淺（`ROOM.shadow.night.sky` .16，光追約 .04～.1），盒側映的紙跟著它。
-  2. 盒子定案後一次重拍：靜態圖、影子圖、燭火圖、og、README（第一屏改動態圖）。
+  2. 重拍已做（12-28）：靜態圖 78 張、影子圖 5 張、og、README。腳本在換光或換區沒到位時會停下來不拍；拍的時候不要同時跑別的瀏覽器腳本。
   3. 再問使用者要不要全面換 WebGPU。
 - **沒進 git 的本機檔**在主資料夾：`.shots/engine-1226/`（`work/` 是量測腳本、`notes/` 是筆記與原始數字，WebGPU 小試驗在 `notes/webgpu-trial/`）、`.shots/gold-1226/`（`gold-sketch/` 是對照板與腳本，`shoin/` 是 24 張房間圖的線性資料，2.1 GB，改顯影不必重新追光）、`.shots/arrows-1226/`、`.shots/candle/`。引擎與金線做完前不要清。
 - **合約 12-27 改了一條**：把技術路線拿給使用者選之前，也要先找 skill、上網找現成做法。專案記憶 12-27 整理過（32 → 13 則，舊檔在 `C:\Git\_contracts\backups\2026-12-27\memory\Kyoto-Bunko\`）。暫存腳本放自己的 scratchpad，不放 `%TEMP%` 根目錄：12-27 和 FFT 的主席用了同一個檔名，互相蓋掉。
@@ -38,7 +38,8 @@
 - 首頁介面（12-25）：「Ui一整個色塊在哪很慘」「不要藍色 太搶眼 莫蘭迪色系去找」「單色 真的用印感」。壓在房間上的東西不要實心色塊，不能比文箱搶眼；定案的樣張與做法在 `.shots/kiriko/README.md`（本機），定的事在 [`DECISIONS.md`](DECISIONS.md)。
 
 ## 要使用者回答的
-- 書院受光的方向已定（使用者 12-28 看圖後用卡片選）：夜間「照試作做」，白天「乙：太陽照進來」。做完要再送圖、另外問 push；12-28 早上那次 push 同意是針對舊書院的樣子。
+- 新書院的樣子（方向他 12-28 用卡片選過：夜間「照試作做」、白天「乙：太陽照進來」）、合併進 `main`、push。12-28 早上那次 push 同意是針對舊書院的樣子，不沿用。
+- 上線後：要不要全面換 WebGPU。
 - 其他沒有。issue 2 使用者 12-25 晚同意後已關；再有人回報篩選列全黑，另開一張並先問瀏覽器。
 
 不能刪的：Search Console 的驗證檔 `public/google6f506438711be437.html`，刪了驗證會失效。
