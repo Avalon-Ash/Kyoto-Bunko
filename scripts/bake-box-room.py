@@ -60,7 +60,7 @@ ORIGIN = np.array([0.0, 0.0, 0.0], np.float64)
 # When vmax <= KNEE_TRIGGER * p99.95 (day, candle), knee == vmax and split == 1.0 (pure single log1p).
 # When rare bright pixels (e.g. moon's distant lantern fire) sit far above the room, knee keeps KNEE_SPLIT (94%) of
 # the 8-bit code range on the room/shoji/sky while still encoding up to vmax without clipping.
-AVIF_QUALITY = 98
+AVIF_QUALITY = 97
 AVIF_SPEED = 2
 LOG_DARK_PERCENTILE = 2.0
 LOG_SCALE_RATIO = 0.65

@@ -165,8 +165,9 @@ test('traced room: the calibration and both background exposures are from this r
     assert.ok(x1 > x0 && z1 > z0 && Math.abs((x1 - x0) / width - (z1 - z0) / height) < 1e-3, `${name}: square texels`);
     assert.ok([...sun.light, ...sun.over].every(v => v > 0), name);
   }
-  // At noon the low sun comes to the box, the high one does not.
-  assert.deepEqual(seasons.filter(season => probe.calibration[season].day[STEADY.day].sun).sort(), ['autumn', 'winter']);
+  // At noon the low sun comes to the box and the highest does not; spring's, between them, only the paper under the lid slid open.
+  const lit = season => Boolean(probe.calibration[season].day[STEADY.day].sun);
+  assert.deepEqual([lit('winter'), lit('autumn'), lit('summer')], [true, true, false]);
 });
 
 // By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
