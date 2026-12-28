@@ -16,3 +16,9 @@ export async function roomPicture(season, light, shape) {
   const of = name => pictures[`./room/${name}.${light}.${shape}.avif`], load = of(season) ?? of(STAND_IN);
   return load ? /** @type {string} */ (await load()) : null;
 }
+
+/** The candle's flame (scripts/bake-flame.py): the address of its pictures, and how they lie and play. */
+export async function roomFlame() {
+  const [{default: said}, url] = await Promise.all([import('./room/flame.json'), pictures['./room/flame.avif']()]);
+  return {...said, url: /** @type {string} */ (url)};
+}

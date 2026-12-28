@@ -32,6 +32,7 @@ import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
+import flame from './room/flame.json';
 import {SHADOW_REF} from './static-layout.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
@@ -1079,8 +1080,8 @@ void main() {`)
       shared.uKeyAt.value.set(KEY[0], KEY[1], KEY[2], 0); shared.uKeyC.value.fromArray(ROOM.key.day);
       key.color.set(ROOM.direct.key.day.color); key.intensity = ROOM.direct.key.day.intensity;
     } else {
-      const {at, color, lid, pieces, waver} = ROOM.candle, [dx, dy, dz] = candleWaver(now);
-      shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
+      const {at, color, lid, pieces} = ROOM.candle, [dx, dy, dz] = candleWaver(now, flame);
+      shared.uKeyAt.value.set(at[0] + dx, at[1] + dy, at[2] + dz, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
       key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces * burn;
     }
     setShadowEdge(SHADOW_EDGE.window);

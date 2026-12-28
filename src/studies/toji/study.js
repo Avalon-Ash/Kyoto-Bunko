@@ -7,7 +7,7 @@ import {CABINETS,DEFAULT_CABINET,cabinetFor,adjacentCabinet} from './collection'
 import {LANDMARK_STUDIES} from './landmarks.js';
 import {viewBox,boxDrop,boxFraction,handOnScreen,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
 import {mountBackdrop} from './backdrop.js';
-import {roomPicture} from './plate/room-picture.js';
+import {roomPicture,roomFlame} from './plate/room-picture.js';
 import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
@@ -106,7 +106,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture,flame:roomFlame});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)

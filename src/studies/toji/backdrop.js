@@ -1,7 +1,7 @@
 // What stands behind the bunko: the room it is in (docs/adr/0053), as pictures traced ahead and laid under the canvas by the same camera; the
 // ward's pattern on the sheet of paper; and what falls or floats in the garden, only in the open stretch of the window. Everything lies in one
-// element at the home view, which a close-up scales and moves as a whole. The floating is a compositor transform (Web Animations), so
-// no script runs per frame. The light is in the pictures: nothing here draws any.
+// element at the home view, which a close-up scales and moves as a whole. The floating is a compositor transform (Web Animations), and so is the
+// candle's flame, a strip of pictures (docs/adr/0059), so no script runs per frame. The light is in the pictures: nothing here draws any.
 import {normalize, cross, subtract} from './geometry.js';
 import {baseHalf, viewBox, HOME_RISE} from './view.js';
 import {EYE, TARGET} from './plate/camera.js';
@@ -26,8 +26,13 @@ const VIEW = normalize(subtract(TARGET, EYE)), RIGHT = normalize(cross(VIEW, [0,
 const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 /** Where the home view of a width x height stage shows a point of the room (plate units), in CSS px from the stage's top left. @param {number[]} point @returns {[number, number]} */
 export function onStage(width, height, point) {
-  const from = subtract(point, TARGET), v = viewBox(width / height);
-  return [(dot(RIGHT, from) - v.left) / (2 * v.halfW) * width, (v.top - dot(UP, from)) / (2 * v.halfH) * height];
+  const from = subtract(point, TARGET);
+  return onPlane(width, height, dot(RIGHT, from), dot(UP, from));
+}
+/** The same for a point of the camera's picture plane, x to the right of the target and y up. @returns {[number, number]} */
+function onPlane(width, height, x, y) {
+  const v = viewBox(width / height);
+  return [(x - v.left) / (2 * v.halfW) * width, (v.top - y) / (2 * v.halfH) * height];
 }
 
 /** The sheet's own plane laid on the stage: the CSS matrix that takes a point of it, plate units from its far left corner, to CSS px. The camera has no perspective, so it is affine. */
@@ -117,11 +122,19 @@ const FADE_MS = 420;
 const DECODE_MS = 1500;
 
 /**
+ * The candle's flame (scripts/bake-flame.py): `pictures` of it one after the other in `columns` and `rows` of one file, `period` ms all told, which
+ * run into themselves; at: where one lies in the camera's picture plane, plate units; still: the one to show when nothing may move.
+ * @typedef {{url: string, period: number, pictures: number, columns: number, rows: number, still: number, at: {x: number, y: number, w: number, h: number}}} Flame
+ */
+
+/**
  * Mounts the backdrop as the first child of `host` (the .stage).
  * @param {HTMLElement} host
  * @param {{night:boolean, motion:boolean, wardId?:string, season?:import('../../data/events/seasons').Season|null,
- * picture?:(season: import('../../data/events/seasons').Season|null, light: 'day'|'night'|'moon', shape: 'wide'|'tall') => Promise<string|null>}} options
+ * picture?:(season: import('../../data/events/seasons').Season|null, light: 'day'|'night'|'moon', shape: 'wide'|'tall') => Promise<string|null>,
+ * flame?:() => Promise<Flame>}} options
  * picture: the address of a picture of the room (plate/room-picture.js); without one, or until it is here, the stage's plain ground shows.
+ * flame: the candle's flame, for the picture by night, which has its light in it but not the flame.
  */
 export function mountBackdrop(host, options) {
   const doc = host.ownerDocument, make = (tag, className) => { const element = doc.createElement(tag); element.className = className; return element; };
@@ -132,7 +145,7 @@ export function mountBackdrop(host, options) {
   /** @type {{width: number, height: number, read: {left: number, top: number, right: number, bottom: number}[]} | null} */
   let size = null;
   let motes = [], held = null, burn = 1, view = {zoom: 1, cx: 0, cy: 0};
-  /** The pictures on show. @type {{key: string, night: boolean, ref: {w: number, h: number, y: number}, element: HTMLElement, images: Record<string, HTMLImageElement>} | null} */
+  /** The pictures on show. @type {{key: string, night: boolean, ref: {w: number, h: number, y: number}, element: HTMLElement, images: Record<string, HTMLImageElement>, fire: ReturnType<typeof kindle> | null} | null} */
   let hung = null;
   let hangs = 0;
   // The fibres for the hand's lamp: the same file the page's paper is made of. Decoding never holds up the cabinet.
@@ -160,8 +173,11 @@ export function mountBackdrop(host, options) {
     if (hung) { place(hung); if (hung.night !== night) { hung.element.remove(); hung = null; } }
     /** @type {Record<string, HTMLImageElement>} */
     const images = {}, element = make('div', 'room-picture');
-    await Promise.all((night ? ['moon', 'night'] : ['day']).map(async light => { try {
-      const url = await options.picture?.(season, /** @type {'day'|'night'|'moon'} */ (light), shape);
+    /** @type {Flame | undefined} */
+    let flame;
+    await Promise.all((night ? ['moon', 'night', 'flame'] : ['day']).map(async light => { try {
+      if (light === 'flame') flame = await options.flame?.();
+      const url = light === 'flame' ? flame?.url : await options.picture?.(season, /** @type {'day'|'night'|'moon'} */ (light), shape);
       if (!url) return;
       const image = doc.createElement('img');
       image.alt = ''; image.decoding = 'async'; image.className = light;
@@ -173,21 +189,47 @@ export function mountBackdrop(host, options) {
     } catch (error) { console.warn('A picture of the room did not come:', light, error); } }));
     if (gone || turn !== hangs || !Object.keys(images).length) return;
     for (const light of ['moon', 'night', 'day']) if (images[light]) element.append(images[light]);
-    const last = hung;
-    hung = {key, night, ref, element, images};
-    place(hung); lightCandle();
+    const last = hung, fire = flame && images.night && images.flame ? kindle(images.flame, flame) : null;
+    if (fire) element.append(fire.element);
+    hung = {key, night, ref, element, images, fire};
+    place(hung); lightCandle(); applyMotion();
     print.before(element);
     layer.dataset.room = key;
     const fade = motion && typeof element.animate === 'function' ? element.animate([{opacity: 0}, {opacity: 1}], {duration: FADE_MS, easing: 'ease-out'}) : null;
     await fade?.finished.catch(() => {});
     last?.element.remove();
   }
-  function place({element, ref}) {
-    for (const image of element.children) for (const [side, px] of Object.entries(pictureLayout(size.width, size.height, 1, 0, 0, ref))) image.style[side] = `${px.toFixed(2)}px`;
+  function place({images, ref, fire}) {
+    const lay = (element, box) => { for (const [side, px] of Object.entries(box)) element.style[side] = `${px.toFixed(2)}px`; };
+    for (const light of ['moon', 'night', 'day']) if (images[light]) lay(images[light], pictureLayout(size.width, size.height, 1, 0, 0, ref));
+    if (fire) lay(fire.element, fire.box());
+  }
+  /** The flame as an element that shows one of its pictures at a time through a hole its own size. */
+  function kindle(image, flame) {
+    const {columns, rows, pictures, period, still, at} = flame, element = make('div', 'flame');
+    const show = k => `translate(${-(k % columns) / columns * 100}%,${-Math.floor(k / columns) / rows * 100}%)`;
+    Object.assign(image.style, {width: `${columns * 100}%`, height: `${rows * 100}%`, transform: show(still)});
+    element.append(image);
+    const run = typeof image.animate !== 'function' ? null
+      : image.animate(Array.from({length: pictures + 1}, (_, k) => ({transform: show(k % pictures), offset: k / pictures, easing: 'step-end'})), {duration: period, iterations: Infinity});
+    run?.cancel();
+    return {
+      element,
+      box: () => { const [left, top] = onPlane(size.width, size.height, at.x - at.w / 2, at.y + at.h / 2), [right, foot] = onPlane(size.width, size.height, at.x + at.w / 2, at.y - at.h / 2); return {left, top, width: right - left, height: foot - top}; },
+      /** Plays on the page's own clock, as the light on the box does (plate/room.js candleWaver); at rest it is one picture. */
+      move(on) { if (!run) return; if (on) { if (run.playState !== 'running') { run.play(); run.startTime = 0; } } else run.cancel(); },
+      paint(ctx) {
+        const k = run?.playState === 'running' ? Math.floor(Number(run.currentTime) / period % 1 * pictures) : still, w = image.naturalWidth / columns, h = image.naturalHeight / rows, box = this.box();
+        ctx.drawImage(image, k % columns * w, Math.floor(k / columns) * h, w, h, box.left, box.top, box.width, box.height);
+      },
+    };
   }
   // Mixed in encoded colour, as the page does.
   const candleShare = () => burn ** .4545;
-  function lightCandle() { if (hung?.images.night) hung.images.night.style.opacity = burn < 1 ? candleShare().toFixed(3) : ''; }
+  function lightCandle() {
+    if (hung?.images.night) hung.images.night.style.opacity = burn < 1 ? candleShare().toFixed(3) : '';
+    if (hung?.fire) hung.fire.element.style.opacity = burn < 1 ? candleShare().toFixed(3) : '';
+  }
 
   function addMotes() {
     for (const m of motes) { m.animation?.cancel(); m.element.remove(); }
@@ -241,6 +283,7 @@ export function mountBackdrop(host, options) {
   // Pause rather than cancel, so a cabinet switch or a closed book resumes where it stopped instead of jumping.
   function applyMotion() {
     for (const m of motes) if (m.animation) motion ? m.animation.play() : m.animation.pause();
+    hung?.fire?.move(motion);
     // At rest the motes would freeze mid-fade at random; reduced motion hides them and keeps only the room.
     layer.dataset.still = String(!motion);
     layer.dataset.motion = String(motion && motes.some(m => m.animation));
@@ -314,6 +357,7 @@ export function mountBackdrop(host, options) {
         const at = pictureLayout(size.width, size.height, 1, 0, 0, hung.ref);
         ctx.globalAlpha = light === 'night' ? candleShare() : 1;
         ctx.drawImage(image, at.left, at.top, at.width, at.height);
+        if (light === 'night') hung?.fire?.paint(ctx);
       }
       if (!night) {
         ctx.globalAlpha = PRINT.alpha; ctx.globalCompositeOperation = PRINT.blend;

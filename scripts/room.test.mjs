@@ -140,8 +140,8 @@ test('traced room: the calibration and both background exposures are from this r
     assert.ok(measured.shojiUp.every(v => v > 0), season);
     // The box is developed as the room's picture is (bake-room.py tone()): straight at first, and without a crease or a clip up to the light it is given.
     for (const time of ['day', 'night']) {
-      const {exposure, white, curve: [bend, scale, shoulder]} = measured[time], shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
-      assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0, `${season} ${time}`);
+      const {exposure, white, curve: [bend, scale, shoulder, hue]} = measured[time], shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
+      assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0 && hue > 0 && hue < 1, `${season} ${time}`);
       assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, `${season} ${time}`);
     }
     assert.ok(measured.day.exposure > measured.night.exposure, season);
@@ -158,9 +158,11 @@ test('room: the candle is one place and one colour for all it lights, and burns 
   // The page paints no light of its own on the room: it lays the picture traced from ROOM by candlelight over the one before the candle is lit, as far as it burns.
   assert.doesNotMatch(backdrop, /ROOM\.(?:key|amb|shadow|lamp|shelf)|candle\.(?:color|lid|pieces)|createImageData|putImageData/);
   assert.match(backdrop, /images\.night\.style\.opacity/); assert.match(readFileSync(new URL('./room-places.mjs', import.meta.url), 'utf8'), /import \{ROOM,/);
-  assert.deepEqual(candleWaver(null), [0, 0, 0], 'still when nothing may move');
+  const flame = JSON.parse(read('room/flame.json'));
+  assert.deepEqual(candleWaver(null, flame), [0, 0, 0], 'still when nothing may move');
+  assert.deepEqual(candleWaver(0, flame), candleWaver(flame.period, flame), 'the flame runs into itself');
   // Its place moves; the strength at the middle of the lid stays within a twentieth of what it is at rest.
-  const {at, waver} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40).map((d, k) => at[k] + d * waver)) ** -2 / rest - 1);
+  const {at} = ROOM.candle, rest = Math.hypot(...at) ** -2, swing = Array.from({length: 6000}, (_, i) => Math.hypot(...candleWaver(i * 40, flame).map((d, k) => at[k] + d)) ** -2 / rest - 1);
   assert.ok(Math.max(...swing.map(Math.abs)) <= .05, `swing ${Math.max(...swing.map(Math.abs))}`);
   assert.ok(Math.max(...swing) - Math.min(...swing) > .02, 'and it does burn');
 });

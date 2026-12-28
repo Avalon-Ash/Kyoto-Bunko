@@ -84,6 +84,8 @@
 .bunko .backdrop .outside { position:absolute; inset:0; }
 .bunko .backdrop>.room { transform-origin:0 0; }
 .bunko .backdrop .room-picture>img { position:absolute; max-width:none; }
+.bunko .backdrop .flame { position:absolute; overflow:hidden; }
+.bunko .backdrop .flame>img { position:absolute; left:0; top:0; max-width:none; }
 .bunko .backdrop .print[hidden] { display:none; }
 .bunko .backdrop .print { position:absolute; left:0; top:0; transform-origin:0 0; filter:none; transition:none; }
 .bunko .backdrop .mote { position:absolute; pointer-events:none; will-change:transform,opacity; opacity:0; }

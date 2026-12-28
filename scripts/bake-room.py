@@ -77,7 +77,7 @@ NIGHT_GARDEN = 4                          # times the samples for the garden by 
 # ---- the air in the garden: what is farther is softer and takes on the colour of the lit air; screen px of a 1440x900 desktop are about plate units
 SOFT_NEAR, SOFT_FAR = .3, .6              # sigma at the window and at the fence
 SOFT_WOOD = 4.5                           # sigma of the wood behind the fence
-HAZE_NEAR, HAZE_FAR, HAZE_WOOD = .04, .08, .25  # share of the air's own light there
+HAZE_NEAR, HAZE_FAR, HAZE_WOOD = .02, .04, .09  # share of the air's own light there
 AIR_LIGHT = .55                           # how bright the lit air is against all that sky and sun could give it
 
 # ---- picture
@@ -87,7 +87,8 @@ CURVE = {'day': (1.1, 14.), 'night': (.27, 8.)}  # exposed light where the curve
 KEEP_HUE = .35                            # the share of the light shown by its brightest channel, hue kept; the rest goes channel by channel, so what is very bright pales
 GLARE = {'day': .02, 'night': .01}        # the share of all light that strays in the eye or the lens
 PAPER_ALBEDO = .85                        # the sheet throws back this much of its colour as the page shows it (exposure makes up the rest)
-AVIF_QUALITY = 70
+AVIF_QUALITY = 76
+KEEP_FIBRES = {'enable-cdef': '0', 'enable-restoration': '0'}  # the coder's two smoothing filters, which take the paper's fibres and the grain for noise
 FIREFLY = 2.                              # a pass may be this many times the passes' median at a pixel: rare paths come out as bright specks
 MASK_SAMPLES = 3                          # rays a pixel side for the garden's share of it
 MOON_SCALE = .5                           # moon is saved at this share of the pixels: it is only cross-faded under night
@@ -693,16 +694,50 @@ def shrub(parts, name, x, z, wide, high, seed, leaf, snow=None):
     mesh('-snow', swell * (.95 + .17 * lie), snow)
 
 
-def wood_behind(parts, layers):
-    """Behind the fence: one mass of trees rising away (air() throws it out of focus). layers: (name, how far over the mass, look); the
-    first is the mass itself, the rest lie in soft patches on it (the height given is a function of the patch, 0 to 1)."""
-    near = FENCE_Z - WOOD_BEHIND
-    x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 600), np.linspace(near, -24000, 420), indexing='ij')
-    y = np.clip((near - z) / 700, 0, 1) * (1200 - .22 * (z - near)) + 1500 * (noise(x / 1700, z / 1700, 71, 3) - .5) + 350 * (noise(x / 450, z / 450, 72, 2) - .5)
-    patch = BL.smooth(.4, .8, noise(x / 600 + 3, z / 450 + 8, 73, 4))
-    for name, lift, look in layers:
-        P = place(x, y + lift(patch), z)
-        surface(parts, name, P[..., 0], P[..., 2], P[..., 1], look)
+CROWN_APART, WOOD_LEAVES, TUFT = 1500., 260000, (90, 190)  # mm from one crown of the wood behind to the next; its tufts of leaves; mm across one
+
+
+def wood_behind(parts, leaf, others=(), snow=None):
+    """Behind the fence: a wood going up a hill, crown by crown (air() throws it out of focus): with the sun behind it what is seen of it is the tops of
+    its crowns, lit and lit through. A third are cedars, pointed, the rest round. leaf: the colour of its leaves; others: (share of the round ones,
+    their colour); snow: what lies on what faces up. The crowns are a surface, dark as the inside of a tree is, with tufts of leaves all over it."""
+    near, R = FENCE_Z - WOOD_BEHIND, np.random.default_rng(71)
+    tree = R.random((64, 64, 7))  # a crown's place in its cell (2), its size, height, kind, whose colour, how light
+
+    def crowns(x, z):
+        """Height, and whose crown it is, at points of the ground."""
+        ci, cj = np.floor(x / CROWN_APART).astype(int), np.floor(z / CROWN_APART).astype(int)
+        top, mine = np.zeros(x.shape), np.zeros((*x.shape, 7))
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                t = tree[(ci + di) % 64, (cj + dj) % 64]
+                off = np.hypot(x - (ci + di + .15 + .7 * t[..., 0]) * CROWN_APART, z - (cj + dj + .15 + .7 * t[..., 1]) * CROWN_APART) / (CROWN_APART * (.55 + .4 * t[..., 2]))
+                up = np.where(t[..., 4] < CEDARS, 1700 * (1 - off), 950 * np.sqrt(np.maximum(1 - off ** 2, 0))) * (.75 + .6 * t[..., 3])
+                mine, top = np.where((up > top)[..., None], t, mine), np.maximum(up, top)
+        hill = .3 * (near - z) - 700 + 900 * (noise(x / 2600, z / 2600, 71, 3) - .5)  # gentler than the sun is high, so its crowns are lit over one another
+        return hill + top + 420 * (noise(x / 330, z / 330, 72, 3) - .5), mine
+
+    x, z = np.meshgrid(np.linspace(*GARDEN_ENDS, 1000), np.linspace(near, -24000, 620), indexing='ij')
+    P = place(x, crowns(x, z)[0] - TUFT[0] / 2, z)
+    surface(parts, 'wood', P[..., 0], P[..., 2], P[..., 1], diffuse(.35 * np.array(leaf)))
+    x, z = R.uniform(*GARDEN_ENDS, WOOD_LEAVES), near - (near + 24000) * R.random(WOOD_LEAVES) ** 1.5  # more where they are near
+    y, mine = crowns(x, z)
+    lean = np.stack([y - crowns(x + 60, z)[0], np.full(x.shape, 60.), y - crowns(x, z + 60)[0]], -1)
+    lean /= np.linalg.norm(lean, axis=1)[:, None]
+    colors, looks = np.zeros(len(x), int), []
+    for part, color in (*others, (1., leaf)):
+        looks += [leaf_look(np.array(color) * light, 1.) for light in LIGHTER]
+    shares = np.cumsum([part for part, _ in others])
+    colors = np.where(mine[:, 4] < CEDARS, len(shares), np.searchsorted(shares, mine[:, 5], 'right')) * len(LIGHTER) + np.where(mine[:, 4] < CEDARS, 0, (mine[:, 6] * len(LIGHTER)).astype(int))
+    if snow:
+        looks.append(snow)
+        colors = np.where(R.random(len(x)) < BL.smooth(.35, .9, lean[:, 1]), len(looks) - 1, colors)
+    tufts = Leaves(petal_shapes(8))
+    tufts.put(R, colors, place(x, y, z) + gmm(R.normal(0, TUFT[0] / 2, (len(x), 3))), lean + R.normal(0, .55, lean.shape), gmm(R.uniform(*TUFT, len(x))))
+    tufts.add(parts, 'wood-leaf', looks)
+
+
+CEDARS, LIGHTER = .33, (.7, 1., 1.4)       # the share of them; how light the leaves of one crown are against another's
 
 
 def ground_height(x, z, feet):
@@ -790,7 +825,7 @@ def build_garden(parts, season):
     fence(parts, snow)
     for i, (sx, sz, wide, high) in enumerate(SHRUBS):
         shrub(parts, f'bush{i}', sx, sz, wide, high, 100 + i, leaf, snow)
-    wood_behind(parts, spec['wood'])
+    wood_behind(parts, **spec['wood'])
     if 'dress' in spec:  # what only this season has
         spec['dress'](parts, feet)
     return fire
@@ -803,7 +838,7 @@ SEASONS = {
     'winter': {
         'ground': _snow, 'ground_mean': (.82, .84, .88), 'snow': _snow,  # snow: what lies on the stones, lantern, fence and bushes; None: nothing does
         'leaf': diffuse((.028, .05, .032)),
-        'wood': (('wood', lambda patch: 0, diffuse((.035, .055, .045))), ('wood-snow', lambda patch: 220 * patch - 120, diffuse((.34, .37, .4)))),
+        'wood': dict(leaf=(.035, .055, .045), snow=_snow),
         'sun': (5.2, 4.3, 3.1),  # low and warm
         'day_sky': (.2, .27, .42),                      # cold; against the sun it sets how deep the shadows are
         'moon_elevation': 50., 'moon': (.219, .295, .419),  # a cold grey: the snow is not to be the most coloured thing on the page
@@ -946,7 +981,7 @@ def wander(R, a, b, sag, lift, n=4):
 # The maple: its trunk stands past the right of the desktop's frame, behind the bushes; it forks at different heights into boughs that
 # arch in over the right of the garden. Garden real mm, radii thinning outward.
 LIMBS = {
-    'trunk': ([(4700, -100, -3900), (4540, 650, -3840), (4620, 1350, -3770), (4380, 2000, -3720), (4430, 2800, -3860), (4230, 3600, -4020)], [170, 145, 122, 100, 72, 45]),
+    'trunk': ([(4700, -100, -3900), (4540, 650, -3840), (4620, 1350, -3770), (4380, 2000, -3720), (4430, 2800, -3860), (4230, 3600, -4020), (3920, 4300, -4060), (3760, 4900, -4200)], [170, 145, 122, 100, 72, 45, 24, 6]),
     'low': ([(4570, 1150, -3790), (3800, 1700, -3500), (3000, 1720, -3350), (2250, 1950, -3100), (1500, 1700, -3000), (850, 1500, -2850), (350, 1520, -2900)],
             [82, 62, 46, 34, 24, 15, 8]),
     'mid': ([(4420, 1900, -3730), (3900, 2550, -3760), (3100, 2620, -3420), (2350, 2980, -3600), (1500, 2850, -3450), (900, 3000, -3650)], [66, 50, 36, 26, 17, 8]),
@@ -1210,32 +1245,27 @@ def dress_winter(parts, feet):
     maple(parts, **SEASONS['winter']['tree']())
 
 
-# 常緑 hills behind the fence, and what each season puts into them.
-def hills(color, *patches):
-    return (('wood', lambda patch: 0, diffuse(color)), *patches)
-
-
 # By night the moss throws back a tenth of what snow does, and winter's moon leaves it black: the three green seasons give the eye some back.
 MOSS_NIGHT = {'moon_elevation': 50., 'moon': (.42, .56, .80), 'night_sky': (.022, .033, .058), 'lamp': 19.}
 SEASONS['winter'].update(dress=dress_winter, tree=lambda: dict(snow=_snow))
 SEASONS['autumn'] = {
     'ground': moss((.034, .054, .022), (.105, .125, .036), (.075, .058, .027)), 'ground_mean': (.072, .087, .030), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.022, .040, .024)),
-    'wood': hills((.022, .038, .028), ('wood-gold', lambda patch: 420 * patch - 366, diffuse((.16, .10, .030)))),
+    'wood': dict(leaf=(.030, .050, .030), others=((.16, (.22, .13, .030)), (.16, (.20, .055, .022)), (.10, (.12, .11, .035)))),
     'sun': (12.5, 9.0, 5.2), 'haze': .35,   # late November noon: low, warm, the air clear
     'day_sky': (.2, .27, .42), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c) for c in AUTUMN], density=1.7), 'dress': dress_autumn,
 }
 SEASONS['summer'] = {
     'ground': moss((.030, .060, .022), (.085, .135, .034), (.050, .058, .024)), 'ground_mean': (.058, .093, .028), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.020, .048, .022)),
-    'wood': hills((.020, .046, .028), ('wood-light', lambda patch: 380 * patch - 318, diffuse((.040, .078, .032)))),
+    'wood': dict(leaf=(.026, .058, .028), others=((.35, (.050, .098, .034)),)),
     'sun': (10.5, 10.0, 8.6), 'haze': .65,     # late July: high and hard, the air a little damp
     'day_sky': (.30, .36, .46), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in AOKAEDE], density=2.1), 'dress': dress_summer,
 }
 SEASONS['spring'] = {
     'ground': moss((.040, .064, .024), (.120, .150, .040), (.072, .064, .028)), 'ground_mean': (.080, .105, .032), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.028, .050, .024)),
-    'wood': hills((.028, .046, .030), ('wood-young', lambda patch: 420 * patch - 362, diffuse((.085, .12, .042)))),
+    'wood': dict(leaf=(.034, .056, .032), others=((.40, (.095, .14, .045)), (.10, (.13, .10, .075)))),
     'sun': (9.4, 8.3, 6.8), 'haze': .6,     # early April: soft, a little veiled
     'day_sky': (.30, .36, .48), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in SHINME], density=.6, size=.68, hang=.6), 'dress': dress_spring,
 }
@@ -1647,7 +1677,7 @@ def develop(season, light, layout, facts, check_script=True):
     if light == 'moon':
         im = im.resize((round(im.width * MOON_SCALE), round(im.height * MOON_SCALE)), Image.LANCZOS)
     path = OUT / f'{season}.{light}.{layout}.avif'
-    replace(path, lambda to: im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4))
+    replace(path, lambda to: im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4, advanced=KEEP_FIBRES))
     at = sheet_middle(shown, layout) * 255
     saved = np.asarray(Image.open(path).convert('RGB'), float)
     if light == 'moon':
@@ -1862,7 +1892,7 @@ def bake_bare():
         padded = pad_albedo(albedo, hit)
         albedo_im = Image.fromarray((np.clip(srgb(padded), 0, 1) * 255 + .5).astype(np.uint8))
         albedo_path, plane_path = OUT / f'bare.albedo.{layout}.avif', OUT / f'bare.plane.{layout}.png'
-        replace(albedo_path, lambda to: albedo_im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4))
+        replace(albedo_path, lambda to: albedo_im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4, advanced=KEEP_FIBRES))
         replace(plane_path, lambda to: Image.fromarray(pid, 'L').save(to, 'PNG', optimize=True, compress_level=9))
         print('bare', layout, f'{len(planes)} planes', f'max_err={err:.4f}',
               f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', flush=True)

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {mountBackdrop} from '../src/studies/toji/backdrop.js';
 
+/** A flame of four pictures in two rows, a tenth of a second each. */
+const FLAME = {url: 'flame', period: 400, pictures: 4, columns: 2, rows: 2, still: 3, at: {x: 0, y: 0, w: 30, h: 60}};
 const turn = () => new Promise(resolve => setTimeout(resolve, 5));
 
 /** A stage whose pictures come (or not) when the test says so. */
@@ -15,18 +17,18 @@ function stage(t) {
   globalThis.getComputedStyle = window.getComputedStyle.bind(window);
   t.mock.method(console, 'warn', () => {});
   const host = window.document.querySelector('#stage');
-  const backdrop = mountBackdrop(host, {night: true, motion: false, wardId: 'W_KITA', season: 'winter', picture: async (season, light) => light});
+  const backdrop = mountBackdrop(host, {night: true, motion: false, wardId: 'W_KITA', season: 'winter', picture: async (season, light) => light, flame: async () => FLAME});
   t.after(() => { backdrop.destroy(); window.close(); if (own) Object.defineProperty(globalThis, 'getComputedStyle', own); else Reflect.deleteProperty(globalThis, 'getComputedStyle'); });
   backdrop.resize(1440, 809);
   return {
-    backdrop, shown: () => [...host.querySelectorAll('.room-picture img')].map(image => image.className),
+    backdrop, host, shown: () => [...host.querySelectorAll('.room-picture img')].map(image => image.className),
     settle: async (light, came = true) => { await turn(); const image = waiting.get(light); (came ? image.onload : image.onerror)(); await turn(); },
   };
 }
 
 test('a picture of the room that does not come leaves the others on show', async t => {
   const {shown, settle} = stage(t);
-  await settle('night', false); await settle('moon');
+  await settle('night', false); await settle('flame'); await settle('moon');
   assert.deepEqual(shown(), ['moon']);
 });
 
@@ -34,6 +36,16 @@ test('the light changed before the last pictures came: only the light in hand is
   const {backdrop, shown, settle} = stage(t);
   await turn(); backdrop.setNight(false);
   await settle('day'); assert.deepEqual(shown(), ['day']);
-  await settle('moon'); await settle('night');
+  await settle('moon'); await settle('flame'); await settle('night');
   assert.deepEqual(shown(), ['day'], 'the night that came late is dropped');
+});
+
+test('the flame burns over the night, at rest one picture of it, and fades in with the candle', async t => {
+  const {backdrop, host, settle} = stage(t);
+  await settle('moon'); await settle('flame'); await settle('night');
+  const [flame] = host.querySelectorAll('.flame'), [sheet] = flame.children;
+  assert.equal(sheet.style.transform, 'translate(-50%,-50%)', 'the fourth of two by two');
+  assert.equal(flame.style.height, `${(parseFloat(flame.style.width) * 2).toFixed(2)}px`, 'as tall to its width as a picture of it');
+  backdrop.setBurn(0); assert.equal(flame.style.opacity, '0');
+  backdrop.setBurn(1); assert.equal(flame.style.opacity, '');
 });

@@ -20,11 +20,10 @@ export const ROOM = {
    * near side a flake would have to tip 56 degrees to do that, and the ground is only lit (docs/plans/2026-12-25-paper-and-light.md).
    * at: where its flame's light comes from as a whole (31 mm over the wax, scripts/candle-flame.py), plate units from the middle of the lid's top. color: linear, its brightest channel 1: soot at some 1880 K, white balanced as a photograph of a natsume by a warosoku is (a camera set to about 2300 K). lid, pieces: how bright it is at the
    * middle of the lid, in the units of `key` and of `direct.key`; it falls off as the square of the distance, so the near corner has several
-   * times what the far one has. flame: half its size, which is how soft its shadows are. waver: how far it moves as it burns (its place
-   * moves and its strength hardly: gold glints as the angle turns, and nothing pulses). moon: the share of the room's own light (key and amb
+   * times what the far one has. flame: half its size, which is how soft its shadows are. moon: the share of the room's own light (key and amb
    * by night) that is there before it is lit.
    */
-  candle: {at: [-458, 219, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, waver: 10, moon: .18},
+  candle: {at: [-458, 219, -256], color: [1, .68, .36], lid: 2.2, pieces: 9, flame: 26, moon: .18},
   /**
    * The window as the lid mirrors it: a smoothstep on dot(reflected ray, keyDir) from `edge` to 1, times `gain`.
    * `sharp` is a mirror-smooth surface, `rough` a fully rough one; the shader mixes between them by roughness.
@@ -101,9 +100,16 @@ export function candlestickOnSheet(view) {
   return CANDLESTICK.map(([r, foot, top]) => ({r: r * stand, from: behind(foot), to: behind(top)}));
 }
 
-/** How far the flame is off its place at time `t` (ms), each axis within ±1: a slow lean and a quicker flutter whose periods do not meet. null: at rest. */
-export const candleWaver = t => t === null ? [0, 0, 0] : [[1300, 370, 0], [1900, 290, 1], [1100, 430, 2]]
-  .map(([lean, flutter, phase]) => .7 * Math.sin(t / lean + phase) + .3 * Math.sin(t / flutter + 2 * phase));
+/**
+ * How far the flame's light is off its place at time `t` (ms on the page's clock, as the flame's own picture is played: backdrop.js), in
+ * plate units. null: at rest. flame: room/flame.json, worked out as a flow (scripts/flame-sim.py).
+ * @param {number | null} t @param {{period: number, sway: number[][]}} flame
+ */
+export function candleWaver(t, {period, sway}) {
+  if (t === null) return [0, 0, 0];
+  const at = t / period % 1 * sway.length, from = sway[Math.floor(at)], to = sway[(Math.floor(at) + 1) % sway.length];
+  return from.map((v, k) => v + (to[k] - v) * (at % 1));
+}
 
 /** [ms after it is lit, share of its light]: the flame flares, sinks back on the bare wick, then draws. */
 const CANDLE_CATCH = [[0, 0], [140, .3], [420, .08], [900, .46], [1120, .38], [2100, 1]];
