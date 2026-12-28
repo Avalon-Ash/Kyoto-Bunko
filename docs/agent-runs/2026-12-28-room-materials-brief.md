@@ -22,11 +22,11 @@
 - `brass-pocket-candlestick-edo.png`：江戶的真鍮燭台。只看金屬的樣子，形不搬。
 
 ## 怎麼看到結果
-你的沙箱跑不了光追，主席在外面開著算圖：你一存 `scripts/bake-room.py`，約一分鐘後 `C:\Git\Kyoto-Bunko\.shots\rebake\out\latest.txt` 會寫出這次的編號與 `ok`（或錯誤全文），圖在 `out\<編號>\`：
+你的沙箱跑不了光追，主席在外面開著算圖：你一存 `scripts/bake-room.py`，約一分半後（顯示卡有別人在用時會到三分鐘） `C:\Git\Kyoto-Bunko\.shots\rebake\out\latest.txt` 會寫出這次的編號與 `ok`（或錯誤全文），圖在 `out\<編號>\`：
 - `board.png`：下面七張排在一起。
 - `night.png`、`noon.png`、`late.png`：夜裡的燭光、冬天正午、午後的低太陽，整個畫面。
 - `stick-night.png`、`stick-day.png`：燭台近看。`wood-shade.png`、`wood-sun.png`：午後的桌面近看，陰處與日照處。
-編號 `001` 是現在的樣子。等圖時用一次等幾十秒的指令，不要密集輪詢；一次把想試的都改好再存。
+編號 `001` 是現在的樣子。等圖時用一次等幾十秒的指令，不要密集輪詢；一次把想試的都改好再存。 牆外雪地上的細條紋是竹垣的縫漏光，主席已另外修好，不用管。
 
 ## 範圍與界線
 - 只改 `scripts/bake-room.py` 裡屋內的材質：桌、敷居、窗框與組子、柱、鴨居、紙門的紙、小壁、燭台的金屬。需要頂點屬性或新的貼圖就在同一個檔裡做。
