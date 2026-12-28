@@ -111,6 +111,7 @@ test('buildRoomHandFragment: pulls every geometry, room and bare.json constant f
 
 // What the lamp gives at single points: the shader's own functions against tools/box-trace/hand_model.py, which was held to the path tracer.
 // Where the texel is .502 the finish has its own means; the others tip the film both ways, polish and dull it, on the desk and on the frame.
+/** @type {[number, number[], number[], number[], number[]][]} a plane's number, the texel of bare.relief, the wood's colour, the place, the lamp's */
 const POINTS = [
   [1, [.50196, .50196, .50196], [.035, .015, .0085], [-720, -95.6, -160], [-858, 70, -304]],
   [1, [.62, .44, .61], [.041, .017, .0092], [-740, -95.6, -120], [-858, 70, -304]],
@@ -121,10 +122,10 @@ const POINTS = [
 ];
 /** What hand_model.py --sums says of them; PYTHON=<one with NumPy> node --test scripts/room-hand.test.mjs asks it again. */
 const SUMS = [
-  [0.0905453, 0.0620471, 0.0515362],
-  [0.358868, 0.274696, 0.246373],
-  [1.47096, 1.43566, 1.42704],
-  [0.0106791, 0.00725209, 0.00379706],
+  [0.0910954, 0.0610613, 0.050244],
+  [0.360063, 0.274206, 0.245482],
+  [1.47091, 1.43556, 1.42693],
+  [0.0199004, 0.013052, 0.00630454],
   [0.107547, 0.0674081, 0.0511984],
   [0.0760381, 0.03311, 0.0147122],
 ];
@@ -137,7 +138,7 @@ test('room-hand film: the shader and the NumPy model give the same light at the 
   for (const [i, [plane, texel, albedo, at, lamp]] of POINTS.entries()) {
     const n = bare.planes[plane].slice(0, 3), to = subtract(lamp, at), d2 = to.reduce((sum, v) => sum + v * v, 0), made = run.FINISHES[run.FINISH[plane]];
     const film = run.filmAt(made, texel, n, run.GRAIN[plane]);
-    const mirror = made.share > 0 ? run.shojiMirror(film, at, lamp, bright) : [0, 0, 0];
+    const mirror = made.share > 0 ? run.shojiMirror(film, albedo, at, lamp, bright) : [0, 0, 0];
     const got = run.filmLight(film, albedo, normalize(to), d2, run.falls(d2, bright)).map((v, k) => v + mirror[k]);
     for (let k = 0; k < 3; k++) assert.ok(Math.abs(got[k] - sums[i][k]) <= 1e-4 * Math.abs(sums[i][k]), `point ${i}, channel ${k}: the shader gives ${got[k]}, the model ${sums[i][k]}`);
   }
@@ -282,7 +283,7 @@ function glslConstants(shader) {
 /** Those, and the functions the lamp's light on a film is worked out with. @param {string} shader @returns {Record<string, Value>} */
 function glslFunctions(shader) {
   const code = spoken(shader), $ = glslConstants(shader);
-  for (const name of ['falls', 'fresnel', 'ggxMask', 'filmAt', 'slant', 'underFilm', 'coatSpec', 'fibreLean', 'fibreSpec', 'filmLight', 'shojiMirror']) {
+  for (const name of ['falls', 'fresnel', 'ggxMask', 'filmAt', 'slant', 'underFilm', 'coatSpec', 'fibreLean', 'fibreSpec', 'filmLight', 'leafGlow', 'shojiMirror']) {
     const head = code.match(new RegExp(`^\\w+ ${name}\\(([^)]*)\\)(?=\\{)`, 'm')), names = head[1].split(',').map(a => a.trim().split(' ')[1]);
     const {statement, local} = toJavaScript(code.slice(head.index + head[0].length)); names.forEach(n => local.add(n));
     $[name] = new Function('$', ...names, statement()).bind(null, $);

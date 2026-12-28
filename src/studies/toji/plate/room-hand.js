@@ -26,6 +26,9 @@ export const SHEET_FAR_Z = SHOIN.sheet.at[1] - SHOIN.sheet.half[1];
 /** Share of (flame half size / distance)^2 added to a film's alpha^2: a flame is no point (hand_model.py FLAME_WIDENS, fitted against hand.py). */
 export const FLAME_WIDENS = .4;
 
+/** Of a leaf of the shoji, the share that is paper and not its frame or its kumiko (hand_model.py LEAF_PAPER, from the sizes in scripts/bake-room.py). */
+export const LEAF_PAPER = .82;
+
 /** Walk from a shoji point out to the sill's front over the plane map (hand_model.py): step count, stick depth along the view, and minimum clearance under it, plate units. */
 export const LATTICE = Object.freeze({steps: 12, thick: 16, clear: 1});
 
@@ -125,7 +128,7 @@ const vec3 RELIEF_SPAN=${glslVec3(bare.relief.span)};
 const int LATTICE_STEPS=${LATTICE.steps};
 const float LATTICE_THICK=${glslFloat(LATTICE.thick)},LATTICE_CLEAR=${glslFloat(LATTICE.clear)};
 const float SHOJI_Z=${glslFloat(bare.shoji.z)},SHOJI_RIGHT=${glslFloat(bare.shoji.right)},SHOJI_FOOT=${glslFloat(bare.shoji.foot)},MIRROR_BLUR_MIN=${glslFloat(MIRROR_BLUR_MIN)};
-const vec3 SHOJI_COLOR=${glslVec3(bare.shoji.color)};
+const vec3 SHOJI_COLOR=${glslVec3(bare.shoji.color.map(v => v * LEAF_PAPER))};
 const float HEIGHT_MIN=${glslFloat(HEIGHT_MIN)},GAMMA_INV=${glslFloat(GAMMA_INV)};
 ${DEVELOP_GLSL}
 ${SHUT_OUT_GLSL}
@@ -246,16 +249,21 @@ vec3 filmLight(Film film,vec3 albedo,vec3 l,float d2,float strikes){
   if(share>0.)shine+=min(film.made.gain*albedo,vec3(1.))*(share*fibreSpec(film,l,halfVec,nh,nl,nv));
   return strikes*(matte+PI*shine);
 }
-// The lit shoji reflected in the desk's lacquer film (hand_model.py mirror).
-vec3 shojiMirror(Film film,vec3 at,vec3 lamp,float bright){
-  float nv=max(dot(film.n,EYE_DIR),1e-3);
-  vec3 back=2.*nv*film.n-EYE_DIR;
-  float k=(SHOJI_Z-at.z)/min(back.z,-1e-3);
-  vec3 q=at+back*k,toLeaf=lamp-q;
-  float e2=max(dot(toLeaf,toLeaf),1e-4),blur=max(film.made.alpha*2.*k,MIRROR_BLUR_MIN);
+// The leaf of the shoji at q, where the desk looks at it, lit by the lamp e2 away (squared) and blurred so far.
+float leafGlow(vec3 q,vec3 toLamp,float e2,float blur,float bright){
   float edge=smoothstep(-1.,1.,(SHOJI_RIGHT-q.x)/blur)*smoothstep(-1.,1.,(q.y-SHOJI_FOOT)/blur);
-  float glow=falls(e2,bright)*max(toLeaf.z,0.)*inversesqrt(e2)*edge*fresnel(nv,film.made.ior)*(1.-film.made.share);
-  return glow*SHOJI_COLOR;
+  return falls(e2,bright)*max(toLamp.z,0.)*inversesqrt(e2)*edge;
+}
+// The lit shoji in the desk: sharp in its film; and in the wood under it, whose fibres and own colour throw back a wide patch of it (hand_model.py shoji_mirror).
+vec3 shojiMirror(Film film,vec3 albedo,vec3 at,vec3 lamp,float bright){
+  float nv=max(dot(film.n,EYE_DIR),1e-3),share=film.made.share;
+  vec3 back=2.*nv*film.n-EYE_DIR;
+  float k=(SHOJI_Z-at.z)/min(back.z,-1e-3),wide=film.made.across*2.*k;
+  vec3 q=at+back*k,toLamp=lamp-q;
+  float e2=max(dot(toLamp,toLamp),1e-4);
+  float inFilm=leafGlow(q,toLamp,e2,max(film.made.alpha*2.*k,MIRROR_BLUR_MIN),bright)*fresnel(nv,film.made.ior)*(1.-share);
+  vec3 wood=min(film.made.gain*albedo,vec3(1.))*share+albedo*(1.-share);
+  return (vec3(inFilm)+wood*leafGlow(q,toLamp,e2+.5*wide*wide,max(2.*wide,MIRROR_BLUR_MIN),bright))*SHOJI_COLOR;
 }
 void main(){
   if(uHand.w<=0.||uFade<=0.)discard;
@@ -284,7 +292,7 @@ void main(){
   if(made.ior>0.){
     Film film=filmAt(made,texture(uRelief,vUv).rgb,n,GRAIN[id]);
     add=filmLight(film,albedo,l,d2,strikes);
-    if(made.share>0.)add+=shojiMirror(film,at,uHand.xyz,bright);
+    if(made.share>0.)add+=shojiMirror(film,albedo,at,uHand.xyz,bright);
   }else add=albedo*(strikes*nl);
   add*=HAND_COLOR;
   vec3 under=texture(uUnder,vUv).rgb;
