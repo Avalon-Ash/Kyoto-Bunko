@@ -1952,6 +1952,11 @@ def adapted(room, garden, white_there, paper, settled, layout):
     return room * down(base)[..., None] + garden * down(np.log10(LUMA @ white_there / settled / ADAPT_FROM))
 
 
+def noon_paper(season, check_script=True):
+    """The light the middle of the sheet sends at noon: what the whole day's pictures, and the box's calibration (bake-box-room.py), take for white."""
+    return sheet_middle(traced(season, 'day', STEADY['day'], 'wide', check_script)[..., :3], 'wide')
+
+
 def eyes_light(season, light, slot, layout, check_script=True):
     """The light the picture is developed from for this slot: the room's and the garden's as the eye has them, and what strays in it; the npy; the exposure."""
     a = traced(season, light, slot, layout, check_script)
@@ -1965,8 +1970,7 @@ def eyes_light(season, light, slot, layout, check_script=True):
         way = heading(season, light, slot)
         lying = sun * math.sin(high) + np.pi * sky
         standing = sun * math.cos(high) * (max(way[1], 0) if way is not None else 0.) + np.pi / 2 * (sky + ground)
-        noon = traced(season, 'day', STEADY['day'], 'wide', check_script)[..., :3]
-        linear = adapted(room, garden, (lying + standing) / 2 / np.pi, sheet_middle(noon, 'wide'), sheet_level(wide, 'wide'), layout)
+        linear = adapted(room, garden, (lying + standing) / 2 / np.pi, noon_paper(season, check_script), sheet_level(wide, 'wide'), layout)
     if light != 'night':
         return glare(linear, GLARE[time_of]), a, exposure
     # The flame strays too, all round it, though it is not in this picture itself. How it is shaped does not matter to that, only how much light it is.
