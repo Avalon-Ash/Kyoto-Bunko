@@ -181,22 +181,28 @@ def add(parts, name, V, F, look, uv=None, smooth=False):
 
 def timber(parts, name, items, look, edge):
     """Sticks of wood, items: (x0, y0, z0, x1, y1, z1), each longer along x or y than along z. The grain runs along the longest side, and
-    each is cut from a place of its own in TIMBER. edge: plate units planed off the two long edges toward the room (面取り)."""
-    R = np.random.default_rng(zlib.crc32(name.encode()))
-    V, F, UV = [], [], []
+    each gets a strip of its own round its section. edge: plate units planed off the two long edges toward the room (面取り)."""
+    V, F, UV, cuts = [], [], [], []
+    gap, width, height = 4. / MM, 0., 0.  # room for filtering between strips
     for item in items:
         lo, hi = np.array(item[:3], float), np.array(item[3:], float)
         along = int(np.argmax(hi - lo)); across = 1 - along
         assert along in (0, 1), f'{name}: timber must be longest along x or y, got {hi - lo}'
         a0, a1, z0, z1 = lo[across], hi[across], lo[2], hi[2]
         section = np.array([(a0, z0), (a0, z1 - edge), (a0 + edge, z1), (a1 - edge, z1), (a1, z1 - edge), (a1, z0)])
-        cut = R.uniform(0, TIMBER) / MM
+        length = hi[along] - lo[along]
+        cut = np.array([gap, height + gap])
+        width = max(width, length + 2 * gap)
 
         def corner(end, k):
             p = np.zeros(3); p[along], p[across], p[2] = end, *section[k % 6]
             return p
 
         round_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(section, -1, 0) - section, axis=1))])
+        # Hands and cloths reach the arrises first, but seldom reach the joints.
+        arris = (round_[[1, 3]] + round_[[2, 4]]) / 2 + cut[1]  # midpoints of the two bevels
+        cuts.append((cut[0] * MM, length * MM, arris * MM, edge * MM))
+        height += round_[-1] + 2 * gap
         faces = [([corner(e, k + d) for e, d in ((lo[along], 0), (hi[along], 0), (hi[along], 1), (lo[along], 1))],
                   [(e, round_[k + d]) for e, d in ((0, 0), (hi[along] - lo[along], 0), (hi[along] - lo[along], 1), (0, 1))]) for k in range(6)]
         faces += [([corner(e, k) for k in range(6)], section - section[0]) for e in (lo[along], hi[along])]
@@ -204,8 +210,11 @@ def timber(parts, name, items, look, edge):
             P, tri = np.array(P), np.array([[0, k, k + 1] for k in range(1, len(P) - 1)])
             if np.cross(P[1] - P[0], P[2] - P[0]) @ (P.mean(0) - (lo + hi) / 2) < 0:
                 tri = tri[:, ::-1]
-            F += list(tri + len(V)); V += list(P); UV += list((np.array(at) + cut) * MM / TIMBER)
-    add(parts, name, V, F, look, np.array(UV))
+            F += list(tri + len(V)); V += list(P); UV += list(np.array(at) + cut)
+    size = np.array((width, height)) * MM
+    if callable(look):  # the distant lattice has a plain diffuse finish
+        look = look(size, cuts, zlib.crc32(name.encode()))
+    add(parts, name, V, F, look, np.array(UV) * MM / size)
 
 
 def noise(x, z, seed, octaves=4):
@@ -315,23 +324,62 @@ def snow_on(parts, name, V, F, thick, look, up=.35, over=0.):
 
 
 # ---- indoors: the desk, the sheet, the window, the candlestick
-TIMBER = np.array((2400., 600.))          # mm: the piece the sticks of the window are cut from, along and across its grain
+def clouds(R, size, texels, along, across):
+    """One scale of mottling, in mm. Enlarge a lattice to keep the cost down on the desk."""
+    grid = np.maximum(np.ceil(np.array(size) / (along, across)).astype(int), 2)
+    return np.asarray(Image.fromarray(R.standard_normal(tuple(grid[::-1]), dtype=np.float32)).resize(texels, Image.Resampling.BICUBIC))
 
 
-def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clamp', mottle=.9, wander=1., film=None):
-    """A sawn face of a log, u along the grain. size: mm along and across. pith: (mm across the face, mm under it) where the log's heart
-    runs; it tapers and wanders, so the year rings (`ring` mm apart) come out as lines far from it and as nested arches over it. Each ring
-    is pale, soft early wood darkening to a hard line of late wood, which takes the better polish (rough: early, late) and stands `relief`
-    mm proud. depth: how much darker the late wood is (its absorbance). The mean colour is `color`. mottle: how much the board's slow changes are.
-    wander: how far the log grew from straight; the lines of a straight one lie side by side like a ruled sheet's.
-    film: (roughness, waves in mm): wiped with lacquer, which lies over the wood as a clear film of its own, waving as it was wiped, and under it
-    the wood's fibres throw light back across themselves (Marschner et al., Measuring and Modeling the Appearance of Finished Wood, 2005; here
-    a coloured lobe, narrow along the grain and wide across it, stands in for their cone)."""
+def rubbed(x, z, size, cuts):
+    """How easily a cloth or a sleeve can reach the wood, before the grain and the unevenness of the rubbing."""
+    if cuts is None:
+        # A pair of forearms at the writing place. Leave the wood by the sill comparatively untouched.
+        sheet = SHOIN['sheet']
+        across, reach = np.array(sheet['half']) * MM
+        middle = size[0] / 2 + sheet['at'][0] * MM
+        near = (sheet['at'][1] - WINDOW_Z) * MM + reach
+        return np.exp(-((np.abs(x - middle) - across) / (.85 * across)) ** 2 - ((z - near) / reach) ** 2)
+    touch = np.zeros((len(z), x.size), np.float32)
+    joint = 35.  # mm at either end sheltered from rubbing
+    for start, length, pair, bevel in cuts:
+        width = min(2 * bevel, 6.)  # a cloth wraps a little way round a planed edge
+        ends = BL.smooth(0., joint, np.minimum(x - start, start + length - x))
+        for edge in pair:
+            rows = np.abs(z[:, 0] - edge) < 3 * width
+            touch[rows] = np.maximum(touch[rows], np.exp(-((z[rows] - edge) / width) ** 2) * ends)
+    return touch
+
+
+def scuffs(R, size, texels):
+    """Shallow cuts across the grain, in small groups where a hard foot has dragged."""
+    marks = Image.new('L', texels)
+    draw = ImageDraw.Draw(marks)
+    scale = np.array(texels) / size
+    for _ in range(round(np.prod(size) / 14000)):  # a few passes on a hand's breadth of board
+        centre, angle = R.uniform(0, size), R.uniform(0, np.pi)
+        along = np.array([np.cos(angle), np.sin(angle)])
+        for _ in range(R.integers(1, 5)):
+            a = centre + R.normal(0, 3, 2)
+            b = a + along * R.uniform(4, 42) + R.normal(0, .7, 2)
+            draw.line([tuple(a * scale), tuple(b * scale)], fill=int(R.uniform(50, 255)))
+    return np.asarray(marks, np.float32) / 255
+
+
+def sawn(color, size, texels, seed, pith, ring, depth, relief, mottle=.9, wander=1., cuts=None):
+    """A sawn face, u along the grain. size, pith (across and under the face), ring spacing and raised late wood (relief) in mm.
+    The desk has a wiped film over the fibres. The cut pieces at the window have only the polish of use.
+    Wear, stain and finish are estimates by eye. Keep their maps in register so a scar breaks up the reflection as well."""
     R = np.random.default_rng(seed)
-    x, z = np.meshgrid((np.arange(texels[0]) + .5) / texels[0] * size[0], (np.arange(texels[1]) + .5) / texels[1] * size[1])
+    x, z = [(np.arange(n, dtype=float) + .5) * length / n for n, length in zip(texels, size)]
+    x, z = x[None, :], z[:, None]
     heart = pith[0] + 40 * wander * (noise(x / 600, 0 * x, seed, 2) - .5)
     under = pith[1] + TAPER * (x - size[0] / 2) + 60 * wander * (noise(x / 420, 0 * x + 9, seed + 1, 2) - .5)
     r = np.hypot(z - heart, under) + .8 * wander * ring * (noise(x / 150, z / 45, seed + 2, 3) - .5) + .2 * ring * (noise(x / 14, z / 3, seed + 4, 2) - .5)
+    desk_top = cuts is None
+    if desk_top:
+        # Rings bow over buried knots, long along the grain. Centres and rise in mm on this board.
+        for centre, across, rise in ((-418, 225, 14), (518, 430, 9), (-145, 625, 19)):
+            r -= rise * np.exp(-((x - size[0] / 2 - centre) / (5 * rise)) ** 2 - ((z - across) / (1.6 * rise)) ** 2)
     years = int(2 * r.max() / ring) + 40
     lean = np.convolve(R.normal(size=years + 11), np.full(12, 12 ** -.5), 'valid')  # runs of good years and of lean ones
     ends = np.cumsum(np.exp(.35 * lean + .25 * R.normal(size=years)))
@@ -342,28 +390,60 @@ def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clam
     streak = np.cumsum(R.normal(size=(texels[1], texels[0] + run)), 1)
     streak = (streak[:, run:] - streak[:, :-run]) / math.sqrt(run)
     broad = noise(z / 55, x / 1300, seed + 3, 3) - .5  # heartwood and sapwood, the board's slow changes
-    tone_ = np.exp(-depth * late - .12 * streak + mottle * broad)[..., None] ** np.array((.9, 1.05, 1.2))  # the dark lines are also the redder
+    # Long rubs break up into smaller patches where hard late wood stands proud of the softer spring growth.
+    cloud = functools.partial(clouds, R, size, texels)
+    handling = rubbed(x, z, size, cuts)
+    wear = .72 * cloud(145, 83) + .48 * cloud(48, 26) + .28 * cloud(13, 7) + .18 * cloud(3, 2)
+    pores = cloud(5, .85)
+    # One full rub brings sound timber nearly to a polish. Repeated passes start to cut through.
+    contact = 1.45 * handling + .85 * wear + .72 * late + .17 * pores
+    polish = BL.smooth(-.4, 1.7, contact)
+    bare = BL.smooth(1.45, 2.85, contact + .25 * streak)
+    marks = scuffs(R, size, texels) * (.2 + .8 * polish)
+    # The softer growth drinks more stain. Rubbing uncovers the warm ridges first.
+    exposed = BL.smooth(-.9, 1.25, wear + .55 * pores + .4 * streak)
+    wood = late * (1.45 * exposed - .31) if desk_top else -late
+    stain = mottle * broad + depth * wood + .11 * streak + .115 * pores + .21 * wear
+    stain += .31 * polish + bare * .7 + 1.05 * marks
+    # Small pits hold dark grime, particularly where the finish has worn through.
+    pits = BL.smooth(1.45, 2.55, cloud(2.4, 1.1) + .42 * pores + .65 * bare)
+    pits *= .18 + .82 * exposed
+    stain -= .84 * pits
+    tone_ = np.exp(stain[..., None] * np.array((.94, 1., 1.08)))
     tone_ = tone_ / tone_.mean((0, 1)) * color
-    if film:
-        wave = film[1] * (noise(x / 420, z / 70, seed + 9, 3) - .5)
-        shine = FIBRE * (.55 + .9 * noise(x / 160, z / 22, seed + 11, 3)) * np.clip(tone_.mean(-1) / tone_.mean(), .4, 1.6)
-        coat = {'type': 'roughplastic', 'distribution': 'ggx', 'alpha': film[0], 'int_ior': 1.52, 'nonlinear': True, 'diffuse_reflectance': picture(tone_, wrap)}
-        fibres = {'type': 'roughconductor', 'material': 'none', 'distribution': 'ggx', 'alpha_u': .16, 'alpha_v': .42, 'specular_reflectance': picture(tone_ * 3.2, wrap)}
-        return two({'type': 'bumpmap', 'arbitrary': field(relief * (late + .12 * streak) + wave, wrap), 'scale': 1 / MM,
-                    'bsdf': {'type': 'blendbsdf', 'weight': field(np.clip(shine, 0, .9), wrap), 'a': coat, 'b': fibres}})
-    grain = {'type': 'principled', 'base_color': picture(tone_, wrap), 'specular': .4,
-             'roughness': field(rough[0] + (rough[1] - rough[0]) * late + .02 * streak, wrap)}
-    return two({'type': 'bumpmap', 'arbitrary': field(relief * (late + .12 * streak), wrap), 'scale': 1 / MM, 'bsdf': grain})  # the height in plate units
+    # Relief in mm. A shallow pit is about as deep as a drag mark, less than the thickness of the finish.
+    height = relief * (late + .12 * streak + .11 * pores) * (1 - .42 * polish) - .037 * (marks + pits)
+    height += .037 * cloud(22, 8) - .064 * bare  # mm of uneven finish and loss
+    # The same wear changes both the width of the reflection and how much of it comes from the fibres.
+    # Principled squares roughness to get GGX alpha. Wiped lacquer starts near .08, uncoated joinery near .35.
+    rough = (.287 if desk_top else .595) - .105 * polish + .14 * bare - .03 * late + .024 * pores + .17 * (marks + pits)
+    grain = {'type': 'principled', 'base_color': picture(tone_), 'specular': .52 if desk_top else .4,
+             'roughness': field(np.clip(rough, .18, .85))}
+    if desk_top:
+        # Finished wood (Marschner et al., 2005): a coloured lobe, narrow along the grain, stands in for the fibre cone.
+        height += .09 * cloud(390, 70)
+        # The fibre colour follows the base with a fixed gain, leaving only the lobe weight to store.
+        shine = .45 - .18 * polish + .36 * bare + .075 * pores + .09 * late + .17 * pits
+        fibres = {'type': 'roughconductor', 'material': 'none', 'distribution': 'ggx', 'alpha_u': .16, 'alpha_v': .42, 'specular_reflectance': picture(tone_ * 2.45)}
+        grain = {'type': 'blendbsdf', 'weight': field(np.clip(shine, .08, .8)), 'a': grain, 'b': fibres}
+    return two({'type': 'bumpmap', 'arbitrary': field(height), 'scale': 1 / MM, 'bsdf': grain})
 
 
-FIBRE = .30                               # the share of the light the fibres under a film throw back
+def joinery(size, cuts, seed):
+    # Spend the resolution across the narrow rings, about seven samples per year.
+    texels = tuple(np.ceil(size / (1.3, .4)).astype(int))
+    return sawn((.091, .039, .018), size, texels, seed, pith=(-140., 70.), ring=2.8, depth=.71, relief=.028,
+                mottle=1.1, wander=1.6, cuts=cuts)
+
+
 TAPER = .05                               # mm the log's surface falls away from its heart line a mm along
 
 
 def desk(parts):
     x, z = np.meshgrid([-DESK_HALF, DESK_HALF], [WINDOW_Z, DESK_HALF], indexing='ij')
     size = (2 * DESK_HALF * MM, (DESK_HALF - WINDOW_Z) * MM)
-    look = sawn(SHOIN['desk'], size, (2048, 4096), 5, pith=(DESK_HEART, 110.), ring=6.5, depth=.85, rough=(.4, .26), relief=.012, wander=3.2, film=(.07, .07))
+    look = sawn(SHOIN['desk'], size, (2048, 3584), 5, pith=(DESK_HEART, 110.), ring=5.3, depth=.82,
+                relief=.04, wander=3.6)
     add(parts, 'desk', np.stack([x, np.full_like(x, DESK_Y), z], -1).reshape(-1, 3), [[0, 1, 3], [0, 3, 2]], look, np.array([[0, 0], [0, 1], [1, 0], [1, 1]], float))
 
 
@@ -381,9 +461,20 @@ def washi():
         for _ in range(int(R.uniform(6, 16))):
             line.append(tuple(p)); p = p + 5 * np.array((np.cos(a), np.sin(a))); a += bend + R.normal(0, .12)
         draw.line(line, fill=int(R.uniform(60, 255)), width=1)
-    k = 1 + cloud - .42 * np.asarray(im, float) / 255  # a fibre stops a little of the light
+    # The paste and pulp yellow unevenly. Keep both the transmitted and the reflected light in the paper budget.
+    age = BL.smooth(.27, .82, noise(u * 5, v * 5, 21, 4) + cloud)
+    k = 1 + 1.7 * cloud - .35 * np.asarray(im, float) / 255  # a fibre stops a little of the light
     whole = PAPER_BACK + PAPER_THROUGH  # the thin sheet's colour is both together, and diff_trans twice the share that goes through
-    return {**thin((1, 1, 1), 2 * PAPER_THROUGH / whole), 'base_color': picture((k / k.mean())[..., None] * whole * PAPER_TINT, 'mirror')}
+    pulp = (k / k.mean())[..., None] * whole * PAPER_TINT
+    pulp *= 1 - age[..., None] * (.04, .085, .175)
+    return {**thin((1, 1, 1), 2 * PAPER_THROUGH / whole), 'base_color': picture(pulp, 'mirror')}
+
+
+def plaster():
+    """Sand and broad changes of colour in the little wall above the head beam, on the same UV scale as the paper."""
+    cloud = functools.partial(clouds, np.random.default_rng(22), (WASHI, WASHI), (512, 512))
+    earth = 1 + .09 * cloud(170, 120) + .04 * cloud(35, 18) + .08 * cloud(2, 2)
+    return two({'type': 'diffuse', 'reflectance': picture(earth[..., None] * (.30, .227, .139), 'mirror')})
 
 
 WASHI = 560.                              # mm: the piece of paper the picture covers, mirrored past its ends
@@ -412,12 +503,11 @@ def sheet_of_paper(parts, time_of):
 def window(parts):
     """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
     SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
-    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.013, wrap='mirror', mottle=1.8)
     paper = washi()
     left, right = SHOIN['window']['open']
     half = DESK_HALF
     leaf, stile, rail, bar, up, deep, post, shy, lap, edge = (float(mm(v)) for v in (LEAF, STILE, RAIL, KUMIKO, KUMIKO_UP, LEAF_DEEP, POST, LEAF_SHY, LEAF_LAP, EDGE))
-    timber(parts, 'sill', [(x0, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], x1, SILL_Y, WINDOW_Z) for x0, x1 in ((-half, right), (right + post, half))], stick, shy)  # planed no farther than the leaves stand back
+    timber(parts, 'sill', [(x0, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], x1, SILL_Y, WINDOW_Z) for x0, x1 in ((-half, right), (right + post, half))], joinery, shy)  # planed no farther than the leaves stand back
     head, head_high = DESK_Y + float(mm(HEAD)), float(mm(HEAD_HIGH))
 
     def quad(name, x0, x1, y0, y1, z, look):
@@ -429,27 +519,73 @@ def window(parts):
         back, foot, top = front - deep * LEAF_THICK, SILL_Y + rail, head - stile
         inside, face = (x0 + stile, x1 - stile), front - edge  # the rails stand between the stiles, back by what is planed off those
         timber(parts, name + '-frame', [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
-                                        (inside[0], SILL_Y, back, inside[1], foot, face), (inside[0], top, back, inside[1], head, face)], stick, edge)
+                                        (inside[0], SILL_Y, back, inside[1], foot, face), (inside[0], top, back, inside[1], head, face)], joinery, edge)
         inset = back + edge / 4
         assert back < inset - edge / 8 and inset + bar <= face, f'{name}: kumiko leaves the shoji frame'
         bars = [(x - bar / 2, foot, inset, x + bar / 2, top, inset + bar) for x in inside[0] + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
         bars += [(inside[0], y, inset + edge / 8, inside[1], y + bar, inset + bar - edge / 4) for y in np.arange(foot + up, top, up)]  # clear of the uprights front and back
-        timber(parts, name + '-kumiko', bars, stick, edge / 3)
+        timber(parts, name + '-kumiko', bars, joinery, edge / 3)
         quad(name + '-paper', inside[0], inside[1], foot, top, inset - edge / 8, paper)  # pasted inside the frame, behind the kumiko
 
     for i in range(2):
         x0 = left - (2 - i) * leaf
         shoji(f'shoji-closed{i}', x0 if i else x0 - lap, i % 2)  # the far one leaves its track to the slid leaf that meets it there
         shoji(f'shoji-slid{i}', x0 - lap, 1 - i % 2)  # the edge of the one behind shows past the one before it
-    timber(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], stick, POST_EDGE * post)
-    timber(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], stick, edge)
-    quad('wall', -half, half, head + head_high, head + float(mm(900)), WINDOW_Z - float(mm(20)), diffuse((.34, .27, .17)))
+    timber(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], joinery, POST_EDGE * post)
+    timber(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], joinery, edge)
+    quad('wall', -half, half, head + head_high, head + float(mm(900)), WINDOW_Z - float(mm(20)), plaster())
+
+
+def brass(V, F):
+    """Follow the turned profile from the foot to the spike. A cloth brightens shoulders and skips the hollows."""
+    # The lathe wrote successive rings. Round off the OBJ's error round each circle.
+    def rings(points):
+        return np.round(np.column_stack((np.hypot(points[:, 0], points[:, 1]), points[:, 2])), 4)
+
+    profile = rings(V)
+    profile = profile[np.r_[True, np.any(np.diff(profile, axis=0), axis=1)]]
+    step = np.diff(profile, axis=0)
+    arc = np.r_[0., np.cumsum(np.linalg.norm(step, axis=1))]
+    bend = np.diff(np.unwrap(np.arctan2(step[:, 1], step[:, 0])))
+    # Break only sharp steps. The turned dome and shaft need continuous reflections.
+    V, F, _ = edge_split(V, F, 55.)
+    distance = dict(zip(map(tuple, profile), arc))
+    along = [distance[ring] for ring in map(tuple, rings(V))]
+    r = np.hypot(V[:, 0], V[:, 1])
+    # Fold the two halves onto one semicircle, keeping the normals continuous at the seam.
+    theta = np.arccos(np.clip(V[:, 0] / np.maximum(r, 1e-6), -1, 1))
+    uv = np.column_stack((theta / np.pi, along / arc[-1]))
+
+    width, height = 512, 1280  # sub-mm marks on the metal
+    t = (np.arange(height) + .5) * arc[-1] / height
+    angle = (np.arange(width) + .5) * np.pi / width
+    radius, up = (np.interp(t, arc, a)[:, None] for a in profile.T)
+    x, y = radius * np.cos(angle), radius * np.sin(angle)
+    # Project onto the metal in mm so the patina keeps its scale round the stem and over the lip.
+    mottling = noise((x + .6 * up) / 6, (y - .8 * up) / 6, 73) - .5
+    flecks = noise((y + up) / 1.8, (x - .4 * up) / 1.8, 74, 3) - .5
+    ridges = np.exp(-((t[:, None] - arc[None, 1:-1]) / 1.15) ** 2) @ bend  # mm either side of a turn
+    # The slim stem gets handled, the recesses by its collars stay dull.
+    grip = 1 - BL.smooth(.10, .25, radius / profile[:, 0].max())
+    # A patch of oxide survives even on a ridge if cleaning has missed it.
+    clean = BL.smooth(-.22, .08, mottling + .45 * flecks)
+    buff = BL.smooth(-1., 1.88, .75 * mottling + .46 * flecks + ridges[:, None] + .5 * grip)
+    buff *= .55 + .45 * clean
+    # Linear F0 of browned and freshly rubbed brass, estimated by eye. The room supplies the highlights.
+    dark, bright = np.array((.077, .045, .023)), np.array((.87, .72, .39))
+    metal = dark + (bright - dark) * buff[..., None]
+    look = two({'type': 'principled', 'metallic': 1., 'base_color': picture(metal),
+                'roughness': field(.295 - .155 * buff + .07 * (1 - clean))})
+    return V, F, uv, look
 
 
 def candlestick(parts):
     """scripts/room/shokudai.obj, standing on the desk under ROOM.candle.at."""
-    looks = {'dai': principled((.035, .03, .027), metallic=.8, roughness=.42), 'rosoku': diffuse(WAX), 'shin': diffuse((.02, .015, .01))}
-    for name, (V, F) in load_obj(MODEL['shokudai']).items():
+    pieces = load_obj(MODEL['shokudai'])
+    V, F, uv, look = brass(*pieces.pop('dai'))
+    add(parts, 'dai', stood(V), F, look, uv, smooth=True)
+    looks = {'rosoku': diffuse(WAX), 'shin': diffuse((.02, .015, .01))}
+    for name, (V, F) in pieces.items():
         add(parts, name, stood(V), F, looks[name])
 
 
