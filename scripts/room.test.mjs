@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
+import {PART_VERTEX, stretchPast} from '../src/studies/toji/plate/mesh-geometry.js';
 import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
@@ -238,4 +239,15 @@ test('room: the box keeps from the paper what of the open window it stands befor
   // Counted apart with 1152 rays a point against the two boxes: before the box, and to its right.
   for (const [x, z, share] of [[0, 265, 1], [0, 315, .71], [0, 355, .43], [0, 405, .29], [395, 0, .31], [445, 0, .12], [535, 0, .03]]) assert.ok(Math.abs(at(x, z) - share) < .05, `${x}, ${z}: ${at(x, z)} for ${share}`);
   assert.equal(at(0, -600), 0, 'nothing past the window');
+});
+
+test('only what stands in the sun shades what the sun falls on: its edge runs the way it shines, and the pieces drawn for its shadows are those past it', () => {
+  const {calibration} = JSON.parse(read('room/box/box.json')), {toward: [x, z]} = ROOM.sun;
+  const edges = Object.values(calibration).flatMap(({sun}) => sun ? [sun.edge] : []);
+  assert.ok(edges.length); for (const [nx, nz] of edges) assert.ok(Math.abs(nx * x + nz * z) < .01, `${nx}, ${nz}`);
+  const corners = [0, 0, 0, 5, 0, 0, 5, 0, 0], data = new Float32Array(corners.length * PART_VERTEX.stride); // three triangles; the second reaches x = 5, the last too
+  corners.forEach((value, i) => { data[i * PART_VERTEX.stride + PART_VERTEX.position] = value; });
+  assert.deepEqual(stretchPast(data, 1, 0, 4), [3, 6]);
+  assert.deepEqual(stretchPast(data, -1, 0, -1), [0, 9]);
+  assert.equal(stretchPast(data, 1, 0, 6)[1], 0);
 });

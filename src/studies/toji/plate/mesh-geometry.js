@@ -26,3 +26,15 @@ export function appendPartVertex(out, vertices, from, owner, style) {
  * @typedef {{mat: number, vertices: number[]}} MeshChunk
  */
 
+/**
+ * The stretch of a list of triangles, [first vertex, how many], that takes in every one with a corner past the line nx x + nz z = past.
+ * @param {Float32Array} data vertices laid out as PART_VERTEX @param {number} nx @param {number} nz @param {number} past @returns {[number, number]}
+ */
+export function stretchPast(data, nx, nz, past) {
+  const {stride, position} = PART_VERTEX, beyond = v => data[v * stride + position] * nx + data[v * stride + position + 2] * nz > past;
+  let from = 0, to = data.length / stride;
+  while (from < to && !beyond(from)) from++;
+  while (to > from && !beyond(to - 1)) to--;
+  from -= from % 3;
+  return [from, Math.ceil((to - from) / 3) * 3];
+}

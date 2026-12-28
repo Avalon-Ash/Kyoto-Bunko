@@ -12,7 +12,7 @@ import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
-import {PART_VERTEX} from './mesh-geometry.js';
+import {PART_VERTEX, stretchPast} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
@@ -84,7 +84,7 @@ export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
-const SUN_OVER = Object.freeze({at: [230, 0, -160], reach: 300}); // plate units: the corner of the lid the sun comes to, shut or open, and what its shadow map takes in about it
+const SUN_OVER = Object.freeze({at: [230, 0, -160], reach: 300, sway: 60}); // plate units: the corner of the lid the sun comes to, shut or open, what its shadow map takes in about it, and how far a piece may move from where it lies
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
 const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
@@ -424,6 +424,20 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     const m = new THREE.Mesh(geometry, material);
     m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; m.customDepthMaterial = depth ?? plainDepth;
     return m;
+  };
+  /**
+   * The edge of the sun runs the way the sun shines, so on the shut lid only what stands in the sun throws a shadow there: of a mesh of many pieces no more than that is drawn
+   * into the sun's map (their vertices are what a shadow map costs). The open lid has slid further in, and draws them all.
+   */
+  const castInSun = (pieces, data) => {
+    const edge = new THREE.Vector4(); let stretch = [0, 0];
+    pieces.onBeforeShadow = (_renderer, _object, _camera, shadowCamera, geometry) => {
+      if (shadowCamera !== sun.shadow.camera || shared.uOpening.value > 0) return;
+      const now = shared.uSunEdge.value;
+      if (!edge.equals(now)) { edge.copy(now); stretch = stretchPast(data, now.x, now.y, now.z - now.w / 2 - SUN_OVER.sway); }
+      geometry.setDrawRange(...stretch);
+    };
+    pieces.onAfterShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => geometry.setDrawRange(0, Infinity);
   };
   const buffers = (position, normal, uv, part) => {
     const g = own(new THREE.BufferGeometry());
@@ -829,7 +843,9 @@ void main() {`)
           g.setAttribute('uv', new THREE.InterleavedBufferAttribute(buffer, owner - uv, uv));
           g.setAttribute('aOwner', new THREE.InterleavedBufferAttribute(buffer, style - owner, owner));
           g.setAttribute('aStyle', new THREE.InterleavedBufferAttribute(buffer, stride - style, style));
-          group.add(mesh(g, getMaterial(mat), depth, casts));
+          const pieces = mesh(g, getMaterial(mat), depth, casts);
+          if (casts) castInSun(pieces, data);
+          group.add(pieces);
         }
       };
       addInterleaved(reliefsByMaterial(parts), reliefMaterial, reliefDepth);

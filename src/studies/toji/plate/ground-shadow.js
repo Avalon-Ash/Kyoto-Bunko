@@ -46,6 +46,7 @@ const vec2Glsl = v => `vec2(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()
 const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the paper only while the lid is on
 /** How far a point of the sheet's level is from what the candlestick hides of it (0: at its outline), as the least of its strokes' distances. */
 const CANDLESTICK = candlestickOnSheet(normalize(subtract(TARGET, EYE))).map(({r, from, to}) => `off=min(off,toStroke(at.xz,${vec2Glsl(from)},${vec2Glsl(to)})-${glslFloat(r)});`).join('');
+const LID_HALF = `vec2(${glslFloat(BOX_WALLS.lid.halfW)},${glslFloat(BOX_WALLS.lid.halfH)})`;
 const BODY = `vec2(0.),${slab(BOX_WALLS.body)}`, TOP = `back,${slab(BOX_WALLS.lid, '+up')}`;
 const BODY_TOP = `vec2(0.),vec2(${glslFloat(BOX_WALLS.body.halfW)},${glslFloat(BOX_WALLS.body.halfH)}),${glslFloat(BOX_WALLS.body.top - PAPER_Y)}`, TOP_UNDER = `back,vec2(${glslFloat(BOX_WALLS.lid.halfW)},${glslFloat(BOX_WALLS.lid.halfH)}),${glslFloat(BOX_WALLS.lid.foot - PAPER_Y)}+up`;
 
@@ -61,6 +62,8 @@ void main(){vPaper=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(posi
  * passes height h at g + slope h; inside the box it clears each of the four sides by p w + q of the light's half size, w = 1/h. The clearest
  * height is the highest point of the lowest of those four lines: at an end of the box, or where a rising and a falling one cross.
  * sides, under: how much of all round a box's upright faces that look at g hide, and its underside (Lambert's formula).
+ * Most of the paper is out of the box's reach, and is let go before the sums: a ray that is past the box, wide as the light is, before it is as high; and all round,
+ * where the whole box takes under a thousandth of the light.
  */
 export const GROUND_SHADOW_FRAG_GLSL = `
 precision highp float;
@@ -80,9 +83,11 @@ const float PAPER_DIM=.012; // about what the sheet sends back where no light bu
 ${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed
 const vec3 WINDOW=${vec3Glsl(ROOM.shadow.day.window)},ROUND=${vec3Glsl(ROOM.shadow.day.round)},SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
+const float ROUND_REACH=3.1; // in heights of the box: from there it hides under half of (1/(1+3.1*3.1))^2 of all round
 const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
 float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
-  vec2 d=g-c;
+  vec2 d=g-c,end=d+slope*h1,wide=hs+soft*h1;
+  if(any(greaterThan(min(d,end),wide))||any(lessThan(max(d,end),-wide)))return 0.;
   vec4 p=vec4(hs-d,hs+d)/soft,q=vec4(-slope,slope)/soft;
   float w0=1./h1,w1=1./max(h0,.01),t=1e5;
   for(int i=0;i<4;i++){
@@ -147,14 +152,17 @@ void main(){
   vec2 lean=SHOJI.xz/SHOJI.y;
   float window=texture(uWindowShade,vPaper/${vec2Glsl(PAPER_REACH.map(v => 2 * v))}+.5).r,
     shoji=max(shutOut(vPaper,${BODY},lean,${glslFloat(ROOM.shadow.day.soft)}),shutOut(vPaper,${TOP},lean,${glslFloat(ROOM.shadow.day.soft)})),
-    round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
+    round=0.;
+  float clear=min(length(max(abs(vPaper)-${LID_HALF},0.)),length(max(abs(vPaper-back)-${LID_HALF},0.))); // of the body and of the lid, wherever that has slid to
+  if(clear<ROUND_REACH*(${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}+up))round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
   vec3 left=uShadeSky*(1.-WINDOW*window-(1.-WINDOW-ROUND)*shoji-ROUND*min(2.*round*round,1.)),bare=uShadeSky;
   if(uShadeKey.r>0.){
     float soft=${glslFloat(ROOM.candle.flame)}/to.y;
     left+=key*(1.-max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft)));bare+=key;
   }
-  if(uSunPaper.g>0.){ // a pixel's width at least, or the edge is a stair
-    vec3 sun=uSunPaper*kyotoSunBeam(at);vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,length(dFdx(vPaper))/${glslFloat(-PAPER_Y)});
+  float beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
+  if(beam>0.){ // a pixel's width at least, or the edge is a stair
+    vec3 sun=uSunPaper*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
     left+=sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));bare+=sun;
   }
   // The page lays this over its paper in encoded colour and the picture bends where it is bright (kyotoDeveloped), so the shares are taken of what is shown, colour by

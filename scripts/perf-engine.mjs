@@ -2,7 +2,7 @@
 // Works on the production build (vite preview): the page half is scripts/lib/engine-probe.mjs, injected before the page's own scripts.
 //
 //   node scripts/perf-engine.mjs load    [common] [--trace out.json [--categories disabled-by-default-gpu.service]] [--programs out.json] [--driver-warm]   one visit on an empty profile
-//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--wards]       one page, each part left out in turn; --wards: every ward
+//   node scripts/perf-engine.mjs frame   [common] [--sets base,quarter,...] [--mobile] [--wards] [--day]   one page, each part left out in turn; --wards: every ward; --day: by day, not night
 //   node scripts/perf-engine.mjs compile [common] --programs in.json [--only lid,box-side] [--variants original,edgeLod] [--rounds 2] [--hlsl dir]
 //   node scripts/perf-engine.mjs picture --gpu --out a/x.png [--edits lidGrad]     the lid under a pinned clock, for plate-diff.mjs (dev server, or a
 //                                                                   build made with NODE_ENV=development vite build --mode development)
@@ -209,6 +209,7 @@ if (MODE === 'power') {
   print({mode: MODE, label: LABEL, out: arg('out', ''), edits: hits, gpu: await evalJs('__engine.gpu')});
 } else if (MODE === 'frame') {
   await open({bust: false});
+  if (has('day')) await evalJs(`document.querySelector('.bunko-tools [data-tool=theme]').click()`);
   await sleep(SETTLE_MS); // the neighbours are built and compiled in the background first
   // A hand circling over the lid: the state a visitor is in, and one that draws every frame (left alone the box draws at FEEL.idleFps).
   let moving = true;
