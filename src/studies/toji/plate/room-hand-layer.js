@@ -5,7 +5,9 @@ import {viewBox} from '../view.js';
 import {ROOM_REF} from './static-layout.js';
 import {ROOM_HAND_FADE_SEC, ROOM_HAND_VERT_GLSL, buildRoomHandFragment, deskColorFor} from './room-hand.js';
 
-const PICTURE = {colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter};
+/** Numbers as well, but such as can be mixed: bare.relief, which has the size the other two are taken down to. */
+const RELIEF = {minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter};
+const PICTURE = {...RELIEF, colorSpace: THREE.SRGBColorSpace};
 /** Numbers of planes, not light: never scaled, mixed or colour-managed on the way. */
 export const INDEX = {format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, unpackAlignment: 1};
 
@@ -35,7 +37,7 @@ export async function roomTexture(source, look, signal, size) {
 export function createRoomHand({renderer, scene, camera, paper, curve, onReady}) {
   const none = new THREE.Texture();
   const uniforms = {
-    uPlane: {value: none}, uAlbedo: {value: none}, uUnder: {value: none},
+    uPlane: {value: none}, uAlbedo: {value: none}, uUnder: {value: none}, uRelief: {value: none},
     uHand: paper.uHand, uSheet: paper.uSheet, uRead: paper.uRead, uProbeCurve: curve,
     uViewBox: {value: new THREE.Vector4()}, uRoomRef: {value: new THREE.Vector3()}, uFade: {value: 0},
   };
@@ -56,11 +58,11 @@ export function createRoomHand({renderer, scene, camera, paper, curve, onReady})
     const {signal} = stop, made = [], ref = ROOM_REF[room.shape], half = {resizeWidth: Math.round(ref.w * ref.texel / 2), resizeHeight: Math.round(ref.h * ref.texel / 2), resizeQuality: /** @type {const} */ ('high')};
     try {
       // Asked for here and not above: node's tests read three-renderer.js, and import.meta.glob is Vite's.
-      const {bare, plane, albedo} = await (await import('./room-picture.js')).roomBare(room.shape);
+      const {bare, plane, albedo, relief} = await (await import('./room-picture.js')).roomBare(room.shape);
       signal.throwIfAborted();
       if (!mesh) build(bare);
       const take = async (slot, source, look, size) => { if (uniforms[slot].value.userData.source !== source) made.push([slot, await roomTexture(source, look, signal, size)]); };
-      await Promise.all([compiled, take('uPlane', plane, INDEX), take('uAlbedo', albedo, PICTURE, half), take('uUnder', room.picture, PICTURE, half)]);
+      await Promise.all([compiled, take('uPlane', plane, INDEX), take('uRelief', relief, RELIEF), take('uAlbedo', albedo, PICTURE, half), take('uUnder', room.picture, PICTURE, half)]);
       signal.throwIfAborted();
       for (const [slot, texture] of made.splice(0)) { uniforms[slot].value.dispose(); uniforms[slot].value = texture; renderer.initTexture(texture); }
       uniforms.uRoomRef.value.set(ref.w, ref.h, ref.y);
@@ -75,7 +77,7 @@ export function createRoomHand({renderer, scene, camera, paper, curve, onReady})
     stop.abort(); asked = up = compiled = null;
     if (!mesh) return;
     scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null;
-    for (const slot of [uniforms.uPlane, uniforms.uAlbedo, uniforms.uUnder]) { slot.value.dispose(); slot.value = none; }
+    for (const slot of [uniforms.uPlane, uniforms.uAlbedo, uniforms.uUnder, uniforms.uRelief]) { slot.value.dispose(); slot.value = none; }
   }
   return {
     /**

@@ -9,8 +9,10 @@ import {DEVELOP_GLSL, glslFloat} from './three-pack.js';
 import {cross, normalize, subtract} from '../geometry.js';
 
 /**
+ * How a surface shines (bake-room.py finish_of), nothing in it for a matte one. alpha, share: the means of what is seen of it, which bare.relief says how far each point is from.
  * @typedef {{alpha?: number, ior?: number, share?: number, along?: number, across?: number, gain?: number}} BareFinish
- * @typedef {{site: string, encoding: string, planes: number[][], finish: number[], finishes: BareFinish[], shoji: {z: number, right: number, foot: number, color: number[]}}} BareRoom
+ * @typedef {{site: string, encoding: string, planes: number[][], grain: number[], finish: number[], finishes: BareFinish[], relief: {even: number, span: number[]},
+ *   shoji: {z: number, right: number, foot: number, color: number[]}}} BareRoom
  */
 
 const VIEW_DIR = normalize(subtract(TARGET, EYE));
@@ -38,6 +40,9 @@ const BACK_DEPTH = .999;
 const glslVec2 = v => `vec2(${v.map(glslFloat).join(',')})`;
 const glslVec3 = v => `vec3(${v.map(glslFloat).join(',')})`;
 const glslVec4 = v => `vec4(${v.map(glslFloat).join(',')})`;
+const FINISH_KEYS = /** @type {const} */ (['alpha', 'ior', 'share', 'along', 'across', 'gain']);
+/** bare.json `grain` (bake-room.py grain_of): the axis the wood of a plane grows along. */
+const GRAINS = [[1, 0, 0], [0, 1, 0]];
 
 /**
  * Where the visitor's hand lamp hangs in plate space, given where the cursor's sight line meets the lid's plane (y = 0).
@@ -89,23 +94,12 @@ export function buildRoomHandFragment(bare) {
   const stickLow = Math.min(...CANDLESTICK.map(([, low]) => low));
   const stickTop = Math.max(...CANDLESTICK.map(([, , top]) => top));
 
-  const finishBranches = bare.finishes.map((f, i) => {
-    if (!f || f.alpha === undefined || f.ior === undefined) return '';
-    if (f.share !== undefined) {
-      return `if(fin==${i}){`
-        + `outCol=woodFinish(albedo,n,l,halfVec,nl,nv,vh,d2,strikes,${glslFloat(f.alpha)},${glslFloat(f.ior)},${glslFloat(f.share)},${glslFloat(f.along)},${glslFloat(f.across)},${glslFloat(f.gain)});`
-        + `outCol+=shojiMirror(at,lamp,bright,${glslFloat(f.alpha)},${glslFloat(f.ior)},${glslFloat(f.share)});`
-        + '}';
-    }
-    return `if(fin==${i})outCol=plainFinish(outCol,n,halfVec,nl,nv,vh,d2,strikes,${glslFloat(f.alpha)},${glslFloat(f.ior)});`;
-  }).filter(Boolean).join('\n  else ');
-
   return `
 precision highp float;
 precision highp int;
 varying vec2 vCam;
 varying vec2 vUv;
-uniform sampler2D uPlane,uAlbedo,uUnder;
+uniform sampler2D uPlane,uAlbedo,uUnder,uRelief;
 uniform vec4 uHand,uSheet,uRead[${READ_BOXES}];
 uniform vec3 uRoomRef;
 uniform float uFade;
@@ -122,7 +116,12 @@ const int STICK_COUNT=${CANDLESTICK.length};
 const vec3 STICKS[${CANDLESTICK.length}]=vec3[${CANDLESTICK.length}](${CANDLESTICK.map(glslVec3).join(',')});
 const int DESK_ID=${deskId},PLANE_COUNT=${bare.planes.length};
 const vec4 PLANES[${bare.planes.length}]=vec4[${bare.planes.length}](${bare.planes.map(glslVec4).join(',')});
+struct Finish{float ${FINISH_KEYS.join(',')};}; // ior 0: matte; share 0: no fibres shine under its film, and it mirrors nothing worth working out
+const Finish FINISHES[${bare.finishes.length}]=Finish[${bare.finishes.length}](${bare.finishes.map(f => `Finish(${FINISH_KEYS.map(key => glslFloat(f[key] ?? 0)).join(',')})`).join(',')});
 const int FINISH[${bare.finish.length}]=int[${bare.finish.length}](${bare.finish.join(',')});
+const vec3 GRAIN[${bare.grain.length}]=vec3[${bare.grain.length}](${bare.grain.map(i => glslVec3(GRAINS[i])).join(',')});
+const float RELIEF_EVEN=${glslFloat(bare.relief.even / 255)};
+const vec3 RELIEF_SPAN=${glslVec3(bare.relief.span)};
 const int LATTICE_STEPS=${LATTICE.steps};
 const float LATTICE_THICK=${glslFloat(LATTICE.thick)},LATTICE_CLEAR=${glslFloat(LATTICE.clear)};
 const float SHOJI_Z=${glslFloat(bare.shoji.z)},SHOJI_RIGHT=${glslFloat(bare.shoji.right)},SHOJI_FOOT=${glslFloat(bare.shoji.foot)},MIRROR_BLUR_MIN=${glslFloat(MIRROR_BLUR_MIN)};
@@ -139,11 +138,6 @@ float fresnel(float c,float ior){
   return .5*a*a*(1.+b*b);
 }
 float ggxMask(float x,float alpha2){return 2.*x/(x+sqrt(alpha2+(1.-alpha2)*x*x));}
-float fibreLean(vec3 v,float along,float across){
-  float vy=max(v.y,1e-3);
-  vec2 av=vec2(along*v.x,across*v.z);
-  return (sqrt(1.+dot(av,av)/(vy*vy))-1.)*.5;
-}
 // Inverse of kyotoDeveloped (three-pack.js DEVELOP_GLSL) per channel, taking the room's night picture back to linear light before adding the hand candle.
 vec3 kyotoUndeveloped(vec3 c){
   float bend=uProbeCurve.x,scale=uProbeCurve.y,shoulder=uProbeCurve.z;
@@ -209,39 +203,59 @@ float latticeShadow(int id,vec3 at,vec3 to,ivec2 planeSize){
   }
   return 0.;
 }
-float coatSpec(vec3 n,vec3 halfVec,float nl,float nv,float vh,float d2,float alpha,float ior){
+// The film on the wood at one point: its own normal, along and across its grain, and its finish there.
+struct Film{vec3 n,along,across;Finish made;};
+// texel: of bare.relief (bake-room.py relief_picture). told: the tilt; how much rougher than the finish; how much more of it is the fibres'.
+Film filmAt(Finish made,vec3 texel,vec3 n,vec3 grain){
+  vec3 told=(texel/RELIEF_EVEN-1.)*RELIEF_SPAN;
+  vec3 along=normalize(grain-n*dot(grain,n));
+  Film film;
+  film.n=normalize(n-told.r*cross(along,n));
+  film.along=normalize(along-film.n*dot(along,film.n));
+  film.across=cross(film.along,film.n);
+  film.made=made;
+  film.made.alpha*=(1.+told.g)*(1.+told.g);
+  film.made.share=min(made.share*(1.+told.b),1.);
+  return film;
+}
+// Under its film wood is not quite matte: darker at a slant, and brighter back toward the light (Burley 2012, as Mitsuba's principled has it).
+float slant(float c){float s=clamp(1.-c,0.,1.);return s*s*s*s*s;}
+float underFilm(float nl,float nv,float vh,float alpha){
+  float fl=slant(nl),fv=slant(nv),back=2.*sqrt(alpha)*vh*vh;
+  return (1.-.5*fl)*(1.-.5*fv)+back*(fl+fv+fl*fv*(back-1.));
+}
+float coatSpec(float nh,float nl,float nv,float vh,float d2,float alpha,float ior){
   float alpha2=alpha*alpha,wide=alpha2+FLAME_WIDENS*HAND_FLAME*HAND_FLAME/d2;
-  float nh=dot(n,halfVec),denom=nh*nh*(wide-1.)+1.;
+  float denom=nh*nh*(wide-1.)+1.;
   return wide/(PI*denom*denom)*fresnel(vh,ior)*ggxMask(nv,alpha2)*ggxMask(max(nl,1e-3),alpha2)/(4.*nv);
 }
-vec3 plainFinish(vec3 diffuse,vec3 n,vec3 halfVec,float nl,float nv,float vh,float d2,float strikes,float alpha,float ior){
-  if(nl<=0.)return diffuse;
-  return diffuse+PI*strikes*vec3(coatSpec(n,halfVec,nl,nv,vh,d2,alpha,ior));
+float fibreLean(vec3 v,float up,Film film){
+  vec2 lean=vec2(film.made.along*dot(v,film.along),film.made.across*dot(v,film.across))/max(up,1e-3);
+  return (sqrt(1.+dot(lean,lean))-1.)*.5;
 }
-vec3 woodFinish(vec3 albedo,vec3 n,vec3 l,vec3 halfVec,float nl,float nv,float vh,float d2,float strikes,float alpha,float ior,float share,float along,float across,float gain){
-  if(nl<=0.)return vec3(0.);
-  float through=(1.-fresnel(nl,ior))*(1.-fresnel(nv,ior))/(ior*ior);
-  vec3 matte=albedo*(strikes*nl*(1.-share)*through);
-  float coat=coatSpec(n,halfVec,nl,nv,vh,d2,alpha,ior);
-  float nh=dot(n,halfVec),hx=halfVec.x/along,hz=halfVec.z/across,d=hx*hx+hz*hz+nh*nh;
-  float fibres=1./(PI*along*across*d*d)/(1.+fibreLean(EYE_DIR,along,across)+fibreLean(l,along,across))/(4.*nv);
-  vec3 shine=vec3((1.-share)*coat)+share*min(gain*albedo,vec3(1.))*fibres;
-  return matte+PI*strikes*shine;
+float fibreSpec(Film film,vec3 l,vec3 halfVec,float nh,float nl,float nv){
+  vec2 h=vec2(dot(halfVec,film.along)/film.made.along,dot(halfVec,film.across)/film.made.across);
+  float d=dot(h,h)+nh*nh;
+  return 1./(PI*film.made.along*film.made.across*d*d)/((1.+fibreLean(EYE_DIR,nv,film))*(1.+fibreLean(l,nl,film)))/(4.*nv);
+}
+vec3 filmLight(Film film,vec3 albedo,vec3 l,float d2,float strikes){
+  vec3 halfVec=normalize(l+EYE_DIR);
+  float nl=max(dot(film.n,l),0.),nv=max(dot(film.n,EYE_DIR),1e-3),nh=dot(film.n,halfVec),vh=max(dot(halfVec,EYE_DIR),0.),share=film.made.share;
+  vec3 matte=albedo*(nl*(1.-share)*underFilm(nl,nv,vh,film.made.alpha));
+  vec3 shine=vec3((1.-share)*coatSpec(nh,nl,nv,vh,d2,film.made.alpha,film.made.ior));
+  if(share>0.)shine+=min(film.made.gain*albedo,vec3(1.))*(share*fibreSpec(film,l,halfVec,nh,nl,nv));
+  return strikes*(matte+PI*shine);
 }
 // The lit shoji reflected in the desk's lacquer film (hand_model.py mirror).
-vec3 shojiMirror(vec3 at,vec3 lamp,float bright,float alpha,float ior,float share){
-  vec3 back=EYE_DIR*vec3(-1.,1.,-1.);
-  float k=(SHOJI_Z-at.z)/back.z;
+vec3 shojiMirror(Film film,vec3 at,vec3 lamp,float bright){
+  float nv=max(dot(film.n,EYE_DIR),1e-3);
+  vec3 back=2.*nv*film.n-EYE_DIR;
+  float k=(SHOJI_Z-at.z)/min(back.z,-1e-3);
   vec3 q=at+back*k,toLeaf=lamp-q;
-  float e2=max(dot(toLeaf,toLeaf),1e-4),blur=max(alpha*2.*k,MIRROR_BLUR_MIN);
+  float e2=max(dot(toLeaf,toLeaf),1e-4),blur=max(film.made.alpha*2.*k,MIRROR_BLUR_MIN);
   float edge=smoothstep(-1.,1.,(SHOJI_RIGHT-q.x)/blur)*smoothstep(-1.,1.,(q.y-SHOJI_FOOT)/blur);
-  float glow=falls(e2,bright)*max(toLeaf.z,0.)*inversesqrt(e2)*edge*fresnel(EYE_DIR.y,ior)*(1.-share);
+  float glow=falls(e2,bright)*max(toLeaf.z,0.)*inversesqrt(e2)*edge*fresnel(nv,film.made.ior)*(1.-film.made.share);
   return glow*SHOJI_COLOR;
-}
-vec3 applyFinish(int fin,vec3 albedo,vec3 at,vec3 n,vec3 l,vec3 halfVec,float nl,float nv,float vh,float d2,float strikes,vec3 lamp,float bright){
-  vec3 outCol=albedo*(strikes*nl);
-  ${finishBranches}
-  return outCol;
 }
 void main(){
   if(uHand.w<=0.||uFade<=0.)discard;
@@ -258,18 +272,21 @@ void main(){
   vec3 to=uHand.xyz-at;
   float d2=max(dot(to,to),1e-4);
   vec3 l=to*inversesqrt(d2);
-  float nl=max(dot(n,l),0.),nv=max(dot(n,EYE_DIR),1e-3);
-  float seen=1.;
+  float nl=max(dot(n,l),0.),strikes=0.;
   if(nl>0.){
-    seen*=1.-boxShadow(at,to);
+    float seen=1.-boxShadow(at,to);
     if(seen>0.)seen*=1.-candlestickShadow(at,to);
     if(seen>0.)seen*=1.-latticeShadow(id,at,to,planeSize);
+    strikes=falls(d2,bright)*seen;
   }
-  float strikes=nl>0.?falls(d2,bright)*seen:0.;
-  vec3 hSum=l+EYE_DIR,halfVec=dot(hSum,hSum)>1e-6?normalize(hSum):n;
-  float vh=max(dot(halfVec,EYE_DIR),0.);
-  vec3 albedo=texture(uAlbedo,vUv).rgb;
-  vec3 add=applyFinish(FINISH[id],albedo,at,n,l,halfVec,nl,nv,vh,d2,strikes,uHand.xyz,bright)*HAND_COLOR;
+  vec3 albedo=texture(uAlbedo,vUv).rgb,add;
+  Finish made=FINISHES[FINISH[id]];
+  if(made.ior>0.){
+    Film film=filmAt(made,texture(uRelief,vUv).rgb,n,GRAIN[id]);
+    add=filmLight(film,albedo,l,d2,strikes);
+    if(made.share>0.)add+=shojiMirror(film,at,uHand.xyz,bright);
+  }else add=albedo*(strikes*nl);
+  add*=HAND_COLOR;
   vec3 under=texture(uUnder,vUv).rgb;
   gl_FragColor=vec4(shownDiff(under,add)*uFade,0.);
 }`;

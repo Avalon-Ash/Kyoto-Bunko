@@ -18,7 +18,7 @@ writes beside the pictures in manifest.json; scripts/room-pictures.test.mjs fail
 below, what a season changes is in SEASONS; the stones, lantern and candlestick are scripts/room/*.obj.
 Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<slot>.<wide|tall>.avif and manifest.json, and to .shots/shoin/bake/ the
 linear light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing.
---bare writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.json).
+--bare writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.relief.<wide|tall>.avif, bare.json).
 night has the candle burning; moon is the same slot without flame or its light (the page cross-fades the two), so it takes that slot's
 night exposure and garden, and asking for night.<slot> (or night) bakes both.
 """
@@ -2077,19 +2077,40 @@ def albedo_of(look):
     raise ValueError(f'bare: unsupported BSDF {look["type"]}')
 
 
+def layers_of(look):
+    """{type: layer} of an indoor material, from the outside in."""
+    layers = {look['type']: look}
+    while look['type'] in INSIDE:
+        look = look[INSIDE[look['type']]]; layers[look['type']] = look
+    return layers
+
+
 def finish_of(look):
-    """What of an indoor material shines, in the numbers a shader needs (--bare); {} for a matte one. alpha: GGX; share, along, across, gain: the wood's fibres under
-    a film, how much of the light they take, their lobe along the grain (x) and across it, and how much more colour they have than the wood (sawn)."""
-    mean = lambda t, of=lambda a: a: float(of(np.array(t['bitmap'], float)).mean())
-    while look['type'] in ('twosided', 'bumpmap'):
-        look = look[INSIDE[look['type']]]
-    if look['type'] == 'blendbsdf':
-        coat, fibres = look['a'], look['b']
-        return {'alpha': coat['alpha'], 'ior': coat['int_ior'], 'share': round(mean(look['weight']), 4), 'along': fibres['alpha_u'], 'across': fibres['alpha_v'],
-                'gain': round(mean(fibres['specular_reflectance']) / mean(coat['diffuse_reflectance']), 4)}
-    if look['type'] == 'principled':
-        return {'alpha': round(mean(look['roughness']) ** 2, 4), 'ior': round(2 / (1 - math.sqrt(.08 * look['specular'])) - 1, 4)}  # as Mitsuba reads the two
-    return {}
+    """What of an indoor material shines the same all over it, in the numbers a shader needs (--bare); {} for a matte one. ior: of its film; along, across, gain: the
+    wood's fibres under it, their lobe along the grain and across it, and how much more colour they have than the wood (sawn). What changes over it: told_of."""
+    layers = layers_of(look); coat, blend = layers.get('principled'), layers.get('blendbsdf')
+    if not coat:
+        return {}
+    finish = {'ior': round(2 / (1 - math.sqrt(.08 * coat['specular'])) - 1, 4)}  # as Mitsuba reads it
+    if blend:
+        mean = lambda t: float(np.array(t['bitmap'], float).mean())
+        fibres = blend['b']
+        finish.update(along=fibres['alpha_u'], across=fibres['alpha_v'], gain=round(mean(fibres['specular_reflectance']) / mean(coat['base_color']), 4))
+    return finish
+
+
+def told_of(look, number):
+    """A material that says what it is made of, for --bare: as red how rough its film is, as green the share its fibres have of it, as blue the number of its
+    finish (over TOLD_MOST); in its own relief, so that its shading normal is the real one's."""
+    layers = layers_of(look); coat, blend, relief = (layers.get(k) for k in ('principled', 'blendbsdf', 'bumpmap'))
+    if not coat:
+        return diffuse((0., 0., 0.))
+    rough = np.array(coat['roughness']['bitmap'], float).squeeze()
+    share = np.array(blend['weight']['bitmap'], float).squeeze() if blend else np.zeros_like(rough)
+    return two({**relief, 'bsdf': {'type': 'diffuse', 'reflectance': picture(np.stack([rough, share, np.full_like(rough, number / TOLD_MOST)], -1))}})
+
+
+TOLD_MOST = 10  # more finishes than there are
 
 
 def two_sheets(color):
@@ -2123,10 +2144,10 @@ def pad_albedo(albedo, valid, steps=BARE_PAD):
     return out
 
 
-def bare_layout(lit_scene, all_scene, layout):
-    """For one layout: per-pixel linear albedo (averaged only over same-plane subpixels) and center-ray hit geometry (hit, p, n, d)."""
-    w, h = pixels(layout); ref = SITE['ref'][layout]; n = MASK_SAMPLES; mid = n // 2
-    albedos, hits, pts, norms, ds = [], [], [], [], []
+def seen(lit_scene, all_scene, layout, w, h, n):
+    """The room where n x n rays for each pixel of a w x h picture of the layout meet it, some rows of pixels at a time: those rows' number, the hits as Mitsuba has
+    them, whether nothing of all_scene stands before each, and its place, its normal toward the camera and how far out along that its plane is."""
+    ref = SITE['ref'][layout]
     for top in range(0, h, 128):
         rows_n = min(128, h - top)
         c, r = np.meshgrid((np.arange(w * n) + .5) / (w * n), (np.arange(top * n, (top + rows_n) * n) + .5) / (h * n))
@@ -2140,13 +2161,27 @@ def bare_layout(lit_scene, all_scene, layout):
         norm = np.nan_to_num(np.array(si_lit.n).T.astype(np.float64), nan=0., posinf=0., neginf=0.)
         norm[(norm @ VIEW) > 0] *= -1
         norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-12)
-        d = (norm * p).sum(1)
+        yield rows_n, si_lit, hit, p, norm, (norm * p).sum(1)
+
+
+def grain_of(si):
+    """Which way the grain runs: 0 along x, 1 along y (timber, desk: the first of the two numbers a picture is laid by)."""
+    along = np.abs(np.nan_to_num(np.array(si.dp_du).T))
+    return (along[:, 1] > along[:, 0]).astype(int)
+
+
+def bare_layout(lit_scene, all_scene, layout):
+    """For one layout: per-pixel linear albedo (averaged only over same-plane subpixels) and center-ray hit geometry (hit, p, n, d, grain)."""
+    w, h = pixels(layout); n = MASK_SAMPLES; mid = n // 2
+    albedos, hits, pts, norms, ds, grains = [], [], [], [], [], []
+    for rows_n, si_lit, hit, p, norm, d in seen(lit_scene, all_scene, layout, w, h, n):
+        grain = grain_of(si_lit)
         if hit.any():
             si_lit.wi = mi.Vector3f(0, 0, 1)  # of a plain diffuse, what goes straight out is its reflectance over pi
             refl = np.array(si_lit.bsdf().eval(mi.BSDFContext(), si_lit, mi.Vector3f(0, 0, 1), si_lit.is_valid())).T.astype(np.float32) * np.pi
             refl = np.where(hit[:, None], np.nan_to_num(refl, nan=0., posinf=0., neginf=0.), 0.)
         else:
-            refl = np.zeros((len(O), 3), np.float32)
+            refl = np.zeros((len(hit), 3), np.float32)
         hit_ = hit.reshape(rows_n, n, w, n)
         p_ = p.reshape(rows_n, n, w, n, 3)
         norm_ = norm.reshape(rows_n, n, w, n, 3)
@@ -2156,15 +2191,61 @@ def bare_layout(lit_scene, all_scene, layout):
         same = hit_ & c_hit[:, None, :, None] & ((norm_ * c_norm[:, None, :, None]).sum(-1) > .999) & (np.abs(d_ - c_d[:, None, :, None]) < .25)
         cnt = np.maximum(same.sum((1, 3)), 1)
         albedos.append(((refl_ * same[..., None]).sum((1, 3)) / cnt[..., None]).astype(np.float32))
-        hits.append(c_hit); pts.append(c_p); norms.append(c_norm); ds.append(c_d)
-    return np.concatenate(albedos), np.concatenate(hits), np.concatenate(pts), np.concatenate(norms), np.concatenate(ds)
+        hits.append(c_hit); pts.append(c_p); norms.append(c_norm); ds.append(c_d); grains.append(grain.reshape(rows_n, n, w, n)[:, mid, :, mid])
+    return tuple(map(np.concatenate, (albedos, hits, pts, norms, ds, grains)))
+
+
+# bare.relief: a texel is so many of the picture's pixels a side (the size the page takes the albedo down to), told by so many rays a side. RELIEF_EVEN: the step of
+# 255 that says no tilt, and "as the finish has it" of the rest; RELIEF_SPAN: how far from that the picture's ends are, so that all but a thousandth of the desk is
+# inside them: the tilt itself, and of the finish's roughness and share so much more or less.
+RELIEF_SHRINK, RELIEF_RAYS = 2, 6
+RELIEF_EVEN, RELIEF_SPAN = 128, (.05, .7, 1.)
+# Three channels of numbers, none of them a colour: kept 4:4:4, and the coder minds the numbers and not how they look. At this the lamp's light on the desk is
+# within 5 to 6 % of what it is without loss; at 4:2:0, 10 to 13 %.
+RELIEF_QUALITY, RELIEF_CODER = 62, {**KEEP_FIBRES, 'tune': 'psnr'}
+
+
+def relief_layout(told_scene, all_scene, layout):
+    """For each texel of bare.relief: how the film on the wood is tilted across the grain (the rise of the relief over its run), alpha^2, the fibres' share, the number
+    of its finish (0: nothing that shines). A texel spans several ridges. The tilts its mean leaves out make the film as much rougher, as does all tilt along the
+    grain, a fifth of that across (LEAN mapping, Olano and Baker 2010, its two directions made one)."""
+    w, h = (math.ceil(v / RELIEF_SHRINK) for v in pixels(layout)); n = RELIEF_RAYS; mid = n // 2
+    out = []
+    for rows_n, si, hit, _, norm, d in seen(told_scene, all_scene, layout, w, h, n):
+        made = si.bsdf().eval_features(si, si.is_valid())
+        rough, share, number = np.nan_to_num(np.array(made.diffuse_albedo).astype(np.float64))
+        facing = np.nan_to_num(np.array(made.sh_frame.n).T.astype(np.float64))
+        along = np.eye(3)[grain_of(si)]; along -= norm * (along * norm).sum(1, keepdims=True); along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-12)
+        up = np.where(hit & (rough > 0), (facing * norm).sum(1), 1.)
+        assert up.min() > .5, 'bare: wood seen from behind'
+        across, lengthwise = (-(facing * v).sum(1) / up for v in (np.cross(along, norm), along))
+        cells = lambda a: a.reshape(rows_n, n, w, n, *a.shape[1:]).swapaxes(1, 2).reshape(rows_n, w, n * n, *a.shape[1:])
+        norm_, d_, hit_ = cells(norm), cells(d), cells(hit & (rough > 0)); at = mid * n + mid
+        same = hit_ & hit_[..., at, None] & ((norm_ * norm_[..., at, None, :]).sum(-1) > .999) & (np.abs(d_ - d_[..., at, None]) < .25)
+        mean = lambda a: (cells(a) * same).sum(-1) / np.maximum(same.sum(-1), 1)
+        tilt = mean(across)
+        lost = mean(across ** 2) - tilt ** 2 + mean(lengthwise ** 2)
+        out.append(np.stack([tilt, mean(rough ** 4) + lost, mean(share), np.rint(mean(number) * TOLD_MOST)], -1))
+    return np.concatenate(out)
+
+
+def relief_picture(relief, finishes):
+    """bare.relief as it is kept, 8 bits: the tilt, and roughness (alpha's root, which the eye tells apart evenly) and share over those of the finish."""
+    tilt, alpha2, share, number = np.moveaxis(relief, -1, 0)
+
+    def over(value, key):  # 1 where the finish has none
+        its = np.array([f.get(key, 0.) for f in finishes])[number.astype(int)]
+        return np.where(its > 0, value / np.where(its > 0, its, 1), 1)
+
+    codes = np.stack([tilt, np.sqrt(over(np.sqrt(alpha2), 'alpha')) - 1, over(share, 'share') - 1], -1) / RELIEF_SPAN
+    return np.clip(np.rint((1 + codes) * RELIEF_EVEN), 0, 255).astype(np.uint8)
 
 
 def cluster_planes(captured):
     """Finds every unique indoor plane (n, d) across layouts, merges float32 quantization duplicates, and returns (planes, ids_by_layout)."""
     raw_n, raw_d, raw_cnt = [], [], []
     layout_keys = {}
-    for layout, (_, hit, _, norm, d) in captured.items():
+    for layout, (_, hit, _, norm, d, _) in captured.items():
         if not hit.any():
             layout_keys[layout] = None
             continue
@@ -2206,7 +2287,7 @@ def cluster_planes(captured):
         planes.append((clusters[old_i][3], float(clusters[old_i][4])))
     assert len(planes) <= 255, f'bare: {len(planes)} planes exceed 8-bit index map'
     ids = {}
-    for layout, (_, hit, _, _, _) in captured.items():
+    for layout, (_, hit, *_) in captured.items():
         out = np.zeros(hit.shape, np.uint8)
         if layout_keys[layout] is not None:
             out[hit] = remap[bucket_to_cluster[layout_keys[layout]]].astype(np.uint8)
@@ -2216,8 +2297,10 @@ def cluster_planes(captured):
 
 def bake_bare():
     """Writes light-free indoor data shared across all seasons and times: bare.albedo.<layout>.avif (sRGB linear reflectance),
-    bare.plane.<layout>.png (lossless 8-bit plane index; 0 = garden, candlestick or paper), and bare.json: the shared plane table, how each plane shines
-    (`finish`, an index into `finishes`), and `shoji`, the leaf by the opening as the desk's film mirrors it: its plane, its paper's right and lower edge, its colour."""
+    bare.plane.<layout>.png (lossless 8-bit plane index; 0 = garden, candlestick or paper), bare.relief.<layout>.avif (relief_layout, as relief_picture keeps it), and
+    bare.json: the shared plane table, which way each plane's grain runs (`grain`, grain_of) and how it shines (`finish`, an index into `finishes`; alpha and share there are
+    the means of what is seen of it), how to read bare.relief (`relief`), and `shoji`, the leaf by the opening as the desk's film mirrors it: its plane, its paper's right and
+    lower edge, its colour."""
     t = time.time()
     lit_parts, skip_parts = {}, {}
     desk(lit_parts); window(lit_parts); closed_room(lit_parts, 'winter', 'day')
@@ -2230,17 +2313,25 @@ def bake_bare():
     skip_bare = {k: {**spec, 'b': diffuse((0, 0, 0))} for k, spec in skip_parts.items()}
     finish = {k: finish_of(spec['b']) for k, spec in lit_parts.items()}
     finishes = [{}] + [f for f in map(json.loads, sorted({json.dumps(f) for f in finish.values()}, reverse=True)) if f]
-    told_scene = mi.load_dict({'type': 'scene', **{k: {**spec, 'b': diffuse([finishes.index(finish[k]) / 10] * 3)} for k, spec in lit_bare.items()}})
+    assert len(finishes) < TOLD_MOST, 'bare: more finishes than told_of can number'
+    told_scene = mi.load_dict({'type': 'scene', **{k: {**spec, 'b': told_of(lit_parts[k]['b'], finishes.index(finish[k]))} for k, spec in lit_bare.items()}})
     lit_scene = mi.load_dict({'type': 'scene', **lit_bare})
     all_scene = mi.load_dict({'type': 'scene', **lit_bare, **skip_bare})
     captured = {layout: bare_layout(lit_scene, all_scene, layout) for layout in LAYOUTS}
     planes, ids = cluster_planes(captured)
-    told = np.concatenate([np.stack([ids[layout][hit], np.rint(which[..., 0][hit] * 10)], -1) for layout in LAYOUTS for which, hit in [bare_layout(told_scene, all_scene, layout)[:2]]]).astype(int)
-    plane_finish = [0] + [int(np.bincount(told[told[:, 0] == i, 1]).argmax()) for i in range(1, len(planes) + 1)]
+    told = {layout: bare_layout(told_scene, all_scene, layout)[0] for layout in LAYOUTS}
+    seen_as = lambda of: [0] + [int(np.bincount(np.concatenate([of[layout][ids[layout] == i] for layout in LAYOUTS])).argmax()) for i in range(1, len(planes) + 1)]  # what most of a plane is
+    plane_finish = seen_as({layout: np.rint(told[layout][..., 2] * TOLD_MOST).astype(int) for layout in LAYOUTS})
+    plane_grain = seen_as({layout: captured[layout][5] for layout in LAYOUTS})
+    relief = {layout: relief_layout(told_scene, all_scene, layout) for layout in LAYOUTS}
+    every = np.concatenate([r.reshape(-1, 4) for r in relief.values()])
+    for i, f in enumerate(finishes[1:], 1):
+        of = every[every[:, 3] == i].mean(0)
+        f.update(alpha=round(float(np.sqrt(of[1])), 4), **({'share': round(float(of[2]), 4)} if 'gain' in f else {}))
     beside = max((mi.load_dict({k: v for k, v in lit_parts[leaf].items() if k != 'b'}).bbox() for leaf in leaves), key=lambda box: (box.max.z, box.max.x))  # nothing stands before it
     plane_arr = np.array([[0., 0., 0., 0.]] + [[round(float(v), 6) for v in (*n, d)] for n, d in planes], np.float64)
     for layout in LAYOUTS:
-        albedo, hit, p, _, _ = captured[layout]
+        albedo, hit, p = captured[layout][:3]
         pid = ids[layout]
         if hit.any():
             w, h = pixels(layout); ref = SITE['ref'][layout]
@@ -2258,10 +2349,13 @@ def bake_bare():
         albedo_path, plane_path = OUT / f'bare.albedo.{layout}.avif', OUT / f'bare.plane.{layout}.png'
         replace(albedo_path, lambda to: albedo_im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4, advanced=KEEP_FIBRES))
         replace(plane_path, lambda to: Image.fromarray(pid, 'L').save(to, 'PNG', optimize=True, compress_level=9))
+        relief_path = OUT / f'bare.relief.{layout}.avif'
+        replace(relief_path, lambda to: Image.fromarray(relief_picture(relief[layout], finishes)).save(to, 'AVIF', quality=RELIEF_QUALITY, subsampling='4:4:4', speed=4, advanced=RELIEF_CODER))
         print('bare', layout, f'{len(planes)} planes', f'max_err={err:.4f}',
-              f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', flush=True)
+              f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', f'relief={relief_path.stat().st_size}B', flush=True)
     bare_json = OUT / 'bare.json'
-    meta = {'site': SITE['digest'], 'encoding': 'srgb', 'planes': plane_arr.tolist(), 'finish': plane_finish, 'finishes': finishes,
+    meta = {'site': SITE['digest'], 'encoding': 'srgb', 'planes': plane_arr.tolist(), 'grain': plane_grain, 'finish': plane_finish, 'finishes': finishes,
+            'relief': {'even': RELIEF_EVEN, 'span': RELIEF_SPAN},
             'shoji': {'z': round(float(beside.max.z), 3), 'right': round(float(beside.max.x), 3), 'foot': round(float(beside.min.y), 3), 'color': [round(float(v), 4) for v in shoji_color]}}
     replace(bare_json, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode()))
     print('bare done', round(time.time() - t, 1), 's', f'json={bare_json.stat().st_size}B', flush=True)
@@ -2363,7 +2457,7 @@ def main():
     parser.add_argument('--spp', type=int, default=512)
     parser.add_argument('--retone', action='store_true')
     parser.add_argument('--resume', action='store_true', help='keep what was already traced from the same numbers, script and samples')
-    parser.add_argument('--bare', action='store_true', help='write light-free indoor albedo, plane index and plane table')
+    parser.add_argument('--bare', action='store_true', help='write light-free indoor albedo, plane index, relief and plane table')
     parser.add_argument('--out', type=Path, default=OUT, help='where the avif go')
     args = parser.parse_args()
     OUT = args.out.resolve()
