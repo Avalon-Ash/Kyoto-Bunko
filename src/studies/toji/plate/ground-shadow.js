@@ -1,7 +1,7 @@
 // The shadow the box lays on the paper it stands on, worked out per pixel from the box's own size and the room's light (room.js), so it
 // follows the lid as it opens and is the same by day, by night and in the still pictures (docs/adr/0051). Pure data: no three.js here.
 import {BOX_WALLS, PAPER_Y} from './box.js';
-import {LID_GLSL, glslFloat} from './three-pack.js';
+import {LID_GLSL, SUN_GLSL, DEVELOP_GLSL, glslFloat} from './three-pack.js';
 import {ROOM, SHOIN, candlestickOnSheet} from './room.js';
 import {EYE, TARGET} from './camera.js';
 import {normalize, subtract} from '../geometry.js';
@@ -45,7 +45,9 @@ uniform vec3 uSheetColor; // linear
 const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)},DESK_COLOR=${vec3Glsl(SHOIN.desk)};
 const vec2 SHEET_AT=${vec2Glsl(SHOIN.sheet.at)},SHEET_HALF=${vec2Glsl(SHOIN.sheet.half)};
 const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
-${LID_GLSL}
+${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
+uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed
+const float SUN_SOFT=.0047; // the sun's half size, as uShadeSoft
 float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
   vec2 d=g-c;
   vec4 p=vec4(hs-d,hs+d)/soft,q=vec4(-slope,slope)/soft;
@@ -110,8 +112,17 @@ void main(){
   float shut=max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft));
   float sky=min(hidden(vPaper,${BODY})+hidden(vPaper,${TOP}),1.);
   float left=(uShadeSky*(1.-sky)+key*(1.-shut))/(uShadeSky+key);
+  // In the sun the sheet is so bright that the picture bends (kyotoDeveloped): the shares are taken of what is shown, colour by colour: the colour that keeps least is what is covered, and the others' more (keeps) is added. A pixel's width at least, or the edge is a stair.
+  vec3 sun=uSunPaper.g>0.?uSunPaper*kyotoSunBeam(at):vec3(0.),keeps=vec3(0.);
+  if(sun.g>0.){
+    vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,length(dFdx(vPaper))/${glslFloat(-PAPER_Y)});
+    vec3 lit=left+sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));
+    vec3 open=pow(kyotoDeveloped(uPaperLight*(1.+sun)),vec3(.4545)),shade=pow(kyotoDeveloped(uPaperLight*lit),vec3(.4545)),share=shade/open;
+    float least=min(share.r,min(share.g,share.b));
+    keeps=shade-least*open;left=pow(least,2.2);
+  }
   // The page lays this over its paper in encoded colour, so the share of light that is left is encoded too.
   // The hand's lamp is added to the paper, encoded over the dim paper it falls on.
   vec3 hand=uHand.w>0.?pow(handLight(at)+PAPER_DIM,vec3(.4545))-pow(vec3(PAPER_DIM),vec3(.4545)):vec3(0.);
-  gl_FragColor=vec4(hand,1.-pow(left,.4545));
+  gl_FragColor=vec4(hand+keeps,1.-pow(left,.4545));
 }`;

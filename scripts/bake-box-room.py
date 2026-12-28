@@ -449,17 +449,16 @@ def developed(season, time_of):
         balance = BR.unsrgb(BR.paper_target('day') / 255) / paper
         balance *= (BR.LUMA @ paper) / (BR.LUMA @ (balance * paper))
     sheet = BR.sheet_middle(BR.traced(season, time_of, 'wide', check_script=False)[..., :3], 'wide') * exposure * balance
-    return {'exposure': round(exposure, 6), 'sheet': round(float(BR.LUMA @ sheet), 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
+    return {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet], 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
 
 
-BEAM = {'rect': (-640., -480., 960., 640.), 'texel': 3., 'over': .5}  # plate units, at the sheet's level: x and z from, to; over it, so its fibres do not count
-BEAM_REACHES = (-372., -270., 640., 520.)   # where the box stands and its shadow in the sun lies (box.js BOX_WALLS)
+BEAM = {'rect': (-372., -270., 640., 520.), 'texel': 3., 'over': .5, 'mean': .002, 'most': .3}  # plate units, at the sheet's level: x and z from, to: where the box
+# stands and its shadow in the sun lies; over it, so its fibres do not count; how far beam()'s line may be from what was traced, on the whole and at one place
 
 
 def beam(season):
     """Where the season's sun comes to, past the eaves, the maple, the shoji and the candlestick: the share of its disc seen from each point of the
-    sheet's level, with no box there -> (rows, columns), z down. A point over that level lies on a ray to one of these, so this one picture says it of the
-    whole box (room-env.js kyotoSunBeam). None where it does not come near the box."""
+    sheet's level about the box, with no box there -> (x, z, share)."""
     parts, lamps = BR.lit(season, 'day')
     scene = mi.load_dict({'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items() if k not in ('desk', 'paper')}})
     toward = -np.array([lamp['direction'] for name, lamp in lamps.items() if name.startswith('beam')], np.float64)
@@ -469,29 +468,38 @@ def beam(season):
     for way in toward:
         O = np.stack([x + R.uniform(-.5, .5, x.shape) * step, np.full(x.shape, BR.PAPER_Y + BEAM['over']), z + R.uniform(-.5, .5, x.shape) * step], -1).reshape(-1, 3).astype(np.float32)
         seen += ~np.array(scene.ray_test(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in way / np.linalg.norm(way)])))).reshape(x.shape)
-    seen /= len(toward)
-    (a, b, c, d) = BEAM_REACHES
-    return seen if seen[(x > a) & (x < c) & (z > b) & (z < d)].max() > .05 else None
+    return x, z, seen / len(toward)
+
+
+def beam_edge(season, x, z, seen):
+    """About the box the sun ends at one line, the shade of the shoji's upright; as that stands plumb the line lies along the sun's own way over the
+    ground, and is the same at every height. -> its normal toward the sun (x, z), how far off the middle it is, and how wide its soft edge."""
+    along = BR.heading('day')
+    across = np.array([-along[1], along[0]])
+    q = x * across[0] + z * across[1]
+    if np.corrcoef(q.ravel(), seen.ravel())[0, 1] < 0:
+        across, q = -across, -q
+    share = lambda d, soft: np.clip(.5 + (q - d) / soft, 0, 1)
+    d, soft = min(((d, soft) for d in np.arange(q.min(), q.max(), 1.) for soft in (6., 9., 12., 16.)), key=lambda e: np.abs(share(*e) - seen).sum())
+    off = np.abs(share(d, soft) - seen)
+    if off.mean() > BEAM['mean'] or off.max() > BEAM['most']:
+        raise SystemExit(f'{season}: the sun about the box does not end at one line (off by {off.mean():.4f} on the whole, {off.max():.2f} at most): ground-shadow.js and room-env.js need its picture')
+    return [round(float(v), 4) for v in (*across, d, soft)]
 
 
 def sunshine(season):
-    """The season's sun on the box, or None: light, the irradiance of what faces it; over, how much more of it the sheet sends on than of all the other
-    light there (read off the traced picture); file: beam(), which is written here."""
-    seen, name = beam(season), f'{season}.beam.avif'
-    if seen is None:
-        (OUT / name).unlink(missing_ok=True)
+    """The season's sun on the box, or None: light, the irradiance of what faces it; edge: beam_edge(); over, how much more of it the sheet sends on than
+    of all the other light there (read off the traced picture)."""
+    x, z, seen = beam(season)
+    if seen.max() < .05:
         return None
-    replace(OUT / name, lambda to: Image.fromarray((seen * 255 + .5).astype(np.uint8)).save(to, 'AVIF', quality=80, speed=2))
-    x0, z0, _, _ = BEAM['rect']
-    r, c = np.mgrid[:seen.shape[0], :seen.shape[1]]
-    x, z = x0 + (c + .5) * BEAM['texel'], z0 + (r + .5) * BEAM['texel']
     (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
     on = (np.abs(x - cx) < .9 * hw) & (np.abs(z - cz) < .9 * hh) & (x > 0)
-    a = BR.traced(season, 'day', 'wide', check_script=False)[..., :3] @ BR.LUMA
+    a = BR.traced(season, 'day', 'wide', check_script=False)[..., :3]
     def sent(pick):
         col, row = BR.project(np.stack([x[pick], np.full(pick.sum(), BR.PAPER_Y), z[pick]], -1), 'wide')
-        return float(a[row.astype(int), col.astype(int)].mean())
-    return {'light': [round(float(v), 6) for v in BR.weather(season, 'day')[1]], 'over': round(sent(on & (seen > .98)) / sent(on & (seen < .01)) - 1, 4), 'file': name}
+        return a[row.astype(int), col.astype(int)].mean(0)
+    return {'light': [round(float(v), 6) for v in BR.weather(season, 'day')[1]], 'edge': beam_edge(season, x, z, seen), 'over': [round(float(v), 4) for v in sent(on & (seen > .98)) / sent(on & (seen < .01)) - 1]}
 
 
 def calibration(vis_key):
@@ -602,7 +610,6 @@ def bake_all(draft=False):
             'night': '<season>.moon + candleProgress * candle',
         },
         'calibration': calibration(vis_key),
-        'beam': {'rect': BEAM['rect'], 'y': BR.PAPER_Y},
         'maps': maps_meta,
     }
     box_json = OUT / 'box.json'

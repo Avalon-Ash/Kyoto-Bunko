@@ -3,7 +3,7 @@
 // study.js treats it alike; the box simply does not move and the light cannot be moved over it.
 //
 // The pictures (./static/<ward>[-<season>].<day|night>.webp, made by scripts/plate-fallback-shots.mjs) are the real plate at rest on a
-// transparent ground, one per ward and light. Each covers the reference view box REF_W x REF_H camera-plane units. A canvas
+// transparent ground, one per ward and light, by day one a season (docs/adr/0060). Each covers the reference view box REF_W x REF_H camera-plane units. A canvas
 // shows another box (view.js: its aspect, zoom and pan), so the picture is laid over the canvas as a CSS background sized and
 // placed to the same camera-plane rectangle; the canvas itself stays empty and keeps every gesture, focus and transition.
 // The files are bundled as ordinary assets (hashed, base-relative) and fetched only here, one ward and light at a time.
@@ -18,8 +18,8 @@ const keyOf = (ward, night, season) => {
   return seasonal in pictures ? seasonal : key(ward); // a season without its own pictures shows the ward's
 };
 
-/** The shadow the box lays on the page's paper, the same for every ward: laid under the plate's picture (ground-shadow.js drew it). */
-const shadowOf = night => `./static/shadow.${night ? 'night' : 'day'}.webp`;
+/** The shadow the box lays on the page's paper, the same for every ward, its own a season by day: laid under the plate's picture (ground-shadow.js drew it). */
+const SHADOW = 'shadow';
 
 const loaded = new Map(); // key → Promise of the picture's URL once it has decoded (null if it cannot load)
 function load(key) {
@@ -61,7 +61,7 @@ export function createStaticPlate(canvas, onReady, night = false) {
   function paint(target, id, dark, zoom = 1, cx = 0, cy = 0) {
     const url = want(keyOf(id, dark, season)), width = target.clientWidth, height = target.clientHeight;
     if (!url || !width || !height) { target.style.backgroundImage = ''; return false; }
-    const shadow = want(shadowOf(dark)), s = target.style;
+    const shadow = want(keyOf(SHADOW, dark, season)), s = target.style;
     const layers = [{url, ...pictureLayout(width, height, zoom, cx, cy)}, ...(shadow ? [{url: shadow, ...pictureLayout(width, height, zoom, cx, cy, SHADOW_REF)}] : [])];
     s.backgroundRepeat = 'no-repeat'; s.backgroundImage = layers.map(l => `url("${l.url}")`).join();
     s.backgroundSize = layers.map(l => `${l.width.toFixed(2)}px ${l.height.toFixed(2)}px`).join(); s.backgroundPosition = layers.map(l => `${l.left.toFixed(2)}px ${l.top.toFixed(2)}px`).join();

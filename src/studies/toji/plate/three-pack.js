@@ -209,6 +209,22 @@ const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
  * these and never spell a value of the room themselves (scripts/room.test.mjs).
  */
+/** The sun by day. uSunAt: the way to it; uSunEdge: the line its light ends at about the box, the same at every height (bake-box-room.py beam_edge). */
+export const SUN_GLSL = `
+uniform vec3 uSunAt; uniform vec4 uSunEdge;
+uniform vec3 uSunPaper; // how much more of it the paper sends on than of all the other light there (0: it does not come to the box)
+float kyotoSunBeam(vec3 at){return clamp(.5+(dot(at.xz,uSunEdge.xy)-uSunEdge.z)/uSunEdge.w,0.,1.);}`;
+/**
+ * How the room's pictures are developed (bake-room.py tone(), docs/adr/0055), linear light in and out: x / (1 + z x) as far as x; from there a logarithm
+ * of the scale y. The share w of it goes by the brightest channel, hue kept, the rest channel by channel, so what is very bright pales.
+ */
+export const DEVELOP_GLSL = `
+uniform vec4 uProbeCurve;
+vec3 kyotoDeveloped(vec3 c){
+  vec4 light=vec4(c,max(max(c.r,c.g),max(c.b,1e-6))),low=min(light,uProbeCurve.x);float bend=1.+uProbeCurve.z*uProbeCurve.x;
+  vec4 shown=min(low/(1.+uProbeCurve.z*low)+uProbeCurve.y*log(1.+(light-low)/uProbeCurve.y)/(bend*bend),1.);
+  return mix(shown.rgb,c*shown.a/light.a,uProbeCurve.w);
+}`;
 export const ROOM_GLSL = [
   `const vec3 ROOM_KEY_DAY=${glslVec3(ROOM.key.day)},ROOM_KEY_NIGHT=${glslVec3(ROOM.key.night)},ROOM_AMB_DAY=${glslVec3(ROOM.amb.day)},ROOM_AMB_NIGHT=${glslVec3(ROOM.amb.night)};`,
   `const float ${Object.entries({

@@ -48,9 +48,14 @@ test('the picture of the room for a stage\'s shape reaches past its edges and up
   }
 });
 
-test('the shadow under every still picture: one a light, see-through, covering SHADOW_REF, and only its alpha counts', () => {
-  for (const light of ['day', 'night']) {
-    const file = readFileSync(new URL(`shadow.${light}.webp`, DIR));
+/** The season the wards' own pictures are of (plate-env.mjs studyUrl); by day the light of every other season is its own. */
+const OWN_SEASON = 'autumn', OTHER_DAYS = SEASONS.filter(season => season !== OWN_SEASON);
+
+test('the shadow under every still picture: one by night and one a season by day, see-through, covering SHADOW_REF', () => {
+  const lights = ['day', 'night', ...OTHER_DAYS.map(season => `${season}.day`)];
+  assert.deepEqual(readdirSync(DIR).filter(name => name.startsWith('shadow')).sort(), lights.map(light => (light.includes('.') ? `shadow-${light}.webp` : `shadow.${light}.webp`)).sort());
+  for (const light of lights) {
+    const file = readFileSync(new URL(light.includes('.') ? `shadow-${light}.webp` : `shadow.${light}.webp`, DIR));
     assert.ok(file.length <= 20 * 1024, `${light}: ${file.length} bytes`);
     assert.ok(file[20] & 0x10, `${light}: has an alpha channel`);
     const w = (file[24] | file[25] << 8 | file[26] << 16) + 1, h = (file[27] | file[28] << 8 | file[29] << 16) + 1;
@@ -70,15 +75,16 @@ test('the picture of the shadow reaches past the end of the longest one: the lid
   }
 });
 
-test('every ward, and every season it has a plate for, has a day and a night picture: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', async () => {
+test('every ward has a day and a night picture, a day picture of every other season, and a night one of each it has a plate for: transparent webp, each within 150 KB, and the set of any one season within 2.5 MB', async () => {
   const changed = new Set(); // <ward>-<season> where the season changes the ward
   for (const season of SEASONS) {
     setSeason(season); await loadSeason();
     for (const ward of Object.keys(LANDMARK_STUDIES)) if (wardSeason(ward)) changed.add(`${ward}-${season}`);
   }
   setSeason(null);
-  const files = readdirSync(DIR).filter(name => name.endsWith('.webp') && !name.startsWith('shadow.')).sort();
-  assert.deepEqual(files, [...Object.keys(LANDMARK_STUDIES), ...changed].flatMap(ward => ['day', 'night'].map(light => `${ward}.${light}.webp`)).sort());
+  const files = readdirSync(DIR).filter(name => name.endsWith('.webp') && !name.startsWith('shadow')).sort();
+  const wards = Object.keys(LANDMARK_STUDIES), has = new Set([...wards.flatMap(ward => [`${ward}.day`, `${ward}.night`, ...OTHER_DAYS.map(season => `${ward}-${season}.day`)]), ...[...changed].map(ward => `${ward}.night`)]);
+  assert.deepEqual(files, [...has].map(name => `${name}.webp`).sort());
   const sizeOf = name => statSync(new URL(name, DIR)).size;
   for (const name of files) {
     const size = sizeOf(name), head = readFileSync(new URL(name, DIR)).subarray(0, 32);
@@ -91,8 +97,7 @@ test('every ward, and every season it has a plate for, has a day and a night pic
   }
   // A visit is in one season, so a seasonal picture stands in for its ward's own and is not added to it.
   for (const season of SEASONS) {
-    const total = Object.keys(LANDMARK_STUDIES).map(ward => (changed.has(`${ward}-${season}`) ? `${ward}-${season}` : ward))
-      .flatMap(ward => ['day', 'night'].map(light => sizeOf(`${ward}.${light}.webp`))).reduce((a, b) => a + b, 0);
+    const total = wards.flatMap(ward => ['day', 'night'].map(light => sizeOf(`${has.has(`${ward}-${season}.${light}`) ? `${ward}-${season}` : ward}.${light}.webp`))).reduce((a, b) => a + b, 0);
     assert.ok(total <= 2.5 * 1024 * 1024, `${season}: ${total} bytes`);
   }
 });

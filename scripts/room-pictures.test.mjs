@@ -9,7 +9,7 @@ import {ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
 
 const DIR = new URL('../src/studies/toji/plate/room/', import.meta.url);
 const allFiles = readdirSync(DIR);
-const files = allFiles.filter(f => f.endsWith('.avif') && !f.startsWith('bare.'));
+const files = allFiles.filter(f => f.endsWith('.avif') && !f.startsWith('bare.') && f !== 'flame.avif');
 const bareFiles = allFiles.filter(f => f.startsWith('bare.'));
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', DIR), 'utf8'));
 
@@ -48,6 +48,13 @@ test('every season has all its pictures, traced from the site as it is now', () 
     assert.deepEqual(Object.keys(pictures).sort(), all(season), `${season}: manifest.json lacks a picture`);
     for (const [file, from] of Object.entries(pictures)) assert.equal(from, digest, `${file}: the site's numbers have changed since it was traced, bake again (scripts/bake-room.py ${season})`);
   }
+});
+
+test('the flame has a picture for every place its light is at, all of one size in the one file', () => {
+  const {pictures, columns, rows, sway, still} = JSON.parse(readFileSync(new URL('flame.json', DIR), 'utf8')), [w, h] = size('flame.avif');
+  assert.ok(pictures <= columns * rows && pictures > columns * (rows - 1), `${pictures} pictures in ${columns}x${rows}`);
+  assert.deepEqual([w % columns, h % rows], [0, 0], `flame.avif: ${w}x${h} is not ${columns}x${rows} pictures, bake again (scripts/bake-flame.py)`);
+  assert.equal(sway.length, pictures); assert.ok(still < pictures);
 });
 
 test('bare room data, when present, has full-size albedo and lossless plane maps matching the site', () => {

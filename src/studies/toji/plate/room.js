@@ -56,7 +56,7 @@ export const ROOM = {
    * The box's shadow on the paper (ground-shadow.js), from the window at keyDir or from the candle. sky: the share of the paper's light that
    * comes from all round and still reaches into the shadow. soft: half the window's size, as the tangent of the angle it is seen under.
    */
-  shadow: {day: {sky: .45, soft: .2}, night: {sky: .16}},
+  shadow: {day: {sky: .62, soft: .2}, night: {sky: .16}},
   /**
    * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
    * gives where it is nearest, linear, on the paper's own colour. tooth: how high the fibres stand for it; mark: how much more of it the

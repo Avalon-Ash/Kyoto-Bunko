@@ -18,6 +18,9 @@ export function studyUrl(query) {
   return `${DEV_STUDY_URL}?${params}`;
 }
 
+/** True in the page once the live plate stands in the light of the room's pictures (three-renderer.js data-room-probe): not the still picture, nor lit by the stand-in. */
+export const PLATE_READY = `(s=>s?.dataset.renderer==='three'&&Boolean(s.dataset.roomProbe)&&s.dataset.roomProbe!=='fallback')(document.querySelector('#scene'))`;
+
 /** The CHROME_PATH environment variable when set, else the usual Windows install. */
 export const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 

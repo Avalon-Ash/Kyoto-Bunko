@@ -83,6 +83,12 @@ function createNight(renderer) {
   };
 }
 
+/** The way to the season's sun, in plate space (bake-room.py takes it the same way from ROOM.sun). */
+const sunAt = season => {
+  const {toward: [x, z], high} = ROOM.sun, up = high[season] * Math.PI / 180, flat = Math.cos(up) / Math.hypot(x, z);
+  return [x * flat, Math.sin(up), z * flat];
+};
+
 /** Owns two maps for the active season and one shared candle map. An incomplete lighting set uses the legacy room. */
 export function createRoomProbe(renderer, doc, onReady) {
   const pmrem = new THREE.PMREMGenerator(renderer), lit = createNight(renderer);
@@ -93,6 +99,7 @@ export function createRoomProbe(renderer, doc, onReady) {
     uProbeSH: {value: sh}, uProbeDirect: {value: new THREE.Vector3()},
     uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector4()},
     uProbeMin: {value: new THREE.Vector3()}, uProbeMax: {value: new THREE.Vector3()}, uProbeOrigin: {value: new THREE.Vector3()},
+    uSun: {value: new THREE.Vector3()}, uSunAt: {value: new THREE.Vector3(0, 1, 0)}, uSunEdge: {value: new THREE.Vector4(1, 0, 0, 1)}, uSunPaper: {value: new THREE.Vector3()}, uPaperLight: {value: new THREE.Vector3()},
   };
   let active, box;
   const candle = new AbortController();
@@ -158,12 +165,13 @@ export function createRoomProbe(renderer, doc, onReady) {
     },
     update(night, burn, keyUp, keyAt, candleColor) {
       const name = active.maps[Number(night)], base = maps.get(name), wax = maps.get('candle');
+      uniforms.uSunPaper.value.set(0, 0, 0); uniforms.uSun.value.set(0, 0, 0);
       if (!base || (night && !wax)) {
         uniforms.uProbeExposure.value = 0;
         uniforms.uProbeMap.value = null;
         return false;
       }
-      const measured = box.calibration[active.name], {exposure, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
+      const measured = box.calibration[active.name], {exposure, sheet, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
       uniforms.uProbeMap.value = night ? lit.texture(base, wax, amount) : base.texture;
       uniforms.uProbeExposure.value = exposure; uniforms.uProbePaper.value = night ? 1 - (1 - ROOM.shadow.night.sky) * burn : ROOM.shadow.day.sky; // as the shadow on the page's own paper
       for (let i = 0; i < sh.length; i++) {
@@ -174,6 +182,11 @@ export function createRoomProbe(renderer, doc, onReady) {
       const direct = night ? candleColor : measured.shojiUp.map(value => value / keyUp);
       uniforms.uProbeDirect.value.fromArray(direct).multiplyScalar(exposure * (night ? burn * BAKED_FLAME_INTENSITY / (x * x + y * y + z * z) : 1));
       uniforms.uProbeWhite.value.fromArray(white); uniforms.uProbeCurve.value.fromArray(curve);
+      uniforms.uPaperLight.value.fromArray(sheet);
+      if (!night && measured.sun) {
+        uniforms.uSun.value.fromArray(measured.sun.light).multiplyScalar(exposure); uniforms.uSunAt.value.fromArray(sunAt(active.name));
+        uniforms.uSunEdge.value.fromArray(measured.sun.edge); uniforms.uSunPaper.value.fromArray(measured.sun.over);
+      }
       return true;
     },
     dispose() {

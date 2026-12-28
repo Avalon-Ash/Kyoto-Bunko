@@ -34,7 +34,7 @@ import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
 import flame from './room/flame.json';
 import {SHADOW_REF} from './static-layout.js';
-import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
+import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, LID_SUN_GLSL, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -85,6 +85,7 @@ export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
+const SUN_OVER = Object.freeze({at: [230, 0, -160], reach: 300}); // plate units: the corner of the lid the sun comes to, shut or open, and what its shadow map takes in about it
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
 const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
@@ -182,7 +183,13 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   key.shadow.intensity = SHADOW_STRENGTH;
   key.shadow.camera.updateProjectionMatrix();
   const lamp = new THREE.PointLight(ROOM.lamp.color, 0, 0, 2);
-  scene.add(ambient, key, key.target, lamp);
+  // The sun, where the season's comes in to the box. The rest of the year it stays in the scene, dark and with its shadows not drawn: the programs are made for two.
+  const sun = new THREE.DirectionalLight('#ffffff', 0);
+  sun.target.position.set(...SUN_OVER.at); sun.position.set(0, KEY_DISTANCE, 0).add(sun.target.position);
+  Object.assign(sun.shadow.camera, {left: -SUN_OVER.reach, right: SUN_OVER.reach, top: SUN_OVER.reach, bottom: -SUN_OVER.reach, near: 50, far: 1500});
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; sun.shadow.radius = 1;
+  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
+  scene.add(ambient, key, key.target, sun, sun.target, lamp);
 
   // Per-part motion, written every frame: row 0 = (sway, stand, rise, glow), row 1 = (dx, dz, lift, group).
   const stateData = new Float32Array(STATE_WIDTH * STATE_HEIGHT * 4);
@@ -432,7 +439,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: {value: 1}, uShadeKey: {value: 0}, uShadeSoft: {value: 1}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
   // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
@@ -475,10 +482,12 @@ void main() {`)
   };
   // What the pieces throw on the lid was traced under the window the lid was mixed in: it goes as the light by day, and by candlelight it would come from the wrong side.
   // And a shadow is the whole of the light gone there: what fills it is counted by itself.
-  const lidField = roomShaderReplace(roomShaderReplace(MAKIE_GROUND_FRAG_GLSL,
+  const lidField = roomShaderReplace(roomShaderReplace(roomShaderReplace(MAKIE_GROUND_FRAG_GLSL,
+    'vec3 L=mLightOf(1.,1.);', 'vec3 L=mLightOf(1.,1.)+kyotoSun*mDs/PI;'), // coral is matt
     'c+=baked.rgb*uRoomTint*uLightGain;', 'c+=baked.rgb*(uProbeExposure>0.?vec3(uKeyAt.w>0.?0.:kyotoFloor):uRoomTint)*uLightGain;'),
-    'mSh=mix(1.,sh,.86);', 'mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);');
-  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', lidField), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
+    'mSh=mix(1.,sh,.86);', `mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);${LID_SUN_GLSL}`);
+  const lidBorder = roomShaderReplace(MAKIE_BORDER_FRAG_GLSL, 'mWake=0.;mSh=1.;', `$&${LID_SUN_GLSL}`);
+  boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', lidField), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', lidBorder), groundDepth));
   const boxNashijiPars = patchNashijiRoom(BOX_SIDE_PARS_GLSL);
   const boxSidePars = patchWallPars(BOX_SIDE_PARS_GLSL), boxSideRoom = patchWallRoom(BOX_SIDE_FRAG_GLSL);
   const boxInnerRoom = roomShaderReplace(roomShaderReplace(BOX_INNER_FRAG_GLSL,
@@ -1154,6 +1163,12 @@ void main() {`)
     } else {
       ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
       scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
+    }
+    const sunny = shared.uSunPaper.value.y > 0;
+    sun.shadow.autoUpdate = sunny; sun.intensity = Number(sunny);
+    if (sunny) {
+      const {x, y, z} = shared.uSun.value;
+      sun.color.setRGB(x, y, z); sun.position.copy(shared.uSunAt.value).multiplyScalar(KEY_DISTANCE).add(sun.target.position);
     }
     // Under the traced room, cast shadows block 100% of direct light because SH + PMREM supply physical indirect fill.
     key.shadow.intensity = traced ? 1 : SHADOW_STRENGTH;

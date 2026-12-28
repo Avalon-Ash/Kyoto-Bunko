@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {ROOM} from './room.js';
 import {BOX_WALLS, PAPER_Y} from './box.js';
-import {ROOM_GLSL, roomLightGlsl, glslFloat} from './three-pack.js';
+import {ROOM_GLSL, SUN_GLSL, DEVELOP_GLSL, roomLightGlsl, glslFloat} from './three-pack.js';
 import {normalize} from '../geometry.js';
 
 /**
@@ -88,15 +88,17 @@ function patchLocalLights(shader, keyAt, traced) {
   const lights = roomShaderReplace(THREE.ShaderChunk.lights_pars_begin, POINT_FALLOFF,
     `( 1.0 + pow( lightDistance, decayExponent ) / ${ROOM.lamp.spread.toFixed(1)} )`);
   let near = roomShaderReplace(THREE.ShaderChunk.lights_fragment_begin, KEY_LIGHT, `${KEY_LIGHT}
-		if ( ${KEY_UNIFORM}.w > 0. ) {
+		if ( UNROLLED_LOOP_INDEX == 0 && ${KEY_UNIFORM}.w > 0. ) {
 			vec3 toKey = ( viewMatrix * vec4( ${KEY_UNIFORM}.xyz, 1. ) ).xyz - geometryPosition;
 			directLight.color *= dot( ${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz ) / dot( toKey, toKey ); directLight.direction = normalize( toKey );
-		}`);
+		}${traced ? `
+		if ( UNROLLED_LOOP_INDEX == 1 && uSunPaper.g > 0. ) directLight.color *= kyotoSunBeam( kyotoWorldPosition() );
+		directLight.visible = UNROLLED_LOOP_INDEX == 0 || directLight.color.g > 0.;` : ''}`);
   if (traced) {
     const start = near.indexOf(KEY_LIGHT);
     near = near.slice(0, start) + roomShaderReplace(near.slice(start), DIRECTIONAL,
-      `kyotoDirectSpecularWeight = uProbeExposure > 0.0 && ${KEY_UNIFORM}.w == 0.0 ? 0.0 : 1.0;
-		${DIRECTIONAL}
+      `kyotoDirectSpecularWeight = UNROLLED_LOOP_INDEX == 0 && uProbeExposure > 0.0 && ${KEY_UNIFORM}.w == 0.0 ? 0.0 : 1.0; // the shoji is in the room's picture, the sun is not
+		if ( directLight.visible ) ${DIRECTIONAL}
 		kyotoDirectSpecularWeight = 1.0;`);
   }
   shader.uniforms[KEY_UNIFORM] = keyAt;
@@ -108,7 +110,8 @@ function patchLocalLights(shader, keyAt, traced) {
  * Depends on three's chunk and variable names (lights_fragment_maps: radiance, clearcoatRadiance, iblIrradiance; r186);
  * throws when the chunk is not there, so an upgrade of three fails loudly instead of losing the tint.
  * The visitor's lamp (the one point light) takes the fall-off of ROOM.lamp in place of three's point source. The key light (the one
- * directional light, whose shadow map stays parallel) shines from where the candle is by night: `keyAt` as three-pack.js uKeyAt.
+ * directional light, whose shadow map stays parallel) shines from where the candle is by night: `keyAt` as three-pack.js uKeyAt. Under the traced room
+ * a second directional light is the sun, as far as it comes in (SUN_GLSL).
  */
 export function patchRoomTint(shader, uniform, gain, keyAt) {
   if (!shader.fragmentShader.includes(IBL_CHUNK)) throw new Error('room-env: three.js fragment shader has no lights_fragment_maps chunk to tint');
@@ -129,7 +132,9 @@ const PROBE_DECLARATIONS = `
 uniform sampler2D uProbeMap;
 uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
 uniform float uProbeExposure, uProbePaper; // uProbePaper: the share of its light the paper keeps in the box's shadow
-uniform vec3 uProbeWhite; uniform vec4 uProbeCurve; // see kyotoShown
+uniform vec3 uProbeWhite; // see kyotoShown
+uniform vec3 uSun; // on a face turned to it, exposed
+${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
 float kyotoDirectSpecularWeight = 1.0;
@@ -137,7 +142,7 @@ vec3 kyotoProbeDiffuse(vec3 worldNormal);
 vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness);
 vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level);
 vec3 kyotoShown(vec3 c);
-float kyotoPaperLit(vec3 from, vec3 ray);
+vec3 kyotoPaperLit(vec3 from, vec3 ray, float roughness);
 `;
 
 const PROBE_GLSL = `
@@ -160,14 +165,21 @@ vec3 kyotoProbeDirection(vec3 worldPos, vec3 ray) {
 
 // The room's picture was taken with no box on the paper. Where a ray lands on it, the light comes through the box or past it (soft: how far through, in
 // plate units, before it is all gone; a window's shadow has a wide edge, a flame's a narrow one).
-float kyotoPaperLit(vec3 from, vec3 ray) {
+float kyotoThroughBox(vec3 at, vec3 k) {
   const vec2 HALF = vec2(${glslFloat(BOX_WALLS.lid.halfW)}, ${glslFloat(BOX_WALLS.lid.halfH)});
-  if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return 1.0; // what is on the lid sees the lid, not the paper
-  vec3 at = from - ray * ((from.y - ${glslFloat(PAPER_Y)}) / ray.y), k = normalize(${KEY_UNIFORM}.xyz - at * ${KEY_UNIFORM}.w);
   vec2 side = mix(vec2(-1.0), vec2(1.0), greaterThan(k.xz, vec2(0.0))), flat_ = side * max(abs(k.xz), vec2(1e-4));
   vec2 enters = (-side * HALF - at.xz) / flat_, leaves = (side * HALF - at.xz) / flat_;
-  float through = min(min(leaves.x, leaves.y), ${glslFloat(BOX_WALLS.lid.top - PAPER_Y)} / k.y) - max(max(enters.x, enters.y), 0.0);
-  return mix(1.0, uProbePaper, smoothstep(0.0, ${KEY_UNIFORM}.w > 0.0 ? 8.0 : 60.0, through));
+  return min(min(leaves.x, leaves.y), ${glslFloat(BOX_WALLS.lid.top - PAPER_Y)} / k.y) - max(max(enters.x, enters.y), 0.0);
+}
+vec3 kyotoPaperLit(vec3 from, vec3 ray, float roughness) {
+  if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return vec3(1.0); // what is on the lid sees the lid, not the paper
+  vec3 at = from - ray * ((from.y - ${glslFloat(PAPER_Y)}) / ray.y);
+  float left = mix(1.0, uProbePaper, smoothstep(0.0, ${KEY_UNIFORM}.w > 0.0 ? 8.0 : 60.0, kyotoThroughBox(at, normalize(${KEY_UNIFORM}.xyz - at * ${KEY_UNIFORM}.w))));
+  if (uSunPaper.g <= 0.0) return vec3(left);
+  // The sun's shadow is sharp; what mirrors it takes it in over as much paper as its lobe spreads to on the way there.
+  float wide = max(2.0, 2.0 * roughness * roughness * distance(from, at));
+  vec3 sun = uSunPaper * kyotoSunBeam(at);
+  return (left + sun * (1.0 - smoothstep(-.5 * wide, .5 * wide, kyotoThroughBox(at, uSunAt)))) / (1.0 + sun);
 }
 
 vec3 kyotoProbeDiffuse(vec3 worldNormal) {
@@ -183,7 +195,7 @@ vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
       bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
       if (uLightGain > 0.0 && hitsDesk) light *= 1.0 - vReliefStill;
     #else
-      light *= kyotoPaperLit(worldPos, ray);
+      light *= kyotoPaperLit(worldPos, ray, roughness);
     #endif
     return light * uProbeExposure;
   #else
@@ -200,14 +212,8 @@ vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level) {
   #endif
 }
 
-// The box stands in the room's picture, so it is developed as that picture is (bake-room.py tone(), docs/adr/0055): linear light in, linear out. The same
-// curve for all: x / (1 + z x) as far as x; from there a logarithm of the scale y. The share w of it goes by the brightest channel, hue kept, the rest channel by channel, so what is very bright pales.
-vec3 kyotoShown(vec3 c) {
-  c = max(c * uProbeWhite, vec3(0.0));
-  vec4 light = vec4(c, max(max(c.r, c.g), max(c.b, 1e-6))), low = min(light, uProbeCurve.x);
-  vec4 shown = min(low / (1.0 + uProbeCurve.z * low) + uProbeCurve.y * log(1.0 + (light - low) / uProbeCurve.y) / pow2(1.0 + uProbeCurve.z * uProbeCurve.x), 1.0);
-  return mix(shown.rgb, c * shown.a / light.a, uProbeCurve.w);
-}
+// The box stands in the room's picture, so it is developed as that picture is, for the same white.
+vec3 kyotoShown(vec3 c) { return kyotoDeveloped(max(c * uProbeWhite, vec3(0.0))); }
 `;
 
 /**
@@ -309,8 +315,8 @@ export function patchLidPars(pars) {
   let source = patchNashijiRoom(pars).replace(`uniform vec3 ${TINT_UNIFORM};`, ''); // the lid's text has it, and PROBE_DECLARATIONS declares it for both
   source = replace(source, 'vec3 mLight(){return mLightOf(1.,1.);}', `
 float kyotoGold = 1.0; // the candle in level gold, over what a white matt surface would send on: 1 by day, when the light is in the mirror
-float kyotoGoldLevel(); // below, once the lobe of a chip is declared
-vec3 mLight(){return mLightOf(kyotoGold,1.);}
+float kyotoGoldLevel(); float kyotoSunLevel(); // below, once the lobe of a chip is declared
+vec3 mLight(){return mLightOf(kyotoGold,1.)+kyotoSun*mDs*kyotoSunGold/PI;}
 // The levels of kyotoProbeLevel, each the nearest to what it stands for: cut gold and clear lacquer (roughness .11), a chip (.53: M_CHIP_LOBE is .58), ground powder (.67).
 const float LID_POLISH = 6., LID_CHIP = 1., LID_BASE = 0.;
 const float LID_FILM = 220.; // the candle's image in clear lacquer: a lobe about as wide as the flame is seen from the lid
@@ -318,40 +324,50 @@ float kyotoFloor = 1.0; // see patchLidFloors
 vec3 kyotoFace; // the light a level flat chip sends on, as a share of its own colour
 vec3 kyotoMirror(vec3 n, float level) { return kyotoProbeLevel(mWP, reflect(-uView, n), level); }
 // By day the shoji is in the room's picture, so what stands in its way is taken off the mirror by the share of the light that is missing here.
-// By night the candle is not in the picture: a chip takes it by how it is turned (k: kyotoFlame), and the hand's lamp the same way (p).
-vec3 kyotoChipLight(vec3 room, float k, float p) {
+// By night the candle is not in the picture: a chip takes it by how it is turned (k: kyotoFlame), and the hand's lamp the same way (p); so it does the sun (s).
+vec3 kyotoChipLight(vec3 room, float k, float p, float s) {
   vec3 key = kyotoBoxKey * mDk / PI;
   float seen = uKeyAt.w > 0.0 ? mOcc : dot(kyotoBoxSky * mOcc + key * mSh, vec3(1.0)) / max(dot(kyotoBoxSky + key, vec3(1.0)), 1e-5);
-  return room * seen + ((uKeyAt.w > 0.0 ? key * k : vec3(0.0)) + mPool() * mAtt * mDp * p * mPoolC) * mSh;
+  return room * seen + kyotoSun * mDs * s / PI + ((uKeyAt.w > 0.0 ? key * k : vec3(0.0)) + mPool() * mAtt * mDp * p * mPoolC) * mSh;
 }
 // Light off the face of the lacquer itself: Fresnel for a dielectric of 1.5, of the room and, by night, of the flame.
 vec3 kyotoFilm() {
   float c = clamp(dot(mN, uView), 0.05, 1.0), g = sqrt(1.25 + c * c);
   float f = .5 * pow2((g - c) / (g + c)) * (1.0 + pow2((c * (g + c) - 1.0) / (c * (g - c) + 1.0)));
   vec3 flame = uKeyAt.w > 0.0 ? kyotoBoxKey * mDk * mSh * (LID_FILM + 8.0) / (8.0 * PI) * pow(max(dot(mN, mHk), 0.0), LID_FILM) : vec3(0.0);
+  if (kyotoSun.g > 0.0) flame += kyotoSun * mDs * (LID_FILM + 8.0) / (8.0 * PI) * pow(max(dot(mN, mHs), 0.0), LID_FILM);
   return f * (kyotoProbePolish * mOcc + flame);
 }`);
   source = replace(source, 'if (uProbeExposure > 0.0) { mBand = 0.0; mSheen = 0.0; }', `if (uProbeExposure > 0.0) {
     mBand = 0.0; mSheen = 0.0;
     kyotoGold = uKeyAt.w > 0.0 ? kyotoGoldLevel() : 1.0;
+    kyotoLamp = kyotoBoxKey;
+    if (kyotoSunShade > 0.0) {
+      kyotoSun = uSun * kyotoSunShade; mDs = max(dot(n, uSunAt), 0.0); mHs = normalize(uSunAt + uView);
+      kyotoSunGold = kyotoSunLevel();
+      // What glints does so by the stronger of the two; the shoji's shade, which every glint is multiplied by, is not the sun's.
+      kyotoSunFirst = kyotoSun.g * mDs > kyotoBoxKey.g * mDk * mSh;
+      if (kyotoSunFirst) { mSh = max(mSh, .001); mHk = mHs; kyotoLamp = kyotoSun / mSh; }
+    }
     kyotoFloor = luminance(mLight()) / luminance(M_AMB * ROOM_AMB_DAY + M_KEY * uKey.y * ROOM_KEY_DAY);
   }`);
   // The two mirrors, once a pixel: spelled out at each use they would be sampled again in every branch.
   source = replace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', '$&\n    kyotoProbePolish = kyotoMirror(n, LID_POLISH);');
   source = replace(source, 'mSetLight(n,worldPos);', `$&
-  if (uProbeExposure > 0.0) { kyotoProbeBase = kyotoMirror(n, LID_BASE); kyotoFace = kyotoChipLight(kyotoProbeBase, kyotoGold, 1.0); }
+  if (uProbeExposure > 0.0) { kyotoProbeBase = kyotoMirror(n, LID_BASE); kyotoFace = kyotoChipLight(kyotoProbeBase, kyotoGold, 1.0, kyotoSunGold); }
 `);
   source = replace(source, 'rough == 0.0 ? kyotoProbePolish', 'rough < .5 ? kyotoProbePolish');
   // Gold is no paper: turned away from the flame it goes dark. Three's microfacet lobe, in Blinn's form for M_CHIP_LOBE, over the matt surface's N·L / PI.
   source = replace(source, 'float mFaceMean(vec3 h)', `
-float kyotoFlame(float facing, float lobe, float gain) { // facing: the half vector's cosine; lobe, gain: M_CHIP_LOBE_MEAN's for all chips at once, or one chip's own
+float kyotoFlame(float facing, float lobe, float gain, float lit) { // facing: the half vector's cosine; lit: the light's own with the ground; lobe, gain: M_CHIP_LOBE_MEAN's for all chips at once, or one chip's own
   const float alpha2 = 2. / (M_CHIP_LOBE + 2.);
-  float shade = 2.0 / (mDk + sqrt(alpha2 + (1.0 - alpha2) * mDk * mDk)); // Smith's shadowing, its N·L left to the caller's
+  float shade = 2.0 / (lit + sqrt(alpha2 + (1.0 - alpha2) * lit * lit)); // Smith's shadowing, its N·L left to the caller's
   return shade * (M_CHIP_LOBE + 2.) / (8. * max(dot(mN, uView), .05)) * gain * pow(max(facing, 0.0), lobe);
 }
-float kyotoGoldLevel() { return kyotoFlame(dot(mN, mHk), M_CHIP_LOBE_MEAN, M_CHIP_LOBE_GAIN); }
+float kyotoGoldLevel() { return kyotoFlame(dot(mN, mHk), M_CHIP_LOBE_MEAN, M_CHIP_LOBE_GAIN, mDk); }
+float kyotoSunLevel() { return kyotoFlame(dot(mN, mHs), M_CHIP_LOBE_MEAN, M_CHIP_LOBE_GAIN, mDs); }
 $&`);
-  source = replace(source, 'k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));', `if (uProbeExposure > 0.0) k.light = kyotoChipLight(kyotoMirror(nf, LID_CHIP), kyotoFlame(dot(nf, mHk), M_CHIP_LOBE, 1.0), mFace(nf,mHp,mFaceP));
+  source = replace(source, 'k.light=mLightOf(mFace(nf,mHk,mFaceK),mFace(nf,mHp,mFaceP));', `if (uProbeExposure > 0.0) k.light = kyotoChipLight(kyotoMirror(nf, LID_CHIP), kyotoFlame(dot(nf, mHk), M_CHIP_LOBE, 1.0, mDk), mFace(nf,mHp,mFaceP), kyotoSun.g > 0.0 ? kyotoFlame(dot(nf, mHs), M_CHIP_LOBE, 1.0, mDs) : 0.0);
   else $&`);
   source = replace(source, 'vec3 L=mLight(),hueMul', 'vec3 L=uProbeExposure > 0.0 ? kyotoFace : mLight(),hueMul');
   // The lacquer's own shine: the room's and the flame's comes from kyotoFilm, over everything that has a film; here only the hand's lamp is left.
@@ -363,17 +379,31 @@ $&`);
   if (uProbeExposure > 0.0) c += kyotoFilm() * clamp(mKS+mKT+mKE, 0.0, 1.0);
 #endif
 `);
+  source = replace(source, 'kyotoBoxKey*mDk*.45*mSh/PI', '(kyotoBoxKey*mDk*mSh+kyotoSun*mDs)*.45/PI');
+  source = replace(source, 'vec3 kyotoBoxKey, kyotoBoxSky;', '$&\n// The sun, where it comes in (kyotoSunShade of it): what falls here on a face turned to it, how far this one is, its half vector, and its light in level gold, as kyotoGold is the candle\'s.\nfloat kyotoSunShade = 0.0, mDs = 0.0, kyotoSunGold = 0.0; vec3 kyotoSun = vec3(0.0), mHs = vec3(0.0, 1.0, 0.0);\nvec3 kyotoLamp; bool kyotoSunFirst = false; // the light mHk is of, and whether that is the sun');
+  source = replace(source, 'return uKeyAt.w > 0.0 ? kyotoBoxKey', 'return uKeyAt.w > 0.0 || kyotoSunFirst ? kyotoLamp');
   // A flake's glint is the shoji's by day too: the room's picture is seen in the broad lobe only.
-  source = source.replaceAll('*kyotoBoxSpecKey()+M_POOL', '*(uProbeExposure > 0.0 ? kyotoBoxKey / (PI * M_KEY) : mKeyC)+M_POOL');
+  source = source.replaceAll('*kyotoBoxSpecKey()+M_POOL', '*(uProbeExposure > 0.0 ? kyotoLamp / (PI * M_KEY) : mKeyC)+M_POOL');
   return patchLidFloors(source);
 }
+
+/** The sun on the lid, before its light is set: as far as it comes in, less what stands in it (three-renderer.js, its second shadow map). */
+export const LID_SUN_GLSL = `
+if (uSunPaper.g > 0.0) {
+  kyotoSunShade = kyotoSunBeam(lidW);
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 1
+  if (receiveShadow && kyotoSunShade > 0.0) kyotoSunShade *= getShadow(directionalShadowMap[1], directionalLightShadows[1].shadowMapSize, directionalLightShadows[1].shadowIntensity,
+    directionalLightShadows[1].shadowBias, directionalLightShadows[1].shadowRadius, directionalShadowMatrix[1] * vec4(lidW + lidN * directionalLightShadows[1].shadowNormalBias, 1.0));
+#endif
+}
+`;
 
 /**
  * The walls take what the lid does (patchLidPars). Seen from above they mirror the paper the box stands on, its own shadow with it, and are lit by what
  * lies in that mirror, not from their front.
  */
 export function patchWallPars(pars) {
-  let source = roomShaderReplace(patchLidPars(pars), 'return kyotoProbeLevel(mWP, reflect(-uView, n), level);', 'vec3 r = reflect(-uView, n); return kyotoProbeLevel(mWP, r, level) * kyotoPaperLit(mWP, r);');
+  let source = roomShaderReplace(patchLidPars(pars), 'return kyotoProbeLevel(mWP, reflect(-uView, n), level);', 'vec3 r = reflect(-uView, n); return kyotoProbeLevel(mWP, r, level) * kyotoPaperLit(mWP, r, level < LID_POLISH ? .6 : .11);');
   source = roomShaderReplace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', 'kyotoBoxSky = kyotoMirror(n, LID_BASE);');
   return roomShaderReplace(source, 'kyotoProbeBase = kyotoMirror(n, LID_BASE);', 'kyotoProbeBase = kyotoBoxSky;');
 }

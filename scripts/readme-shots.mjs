@@ -8,7 +8,7 @@
 import {writeFileSync, mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {FEEL} from '../src/studies/toji/feel.js';
-import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, wardId} from './lib/plate-env.mjs';
+import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, wardId, PLATE_READY} from './lib/plate-env.mjs';
 
 /** The README layout (README*.md link docs/images/<name>.webp) and the OG crop (readme-shots.py) depend on these. */
 export const README_SHOTS = [
@@ -72,7 +72,7 @@ async function attempt(shot) {
   const [w, h, dpr] = shot.size;
   await send('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: dpr, mobile: w < MOBILE_BELOW_PX});
   await send('Page.navigate', {url: DEV_HOME_URL});
-  for (let i = 0; i < READY_POLLS && (await evalJs(`${scene}?.dataset.renderer`)) !== 'three'; i++) await sleep(POLL_MS);
+  for (let i = 0; i < READY_POLLS && !(await evalJs(PLATE_READY)); i++) await sleep(POLL_MS);
   if (shot.night !== DEFAULT_NIGHT) { await evalJs(`document.querySelector('${THEME_BUTTON}').click()`); await sleep(TOGGLE_MS); }
   if (shot.lang !== DEFAULT_LANG) { await evalJs(`document.querySelector('${LANG_BUTTON}').click()`); await sleep(TOGGLE_MS); }
   const want = wardId(shot.ward);

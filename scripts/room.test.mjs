@@ -83,7 +83,7 @@ test('room: the legacy tint seam keeps its tint, gain and lamp falloff', async (
   const tint = {value: [1, 1, 1]}, gain = {value: 1.4}, keyAt = {value: [0, 1, 0, 0]};
   patchRoomTint(shader, tint, gain, keyAt);
   assert.equal(shader.uniforms.uKeyFrom, keyAt, 'the key light comes from where the lid takes it from');
-  assert.match(shader.fragmentShader, /if \( uKeyFrom\.w > 0\. \) \{[^}]*directLight\.color \*= dot\( uKeyFrom\.xyz, uKeyFrom\.xyz \) \/ dot\( toKey, toKey \)/, 'and falls off from there by night');
+  assert.match(shader.fragmentShader, /if \( UNROLLED_LOOP_INDEX == 0 && uKeyFrom\.w > 0\. \) \{[^}]*directLight\.color \*= dot\( uKeyFrom\.xyz, uKeyFrom\.xyz \) \/ dot\( toKey, toKey \)/, 'and falls off from there by night');
   assert.equal(shader.uniforms.uRoomTint, tint); assert.equal(shader.uniforms.uRoomGain, gain);
   assert.match(shader.fragmentShader, /radiance \*= uRoomTint \* uRoomGain/);
   assert.match(shader.fragmentShader, /iblIrradiance \*= uRoomTint \* uRoomGain/);
@@ -105,7 +105,8 @@ test('traced room: the physical shader uses projected specular, SH diffuse and a
   assert.equal(shader.uniforms.uProbeExposure, light.uProbeExposure);
   assert.match(shader.fragmentShader, /kyotoProbeRadiance\(kyotoWorldPosition\(\), reflectVec, roughness\)/);
   assert.match(shader.fragmentShader, /return kyotoProbeDiffuse\( worldNormal \)/);
-  assert.match(shader.fragmentShader, /kyotoDirectSpecularWeight = uProbeExposure > 0\.0 && uKeyFrom\.w == 0\.0 \? 0\.0 : 1\.0/);
+  assert.match(shader.fragmentShader, /kyotoDirectSpecularWeight = UNROLLED_LOOP_INDEX == 0 && uProbeExposure > 0\.0 && uKeyFrom\.w == 0\.0 \? 0\.0 : 1\.0/, 'the shoji is in the mirrored room');
+  assert.match(shader.fragmentShader, /UNROLLED_LOOP_INDEX == 1 && uSunPaper\.g > 0\. \) directLight\.color \*= kyotoSunBeam\( kyotoWorldPosition\(\) \)/, 'the second light is the sun, as far as it comes in');
   assert.match(shader.fragmentShader, /getIBLRadiance\( geometryViewDir, kyotoBrushNormal\(geometryNormal, geometryViewDir\), material.roughness \)/);
   assert.match(shader.fragmentShader, /kyotoProbeBase = kyotoProbePolish = iblRadiance/);
   assert.match(shader.fragmentShader, /kyotoProbePolish = clearcoatRadiance/);
@@ -146,7 +147,14 @@ test('traced room: the calibration and both background exposures are from this r
     }
     assert.ok(measured.day.exposure > measured.night.exposure, season);
     assert.deepEqual(measured.night.white, [1, 1, 1], 'candlelight is not taken for white');
+    assert.ok([...measured.day.sheet, ...measured.night.sheet].every(v => v > 0), season);
+    if (!measured.sun) continue;
+    // The shoji's upright shades the box along the sun's own way over the ground, so one line does at every height (ground-shadow.js, room-env.js).
+    const {light, edge: [x, z, , soft], over} = measured.sun, [sx, sz] = ROOM.sun.toward;
+    assert.ok(Math.abs(Math.hypot(x, z) - 1) < 1e-3 && Math.abs(x * sx + z * sz) < 1e-3 * Math.hypot(sx, sz) && soft > 0, `${season}: the edge of the sun does not lie along it, bake again (bake-box-room.py --calibration)`);
+    assert.ok(light.every(v => v > 0) && over.every(v => v > 1), season);
   }
+  assert.deepEqual(Object.keys(pictures).filter(season => probe.calibration[season].sun).sort(), ['autumn', 'winter'], 'the low sun comes to the box, the high one does not');
 });
 
 // By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
