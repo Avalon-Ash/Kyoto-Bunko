@@ -1198,7 +1198,7 @@ mSetKey(lidW);
     }
   }
   else if(rc==RECIPE_KASUMI){wS=.82;wM=.18;f0=M_GOLD;tint=M_GOLD;}
-  else if(rc==RECIPE_CORAL){wN=1.-inlay;c=(M_CORAL*(.12+.70*L)+mCoat()*.55)*inlay;}
+  else if(rc==RECIPE_CORAL){vec3 L=mLightOf(1.,1.);wN=1.-inlay;c=(M_CORAL*(.12+.70*L)+mCoat()*.55)*inlay;}
   else if(rc==RECIPE_LACQUER)c=M_LACQ*(.8+1.4*L)+mCoat()*2.2+M_GOLD*line*(.16+.80*L)*mix(.5,1.,rise);
   else c=mix(vec3(.10,.06,.025)*(.4+.5*L),vec3(1.,.62,.22)*1.15,glow)+M_LACQ;
   c+=wN*mNashiji(dens,tint)+wM*mMetal(f0,rise)+wS*mSheet(f0);

@@ -33,7 +33,7 @@ import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
 import {SHADOW_REF} from './static-layout.js';
-import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, roomShaderReplace} from './room-env.js';
+import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -85,7 +85,7 @@ const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.k
 const PAPER_REACH = [1400, 1100]; // half size of the paper the box's shadow is worked out on: past the widest page
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
-const SHADOW_EDGE = Object.freeze({day: {soft: 6, bias: 1.2}, night: {soft: 2, bias: .3}});
+const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
 /** Procedural gold-powder normal map: random small tilted flakes on a flat tangent-space field. No external image. */
@@ -332,8 +332,8 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor = mix(mix(metalnessFactor, 1., uStackFinish.y * max(1. - kyotoDull, kyotoDrawn)) * kyotoGold, 1., kyotoCut.x);\nroughnessFactor = mix(roughnessFactor, .24, kyotoCut.x);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
-        // Clear lacquer follows the sculpted relief form rather than the flat underlying plane (vNormal).
-        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = kyotoMacroN;\n#endif')
+        // Clear lacquer follows the sculpted form, not the flat plane under it (vNormal). Under the traced room only: the drawn one was mixed with the plane.
+        .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nif (uProbeExposure > 0.) clearcoatNormal = kyotoMacroN;\n#endif')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
       const aoMod = `${COAT_ON > 0 ? (stack ? STACK_COAT : coatApply('vLift', 1)) : ''}${powder ? '' : reliefOcclusion(Boolean(stack))}`;
       if (aoMod) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${aoMod}`);
@@ -371,6 +371,10 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
    */
   /** How much of the room a material mirrors (the roomGain column of mat.js; 1 when it has none): its own uniform, which ages with it. */
   const roomGainOf = m => m.userData.roomGain ??= {value: 1};
+  /** Shinnuri: black lacquer is one resin through and through (IOR ≈ 1.5), so only its face mirrors, and that is the clearcoat; the base under it has no
+   *  face of its own. Under the traced room only: the drawn one was mixed with both. */
+  const polished = new Set();
+  const setPolished = traced => { for (const m of polished) m.specularIntensity = traced ? 1 - m.clearcoat : 1; };
   const setLook = (m, spec, coated) => {
     m.color.set(spec.color); m.metalness = spec.metalness * (1 - spec.scatter); m.roughness = spec.roughness;
     m.clearcoat = coated ? Math.max(spec.clearcoat, CLEARCOAT_FLOOR) : spec.clearcoat; m.clearcoatRoughness = spec.clearcoatRoughness;
@@ -378,9 +382,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
       m.clearcoat = Math.max(m.clearcoat, COAT.shine * COAT_ON);
       if (spec.clearcoat <= .6) m.clearcoatRoughness = THREE.MathUtils.lerp(spec.clearcoatRoughness, COAT.shineRough, COAT_ON);
     }
-    // Shinnuri black lacquer is homogeneous resin (IOR ≈ 1.5), so the coat-base boundary has zero
-    // dielectric reflectance; clearcoat alone models the single air-to-lacquer Fresnel interface.
-    m.specularIntensity = spec.shinnuri ? 1 - m.clearcoat : 1;
+    if (spec.shinnuri) polished.add(m);
     roomGainOf(m).value = spec.roomGain ?? 1;
   };
   /**
@@ -477,9 +479,7 @@ void main() {`)
     'mSh=mix(1.,sh,.86);', 'mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);');
   boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', lidField), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', MAKIE_BORDER_FRAG_GLSL), groundDepth));
   const boxNashijiPars = patchNashijiRoom(BOX_SIDE_PARS_GLSL);
-  // The closed-wall bake already accounts for local bounce (including the paper). Give it the same share of diffuse
-  // energy it held before; the room's SH takes over as the wall opens, while room reflections replace the fake window.
-  const boxSideRoom = roomShaderReplace(BOX_SIDE_FRAG_GLSL, 'mThrown=kyotoBakedWall(sp,open)*shut;', '$&kyotoWallBaked=shut;');
+  const boxSidePars = patchWallPars(BOX_SIDE_PARS_GLSL), boxSideRoom = patchWallRoom(BOX_SIDE_FRAG_GLSL);
   const boxInnerRoom = roomShaderReplace(roomShaderReplace(BOX_INNER_FRAG_GLSL,
     'outgoingLight*mix(.55,.3,uKeyAt.w)', 'uProbeExposure>0. ? outgoingLight : $&'),
     'nj*(.5+2.3*lit)', 'uProbeExposure>0. ? nj : $&');
@@ -499,7 +499,7 @@ void main() {`)
           .replace('#include <common>', `#include <common>\n${BOX_SIDE_VERT_GLSL}`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${boxNashijiPars}`)
+          .replace('#include <common>', `#include <common>\n${COAT_DEFINE}${boxSidePars}`)
           .replace('#include <opaque_fragment>', `${boxSideRoom}\n#include <opaque_fragment>`)
           .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''); // mFinish has done both, as on the lid
         if (groundProbe) {
@@ -1073,6 +1073,7 @@ void main() {`)
   }
 
   /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still), giving `burn` of its light. */
+  const setShadowEdge = ({soft, bias}) => { key.shadow.radius = soft; key.shadow.normalBias = bias; };
   function setKey(night, now, burn = 1) {
     if (!night) {
       shared.uKeyAt.value.set(KEY[0], KEY[1], KEY[2], 0); shared.uKeyC.value.fromArray(ROOM.key.day);
@@ -1082,7 +1083,7 @@ void main() {`)
       shared.uKeyAt.value.set(at[0] + dx * waver, at[1] + dy * waver, at[2] + dz * waver, 1); shared.uKeyC.value.fromArray(color).multiplyScalar(lid * burn);
       key.color.setRGB(color[0], color[1], color[2]); key.intensity = pieces * burn;
     }
-    ({soft: key.shadow.radius, bias: key.shadow.normalBias} = SHADOW_EDGE[roomTime(night)]);
+    setShadowEdge(SHADOW_EDGE.window);
     const {x, y, z} = shared.uKeyAt.value;
     key.position.set(x, y, z).setLength(KEY_DISTANCE);
   }
@@ -1148,6 +1149,7 @@ void main() {`)
       const {x, y, z} = shared.uProbeDirect.value;
       key.color.setRGB(x, y, z); key.intensity = 1;
       ambient.intensity = 0; // the room's spherical harmonics do the diffuse work
+      if (night) setShadowEdge(SHADOW_EDGE.flame);
     } else {
       ambient.color.set(ROOM.direct.ambient[time].color); ambient.intensity = ROOM.direct.ambient[time].intensity * dayDim * roomLit;
       scene.environmentIntensity = ROOM_ENV.gain[time] * dayDim * roomLit;
@@ -1170,7 +1172,7 @@ void main() {`)
     shared.uNight.value = night ? 1 : 0;
     // A frame may carry the lid's age in years (the demonstration runs it from new to the Hatsune set's age); without one, the age it was made with.
     shared.uAge.value = f.years == null ? ageValue : ageFromYears(f.years);
-    setAge(shared.uAge.value);
+    setAge(shared.uAge.value); setPolished(traced); // the coat it leaves room for ages
     shared.uPresence.value = presence.x * lampLit;
     shared.uPx.value = unitsPerPx;
     for (let i = 0; i < trails.length; i++) {

@@ -2,7 +2,8 @@
 // The room's lighting seam for three.js materials. The sphere from ADR 0028 stays available while the traced room loads.
 import * as THREE from 'three';
 import {ROOM} from './room.js';
-import {ROOM_GLSL, roomLightGlsl} from './three-pack.js';
+import {BOX_WALLS, PAPER_Y} from './box.js';
+import {ROOM_GLSL, roomLightGlsl, glslFloat} from './three-pack.js';
 import {normalize} from '../geometry.js';
 
 /**
@@ -127,7 +128,7 @@ export function patchRoomTint(shader, uniform, gain, keyAt) {
 const PROBE_DECLARATIONS = `
 uniform sampler2D uProbeMap;
 uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
-uniform float uProbeExposure;
+uniform float uProbeExposure, uProbePaper; // uProbePaper: the share of its light the paper keeps in the box's shadow
 uniform vec3 uProbeWhite, uProbeCurve; // see kyotoShown
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
@@ -136,6 +137,7 @@ vec3 kyotoProbeDiffuse(vec3 worldNormal);
 vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness);
 vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level);
 vec3 kyotoShown(vec3 c);
+float kyotoPaperLit(vec3 from, vec3 ray);
 `;
 
 const PROBE_GLSL = `
@@ -156,6 +158,18 @@ vec3 kyotoProbeDirection(vec3 worldPos, vec3 ray) {
   return from + ray * min(min(distance.x, distance.y), distance.z) - uProbeOrigin;
 }
 
+// The room's picture was taken with no box on the paper. Where a ray lands on it, the light comes through the box or past it (soft: how far through, in
+// plate units, before it is all gone; a window's shadow has a wide edge, a flame's a narrow one).
+float kyotoPaperLit(vec3 from, vec3 ray) {
+  const vec2 HALF = vec2(${glslFloat(BOX_WALLS.lid.halfW)}, ${glslFloat(BOX_WALLS.lid.halfH)});
+  if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return 1.0; // what is on the lid sees the lid, not the paper
+  vec3 at = from - ray * ((from.y - ${glslFloat(PAPER_Y)}) / ray.y), k = normalize(${KEY_UNIFORM}.xyz - at * ${KEY_UNIFORM}.w);
+  vec2 side = mix(vec2(-1.0), vec2(1.0), greaterThan(k.xz, vec2(0.0))), flat_ = side * max(abs(k.xz), vec2(1e-4));
+  vec2 enters = (-side * HALF - at.xz) / flat_, leaves = (side * HALF - at.xz) / flat_;
+  float through = min(min(leaves.x, leaves.y), ${glslFloat(BOX_WALLS.lid.top - PAPER_Y)} / k.y) - max(max(enters.x, enters.y), 0.0);
+  return mix(1.0, uProbePaper, smoothstep(0.0, ${KEY_UNIFORM}.w > 0.0 ? 8.0 : 60.0, through));
+}
+
 vec3 kyotoProbeDiffuse(vec3 worldNormal) {
   return max(shGetIrradianceAt(worldNormal, uProbeSH), vec3(0.0)) * uProbeExposure;
 }
@@ -168,6 +182,8 @@ vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
       // The old still-piece bake already traces the paper below the box. As the piece rises, its baked share goes away.
       bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
       if (uLightGain > 0.0 && hitsDesk) light *= 1.0 - vReliefStill;
+    #else
+      light *= kyotoPaperLit(worldPos, ray);
     #endif
     return light * uProbeExposure;
   #else
@@ -238,12 +254,11 @@ export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false
   patchLocalLights(shader, keyAt, true);
 }
 
-/** The wall and tray use the lid's nashiji grain routines, with the room terms replaced only in these programs. */
+/** The inside and the tray use the lid's nashiji grain routines, with the room terms replaced; the lid and the walls build on this. */
 export function patchNashijiRoom(pars) {
   const replace = roomShaderReplace;
   let source = replace(pars, 'vec3 mLightOf(float k,float p){', `
 vec3 kyotoBoxKey, kyotoBoxSky;
-float kyotoWallBaked = 0.0;
 vec3 kyotoBoxSpecKey(){
   if (uProbeExposure <= 0.0) return mKeyC;
   return uKeyAt.w > 0.0 ? kyotoBoxKey / (PI * M_KEY) : vec3(0.0);
@@ -252,7 +267,7 @@ $&
   if (uProbeExposure > 0.0) {
     vec3 bake = mThrown * (M_AMB*mAmbC + M_KEY*mKey.y*mKeyC);
     vec3 local = (kyotoBoxKey * mDk * k / PI + mPool()*mAtt*mDp*p*mPoolC) * mSh;
-    return kyotoBoxSky * mOcc * (1.0 - kyotoWallBaked) + bake + local;
+    return kyotoBoxSky * mOcc + bake + local;
   }
 `);
   source = replace(source, 'vec3 mRoom(float rough){', `$&
@@ -291,7 +306,7 @@ export function patchLidRoom(shader) {
  */
 export function patchLidPars(pars) {
   const replace = roomShaderReplace;
-  let source = replace(patchNashijiRoom(pars), `uniform vec3 ${TINT_UNIFORM};`, ''); // patchLidRoom declares it
+  let source = patchNashijiRoom(pars).replace(`uniform vec3 ${TINT_UNIFORM};`, ''); // the lid's text has it, and PROBE_DECLARATIONS declares it for both
   source = replace(source, 'vec3 mLight(){return mLightOf(1.,1.);}', `
 float kyotoGold = 1.0; // the candle in level gold, over what a white matt surface would send on: 1 by day, when the light is in the mirror
 float kyotoGoldLevel(); // below, once the lobe of a chip is declared
@@ -352,6 +367,20 @@ $&`);
   source = source.replaceAll('*kyotoBoxSpecKey()+M_POOL', '*(uProbeExposure > 0.0 ? kyotoBoxKey / (PI * M_KEY) : mKeyC)+M_POOL');
   return patchLidFloors(source);
 }
+
+/**
+ * The walls take what the lid does (patchLidPars). Seen from above they mirror the paper the box stands on, its own shadow with it, and are lit by what
+ * lies in that mirror, not from their front.
+ */
+export function patchWallPars(pars) {
+  let source = roomShaderReplace(patchLidPars(pars), 'return kyotoProbeLevel(mWP, reflect(-uView, n), level);', 'vec3 r = reflect(-uView, n); return kyotoProbeLevel(mWP, r, level) * kyotoPaperLit(mWP, r);');
+  source = roomShaderReplace(source, 'kyotoBoxSky = kyotoProbeDiffuse(n) / PI;', 'kyotoBoxSky = kyotoMirror(n, LID_BASE);');
+  return roomShaderReplace(source, 'kyotoProbeBase = kyotoMirror(n, LID_BASE);', 'kyotoProbeBase = kyotoBoxSky;');
+}
+/** The wall's own part: the lip hides some of the room above it and none of the paper below, and what the closed box's bake throws on it is in the mirror now. */
+export const patchWallRoom = source => patchLidFloors(roomShaderReplace(roomShaderReplace(source,
+  'mWake=0.;mOcc=open.x;mSh=open.y;', '$&if(uProbeExposure>0.)mOcc=min(1.,.5+open.x);'),
+  'mSetKey(vKyotoSideW);mSetLightAt(', 'if(uProbeExposure>0.)mThrown=vec3(0.);$&'));
 
 /**
  * The lid's materials are written (floor + share × light), the floor being what they gave under the one light they were mixed in: the open lid by day.

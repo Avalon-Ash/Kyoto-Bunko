@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {ROOM} from './room.js';
 
 // The flame normalisation used by this bake (bake-room.py CANDELA and flame_scale), in plate units.
 export const BAKED_FLAME_INTENSITY = 1e6;
@@ -88,7 +89,7 @@ export function createRoomProbe(renderer, doc, onReady) {
   const sh = new THREE.SphericalHarmonics3().coefficients;
   const candleSH = new THREE.SphericalHarmonics3().coefficients;
   const uniforms = {
-    uProbeMap: {value: null}, uProbeExposure: {value: 0},
+    uProbeMap: {value: null}, uProbeExposure: {value: 0}, uProbePaper: {value: 1},
     uProbeSH: {value: sh}, uProbeDirect: {value: new THREE.Vector3()},
     uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector3()},
     uProbeMin: {value: new THREE.Vector3()}, uProbeMax: {value: new THREE.Vector3()}, uProbeOrigin: {value: new THREE.Vector3()},
@@ -164,7 +165,7 @@ export function createRoomProbe(renderer, doc, onReady) {
       }
       const measured = box.calibration[active.name], {exposure, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
       uniforms.uProbeMap.value = night ? lit.texture(base, wax, amount) : base.texture;
-      uniforms.uProbeExposure.value = exposure;
+      uniforms.uProbeExposure.value = exposure; uniforms.uProbePaper.value = night ? 1 - (1 - ROOM.shadow.night.sky) * burn : ROOM.shadow.day.sky; // as the shadow on the page's own paper
       for (let i = 0; i < sh.length; i++) {
         sh[i].fromArray(box.maps[name].sh[i]).addScaledVector(candleSH[i], amount);
       }
