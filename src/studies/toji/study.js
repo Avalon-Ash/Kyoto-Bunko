@@ -76,12 +76,12 @@ function cancelTap(){
   clearTimeout(lidTimer);lidTimer=0;lastTap=null;
 }
 let lastActivity=-Infinity,idlePhase=0,autoPlaying=false;
-// The lid's age in years while it is shown (null: the age it was made with). Two ways to set it, side by side in the era panel
-// (template.ts, bottom right, mirroring the ward caption; chain-3):
+// The lid's age in years while it is shown (null: the age it was made with). Two ways to set it, one switch in the era panel
+// (template.ts, bottom right, folded in its word until it is wanted):
 //   auto    the original: the demonstration runs it once from a lid fresh from the workshop to the Hatsune set's age (plate/age.js
 //           hatsuneAge), and the unattended cabinet breathes between the two. The scale's thumb follows.
-//   custom  the age by hand (chain-2 V8): moving the scale, or pressing 自訂, holds an age; the demonstration and the breathing no longer
-//           change it. Pressing 自動 hands the age back and runs the demonstration once.
+//   custom  the age by hand (chain-2 V8): moving the scale, or turning 自動 off, holds an age; the demonstration and the breathing no longer
+//           change it. Turning 自動 on hands the age back and runs the demonstration once.
 // The scale starts where the plate does (?years, ?age, else AGE_DEFAULT). A URL age past the Hatsune set's (?age=1, ?years=1000)
 // stretches the scale to reach it, so the scale and the lid always show the same age (chain-3 P2). A debugging URL: ?age=1 reads as
 // about 3100 years (plate/age.js yearsFromAge stops just short of 1), and the demonstration still runs only to the Hatsune set's age.
@@ -94,14 +94,14 @@ eraRange.max=String(eraMax);eraRange.value=String(startYears);eraRange.style.set
 const syncEra=()=>{
   if(eraLanguage!==language){
     eraLanguage=language;
-    for(const [id,key] of [['era-kicker','bunko_age_kicker'],['era-new','bunko_age_new'],['era-old','bunko_age_old'],['era-auto','bunko_age_auto'],['era-custom','bunko_age_custom']])$(id).textContent=translate(key,language);
-    $('era-mode').setAttribute('aria-label',translate('bunko_age_mode',language));eraRange.setAttribute('aria-label',translate('bunko_age',language));
+    for(const [id,key] of [['era-kicker','bunko_age_kicker'],['era-new','bunko_age_new'],['era-old','bunko_age_old'],['era-auto','bunko_age_auto']])$(id).textContent=translate(key,language);
+    eraRange.setAttribute('aria-label',translate('bunko_age',language));
   }
   const shown=Math.round(years??startYears),manual=manualYears!==null,text=`${kanjiNumber(shown,language)}年`;
   if(era.textContent!==text){era.textContent=text;eraRange.setAttribute('aria-valuetext',text);}
   if(eraRange.value!==String(shown))eraRange.value=String(shown);
   const mode=manual?'custom':'auto';
-  if(eraPanel.dataset.mode!==mode){eraPanel.dataset.mode=mode;$('era-auto').setAttribute('aria-pressed',String(!manual));$('era-custom').setAttribute('aria-pressed',String(manual));}
+  if(eraPanel.dataset.mode!==mode){eraPanel.dataset.mode=mode;$('era-auto').setAttribute('aria-pressed',String(!manual));}
 };syncEra();
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
@@ -222,7 +222,9 @@ const snapshot=()=>({language,night,paused,still:still(),systemReduced:media.mat
 const notify=()=>{if(!destroyed)options.onState?.(snapshot());};
 function syncCabinet(){
   const name=cabinet.names[language];
-  $('cabinet-context').textContent=`${name} · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
+  // Which of the eleven it is, is heard and not shown: the arrows and the list say it to the eye.
+  const nth=document.createElement('span');nth.className='sr-only';nth.textContent=` · ${String(CABINETS.indexOf(cabinet)+1).padStart(2,'0')} / ${CABINETS.length}`;
+  $('cabinet-context').replaceChildren(name,nth);
   $('cabinet-place').textContent=cabinet.landmark.oldName[language];
   $('cabinet-landmark').textContent=LANDMARK_STUDIES[cabinet.id][language];
   $('cabinet-verse').textContent=WARD_ART[cabinet.id].verse[language];
@@ -675,9 +677,12 @@ listen(canvas,'pointerup',e=>{
   if(e.pointerType==='touch')release();
 });
 listen(eraRange,'input',()=>{manualYears=Number(eraRange.value);years=manualYears;if(demoStart)endDemo();syncEra();schedule();});
-// The two modes (the era panel): 自訂 holds the age shown now; 自動 hands it back and runs the demonstration once.
-listen($('era-custom'),'click',()=>{if(manualYears!==null)return;manualYears=Math.round(years??startYears);years=manualYears;if(demoStart)endDemo();syncEra();schedule();});
-listen($('era-auto'),'click',()=>{if(manualYears===null)return;manualYears=null;years=null;syncEra();demo();schedule();});
+// 自動, on or off: off holds the age shown now; on hands it back and runs the demonstration once.
+listen($('era-auto'),'click',()=>{
+  if(manualYears===null){manualYears=Math.round(years??startYears);years=manualYears;if(demoStart)endDemo();syncEra();}
+  else{manualYears=null;years=null;syncEra();demo();}
+  schedule();
+});
 listen(canvas,'focus',()=>{hover=true;schedule();});listen(canvas,'blur',()=>{cancelTap();release();});
 listen(canvas,'keydown',e=>{
   if(e.key==='Escape'){

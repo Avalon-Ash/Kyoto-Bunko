@@ -80,10 +80,22 @@ const settle=async()=>{for(let i=0;i<5;i++)await Promise.resolve();};
 test('the home stage carries no study controls, reader or search',t=>{
   const {root}=environment(t);
   const controller=mountBunko(root,{embedded:true,paused:true});
-  // The only controls on the home stage are the era panel's (user decisions 2026-11-24: the age slider, chain-2 V8; its two modes, auto
-  // and by hand, side by side, chain-3) and the zoom reset.
-  assert.deepEqual([...root.querySelectorAll('button')].map(b=>b.id),['era-auto','era-custom','zoom-reset']);
+  // The only controls on the home stage are the era panel's (the age slider, 2026-11-24, and whether it runs by itself), folded away
+  // until they are asked for (the user, 2026-12-28), and the zoom reset.
+  assert.deepEqual([...root.querySelectorAll('button')].map(b=>b.id),['era-auto','zoom-reset']);
   assert.deepEqual([...root.querySelectorAll('input,select,dialog,nav,form')].map(e=>e.className),['era-range']);
+  assert.equal(root.querySelector('.era-panel').hasAttribute('open'),false);
+  controller.destroy();
+});
+
+test('the age runs by itself until it is switched off or moved, and again when switched on',t=>{
+  const {root,window}=environment(t),controller=mountBunko(root,{embedded:true,paused:true});
+  const auto=root.querySelector('#era-auto'),range=root.querySelector('#era-range'),byItself=()=>auto.getAttribute('aria-pressed')==='true';
+  assert.ok(byItself());
+  auto.click();assert.ok(!byItself(),'switched off: the age shown is held');
+  auto.click();assert.ok(byItself(),'switched on');
+  range.value='100';range.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.ok(!byItself(),'moved by hand');assert.match(root.querySelector('#era').textContent,/^一百年$/);
   controller.destroy();
 });
 

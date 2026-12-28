@@ -21,32 +21,38 @@
 /* A makie plate lays its own shadow on what it stands on. */
 .bunko canvas[data-plate="true"] { filter:none; }
 /* What is read on the stage lies on panes of cut glass (kiriko.css), whatever part of the room is behind them. */
-.bunko .stage-caption, .bunko .era-panel { padding:8px 12px; }
+.bunko .stage-caption { padding:8px 12px; }
 .bunko .loading { position:absolute; inset:0; display:grid; place-content:center; padding:40px; text-align:center; line-height:2; }
 .bunko .loading:not([data-kind="plate"]) { background:var(--panel); }
 .bunko .loading[hidden] { display:none; }
-/* The era panel (template.ts, study.js syncEra): the lid's age, bottom right, mirroring the ward caption at bottom left. A small kicker,
-   the age in years, a gold scale from new (新) to the Hatsune set's age (古) with a tick a century, and the two modes, auto and by hand. */
-.bunko { --era-scale-w:168px; --era-thumb:9px; }
-.bunko .era-panel { position:absolute; right:30px; bottom:24px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; transition:opacity .3s,visibility .3s; }
-.bunko .era-panel>small { font-size:10px; letter-spacing:.12em; color:var(--muted); }
-.bunko .era { font:600 17px/1.2 var(--bunko-title); letter-spacing:.14em; font-variant-numeric:tabular-nums; }
-.bunko .era-scale { display:flex; align-items:center; gap:8px; font:11px/1 var(--bunko-title); color:var(--muted); }
+/* The lid's age (template.ts, study.js syncEra), bottom right: one word, which opens over itself to the years, a gold scale from new (新)
+   to the Hatsune set's age (古) with a tick a century, and whether it runs by itself. */
+.bunko { --era-scale-w:clamp(60px,100vw - 264px,168px); --era-thumb:9px; }
+.bunko .era-panel { position:absolute; z-index:2; right:30px; bottom:24px; font:15px/1 var(--bunko-title); white-space:nowrap; transition:opacity .3s,visibility .3s; }
+.bunko .era-panel>summary { position:relative; display:flex; align-items:center; gap:7px; height:40px; padding:0 13px; letter-spacing:.1em; list-style:none; cursor:pointer; }
+.bunko .era-panel>summary::-webkit-details-marker { display:none; }
+.bunko .era-panel>summary::before { content:""; position:absolute; inset:-2px 0; } /* the finger's 44px */
+.bunko .era-panel>summary::after { content:"▴"; color:var(--gold); font-size:16px; line-height:1; }
+.bunko .era-panel[open]>summary::after { content:"▾"; }
+.bunko .era-panel>summary:focus-visible { outline:2px solid var(--gold); outline-offset:-4px; }
+.bunko .era-set { position:absolute; right:0; bottom:calc(100% + 8px); display:flex; align-items:center; gap:10px; height:44px; padding:0 4px 0 12px; }
+/* As wide as the longest years on the scale (six characters), so the pane holds still while the age runs. */
+.bunko .era { min-width:6.6em; font-weight:600; letter-spacing:.08em; text-align:right; }
+.bunko .era-scale { display:flex; align-items:center; gap:7px; font-size:14px; }
 /* The scale: a 1px rule and the century ticks drawn on the input itself, inset by half a thumb so a tick sits where the thumb would. */
-.bunko .era-range { appearance:none; -webkit-appearance:none; width:var(--era-scale-w); height:24px; margin:0; background:
+.bunko .era-range { appearance:none; -webkit-appearance:none; width:var(--era-scale-w); height:44px; margin:0; background:
   linear-gradient(var(--era-line),var(--era-line)) center/calc(100% - var(--era-thumb)) 1px no-repeat,
   repeating-linear-gradient(90deg,var(--era-line) 0 1px,transparent 1px var(--era-tick,25%)) center/calc(100% - var(--era-thumb)) 7px no-repeat;
   cursor:ew-resize; touch-action:none; }
-.bunko .era-range::-webkit-slider-runnable-track { height:24px; background:transparent; }
-.bunko .era-range::-moz-range-track { height:24px; background:transparent; }
-.bunko .era-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:var(--era-thumb); height:var(--era-thumb); margin-top:calc((24px - var(--era-thumb))/2); border:0; background:var(--gold); transform:rotate(45deg); box-shadow:0 0 6px 1px color-mix(in srgb,var(--gold) 60%,transparent); }
+.bunko .era-range::-webkit-slider-runnable-track { height:44px; background:transparent; }
+.bunko .era-range::-moz-range-track { height:44px; background:transparent; }
+.bunko .era-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:var(--era-thumb); height:var(--era-thumb); margin-top:calc((44px - var(--era-thumb))/2); border:0; background:var(--gold); transform:rotate(45deg); box-shadow:0 0 6px 1px color-mix(in srgb,var(--gold) 60%,transparent); }
 .bunko .era-range::-moz-range-thumb { width:var(--era-thumb); height:var(--era-thumb); border:0; border-radius:0; background:var(--gold); transform:rotate(45deg); box-shadow:0 0 6px 1px color-mix(in srgb,var(--gold) 60%,transparent); }
 .bunko .era-range:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
-/* The modes: two words, the one in force in gold and underlined; compact, with the touch target kept by the padding. */
-.bunko .era-mode { display:flex; gap:2px; }
-.bunko .era-mode>button { min-height:32px; padding:6px 8px; border:0; border-bottom:1px solid transparent; border-radius:0; background:none; font-size:11px; letter-spacing:.2em; color:var(--muted); text-shadow:inherit; }
-.bunko .era-mode>button:hover { background:none; color:var(--ink); }
-.bunko .era-mode>button[aria-pressed="true"] { color:var(--ink); border-bottom-color:var(--gold); background:none; }
+/* By itself: on, in ink and underlined; off, the age set by hand holds. */
+.bunko .era-set>button { min-width:44px; padding:0 8px; border:0; background:none; font-size:14px; letter-spacing:.1em; text-shadow:inherit; text-underline-offset:7px; }
+.bunko .era-set>button:hover { background:none; color:var(--gold); }
+.bunko .era-set>button[aria-pressed="true"] { text-decoration:underline 2px var(--gold); }
 /* Out of the way when it does not apply: the still picture does not age; an open lid. */
 .bunko:has(#scene[data-renderer="static"]) .era-panel { display:none; }
 .bunko .stage:not([data-book-state="closed"]):not([data-book-state="switching"]) .era-panel { opacity:0; visibility:hidden; }
@@ -97,19 +103,11 @@
 .bunko .backdrop .mote-snow { border-radius:50%; background:radial-gradient(circle,#fff 0,#fffffff0 45%,#ffffff00 75%); box-shadow:0 0 4px 1px #ffffff80; }
 .bunko .backdrop[data-still="true"] .mote { visibility:hidden; }
 
-/* Close-up: the lid may lie under any part of the stage, so what stays is one low row at the top and one at the bottom, each on a pane
-   like the season strip's: the way back in that strip's place, the age where it was, the ward between its two arrows. */
-.bunko { --slip-side:18px; --slip-pad:11px; }
-.bunko .zoom-reset { position:absolute; left:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); z-index:2; display:flex; align-items:center; gap:7px; height:44px; padding:0 var(--slip-pad); font:15px/1 var(--bunko-title); letter-spacing:.06em; white-space:nowrap; }
+/* Close-up: the lid may lie under any part of the stage, so the way back is as low as the row it stands in, in the season's place. */
+.bunko .zoom-reset { position:absolute; left:var(--side,18px); bottom:var(--foot,24px); z-index:2; display:flex; align-items:center; gap:7px; height:44px; padding:0 11px; font:15px/1 var(--bunko-title); letter-spacing:.06em; white-space:nowrap; }
 .bunko .zoom-reset>[aria-hidden] { color:var(--gold); font-size:18px; }
-.bunko canvas[data-zoomed="true"]~.era-panel { right:var(--slip-side); bottom:calc(var(--era-bottom,18px) + 6px); transform:none; flex-direction:row; align-items:center; gap:0 10px; padding:0 var(--slip-pad); white-space:nowrap; }
-/* As wide as the longest years on the scale (six characters), so the slip holds still while the age runs. */
-.bunko canvas[data-zoomed="true"]~.era-panel .era { min-width:6.9em; text-align:right; }
-/* The study page names the ward above the stage, and its open button stands over the era panel. */
+/* The study page names the ward above the stage, and its open button stands over the age. */
 .bunko:not([data-embedded]) canvas[data-zoomed="true"]~:is(.stage-caption,.era-panel) { visibility:hidden; }
-.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption { left:50%; top:var(--switch-top); transform:translateX(-50%); align-items:center; justify-content:center; width:calc(var(--caption-width) + var(--switch-size)*2); height:var(--switch-size); padding:0; }
-.cabinet-frame:has(#scene[data-zoomed=true]) .stage-caption>:not(#cabinet-context) { display:none; }
-.cabinet-frame:has(#scene[data-zoomed=true]) .ward-select { left:50%; top:var(--switch-top); transform:translateX(-50%); width:calc(var(--caption-width) - 12px); height:var(--switch-size); }
 .bunko .zoom-reset[hidden] { display:none; }
 .bunko canvas[data-zoomed="true"] { cursor:grab; }
 .bunko canvas[data-zoomed="true"][data-dragging="true"] { cursor:grabbing; }
@@ -130,18 +128,8 @@
   .bunko .stage-caption small { max-width:140px; line-height:1.6; }
   .bunko #cabinet-place { font-size:21px; }
   .bunko .cabinet-verse { right:14px; top:18px; font-size:12px; }
-  .bunko[data-embedded] #cabinet-context { font-size:11px; max-width:none; }
   .bunko .era-panel { right:16px; bottom:18px; }
-  .bunko { --slip-side:10px; --slip-pad:5px; }
-  .bunko .zoom-reset { padding:0 10px; }
-  /* Beside the way back there is room for two short rows: the scale, then the years and the two modes. */
-  .bunko canvas[data-zoomed="true"]~.era-panel { display:grid; grid-template-columns:auto auto; justify-content:end; justify-items:end; gap:0 6px; }
-  .bunko canvas[data-zoomed="true"]~.era-panel>small { display:none; }
-  .bunko canvas[data-zoomed="true"]~.era-panel>.era-scale { grid-area:1/1/2/3; }
-  .bunko { --era-scale-w:128px; }
-  .bunko .era { font-size:15px; }
 }
-@media (max-width:374px) { .bunko canvas[data-zoomed="true"]~.era-panel .era { display:none; } } /* no room beside the way back; the scale still tells the age */
 /* While the three.js plate renderer loads, the stage stays open: the words and a breathing gold rule on a small pane (kiriko.css). */
 .bunko .loading[data-kind="plate"] {
   inset:50% auto auto 50%; transform:translate(-50%,-50%); width:max-content; max-width:calc(100% - 40px); padding:4px 16px 12px; pointer-events:none;
