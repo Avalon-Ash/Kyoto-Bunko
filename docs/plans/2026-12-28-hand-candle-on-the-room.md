@@ -34,3 +34,19 @@
 - 平面索引解碼後的數值和檔案一樣（自動檢查）。
 - `npm run lint`、`validate_data.js --strict`、`npm test`、`npm run build`、`npm run adr:check`。
 - 圖給使用者看過，再問合併與 push。
+
+## 交接：查到的與下一步（第四棒，2026-12-28 18:25）
+**下一步**：輪到機器後先跑 `.shots/wt-1224/plate/venv/Scripts/python.exe tools/box-trace/hand.py`，看 `.shots/hand-candle/trace/board.png` 與 `shares.json`。反光佔多少定了，再改 ADR 0054、寫交辦派出去。
+
+讀程式確認過的：
+- 無光資料都在 `src/studies/toji/plate/room/bare.*`，55 個平面，`bare.json` 的摘要和現在的網站一致（`da606f1e86bfe15b`），不必重出。索引 1 是桌面（y −95.6）。
+- 桌面的漆膜在 `scripts/bake-room.py` 的 `desk()`：GGX 粗糙度 .07、折射率 1.52，表面有抹痕的起伏。`--bare` 只輸出底色，漆膜沒帶出來；要帶就加在 `bare.json`，`scripts/room-pictures.test.mjs` 規定平面表每列剛好 4 個數，要另開一欄。
+- `ground-shadow.js` 的 `shutOut` 假設受光點在紙面；敷居與障子比紙高，要把盒子上下緣的高度改成相對於受光點。
+- 手燭的位置在 `three-renderer.js` 的 `lightPaper`：沿視線落到紙的平面，再抬到 `ROOM.lamp.height`。
+- `scripts/room.test.mjs` 不准 `backdrop.js` 出現 `ROOM.lamp`；光留在 `ground-shadow.js` 就不會碰到。
+
+主席的推論，還沒證實：
+- 畫布蓋在房間圖上，讀不到底下多亮，現在是假設底下很暗（`PAPER_DIM`）把光加上去。桌靠近立燭的地方比較亮，這樣加會過亮，要和光追對。
+- 光追的燈是照距離平方變弱，網頁的燈近處較柔（`ROOM.lamp.spread`），比較時每個像素先乘 `d² / (spread + d²)`；`hand.py` 還沒做這一步。
+
+派工：照 `dispatch` 給 agy 的 Neon，交辦放沒被 git 忽略的路徑（`.shots/` 它讀不到），寫明不載入 skill、不讀資料夾以外的檔。
