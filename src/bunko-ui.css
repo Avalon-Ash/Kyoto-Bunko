@@ -169,7 +169,9 @@
   --side:18px;
   position:relative; height:100%; min-height:280px; overflow-x:clip; /* not above: the room goes on behind the head */
 }
-.cabinet-frame :is(.seal,.cabinet-verse,#cabinet-landmark) { display:none; }
+.cabinet-frame :is(.seal,#cabinet-landmark) { display:none; }
+.cabinet-frame .cabinet-verse { right:var(--side); top:var(--strip-top); font-size:14px; }
+@media not ((min-width:940px) and (min-height:541px)) { .cabinet-frame .cabinet-verse { display:none; } } /* only where there is room to spare: a computer's window */
 .cabinet-frame .stage-caption {
   left:var(--strip-left); top:var(--strip-top); bottom:auto; width:var(--strip-w); height:var(--row); padding:0 var(--row);
   flex-direction:row; align-items:center; justify-content:center; gap:9px; white-space:nowrap;
@@ -198,7 +200,7 @@
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); }
 .cabinet-frame:has(.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
-.cabinet-frame:has(#scene[data-zoomed=true]) :is(.season-picker,.open-box) { visibility:hidden; } /* the way back stands there: bunko.css */
+.cabinet-frame:has(#scene[data-zoomed=true]) :is(.season-picker,.open-box,.cabinet-verse) { visibility:hidden; } /* the way back stands there (bunko.css), and the lid may lie under the verse */
 .cabinet-frame .era-panel { right:var(--side); bottom:var(--foot); }
 
 /* The season, across from the lacquer's age. */

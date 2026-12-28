@@ -1,6 +1,6 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-28 下午（主席第三棒：書院受光與流體燭火做完，圖已送使用者，等他同意後合併與 push）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-24～12-25 各輪的經過與數字在[封存的上一份](archive/2026-12-25-HANDOFF.md)，要查才讀。
+更新：2026-12-28 下午（主席第三棒：書院受光、流體燭火、介面去重，使用者 14:44 看圖後都同意，合併與 push 也同意；剩重拍有介面的圖與完整檢查）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。12-24～12-25 各輪的經過與數字在[封存的上一份](archive/2026-12-25-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
 - **`main` 已上線**：美術輪「紙與光」「書院台」都合併、push、部署成功（使用者 12-25 看圖後同意）。push `main` 就會自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`。
@@ -20,7 +20,7 @@
   - **引擎**：盒子出現時的卡頓獨顯約 880 → 42 ms；拆邊框後內顯每格 121 → 38 ms、首開獨顯 10.1 → 8.6 秒，畫面不變。紀錄在[蓋面方案](plans/2026-12-26-lid-programs.md)。
   - 那時還是舊的 README、og 圖、靜態圖與不會動的燭火，12-28 都換了（見下面「接手從這裡開始」）。
 - **12-26 下午引擎這一輪做完**（使用者在卡片上選的）：蓋面網格改疏「採用並合併」「push 上線」，內顯每格約 35 → 27 ms（ADR [0057](adr/0057-the-lids-surface-is-worked-out-per-pixel.md)）；拆邊框補了 ADR [0056](adr/0056-the-lids-border-is-a-program-of-its-own.md)；WebGPU「先不換，金做完再議」；高解析度「不降」。數字與沒驗的在[紀錄](agent-runs/2026-12-26-lid-mesh-and-webgpu.md)。`claude/webgpu-lid`（`b201248`）只有驗證腳本，沒有合併，金做完再議時要用，**不能刪**。
-- **接手從這裡開始**：分支 `claude/box-room` 有一包還沒進 `main`：書院受光重做（太陽從窗照進來、每種表面照自己的樣子收光）、燭火改成流體模擬、盒子與影子跟著新的光，靜態圖、影子圖、og、README（第一屏是會動的圖）也都重拍了。`npm run lint`、資料驗證、`npm test`、`npm run build` 全過。決定在 ADR [0059](adr/0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)、[0060](adr/0060-the-sun-comes-in-at-the-window.md)，經過、數字與還差的在[計畫](plans/2026-12-28-shoin-light-and-materials.md)。本機 `main` 另有金線 14 個提交沒 push。下一步是使用者看圖同意，再合併、push、看部署。
+- **接手從這裡開始**：分支 `claude/box-room` 有一包還沒進 `main`：書院受光重做（太陽從窗照進來、每種表面照自己的樣子收光）、燭火改成流體模擬、盒子與影子跟著新的光，靜態圖、影子圖、og、README（第一屏是會動的圖）也都重拍了。再加上書院上的介面去重（[`DECISIONS.md`](DECISIONS.md)）。決定在 ADR [0059](adr/0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)、[0060](adr/0060-the-sun-comes-in-at-the-window.md)，經過、數字與還差的在[計畫](plans/2026-12-28-shoin-light-and-materials.md)。本機 `main` 另有金線 14 個提交沒 push。使用者 12-28 14:44 用卡片同意書院的樣子、介面（詩句留在電腦版）、合併、push（範圍寫明：金線 14 個提交加這一包）。下一步：重拍有介面的 README 圖與 `public/og.jpg`（`scripts/readme-shots.mjs`）、看一眼電腦版的詩句、跑完整檢查，全過就快轉合併、push、看部署與線上版。
 - **順序**（讀檔與實作派 agy 或 Codex，主席審）：
   1. 金線（分支 `claude/box-room`，工作樹 `.claude/worktrees/box-room`）：盒身、部件、蓋面都映光追的書院，和房間圖用同一個曝光與顯影，數字都在 `box.json`（ADR [0058](adr/0058-the-box-mirrors-the-traced-room.md)）。秋、北區對光追：夜間正面對屋面差 0%，白天 −19%（檢查點 −20%）；盒側夜裡近黑、白天亮起來，都和光追同方向。內顯每格 GPU 時間約 32 → 35 ms，畫面間隔不變（約 36 ms，動態桌布開著）；獨顯第一次打開到看到即時盒子 8.7 → 11.2 秒，期間照舊是靜態圖。量具：`tools/box-trace/`（`live.mjs [day,night] [near,whole]` → `trace.py` → `compare.py`，約 1.5 分鐘；盒側只有 `whole` 看得到；Python 用下面重烘房間圖那一支）。**還沒做**：開案書第 6 步，蓋面烘好的「部件投光」還是公式房間底下的量，現在日間照蓋面受光的比例縮放、夜間不用；部件在蓋面上的影子比光追短（網格邊緣緩降，標準圖是直牆）；夜裡紙上的盒影比光追淺（`ROOM.shadow.night.sky` .16，光追約 .04～.1），盒側映的紙跟著它。
   2. 重拍已做（12-28）：靜態圖 78 張、影子圖 5 張、og、README。腳本在換光或換區沒到位時會停下來不拍；拍的時候不要同時跑別的瀏覽器腳本。
@@ -38,7 +38,6 @@
 - 首頁介面（12-25）：「Ui一整個色塊在哪很慘」「不要藍色 太搶眼 莫蘭迪色系去找」「單色 真的用印感」。壓在房間上的東西不要實心色塊，不能比文箱搶眼；定案的樣張與做法在 `.shots/kiriko/README.md`（本機），定的事在 [`DECISIONS.md`](DECISIONS.md)。
 
 ## 要使用者回答的
-- 新書院的樣子（方向他 12-28 用卡片選過：夜間「照試作做」、白天「乙：太陽照進來」）、合併進 `main`、push。12-28 早上那次 push 同意是針對舊書院的樣子，不沿用。
 - 上線後：要不要全面換 WebGPU。
 - 其他沒有。issue 2 使用者 12-25 晚同意後已關；再有人回報篩選列全黑，另開一張並先問瀏覽器。
 
