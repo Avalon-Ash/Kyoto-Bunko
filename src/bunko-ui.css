@@ -151,11 +151,11 @@
   .app-header .bunko-tools { grid-column:3; grid-row:1; justify-self:end; }
   .app-brand { gap:16px; padding:14px 0; }
   .app-brand h1 { font-size:24px; letter-spacing:.13em; }
-  .app-brand p { display:block; }
   .app-seal { width:43px; height:49px; font-size:28px; --stamped:url(./kiriko/seal.png) 0 0/100% 100%; }
   .mode-tabs { align-self:stretch; gap:clamp(12px,2vw,32px); }
   .mode-tabs button { padding:0 14px; font-size:16px; letter-spacing:.16em; }
 }
+@media (min-width:980px) { .app-brand p { display:block; } } /* narrower, it would take a second line and make the head taller */
 .home-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; }
 /* Over the room there is one low row at its head, the ward between its two arrows, and one at its foot; what is seldom set stays folded in its
    word there, and what the box, the head or the list already says is not said again. Between the rows the room is open. */
