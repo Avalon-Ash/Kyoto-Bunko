@@ -18,6 +18,7 @@ SHRINK, SKIP = 2, 2                       # the trace is half the picture's size
 TERMS = ('box', 'candlestick', 'lattice', 'film', 'mirror', 'relief')  # relief: what changes over a board; without it each has the means of its finish
 FLAME_WIDENS = .4                         # of (its half size / its distance)^2, added to a film's alpha^2: a flame is no point (fitted at three places, checked at a fourth and on `tall`)
 LEAF_PAPER = .82                          # of a leaf of the shoji, the share that is paper: 402 of its 450 mm less three kumiko of 6, and between those across 144 of 150 (bake-room.py STILE, KUMIKO, KUMIKO_UP)
+WOOD_BLUR, WOOD_SPREAD = 2., .5           # the leaf in the wood under the film, by how wide the fibres' lobe is at the leaf: its edges blurred over so many of that; so much of its square added to the lamp's distance squared, for the lit patch (tried against the leaf summed piece by piece, at three places and on `tall`)
 STEPS, THICK, CLEAR = 12, 16., 1.         # of the walk from a point of the shoji out to the front of the sill: steps; how deep a stick is along the view, and how far under it counts, plate units
 
 unit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)
@@ -102,7 +103,7 @@ def shoji_mirror(film, albedo, at, lamp, falls, eye, leaf):
 
     sharp = glow(np.maximum(its['alpha'] * 2 * k, 1), e2) * fresnel(nv, its['ior']) * (1 - share)
     wood = np.minimum(np.asarray(its['gain'])[..., None] * albedo, 1) * np.asarray(share)[..., None] + albedo * np.asarray(1 - share)[..., None]
-    return (sharp[..., None] + wood * glow(np.maximum(2 * wide, 1), e2 + .5 * wide ** 2)[..., None]) * leaf['color']
+    return (sharp[..., None] + wood * glow(np.maximum(WOOD_BLUR * wide, 1), e2 + WOOD_SPREAD * wide ** 2)[..., None]) * leaf['color']
 
 
 def sums(asked):

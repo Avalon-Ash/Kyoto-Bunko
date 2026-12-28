@@ -29,6 +29,9 @@ export const FLAME_WIDENS = .4;
 /** Of a leaf of the shoji, the share that is paper and not its frame or its kumiko (hand_model.py LEAF_PAPER, from the sizes in scripts/bake-room.py). */
 export const LEAF_PAPER = .82;
 
+/** The leaf in the wood under the desk's film, by how wide the fibres' lobe is at the leaf: blur of its edges, and share of that squared added to the lamp's distance squared (hand_model.py WOOD_BLUR, WOOD_SPREAD). */
+export const WOOD_LEAF = Object.freeze({blur: 2, spread: .5});
+
 /** Walk from a shoji point out to the sill's front over the plane map (hand_model.py): step count, stick depth along the view, and minimum clearance under it, plate units. */
 export const LATTICE = Object.freeze({steps: 12, thick: 16, clear: 1});
 
@@ -127,7 +130,7 @@ const float RELIEF_EVEN=${glslFloat(bare.relief.even / 255)};
 const vec3 RELIEF_SPAN=${glslVec3(bare.relief.span)};
 const int LATTICE_STEPS=${LATTICE.steps};
 const float LATTICE_THICK=${glslFloat(LATTICE.thick)},LATTICE_CLEAR=${glslFloat(LATTICE.clear)};
-const float SHOJI_Z=${glslFloat(bare.shoji.z)},SHOJI_RIGHT=${glslFloat(bare.shoji.right)},SHOJI_FOOT=${glslFloat(bare.shoji.foot)},MIRROR_BLUR_MIN=${glslFloat(MIRROR_BLUR_MIN)};
+const float SHOJI_Z=${glslFloat(bare.shoji.z)},SHOJI_RIGHT=${glslFloat(bare.shoji.right)},SHOJI_FOOT=${glslFloat(bare.shoji.foot)},MIRROR_BLUR_MIN=${glslFloat(MIRROR_BLUR_MIN)},WOOD_BLUR=${glslFloat(WOOD_LEAF.blur)},WOOD_SPREAD=${glslFloat(WOOD_LEAF.spread)};
 const vec3 SHOJI_COLOR=${glslVec3(bare.shoji.color.map(v => v * LEAF_PAPER))};
 const float HEIGHT_MIN=${glslFloat(HEIGHT_MIN)},GAMMA_INV=${glslFloat(GAMMA_INV)};
 ${DEVELOP_GLSL}
@@ -263,7 +266,7 @@ vec3 shojiMirror(Film film,vec3 albedo,vec3 at,vec3 lamp,float bright){
   float e2=max(dot(toLamp,toLamp),1e-4);
   float inFilm=leafGlow(q,toLamp,e2,max(film.made.alpha*2.*k,MIRROR_BLUR_MIN),bright)*fresnel(nv,film.made.ior)*(1.-share);
   vec3 wood=min(film.made.gain*albedo,vec3(1.))*share+albedo*(1.-share);
-  return (vec3(inFilm)+wood*leafGlow(q,toLamp,e2+.5*wide*wide,max(2.*wide,MIRROR_BLUR_MIN),bright))*SHOJI_COLOR;
+  return (vec3(inFilm)+wood*leafGlow(q,toLamp,e2+WOOD_SPREAD*wide*wide,max(WOOD_BLUR*wide,MIRROR_BLUR_MIN),bright))*SHOJI_COLOR;
 }
 void main(){
   if(uHand.w<=0.||uFade<=0.)discard;
