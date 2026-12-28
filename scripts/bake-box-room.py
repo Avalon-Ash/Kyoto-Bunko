@@ -97,7 +97,7 @@ SUN_COARSER = 1.25       # by which it grows while the picture is over SUN_BYTES
 SUN_BYTES = 8 * 1024
 SUN_OVER_PAPER = 0.5     # the rays start this high, so the paper's fibres do not count
 SUN_LEAST = 0.05         # less of the disc than this anywhere the box or its shadow can be: no picture
-SUN_MARGIN = 100.0       # round what the box reaches: the soft edge, the blurred reading of it (room-env.js), the box leaning with the hand
+SUN_MARGIN = 180.0       # round what the box reaches: the paper its walls mirror (to about 140 out), the soft edge, the blurred reading of it (room-env.js), the box leaning with the hand
 PIECES_HIGH = 40.0       # what the raised pieces stand over the dome and the hills' swell of lid.js, generously
 OPENINGS = 9             # places of the lid between shut and open whose reach is taken
 

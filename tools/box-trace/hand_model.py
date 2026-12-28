@@ -111,13 +111,13 @@ def sums(asked):
 
 class Model:
     def __init__(self, layout, season, bare=ROOM_DIR, skip=SKIP):
-        self.site = s = site(); self.bare = json.loads((bare / 'bare.json').read_text('utf8'))
+        self.site = s = site(); slot = s['steady']['night']; self.bare = json.loads((bare / 'bare.json').read_text('utf8'))
         self.all_ids = np.asarray(Image.open(bare / f'bare.plane.{layout}.png')); self.planes = np.array(self.bare['planes'])
         pick = lambda a: a[SHRINK // 2::SHRINK * skip, SHRINK // 2::SHRINK * skip]
         self.ids = pick(self.all_ids)
         self.albedo = linear(pick(np.asarray(Image.open(bare / f'bare.albedo.{layout}.avif').convert('RGB'))) / 255)
-        self.under = linear(pick(np.asarray(Image.open(ROOM_DIR / f'{season}.night.{layout}.avif').convert('RGB'))) / 255)
-        self.curve = json.loads((ROOM_DIR / 'box/box.json').read_text('utf8'))['calibration'][season]['night']['curve']
+        self.under = linear(pick(np.asarray(Image.open(ROOM_DIR / f'{season}.night.{slot}.{layout}.avif').convert('RGB'))) / 255)
+        self.curve = json.loads((ROOM_DIR / 'box/box.json').read_text('utf8'))['calibration'][season]['night'][slot]['curve']
         eye, target, up = np.array(s['eye'], float), np.array(s['target'], float), np.array((0., 1, 0))
         self.view = unit(target - eye); self.right = unit(np.cross(self.view, up)); self.up = np.cross(self.right, self.view)
         self.ref, self.size = s['ref'][layout], np.array(self.all_ids.shape[::-1])

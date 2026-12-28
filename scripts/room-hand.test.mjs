@@ -111,6 +111,7 @@ test('buildRoomHandFragment: pulls every geometry, room and bare.json constant f
 
 // What the lamp gives at single points: the shader's own functions against tools/box-trace/hand_model.py, which was held to the path tracer.
 // Where the texel is .502 the finish has its own means; the others tip the film both ways, polish and dull it, on the desk and on the frame.
+/** @type {[number, number[], number[], number[], number[]][]} */
 const POINTS = [
   [1, [.50196, .50196, .50196], [.035, .015, .0085], [-720, -95.6, -160], [-858, 70, -304]],
   [1, [.62, .44, .61], [.041, .017, .0092], [-740, -95.6, -120], [-858, 70, -304]],

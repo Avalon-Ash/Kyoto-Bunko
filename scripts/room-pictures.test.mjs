@@ -62,11 +62,12 @@ test('the flame has a picture for every place its light is at, all of one size i
 test('bare room data, when present, has full-size albedo and lossless plane maps matching the site', () => {
   if (!bareFiles.length) return;
   const shapes = ['wide', 'tall'];
-  const expected = ['bare.json', ...shapes.flatMap(s => [`bare.albedo.${s}.avif`, `bare.plane.${s}.png`])].sort();
+  const expected = ['bare.json', ...shapes.flatMap(s => [`bare.albedo.${s}.avif`, `bare.plane.${s}.png`, `bare.relief.${s}.avif`])].sort();
   assert.deepEqual([...bareFiles].sort(), expected, 'bare room data is incomplete or has unexpected files');
   for (const shape of shapes) {
     const {w, h, texel} = ROOM_REF[shape], full = [w, h].map(v => Math.round(v * texel));
     assert.deepEqual(size(`bare.albedo.${shape}.avif`), full, `bare.albedo.${shape}.avif: ROOM_REF moved, bake again (--bare)`);
+    assert.deepEqual(size(`bare.relief.${shape}.avif`), full.map(v => Math.ceil(v / 2)), `bare.relief.${shape}.avif: a texel is two pixels (RELIEF_SHRINK), bake again (--bare)`);
     const plane = pngInfo(`bare.plane.${shape}.png`);
     assert.deepEqual(plane.size, full, `bare.plane.${shape}.png: ROOM_REF moved, bake again (--bare)`);
     assert.equal(plane.bitDepth, 8, `bare.plane.${shape}.png: expected 8-bit`);
