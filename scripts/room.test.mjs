@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {PART_VERTEX, stretchPast} from '../src/studies/toji/plate/mesh-geometry.js';
 import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
-import {STEADY, skyOf} from '../src/studies/toji/plate/room-sky.js';
+import {SKY_SLOTS, STEADY, skyOf} from '../src/studies/toji/plate/room-sky.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
 const spelt = v => { const [whole, frac = ''] = String(Math.abs(v)).split('.'); return `${v < 0 ? '-' : ''}(?<![\\d.])${whole === '0' ? '0?' : whole}${frac ? `\\.${frac}0*` : '\\.?0*'}(?![\\d])`; };
 const triple = c => new RegExp(c.map(spelt).join('\\s*,\\s*'));
+/** box.json's cells, as scripts/bake-box-room.py writes them: one a sky slot of each season, by day and by night. */
+const cellsOf = calibration => Object.entries(calibration).flatMap(([season, times]) => Object.entries(times).flatMap(([time, slots]) =>
+  Object.entries(slots).map(([slot, cell]) => ({season, time, slot, cell, name: `${season}.${time === 'day' ? 'day' : 'moon'}.${slot}`}))));
 
 // Fence: these files held the room's values before K1. They may name them (ROOM_*, ROOM.*), never spell them.
 test('room: the shader pack, the renderer and the environment hold no second copy of the room', () => {
@@ -137,26 +140,33 @@ test('traced room: the calibration and both background exposures are from this r
   const {ROOM_PROBE_FACE_SIZE} = await import('../src/studies/toji/plate/room-probe.js');
   const probe = JSON.parse(read('room/box/box.json')), pictures = JSON.parse(read('room/manifest.json'));
   assert.equal(probe.coords.size[0] / 4, ROOM_PROBE_FACE_SIZE);
+  const seasons = Object.keys(pictures), slots = [['day', SKY_SLOTS.day], ['night', SKY_SLOTS.night]];
+  const maps = seasons.flatMap(season => slots.flatMap(([time, of]) => of.map(slot => `${season}.${time === 'day' ? 'day' : 'moon'}.${slot}`)));
+  assert.deepEqual(Object.keys(probe.maps).sort(), [...maps, 'candle'].sort(), 'a panorama a sky slot, and the candle\'s');
   for (const [season, files] of Object.entries(pictures)) {
     assert.ok(Object.values(files).every(site => site === probe.site), season);
-    const measured = probe.calibration[season];
-    assert.ok(measured.shojiUp.every(v => v > 0), season);
-    // The box is developed as the room's picture is (bake-room.py tone()): straight at first, and without a crease or a clip up to the light it is given.
-    for (const time of ['day', 'night']) {
-      const {exposure, white, curve: [bend, scale, shoulder, hue]} = measured[time], shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
-      assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0 && hue > 0 && hue < 1, `${season} ${time}`);
-      assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, `${season} ${time}`);
-    }
-    assert.ok(measured.day.exposure > measured.night.exposure, season);
-    assert.deepEqual(measured.night.white, [1, 1, 1], 'candlelight is not taken for white');
-    assert.ok([...measured.day.sheet, ...measured.night.sheet].every(v => v > 0), season);
-    if (!measured.sun) continue;
-    // The shoji's upright shades the box along the sun's own way over the ground, so one line does at every height (ground-shadow.js, room-env.js).
-    const {light, edge: [x, z, , soft], over} = measured.sun, [sx, , sz] = skyOf(season, STEADY.day).toward;
-    assert.ok(Math.abs(Math.hypot(x, z) - 1) < 1e-3 && Math.abs(x * sx + z * sz) < 1e-3 * Math.hypot(sx, sz) && soft > 0, `${season}: the edge of the sun does not lie along it, bake again (bake-box-room.py --calibration)`);
-    assert.ok(light.every(v => v > 0) && over.every(v => v > 1), season);
+    for (const [time, of] of slots) assert.deepEqual(Object.keys(probe.calibration[season][time]).sort(), [...of].sort(), `${season} ${time}`);
+    assert.ok(probe.calibration[season].day[STEADY.day].exposure > probe.calibration[season].night[STEADY.night].exposure, season);
   }
-  assert.deepEqual(Object.keys(pictures).filter(season => probe.calibration[season].sun).sort(), ['autumn', 'winter'], 'the low sun comes to the box, the high one does not');
+  for (const {season, time, slot, cell, name} of cellsOf(probe.calibration)) {
+    // The box is developed as the room's picture is (bake-room.py tone()): straight at first, and without a crease or a clip up to the light it is given.
+    const {exposure, white, curve: [bend, scale, shoulder, hue], sheet, sun} = cell, shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
+    assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0 && hue > 0 && hue < 1, name);
+    assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, name);
+    assert.ok(sheet.every(v => v > 0), name);
+    if (time === 'day') assert.ok(cell.shojiUp.every(v => v > 0), name);
+    else assert.deepEqual(white, [1, 1, 1], `${name}: candlelight is not taken for white`);
+    if (!skyOf(season, slot)) assert.equal(sun, null, `${name}: no moon, no light of it`);
+    if (!sun) continue;
+    const file = readFileSync(new URL(`../src/studies/toji/plate/room/box/${sun.file}`, import.meta.url));
+    const [width, height, bits, kind] = [file.readUInt32BE(16), file.readUInt32BE(20), file[24], file[25]], [x0, z0, x1, z1] = sun.rect;
+    assert.equal(sun.file, `${name}.sun.png`);
+    assert.ok(bits === 8 && kind === 0 && file.length <= 8192, `${name}: 8-bit grey, within 8 KB (${file.length} B)`);
+    assert.ok(x1 > x0 && z1 > z0 && Math.abs((x1 - x0) / width - (z1 - z0) / height) < 1e-3, `${name}: square texels`);
+    assert.ok([...sun.light, ...sun.over].every(v => v > 0), name);
+  }
+  // At noon the low sun comes to the box, the high one does not.
+  assert.deepEqual(seasons.filter(season => probe.calibration[season].day[STEADY.day].sun).sort(), ['autumn', 'winter']);
 });
 
 // By night one candle lights everything (docs/adr/0052): the lid, the pieces, the shadow on the paper, and the room, whose light is traced ahead into its pictures (docs/adr/0053).
@@ -242,10 +252,17 @@ test('room: the box keeps from the paper what of the open window it stands befor
   assert.equal(at(0, -600), 0, 'nothing past the window');
 });
 
-test('only what stands in the sun shades what the sun falls on: its edge runs the way it shines, and the pieces drawn for its shadows are those past it', () => {
-  const {calibration} = JSON.parse(read('room/box/box.json'));
-  const edges = Object.entries(calibration).flatMap(([season, {sun}]) => sun ? [[season, sun.edge]] : []);
-  assert.ok(edges.length); for (const [season, [nx, nz]] of edges) { const [x, , z] = skyOf(season, STEADY.day).toward; assert.ok(Math.abs(nx * x + nz * z) < .01, `${season}: ${nx}, ${nz}`); }
+test('only what stands in the sun shades what the sun falls on: its picture reaches where the lid lies before it, and the pieces drawn for its shadows are those past its edge', async () => {
+  const {BOX_WALLS, PAPER_Y} = await import('../src/studies/toji/plate/box.js'), {calibration} = JSON.parse(read('room/box/box.json'));
+  const sunny = cellsOf(calibration).filter(({cell}) => cell.sun);
+  assert.ok(sunny.length);
+  for (const {season, slot, cell: {sun: {rect: [x0, z0, x1, z1]}}, name} of sunny) {
+    const [tx, ty, tz] = skyOf(season, slot).toward, {halfW, halfH, top} = BOX_WALLS.lid, high = top - PAPER_Y;
+    for (const [x, z] of [[-halfW, -halfH], [halfW, -halfH], [halfW, halfH], [-halfW, halfH]]) for (const up of [0, high]) {
+      const px = x - up * tx / ty, pz = z - up * tz / ty;
+      assert.ok(px > x0 && px < x1 && pz > z0 && pz < z1, `${name}: ${px.toFixed(0)}, ${pz.toFixed(0)} is off the sun's picture: bake again (bake-box-room.py --calibration)`);
+    }
+  }
   const corners = [0, 0, 0, 5, 0, 0, 5, 0, 0], data = new Float32Array(corners.length * PART_VERTEX.stride); // three triangles; the second reaches x = 5, the last too
   corners.forEach((value, i) => { data[i * PART_VERTEX.stride + PART_VERTEX.position] = value; });
   assert.deepEqual(stretchPast(data, 1, 0, 4), [3, 6]);

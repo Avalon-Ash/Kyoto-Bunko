@@ -4,15 +4,17 @@ docs/plans/2026-12-25-gold-mirrors-the-room.md):
     python scripts/bake-box-room.py
     python scripts/bake-box-room.py --calibration
     python scripts/bake-box-room.py --check
+    python scripts/bake-box-room.py --draft --keys winter.day.noon,winter.moon.west --out .shots/box-draft
 
 Imports the closed shoin room and lights from scripts/bake-room.py (without the box and without direct flame
-emission), path traces 512x256 linear physical radiance panoramas from the middle of the lid (0, 0, 0) for
-4 seasons x day, 4 seasons x moon, and 1 candle-lit room, projects 3rd-order SphericalHarmonics3 coefficients
-(excluding the daytime left-wall high shoji's direct emission so diffuse light is not double-counted), and
-writes src/studies/toji/plate/room/box/*.avif + box.json. The page's exposure comes from the same file (calibration()), so bake-room.py's
-pictures of this site must be there: trace them first.
+emission), path traces 512x256 linear physical radiance panoramas from the middle of the lid (0, 0, 0) for every
+sky slot of room-sky.js (4 seasons x 5 hours of the day and 4 places of the moon) and 1 candle-lit room, projects
+3rd-order SphericalHarmonics3 coefficients (excluding the daytime left-wall high shoji's direct emission so diffuse
+light is not double-counted), and writes src/studies/toji/plate/room/box/*.avif + box.json, with a picture of where
+the sun or the moon comes to the paper (*.sun.png) for each slot that lets it near the box. The page's exposure comes
+from the same file (calibrate()), so bake-room.py's pictures of this site must be there: trace them first.
 """
-import argparse, importlib.util, json, math, os, re, subprocess, sys, time
+import argparse, functools, importlib.util, io, json, math, os, subprocess, sys, time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -28,11 +30,26 @@ import drjit as dr
 import mitsuba as mi
 
 WORK = ROOT / '.shots/shoin/box'
-OUT = ROOT / 'src/studies/toji/plate/room/box'
+OUT_SITE = ROOT / 'src/studies/toji/plate/room/box'
+OUT = OUT_SITE  # --out moves it
 BR.TMP = WORK / 'tmp'
 
 SEASONS = ('spring', 'summer', 'autumn', 'winter')
-MAPS = tuple([f'{s}.day' for s in SEASONS] + [f'{s}.moon' for s in SEASONS] + ['candle'])
+SKIES = ('day', 'moon')  # what lights a panorama besides the candle; box.json's calibration calls the second one night
+MAPS = tuple([f'{s}.{light}.{slot}' for s in SEASONS for light in SKIES for slot in BR.SLOTS['day' if light == 'day' else 'night']] + ['candle'])
+
+
+def cell_of(kind):
+    """(season, light, slot) of a key of MAPS. The candle's is any night with everything else put out."""
+    return ('winter', 'night', BR.STEADY['night']) if kind == 'candle' else tuple(kind.split('.'))
+
+
+def light_of(kind):
+    return 'candle' if kind == 'candle' else cell_of(kind)[1]
+
+
+def part_of_day(light):
+    return 'day' if light == 'day' else 'night'
 
 PANO_W, PANO_H = 512, 256
 ORIGIN = np.array([0.0, 0.0, 0.0], np.float64)
@@ -72,7 +89,17 @@ PARALLAX_RAYS_PER_PT = 1024
 PARALLAX_SPP = 512
 MIRROR_W, MIRROR_H = 480, 320
 MIRROR_SPP = 256
-SIZE_LIMIT_BYTES = 300 * 1024
+SIZE_LIMIT_BYTES = 300 * 1024 * len(MAPS) // 9  # 300 KB was allowed for 9 panoramas: the same for each, the sun's pictures with them
+
+# Where the sun comes to the paper about the box (*.sun.png). Plate units.
+SUN_TEXEL = 4.0          # a texel's side to begin with
+SUN_COARSER = 1.25       # by which it grows while the picture is over SUN_BYTES
+SUN_BYTES = 8 * 1024
+SUN_OVER_PAPER = 0.5     # the rays start this high, so the paper's fibres do not count
+SUN_LEAST = 0.05         # less of the disc than this anywhere the box or its shadow can be: no picture
+SUN_MARGIN = 100.0       # round what the box reaches: the soft edge, the blurred reading of it (room-env.js), the box leaning with the hand
+PIECES_HIGH = 40.0       # what the raised pieces stand over the dome and the hills' swell of lid.js, generously
+OPENINGS = 9             # places of the lid between shut and open whose reach is taken
 
 # Room bounding box for parallax correction (getParallaxCorrectNormal):
 # Left/right/back walls and ceiling match closed_room(); desk is the floor plane;
@@ -87,11 +114,16 @@ def room_bounds():
     return np.array([left, desk_y, window_z], np.float64), np.array([right, ceiling_y, back_z], np.float64)
 
 
-def lid_rim():
-    """Read LID.rim halfW, halfH directly from src/studies/toji/plate/lid.js (SSOT)."""
-    code = "import {LID} from './src/studies/toji/plate/lid.js'; console.log(JSON.stringify(LID.rim));"
+@functools.lru_cache(maxsize=None)
+def lid_table():
+    """LID of src/studies/toji/plate/lid.js (SSOT)."""
+    code = "import {LID} from './src/studies/toji/plate/lid.js'; console.log(JSON.stringify(LID));"
     out = subprocess.run(['node', '--input-type=module', '-e', code], cwd=str(ROOT), capture_output=True, text=True, encoding='utf8', check=True).stdout
-    r = json.loads(out)
+    return json.loads(out)
+
+
+def lid_rim():
+    r = lid_table()['rim']
     return float(r['halfW']), float(r['halfH'])
 
 
@@ -283,20 +315,46 @@ def load_decoded(path, entry):
 
 
 # ---- scene building (imports everything from bake-room.py, no duplication)
-def build_room_scene(kind):
-    """The room as bake-room.py traces it (lit()), for kind ('<season>.day', '<season>.moon', or 'candle': by the candle alone).
-    Returns (mi_scene, parts, the parts without lights when the flame is to be looked past, key_glow_rgb)."""
+def use_tmp(season):
+    """The season's own folder for the meshes bake-room.py writes: a garden kept from before still points into it."""
+    BR.TMP = WORK / 'tmp' / season
     BR.TMP.mkdir(parents=True, exist_ok=True)
-    season, light = ('winter', 'night') if kind == 'candle' else kind.split('.')
-    parts, lamps = BR.lit(season, light, alone=kind == 'candle')
-    # Not the maple, nor its crown: they stand before the window as seen from the middle of the lid, but the lid, looked at from the page's camera, mirrors the
-    # sky beside them (leaves on a hundredth of it, in autumn), and the panorama, looked up by where a ray leaves the room, would lay the leaves all over it.
-    parts = {k: v for k, v in parts.items() if not re.match('garden-(crown-|momiji|limb-|branch|twig)', k)}
+
+
+@functools.lru_cache(maxsize=None)
+def season_built(season):
+    use_tmp(season)
+    return BR.season_garden(season)
+
+
+def lit_for(kind):
+    """bake-room.py's lit() for a key of MAPS, the season's garden built once: (parts, lamps)."""
+    season, light, slot = cell_of(kind)
+    built = season_built(season)
+    use_tmp(season)
+    return BR.lit(season, light, alone=kind == 'candle', slot=slot, built=built)
+
+
+def key_glow_of(parts):
+    """The radiance of the high shoji's paper, zero when it has none of its own."""
+    emitter = parts['key-paper'].get('emitter')
+    return np.array(emitter['radiance']['value'], np.float64) if emitter else np.zeros(3)
+
+
+def dark(parts):
+    return {k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}
+
+
+def build_room_scene(kind):
+    """The room as bake-room.py traces it (lit()), for a key of MAPS ('candle': by the candle alone).
+    Returns (mi_scene, parts, the parts without lights when the flame is to be looked past, key_glow_rgb)."""
+    parts, lamps = lit_for(kind)
+    # The maple stays. When the garden was a model its crown stood 37 cm before the lid, and the panorama, looked up by where a ray leaves the room, printed
+    # its leaves all over the lid. It is 7 m off now: seen from anywhere on the lid it lies the same way, as far things should.
     scene = mi.load_dict({'type': 'scene', **lamps, **parts})
     # the key paper's glow, so the denoiser keeps the high shoji's lattice crisp
-    key_glow = np.array(parts['key-paper']['emitter']['radiance']['value'], np.float64) if 'emitter' in parts['key-paper'] else np.zeros(3)
-    dark = {'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}}
-    return scene, parts, mi.load_dict(dark) if kind == 'candle' else None, key_glow
+    key_glow = key_glow_of(parts)
+    return scene, parts, mi.load_dict({'type': 'scene', **dark(parts)}) if kind == 'candle' else None, key_glow
 
 
 def advance_past_flame(geom_scene, origins, dirs):
@@ -442,113 +500,241 @@ def pano_masks(parts, sub=4):
     return vis_key / (sub * sub), vis_indoor / (sub * sub)
 
 
-def developed(season, time_of):
-    """How bake-room.py develops this season's picture (shown_as): the exposure, what the middle of the sheet sends as exposed, the white it takes the
-    light on the sheet for, and tone()'s curve as where it bends, the scale of its logarithm, SHOULDER and KEEP_HUE."""
-    exposure, bend = BR.exposure_for(season, time_of, check_script=False), BR.CURVE[time_of][0]
+# ---- calibration: how the page shows the box, and where the sun or the moon comes to it
+def paper_albedo(time_of):
+    """What the sheet of bake-room.py's sheet_of_paper() throws back, on the mean."""
+    return BR.unsrgb(BR.paper_srgb(time_of, BR.paper_tile())).reshape(-1, 3).mean(0) * BR.PAPER_ALBEDO
+
+
+@functools.lru_cache(maxsize=1)
+def sun_scene(season):
+    """What stands between the paper and the sky: the room and the garden with no box, no desk and no sheet, and no light."""
+    parts, _ = lit_for(f'{season}.day.{BR.STEADY["day"]}')
+    return mi.load_dict({'type': 'scene', **dark({k: v for k, v in parts.items() if k not in ('desk', 'paper')})})
+
+
+def box_states():
+    """Where the box can be, as (how far the lid has slid back, how high it then stands over the paper). The body stays; the lid rises and slides."""
+    lid, table = BR.SITE['box']['lid'], lid_table()
+    shut = lid['top'] - BR.PAPER_Y + table['dome'] + table['swell'] + PIECES_HIGH
+    return [(float(a) * table['open']['slide'], shut + float(a) * table['open']['lift']) for a in np.linspace(0, 1, OPENINGS)]
+
+
+def shadow_way(toward):
+    """How far along x and z, the way to the sun, a point of the paper goes for each unit it climbs toward it."""
+    return np.array([toward[0] / toward[1], toward[2] / toward[1]])
+
+
+def reach_rect(toward):
+    """(x0, z0, x1, z1) round every point of the paper that the box, or what stands on it, lies on or lies before the sun from."""
+    lid, (kx, kz) = BR.SITE['box']['lid'], shadow_way(toward)
+    xs, zs = [], []
+    for slid, high in box_states():
+        for up in (0.0, high):
+            xs += [-lid['halfW'] - up * kx, lid['halfW'] - up * kx]
+            zs += [-lid['halfH'] - slid - up * kz, lid['halfH'] - slid - up * kz]
+    return min(xs) - SUN_MARGIN, min(zs) - SUN_MARGIN, max(xs) + SUN_MARGIN, max(zs) + SUN_MARGIN
+
+
+def reached(x, z, toward):
+    """Which points of the paper (x, z) have the box on them or between them and the sun, the lid shut or anywhere open."""
+    lid, k = BR.SITE['box']['lid'], shadow_way(toward)
+    hit = np.zeros(x.shape, bool)
+    for slid, high in box_states():
+        low, top = np.zeros(x.shape), np.full(x.shape, high)
+        for at, way, a, b in ((x, k[0], -lid['halfW'], lid['halfW']), (z, k[1], -lid['halfH'] - slid, lid['halfH'] - slid)):
+            way = way if abs(way) > 1e-9 else 1e-9
+            enter, leave = (a - at) / way, (b - at) / way
+            low, top = np.maximum(low, np.minimum(enter, leave)), np.minimum(top, np.maximum(enter, leave))
+        hit |= low <= top
+    return hit
+
+
+def texels(rect, texel):
+    """The centres of a picture's texels, row 0 at z0 and column 0 at x0, and its rect, whole texels wide."""
+    x0, z0, x1, z1 = rect
+    cols, rows = math.ceil((x1 - x0) / texel), math.ceil((z1 - z0) / texel)
+    x, z = np.meshgrid(x0 + (np.arange(cols) + .5) * texel, z0 + (np.arange(rows) + .5) * texel)
+    return x, z, [x0, z0, x0 + cols * texel, z0 + rows * texel]
+
+
+def sun_seen(scene, ways, x, z, texel):
+    """The share of the disc seen from each texel of the paper: a ray a direction of BR.parallel(), each from its own place in the texel."""
+    n = len(ways)
+    across = 2 ** (int(math.log2(n)) // 2)
+    seen = np.zeros(x.shape)
+    for k, way in enumerate(ways):
+        u, v = (k % across + .5) / across - .5, (k // across + .5) / (n // across) - .5
+        o = np.stack([x + u * texel, np.full(x.shape, BR.PAPER_Y + SUN_OVER_PAPER), z + v * texel], -1).reshape(-1, 3).astype(np.float32)
+        ray = mi.Ray3f(mi.Point3f(*o.T), mi.Vector3f(*[float(c) for c in way]))
+        seen += ~np.array(scene.ray_test(ray)).reshape(x.shape)
+    return seen / n
+
+
+def sun_picture(season, light, slot):
+    """(8-bit share of the disc, its rect, the PNG's bytes), or None when no sun or moon comes near the box."""
+    info = BR.sky_of(season, light, slot)
+    if info is None:
+        return None
+    _, sun, high, _ = BR.weather(season, light, slot)
+    lamps = BR.parallel(season, light, slot, high, sun)  # the very directions the picture was lit from
+    ways = [-np.array(lamp['direction'], np.float64) for lamp in lamps.values()]
+    ways = [w / np.linalg.norm(w) for w in ways]
+    toward = info['toward']
+    texel, scene = SUN_TEXEL, sun_scene(season)
+    while True:
+        x, z, rect = texels(reach_rect(toward), texel)
+        seen = sun_seen(scene, ways, x, z, texel)
+        near = reached(x, z, toward)
+        if seen[near].max(initial=0.0) < SUN_LEAST:
+            return None
+        u8 = np.round(seen * 255).astype(np.uint8)
+        data = io.BytesIO()
+        Image.fromarray(u8, 'L').save(data, 'PNG', optimize=True, compress_level=9)
+        if len(data.getvalue()) <= SUN_BYTES:
+            return u8, rect, data.getvalue()
+        texel *= SUN_COARSER
+
+
+def on_paper(x, z, u8, rect):
+    """The picture read at points of the paper, bilinear, 0 outside it: the share of the disc."""
+    x0, z0, x1, z1 = rect
+    rows, cols = u8.shape
+    a, b = (x - x0) / (x1 - x0) * cols - .5, (z - z0) / (z1 - z0) * rows - .5
+    inside = (a > -.5) & (a < cols - .5) & (b > -.5) & (b < rows - .5)
+    a, b = np.clip(a, 0, cols - 1), np.clip(b, 0, rows - 1)
+    i, j = np.minimum(a.astype(int), cols - 2), np.minimum(b.astype(int), rows - 2)
+    f, g = a - i, b - j
+    v = (u8[j, i] * (1 - f) + u8[j, i + 1] * f) * (1 - g) + (u8[j + 1, i] * (1 - f) + u8[j + 1, i + 1] * f) * g
+    return np.where(inside, v / 255.0, 0.0)
+
+
+def paper_under(layout):
+    """The point of the paper's plane each pixel of bake-room.py's picture shows: (x, z), as its camera projects (orthographic: flat in x and z)."""
+    (cx, cz), (w, h) = BR.SHOIN['sheet']['at'], BR.pixels(layout)
+    at = lambda x, z: np.array(BR.project(np.array([x, BR.PAPER_Y, z], np.float64), layout), np.float64)
+    zero = at(cx, cz)
+    back = np.linalg.inv(np.stack([at(cx + 1, cz) - zero, at(cx, cz + 1) - zero], 1))
+    col, row = np.meshgrid(np.arange(w) + .5, np.arange(h) + .5)
+    d = np.stack([col - zero[0], row - zero[1]], -1) @ back.T
+    return cx + d[..., 0], cz + d[..., 1]
+
+
+def calibrate(season, time_of, slot, seen_up):
+    """One cell of box.json's calibration, and its sun picture: what room-probe.js shows the box by, so that the box and the room behind it are one
+    picture. Developed as bake-room.py develops it (shown_as). sheet: what the middle of the sheet sends when no sun or moon falls on it, as exposed and
+    for the day's white. over: how many times that the sun or the moon adds, where all of it is seen: sheet * over is what it adds, the paper being matt.
+    shojiUp (by day): the irradiance the high shoji's own light gives a level lid."""
+    light = 'day' if time_of == 'day' else 'moon'
+    exposure, bend = BR.exposure_for(season, time_of, slot, check_script=False), BR.CURVE[time_of][0]
     balance = np.ones(3)
     if time_of == 'day':  # as adapted() does
-        paper = BR.sheet_middle(BR.traced(season, 'day', 'wide', check_script=False)[..., :3], 'wide')
+        paper = BR.noon_paper(season, check_script=False)
         balance = BR.unsrgb(BR.paper_target('day') / 255) / paper
         balance *= (BR.LUMA @ paper) / (BR.LUMA @ (balance * paper))
-    sheet = BR.sheet_middle(BR.traced(season, time_of, 'wide', check_script=False)[..., :3], 'wide') * exposure * balance
-    return {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet], 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
+    a = BR.traced(season, time_of, slot, 'wide', check_script=False)[..., :3]
+    picture = sun_picture(season, light, slot)
+    path = OUT / f'{season}.{light}.{slot}.sun.png'
+    sun, sheet = None, BR.sheet_middle(a, 'wide')
+    if picture:
+        u8, rect, data = picture
+        _, irradiance, high, _ = BR.weather(season, light, slot)
+        direct = paper_albedo(time_of) * irradiance * math.sin(high) / np.pi  # what the whole disc adds to what the paper sends
+        sheet = BR.sheet_middle(a - on_paper(*paper_under('wide'), u8, rect)[..., None] * direct, 'wide')
+        floor = .02 * BR.sheet_middle(a, 'wide')
+        if (sheet < floor).any():
+            print(f'WARNING {season} {light}.{slot}: the middle of the sheet sends less than the sun alone would give it ({sheet} + {direct})', flush=True)
+            sheet = np.maximum(sheet, floor)
+        replace(path, lambda to: to.write(data))
+        sun = {'file': path.name, 'rect': [round(float(v), 3) for v in rect], 'light': [round(float(v), 6) for v in irradiance],
+               'over': [round(float(v), 4) for v in direct / sheet]}
+        print(f'sun {season} {light}.{slot}: {u8.shape[1]}x{u8.shape[0]} texels of {(rect[2] - rect[0]) / u8.shape[1]:.2f}, {len(data)} B, over={sun["over"]}', flush=True)
+    else:
+        path.unlink(missing_ok=True)  # left from an earlier bake
+    cell = {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet * exposure * balance], 'white': [round(float(v), 6) for v in balance],
+            'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)], 'sun': sun}
+    if time_of == 'day':
+        parts, _ = lit_for(f'{season}.day.{slot}')
+        cell['shojiUp'] = [round(float(v) * seen_up, 8) for v in key_glow_of(parts)]
+    return cell
 
 
-BEAM = {'rect': (-372., -270., 640., 520.), 'texel': 3., 'over': .5, 'mean': .002, 'most': .3}  # plate units, at the sheet's level: x and z from, to: where the box
-# stands and its shadow in the sun lies; over it, so its fibres do not count; how far beam()'s line may be from what was traced, on the whole and at one place
+def cells_of(keys):
+    """The cells of calibration that go with these keys of MAPS: (season, day or night, slot)."""
+    return [(season, part_of_day(light), slot) for season, light, slot in (cell_of(k) for k in keys if k != 'candle')]
 
 
-def beam(season):
-    """Where the season's sun comes to, past the eaves, the maple, the shoji and the candlestick: the share of its disc seen from each point of the
-    sheet's level about the box, with no box there -> (x, z, share)."""
-    parts, lamps = BR.lit(season, 'day')
-    scene = mi.load_dict({'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items() if k not in ('desk', 'paper')}})
-    toward = -np.array([lamp['direction'] for name, lamp in lamps.items() if name.startswith('beam')], np.float64)
-    (x0, z0, x1, z1), step = BEAM['rect'], BEAM['texel']
-    x, z = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(z0 + step / 2, z1, step))
-    R, seen = np.random.default_rng(3), np.zeros(x.shape)
-    for way in toward:
-        O = np.stack([x + R.uniform(-.5, .5, x.shape) * step, np.full(x.shape, BR.PAPER_Y + BEAM['over']), z + R.uniform(-.5, .5, x.shape) * step], -1).reshape(-1, 3).astype(np.float32)
-        seen += ~np.array(scene.ray_test(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in way / np.linalg.norm(way)])))).reshape(x.shape)
-    return x, z, seen / len(toward)
+def require_traced(keys):
+    """Stops before any long work when bake-room.py's pictures for these keys are not all there."""
+    for season, time_of, slot in cells_of(keys):
+        for at in {slot} | ({BR.STEADY['day']} if time_of == 'day' else set()):
+            BR.traced(season, time_of, at, 'wide', check_script=False)
 
 
-def beam_edge(season, x, z, seen):
-    """About the box the sun ends at one line, the shade of the shoji's upright; as that stands plumb the line lies along the sun's own way over the
-    ground, and is the same at every height. -> its normal toward the sun (x, z), how far off the middle it is, and how wide its soft edge."""
-    along = BR.heading('day')
-    across = np.array([-along[1], along[0]])
-    q = x * across[0] + z * across[1]
-    if np.corrcoef(q.ravel(), seen.ravel())[0, 1] < 0:
-        across, q = -across, -q
-    share = lambda d, soft: np.clip(.5 + (q - d) / soft, 0, 1)
-    d, soft = min(((d, soft) for d in np.arange(q.min(), q.max(), 1.) for soft in (6., 9., 12., 16.)), key=lambda e: np.abs(share(*e) - seen).sum())
-    off = np.abs(share(d, soft) - seen)
-    if off.mean() > BEAM['mean'] or off.max() > BEAM['most']:
-        raise SystemExit(f'{season}: the sun about the box does not end at one line (off by {off.mean():.4f} on the whole, {off.max():.2f} at most): ground-shadow.js and room-env.js need its picture')
-    return [round(float(v), 4) for v in (*across, d, soft)]
-
-
-def sunshine(season):
-    """The season's sun on the box, or None: light, the irradiance of what faces it; edge: beam_edge(); over, how much more of it the sheet sends on than
-    of all the other light there (read off the traced picture)."""
-    x, z, seen = beam(season)
-    if seen.max() < .05:
-        return None
-    (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
-    on = (np.abs(x - cx) < .9 * hw) & (np.abs(z - cz) < .9 * hh) & (x > 0)
-    a = BR.traced(season, 'day', 'wide', check_script=False)[..., :3]
-    def sent(pick):
-        col, row = BR.project(np.stack([x[pick], np.full(pick.sum(), BR.PAPER_Y), z[pick]], -1), 'wide')
-        return a[row.astype(int), col.astype(int)].mean(0)
-    return {'light': [round(float(v), 6) for v in BR.weather(season, 'day')[1]], 'edge': beam_edge(season, x, z, seen), 'over': [round(float(v), 4) for v in sent(on & (seen > .98)) / sent(on & (seen < .01)) - 1]}
-
-
-def calibration(vis_key):
-    """What room-probe.js shows the box by, season by season: developed() by day and by night, so that the box and the room behind it are one picture, and
-    shojiUp, the irradiance the high shoji's own light gives a level lid by day; sun: sunshine()."""
+def calibration(keys, vis_key, into):
+    """calibration[season][day|night][slot] for these keys, into the one given."""
     up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
-    seen = float((vis_key * up).sum())
-    return {s: {
-        'day': developed(s, 'day'), 'night': developed(s, 'night'),
-        'shojiUp': [round(float(v) * seen, 8) for v in build_room_scene(f'{s}.day')[3]],
-        'sun': sunshine(s),
-    } for s in SEASONS}
+    seen_up = float((vis_key * up).sum())
+    for season, time_of, slot in cells_of(keys):
+        t = time.time()
+        into.setdefault(season, {}).setdefault(time_of, {})[slot] = calibrate(season, time_of, slot, seen_up)
+        print(f'calibrated {season} {time_of}.{slot} {time.time() - t:.1f}s', flush=True)
+    return into
 
 
-def recalibrate():
-    """The calibration alone, into the box.json there is: the panoramas stay as they are."""
+def read_box():
+    """The box.json there is, if it is of this site and in this format, else None."""
     path = OUT / 'box.json'
+    if not path.exists():
+        return None
     meta = json.loads(path.read_text('utf8'))
-    assert meta['site'] == BR.SITE['digest'], 'the panoramas are of another site: bake them again'
-    vis_key, _ = pano_masks(build_room_scene('winter.day')[1])
-    meta['calibration'] = calibration(vis_key)
-    replace(path, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode('utf8')))
+    return meta if meta['site'] == BR.SITE['digest'] and set(meta['maps']) <= set(MAPS) else None
+
+
+def write_box(meta):
+    replace(OUT / 'box.json', lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode('utf8')))
+
+
+def recalibrate(keys):
+    """The calibration and the sun's pictures alone, into the box.json there is: the panoramas stay as they are."""
+    meta = read_box()
+    if meta is None:
+        sys.exit(f'{OUT / "box.json"} is missing, or of another site or format: bake the panoramas first')
+    require_traced(keys)
+    vis_key, _ = pano_masks(build_room_scene(f'winter.day.{BR.STEADY["day"]}')[1])
+    calibration(keys, vis_key, meta['calibration'])
+    write_box(meta)
     print(json.dumps(meta['calibration'], indent=1))
 
 
 # ---- baking
-def bake_all(draft=False):
+def bake_all(keys, draft=False):
     t_all = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
+    keys = tuple(k for k in MAPS if k in keys)
+    before = read_box()
+    if before is None and keys != MAPS and OUT == OUT_SITE and (OUT / 'box.json').exists():
+        sys.exit('box.json there is of another site or format: bake every key, or give --out')
+    require_traced(keys)
     spp_table = DRAFT_SPP if draft else FULL_SPP
     bmin, bmax = room_bounds()
     dirs_center = equirect_dirs(PANO_H, PANO_W)
     domega = equirect_solid_angles(PANO_H, PANO_W)
 
     # Geometry masks are identical across all seasons and times (only paper albedo & emitters change).
-    _, base_parts, _, _ = build_room_scene('winter.day')
+    _, base_parts, _, _ = build_room_scene(f'winter.day.{BR.STEADY["day"]}')
     vis_key, vis_indoor = pano_masks(base_parts, sub=4)
     indoor_mask = vis_indoor > 0.5
     replace(WORK / 'masks.npz', lambda to: np.savez_compressed(to, vis_key=vis_key.astype(np.float32), vis_indoor=vis_indoor.astype(np.float32)))
 
-    maps_meta = {}
-    for kind in MAPS:
-        light = 'candle' if kind == 'candle' else kind.split('.')[1]
+    maps_meta = {} if before is None or keys == MAPS else dict(before['maps'])
+    for kind in keys:
+        t_kind = time.time()
+        light = light_of(kind)
         spp = spp_table[light]
         scene, parts, geom_scene, key_glow = build_room_scene(kind)
+        print(f'scene {kind} {time.time() - t_kind:.1f}s', flush=True)
         raw = trace_panorama(scene, geom_scene, spp, vis_indoor, vis_key, key_glow, label=kind)
         replace(WORK / f'{kind}.npy', lambda to: np.save(to, raw))
 
@@ -570,8 +756,10 @@ def bake_all(draft=False):
             'split': [round(v, 4) for v in splits],
             'sh': [[round(float(v), 6) for v in row] for row in sh],
         }
-        print(f'  saved {out_path.name}: {out_path.stat().st_size} B (max={[round(v, 4) for v in vmaxs]}, split={splits[0]:.2f})', flush=True)
+        print(f'  saved {out_path.name}: {out_path.stat().st_size} B (max={[round(v, 4) for v in vmaxs]}, split={splits[0]:.2f}) '
+              f'key {time.time() - t_kind:.1f}s', flush=True)
 
+    cells = {} if before is None or keys == MAPS else before['calibration']
     meta = {
         'site': BR.SITE['digest'],
         'units': f'plate units (1 unit = {BR.MM:.6f} mm); linear physical radiance matching scripts/bake-room.py (no tone curve, no adapted())',
@@ -609,14 +797,13 @@ def bake_all(draft=False):
             'note': 'day SH excludes direct emission of the left-wall high shoji (key-paper) so diffuse light is not double-counted with the daytime directional light; bounced light from key-paper remains in SH. moon keeps all moonlight (no moon directional light); candle excludes direct flame emission.',
         },
         'compose': {
-            'day': '<season>.day',
-            'night': '<season>.moon + candleProgress * candle',
+            'day': '<season>.day.<slot>',
+            'night': '<season>.moon.<slot> + candleProgress * candle',
         },
-        'calibration': calibration(vis_key),
-        'maps': maps_meta,
+        'calibration': calibration(keys, vis_key, cells),
+        'maps': {k: maps_meta[k] for k in MAPS if k in maps_meta},
     }
-    box_json = OUT / 'box.json'
-    replace(box_json, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode('utf8')))
+    write_box(meta)
     total_bytes = sum(p.stat().st_size for p in OUT.iterdir() if p.is_file())
     print(f'done ({("draft" if draft else "full")}) in {time.time() - t_all:.1f}s; total={total_bytes} B ({total_bytes / 1024:.1f} KB)', flush=True)
 
@@ -664,6 +851,9 @@ def fibonacci_hemisphere(n, el_min_deg=5.0, el_max_deg=85.0):
     return np.stack([r * np.cos(phi), y, r * np.sin(phi)], axis=-1)
 
 
+PROBED = f'winter.day.{BR.STEADY["day"]}'  # the map the parallax correction is checked on
+
+
 def check_parallax(meta, decoded_day):
     """Compare box-projected vs uncorrected panorama lookup against direct ray tracing at lid center + 4 corners."""
     bmin = np.array(meta['box']['min'], np.float64)
@@ -680,7 +870,7 @@ def check_parallax(meta, decoded_day):
     P = np.repeat(pts, len(dirs_one), axis=0)
     D = np.tile(dirs_one, (len(pts), 1))
 
-    scene, parts, geom_scene, _ = build_room_scene('winter.day')
+    scene, parts, geom_scene, _ = build_room_scene(PROBED)
     L_direct = trace_rays(scene, P, D, PARALLAX_SPP, geom_scene=geom_scene, seed=313)
 
     # Classify each ray: indoor wall/shoji/window-frame vs outside (through open window to env/eaves).
@@ -727,7 +917,7 @@ def check_parallax(meta, decoded_day):
 
     # Also test window_z sensitivity for diagnostics (WINDOW_Z vs WINDOW_Z - deep/2 vs WINDOW_Z - mm(22))
     return {
-        'scene': 'winter.day',
+        'scene': PROBED,
         'points': [[round(float(v), 1) for v in p] for p in pts],
         'rays_per_point': PARALLAX_RAYS_PER_PT,
         'wall_all_5pts': stats(is_indoor),
@@ -782,7 +972,7 @@ def render_flat_lid_mirror(meta, decoded_day):
     img_uncorr[on_lid] = sample_equirect(decoded_day, D_hit).astype(np.float32)
     img_corr[on_lid] = sample_equirect(decoded_day, D_corr).astype(np.float32)
 
-    scene, _, geom_scene, _ = build_room_scene('winter.day')
+    scene, _, geom_scene, _ = build_room_scene(PROBED)
     img_direct[on_lid] = trace_rays(scene, P_hit, D_hit, MIRROR_SPP, geom_scene=geom_scene, seed=555)
     return img_uncorr, img_corr, img_direct, on_lid
 
@@ -796,20 +986,21 @@ def tone_preview(rgb, exposure):
 
 
 def write_sheet(decoded_maps, mirror_imgs):
-    """Write box-sheet.png: 9 decoded panoramas (3x3) + bottom row comparing flat-lid mirror (Uncorrected | Parallax-Corrected | Direct Ray Trace)."""
+    """Write box-sheet.png: the decoded panoramas, a season a row, + bottom row comparing flat-lid mirror (Uncorrected | Parallax-Corrected | Direct Ray Trace)."""
     cell_w, cell_h, lbl = 384, 192, 22
     gap = 8
-    cols = 3
+    cols = max((len(MAPS) - 1) // len(SEASONS), 3)
+    lines = math.ceil(len(decoded_maps) / cols)
     m_uncorr, m_corr, m_direct, on_lid = mirror_imgs
     # Match mirror cell width to the 3-column sheet width
     mw = cell_w
     mh = round(mw * MIRROR_H / MIRROR_W)
     sheet_w = cols * cell_w + (cols + 1) * gap
-    sheet_h = 3 * (cell_h + lbl + gap) + (mh + lbl + gap) + gap
+    sheet_h = lines * (cell_h + lbl + gap) + (mh + lbl + gap) + gap
     sheet = Image.new('RGB', (sheet_w, sheet_h), (28, 28, 32))
     draw = ImageDraw.Draw(sheet)
 
-    for idx, kind in enumerate(MAPS):
+    for idx, kind in enumerate(decoded_maps):
         r, c = divmod(idx, cols)
         x0 = gap + c * (cell_w + gap)
         y0 = gap + r * (cell_h + lbl + gap)
@@ -823,12 +1014,12 @@ def write_sheet(decoded_maps, mirror_imgs):
     # Bottom row: flat lid mirror comparison (shared exposure across all 3!)
     med_m = max(float(np.median((m_direct[on_lid]) @ BR.LUMA)), 1e-5)
     exp_m = 0.65 / med_m
-    y_bot = gap + 3 * (cell_h + lbl + gap)
+    y_bot = gap + lines * (cell_h + lbl + gap)
     bg = np.array([28, 28, 32], np.uint8)
     for idx, (title, arr) in enumerate((
-        ('flat lid mirror: UNCORRECTED (winter.day)', m_uncorr),
-        ('flat lid mirror: PARALLAX-CORRECTED (winter.day)', m_corr),
-        ('flat lid mirror: DIRECT PATH TRACE (winter.day)', m_direct),
+        (f'flat lid mirror: UNCORRECTED ({PROBED})', m_uncorr),
+        (f'flat lid mirror: PARALLAX-CORRECTED ({PROBED})', m_corr),
+        (f'flat lid mirror: DIRECT PATH TRACE ({PROBED})', m_direct),
     )):
         x0 = gap + idx * (mw + gap)
         vis = tone_preview(arr, exp_m)
@@ -861,7 +1052,7 @@ def run_check():
     encoding_report = {}
     sh_report = {}
 
-    for kind in MAPS:
+    for kind in (k for k in MAPS if k in meta['maps']):
         entry = meta['maps'][kind]
         raw = np.load(WORK / f'{kind}.npy').astype(np.float64)
         dec = load_decoded(OUT / entry['file'], entry).astype(np.float64)
@@ -894,7 +1085,7 @@ def run_check():
 
         # SH sanity: compare SH irradiance at +Y against expected (excluding key-paper direct emission in day)
         sh_E = sh_irradiance_at(entry['sh'], [0.0, 1.0, 0.0])
-        if kind.endswith('.day'):
+        if light_of(kind) == 'day':
             expected_E = ((np.maximum(raw - vis_key[..., None] * key_glow[None, None, :], 0.0)) * up_weight[..., None]).sum((0, 1))
         else:
             expected_E = E_raw
@@ -914,7 +1105,7 @@ def run_check():
         dark_thresh = float(np.percentile(y_raw[indoor_pos], 5.0))
         dark_mask = indoor_pos & (y_raw <= dark_thresh)
         bright_top = indoor_pos & (y_raw >= float(np.percentile(y_raw[indoor_pos], 99.0)))
-        bright_mask = key_mask if kind.endswith('.day') else (key_mask if key_mask.any() and kind.endswith('.moon') else bright_top)
+        bright_mask = key_mask if light_of(kind) == 'day' else (key_mask if key_mask.any() and light_of(kind) == 'moon' else bright_top)
 
         def err_stats(m):
             e = rel_err[m] * 100.0
@@ -933,13 +1124,15 @@ def run_check():
         }
 
     # 3. Parallax correction check + flat lid mirror render
-    parallax_report = check_parallax(meta, decoded_maps['winter.day'])
-    mirror_imgs = render_flat_lid_mirror(meta, decoded_maps['winter.day'])
+    if PROBED not in decoded_maps:
+        sys.exit(f'--check needs {PROBED} baked')
+    parallax_report = check_parallax(meta, decoded_maps[PROBED])
+    mirror_imgs = render_flat_lid_mirror(meta, decoded_maps[PROBED])
     m_uncorr, m_corr, m_direct, on_lid = mirror_imgs
     y_md = m_direct[on_lid] @ BR.LUMA
     y_mc = m_corr[on_lid] @ BR.LUMA
     y_mu = m_uncorr[on_lid] @ BR.LUMA
-    parallax_report['flat_lid_mirror_winter_day'] = {
+    parallax_report['flat_lid_mirror'] = {
         'corrected_p50_pct': round(float(np.median(np.abs(y_mc - y_md) / np.maximum(y_md, 1e-4)) * 100.0), 2),
         'corrected_p90_pct': round(float(np.percentile(np.abs(y_mc - y_md) / np.maximum(y_md, 1e-4), 90) * 100.0), 2),
         'uncorrected_p50_pct': round(float(np.median(np.abs(y_mu - y_md) / np.maximum(y_md, 1e-4)) * 100.0), 2),
@@ -966,29 +1159,38 @@ def run_check():
             'total_bytes': total_bytes,
             'total_kb': round(total_bytes / 1024.0, 2),
             'limit_kb': round(SIZE_LIMIT_BYTES / 1024.0, 2),
-            'pass_300kb': total_bytes <= SIZE_LIMIT_BYTES,
+            'pass_size': total_bytes <= SIZE_LIMIT_BYTES,
+            'pass_sun_bytes': all(v <= SUN_BYTES for k, v in sizes.items() if k.endswith('.sun.png')),
         },
         'sheet': str(sheet_path.relative_to(ROOT)).replace('\\', '/'),
     }
     text = json.dumps(report, indent=2)
     replace(WORK / 'check.json', lambda to: to.write((text + '\n').encode('utf8')))
     print(text)
-    if not (report['site_matches'] and report['irradiance_all_pass_3pct'] and report['files']['pass_300kb']):
+    if not (report['site_matches'] and report['irradiance_all_pass_3pct'] and report['files']['pass_size'] and report['files']['pass_sun_bytes']):
         sys.exit(1)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--draft', action='store_true', help='low-sample fast bake (< 1 min)')
-    parser.add_argument('--calibration', action='store_true', help='only work out the exposure and the high shoji again')
+    parser.add_argument('--calibration', action='store_true', help='only work out the calibration and the sun pictures again')
     parser.add_argument('--check', action='store_true', help='verify saved maps and write box-sheet.png')
+    parser.add_argument('--keys', help=f'only these maps, comma separated, of {", ".join(MAPS[:3])} ... {MAPS[-1]}')
+    parser.add_argument('--out', type=Path, help='where the maps and box.json go (from the repository); the site\'s own folder if not given')
     args = parser.parse_args()
+    keys = tuple(args.keys.split(',')) if args.keys else MAPS
+    if set(keys) - set(MAPS):
+        parser.error(f'unknown keys: {sorted(set(keys) - set(MAPS))}')
+    if args.out:
+        global OUT
+        OUT = (ROOT / args.out).resolve()
     if args.check:
         run_check()
     elif args.calibration:
-        recalibrate()
+        recalibrate(keys)
     else:
-        bake_all(draft=args.draft)
+        bake_all(keys, draft=args.draft)
 
 
 if __name__ == '__main__':
