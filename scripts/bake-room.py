@@ -18,7 +18,7 @@ writes beside the pictures in manifest.json; scripts/room-pictures.test.mjs fail
 below, what a season changes is in SEASONS; the stones, lantern and candlestick are scripts/room/*.obj.
 Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<slot>.<wide|tall>.avif and manifest.json, and to .shots/shoin/bake/ the
 linear light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing.
---bare writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.json).
+--bare writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.relief.<wide|tall>.avif, bare.json).
 night has the candle burning; moon is the same slot without flame or its light (the page cross-fades the two), so it takes that slot's
 night exposure and garden, and asking for night.<slot> (or night) bakes both.
 """
@@ -2182,7 +2182,9 @@ def bare_layout(lit_scene, all_scene, layout):
 # inside them: the tilt itself, and of the finish's roughness and share so much more or less.
 RELIEF_SHRINK, RELIEF_RAYS = 2, 6
 RELIEF_EVEN, RELIEF_SPAN = 128, (.05, .7, 1.)
-RELIEF_QUALITY = 85                      # three channels of numbers, none of them a colour: kept 4:4:4
+# Three channels of numbers, none of them a colour: kept 4:4:4, and the coder minds the numbers and not how they look. At this the lamp's light on the desk is
+# within 5 to 6 % of what it is without loss; at 4:2:0, 10 to 13 %.
+RELIEF_QUALITY, RELIEF_CODER = 62, {**KEEP_FIBRES, 'tune': 'psnr'}
 
 
 def relief_layout(told_scene, all_scene, layout):
@@ -2330,7 +2332,7 @@ def bake_bare():
         replace(albedo_path, lambda to: albedo_im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4, advanced=KEEP_FIBRES))
         replace(plane_path, lambda to: Image.fromarray(pid, 'L').save(to, 'PNG', optimize=True, compress_level=9))
         relief_path = OUT / f'bare.relief.{layout}.avif'
-        replace(relief_path, lambda to: Image.fromarray(relief_picture(relief[layout], finishes)).save(to, 'AVIF', quality=RELIEF_QUALITY, subsampling='4:4:4', speed=4, advanced=KEEP_FIBRES))
+        replace(relief_path, lambda to: Image.fromarray(relief_picture(relief[layout], finishes)).save(to, 'AVIF', quality=RELIEF_QUALITY, subsampling='4:4:4', speed=4, advanced=RELIEF_CODER))
         print('bare', layout, f'{len(planes)} planes', f'max_err={err:.4f}',
               f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', f'relief={relief_path.stat().st_size}B', flush=True)
     bare_json = OUT / 'bare.json'
@@ -2437,7 +2439,7 @@ def main():
     parser.add_argument('--spp', type=int, default=512)
     parser.add_argument('--retone', action='store_true')
     parser.add_argument('--resume', action='store_true', help='keep what was already traced from the same numbers, script and samples')
-    parser.add_argument('--bare', action='store_true', help='write light-free indoor albedo, plane index and plane table')
+    parser.add_argument('--bare', action='store_true', help='write light-free indoor albedo, plane index, relief and plane table')
     parser.add_argument('--out', type=Path, default=OUT, help='where the avif go')
     args = parser.parse_args()
     OUT = args.out.resolve()
