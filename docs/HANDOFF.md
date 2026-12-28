@@ -8,12 +8,11 @@
 - **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 4 筆（EV-003、032、035、046）12-23 查過；伏見稻荷初午大祭官方只寫「2 月初午の日」；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 - 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機、實機輸入法、Safari、Firefox。
 
-## 正在做：書房重烘（分支 `claude/room-rebake`，還沒合併）
-待辦原第 13、14 條合成一輪。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標、量過的事與決定；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
-- **使用者已同意**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。**合併進 `main` 與 push 還沒問。**
-- **四季重烘**：`bash .shots/rebake/seasons.sh`（一季約 25 分鐘；當掉再跑一次會接著做），輸出與日誌在 `.shots/rebake/final/`。烘圖期間 `scripts/bake-room.py` 一個字都不能改：每張圖記著整支腳本的雜湊，改了就要全部重追。
-- **之後的順序**：每季放大看過 → `scripts/bake-box-room.py`（約 40 分鐘）→ 圖搬進 `src/studies/toji/plate/room/`、刪舊檔名的 24 張與盒子的舊圖 → 靜態圖、影子圖、og、README 重拍 → 驗收 → 用同一張卡片分兩題問合併與 push。
-- push 會一起帶上合約總管在 `main` 的一筆（`ba5db4c`，只多 `AGENTS.md` 一行）。
+## 書房重烘：做好了，等使用者決定合併（分支 `claude/room-rebake`）
+桌子與障子作舊、燭台換成黃銅，院子是一個真尺寸的院子，日月照京都當下的時刻走。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標與結果；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
+- **使用者已同意**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
+- **做完的**：房間圖 104 張、盒子映的房間 37 張、桌面凹凸、靜態圖與影子圖、og、README 截圖；真頁面 36 格 × 桌機與手機都看過，字的對比、鍵盤、中日文、減少動態、換季、跨時段都過，console 錯誤 0；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
+- push 會一起帶上合約總管在 `main` 的一筆（`ba5db4c`，只多 `AGENTS.md` 一行），部署流程也會第一次用新版的 action（待辦第 8 條）。
 
 ## 不能刪的
 - 分支 `claude/box-room`、`claude/webgpu-lid`（`b201248`，只有驗證腳本；WebGPU「先不換，金做完再議」時要用）。
@@ -29,7 +28,8 @@
 - 「出處」這個詞，使用者會讀成收錄數量；講來源時寫「資料來源」。
 
 ## 要使用者回答的
-- 沒有待答的卡片。等他在 iPhone 試線上的載入頁：是不是一點開就出現、是不是每次都卡滿約 20 秒（是的話，是「字」那一項沒回報）。久沒回報就算通過。
+- 書房重烘：合併進 `main`、push 各要一個同意（12-29 開卡片問）。
+- 等他在 iPhone 試線上的載入頁：是不是一點開就出現、是不是每次都卡滿約 20 秒（是的話，是「字」那一項沒回報）。久沒回報就算通過。
 
 ## 怎麼開工
 ```powershell
@@ -43,11 +43,11 @@ npm run dev -- --host 127.0.0.1 --strictPort
 
 - 動結構先查 [`adr/`](adr/README.md)；動盤面先讀 skill `makie-painting`；派工前讀 `dispatch` 與 `quota`。`.claude/`、`.shots/`、`dist/` 不提交。
 - 首頁照京都當下的日夜與日月選圖。截圖與測試要釘住：`?at=<ISO 時間或 ms>`、`?at=steady`（正午與月在南）、`?night=1|0`、`?season=`；腳本用 `scripts/lib/plate-env.mjs` 的 `homeUrl()`、`studyUrl()`。
-- 同時開多條線：每條線自己的埠，腳本吃 `DEV_ORIGIN`。工作樹的 `node_modules` 是連到主資料夾的，vite 快取共用，兩個 dev server 會互相清快取；各線用自己的 `cacheDir`，或改看 `vite preview`。
+- 同時開多條線：每條線自己的埠，腳本吃 `DEV_ORIGIN`。工作樹的 `node_modules` 是連到主資料夾的，vite 快取共用，兩個 dev server 會互相清快取，`npm test` 也會（開著的 dev server 之後讀 three.js 得到 504，重開就好；拍圖時不要跑測試）；各線用自己的 `cacheDir`，或改看 `vite preview`。
 - 本機量具在 `.shots/`：走查與開卷計時 `uiux/`、地圖 `issue2/repro.mjs`、金粉 `chip-light/`、第一次展卷 `first-unroll/`、卷的美術 `volume-art/`。十一區比對用 `scripts/plate-matrix.sh`，拍圖時不可改 `src/`。地圖的計數、截圖、鍵盤用 `scripts/map-landmarks.mjs`。
 - 盒子和光追比：`tools/box-trace/live.mjs [day,night,day.afternoon…] [near,whole]` → `trace.py` → `compare.py`。手燭和光追比：`hand.py` → `hand-live.mjs`（對 `vite preview`，對 dev server 會讀圖失敗）→ `hand_model.py --live`。
 - 重烘盤面的光要 Mitsuba 3，而且要先開 dev server 與 Chrome（反射率從網站自己的著色器取，ADR 0050）；指令在盤面報告「怎麼重烘」。Python 用 `.shots/wt-1224/plate/venv/Scripts/python.exe`。
-- 重烘房間圖：`scripts/bake-room.py <season>`；改了取景、`SHOIN`、`ROOM`、紙色、日月或 `scripts/room/` 的模型都要重烘，測試會紅著提醒。顯示卡一次只跑一個有樹葉的場景，兩個會慢幾十倍。
+- 重烘房間圖：`scripts/bake-room.py <season>`（一季約 25 分鐘，烘的時候腳本不能改：圖記著它的雜湊；只改顯影用 `--retone`）→ `scripts/bake-box-room.py`（約 20 分鐘）；改了取景、`SHOIN`、`ROOM`、紙色、日月或 `scripts/room/` 的模型都要重烘，測試會紅著提醒。顯示卡一次只跑一個有樹葉的場景，兩個會慢幾十倍。
 - 重拍靜態圖先拍到 `.shots/` 再搬進 `static/`；README 截圖用 `scripts/readme-shots.mjs`，照當天季節拍。
 - 資料檔與 `three-pack.js` 有些是 CRLF，用 `sed -i` 會弄壞行尾。MCP `threejs-devtools` 代理 3000 埠，FFT 也用 3000：試改前先用 `scene_tree` 確認是 Kyoto。
 
