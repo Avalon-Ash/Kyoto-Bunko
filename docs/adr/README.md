@@ -131,3 +131,4 @@
 - [0059 燭火是事先算好的流體，頁面只播放](0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)：`flame.json` 存 288 格的光心，火和盒上的光讀同一份光心、同一個時鐘。
 - [0060 白天的太陽從開著的窗照進來，盒子另有一盞日光](0060-the-sun-comes-in-at-the-window.md)：`ROOM.sun` 是唯一的太陽；日光在盒子附近只有一條邊界，寫在 `box.json`；即時盒子多一盞有影子的方向光；顯影曲線改成分色版。
 - [0061 首頁先放載入頁，第一個畫面到齊才開](0061-the-page-opens-once-its-first-view-is-here.md)：載入頁內嵌在 `index.html`；到齊只在 `src/lib/opening.ts` 判斷，失敗也算到了，最多等 20 秒；修訂 0018「期間顯示降級圖」。
+- [0062 院子只有一個、真尺寸，太陽與月亮照京都的時刻走](0062-one-garden-of-real-size-under-kyotos-own-sky.md)：看到的、映到的、擋光的是同一個院子，書房在二樓，窗景從坐在桌前的眼睛看；每季五個日格四種月，格名只在 `room-sky.js`；一天只有一個白（修訂 0053 的縮小院子與 0060 的固定太陽、一條邊界）。

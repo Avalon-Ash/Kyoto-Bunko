@@ -15,7 +15,7 @@ const spelt = v => { const [whole, frac = ''] = String(Math.abs(v)).split('.'); 
 const triple = c => new RegExp(c.map(spelt).join('\\s*,\\s*'));
 /** box.json's cells, as scripts/bake-box-room.py writes them: one a sky slot of each season, by day and by night. */
 const cellsOf = calibration => Object.entries(calibration).flatMap(([season, times]) => Object.entries(times).flatMap(([time, slots]) =>
-  Object.entries(slots).map(([slot, cell]) => ({season, time, slot, cell, name: `${season}.${time === 'day' ? 'day' : 'moon'}.${slot}`}))));
+  Object.entries(slots).map(([slot, cell]) => ({season: /** @type {import('../src/studies/toji/plate/kyoto-sky.js').Season} */ (season), time, slot: /** @type {import('../src/studies/toji/plate/room-sky.js').SkySlot} */ (slot), cell, name: `${season}.${time === 'day' ? 'day' : 'moon'}.${slot}`}))));
 
 // Fence: these files held the room's values before K1. They may name them (ROOM_*, ROOM.*), never spell them.
 test('room: the shader pack, the renderer and the environment hold no second copy of the room', () => {
@@ -140,7 +140,7 @@ test('traced room: the calibration and both background exposures are from this r
   const {ROOM_PROBE_FACE_SIZE} = await import('../src/studies/toji/plate/room-probe.js');
   const probe = JSON.parse(read('room/box/box.json')), pictures = JSON.parse(read('room/manifest.json'));
   assert.equal(probe.coords.size[0] / 4, ROOM_PROBE_FACE_SIZE);
-  const seasons = Object.keys(pictures), slots = [['day', SKY_SLOTS.day], ['night', SKY_SLOTS.night]];
+  const seasons = Object.keys(pictures), slots = Object.entries(SKY_SLOTS);
   const maps = seasons.flatMap(season => slots.flatMap(([time, of]) => of.map(slot => `${season}.${time === 'day' ? 'day' : 'moon'}.${slot}`)));
   assert.deepEqual(Object.keys(probe.maps).sort(), [...maps, 'candle'].sort(), 'a panorama a sky slot, and the candle\'s');
   for (const [season, files] of Object.entries(pictures)) {
