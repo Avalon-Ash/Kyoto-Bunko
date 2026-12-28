@@ -291,7 +291,7 @@ void main(){
   Finish made=FINISHES[FINISH[id]];
   if(made.ior>0.){
     Film film=filmAt(made,texture(uRelief,vUv).rgb,n,GRAIN[id]);
-    add=filmLight(film,albedo,l,d2,strikes);
+    add=strikes>0.?filmLight(film,albedo,l,d2,strikes):vec3(0.); // a lamp right behind the point, seen from the eye, has no halfway to it
     if(made.share>0.)add+=shojiMirror(film,albedo,at,uHand.xyz,bright);
   }else add=albedo*(strikes*nl);
   add*=HAND_COLOR;
