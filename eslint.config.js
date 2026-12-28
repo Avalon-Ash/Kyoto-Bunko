@@ -22,7 +22,7 @@ export default [
   },
   {
     files: ['src/**/*.js'],
-    languageOptions: {ecmaVersion: 2024, sourceType: 'module', globals: globals.browser},
+    languageOptions: {ecmaVersion: 2025, sourceType: 'module', globals: globals.browser},
     rules: {'no-unused-vars': ['error', unused]},
   },
   {

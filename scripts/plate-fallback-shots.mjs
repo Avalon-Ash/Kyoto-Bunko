@@ -47,9 +47,10 @@ for (const theme of themes) for (const ward of wards) {
   await evalJs(`(()=>{const s=document.createElement('style');s.textContent='html,body{background:transparent!important}*{visibility:hidden!important}#scene{visibility:visible!important;position:fixed!important;left:0!important;top:0!important;width:${W}px!important;height:${H}px!important;transform:none!important;scale:none!important;filter:none!important;opacity:1!important}';document.head.append(s);})()`);
   await sleep(SHADOW ? 300 : 2000);
   // The live plate, not the still picture shown while its shaders compile (a cold cache after a ground-shader change), and in the light of the room: wait for its first frame.
-  for (let i = 0; i < 150 && !(await evalJs(PLATE_READY)); i++) await sleep(200);
+  const light = `${season ?? 'autumn'}.${theme === 'night' ? 'moon+candle' : 'day'}`; // as data-room-probe names it (three-renderer.js)
+  for (let i = 0; i < 150 && !(await evalJs(`${PLATE_READY} && document.querySelector('#scene').dataset.roomProbe === '${light}'`)); i++) await sleep(200);
   const info = JSON.parse(await evalJs(`JSON.stringify({ward:document.querySelector('#scene').dataset.renderedWard,w:document.querySelector('#scene').width,h:document.querySelector('#scene').height,plate:document.querySelector('#scene').dataset.plate,probe:document.querySelector('#scene').dataset.roomProbe,renderer:document.querySelector('#scene').dataset.renderer})`));
-  if (info.ward !== ward || info.plate !== 'true' || info.renderer !== 'three' || !info.probe || info.probe === 'fallback') throw Error(`not ready: ${JSON.stringify(info)}`);
+  if (info.ward !== ward || info.plate !== 'true' || info.renderer !== 'three' || info.probe !== light) throw Error(`not ready: ${JSON.stringify(info)}`);
   if (SHADOW) {
     await sleep(1000); // the light just chosen has been drawn by: the shadow is read from the last frame's
     const url = await evalJs(`window.__kyotoShadow(${SHADOW_SCALE}).toDataURL('image/webp', .9)`), picture = Buffer.from(url.split(',')[1], 'base64');

@@ -32,7 +32,7 @@ import {currentSeason} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
-import flame from './room/flame.json';
+import flame from './room/flame.json' with {type: 'json'};
 import {SHADOW_REF} from './static-layout.js';
 import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, LID_SUN_GLSL, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
@@ -1237,6 +1237,7 @@ void main() {`)
       renderer.setRenderTarget(target); renderer.render(only, eye); renderer.readRenderTargetPixels(target, 0, 0, w, h, rows); renderer.setRenderTarget(null);
       scene.add(paperShadow); target.dispose();
       for (let y = 0; y < h; y++) pixels.data.set(rows.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = Math.round(pixels.data[i] / 3) * 3; // WebP keeps alpha without loss: steps the eye cannot tell bring the file within its budget
       const picture = doc.createElement('canvas'); picture.width = w; picture.height = h; picture.getContext('2d')?.putImageData(pixels, 0, 0);
       return picture;
     };
