@@ -18,7 +18,7 @@ import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep, studyUrl} from './lib/plate-env.mjs';
+import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep, studyUrl, PAGE_OPEN} from './lib/plate-env.mjs';
 import {cliArg as arg} from './lib/perf-common.mjs';
 import {probeSource, compileSource} from './lib/engine-probe.mjs';
 
@@ -132,7 +132,7 @@ async function open({bust = true, url = URL_} = {}) {
   const refused = (await send('Page.navigate', {url})).result?.errorText;
   if (refused) throw new Error(`${url}: ${refused} (is the server up, and DEV_ORIGIN or --url pointing at it?)`);
   const until = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < until && !await evalJs(`Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
+  while (Date.now() < until && !await evalJs(`${PAGE_OPEN} && Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
   Object.assign(hits, await evalJs('__engine.edits'));
   if (!await evalJs(`Object.keys(window.__engine?.marks ?? {}).some(k => /three|static/.test(k))`)) throw new Error(`no plate on ${url} after ${READY_TIMEOUT_MS / 1000} s`);
   const never = [...new Set(edits.map(e => e.name))].filter(name => !hits[name]); if (never.length) throw new Error(`edits that matched nothing: ${never}`);

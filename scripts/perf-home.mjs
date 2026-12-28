@@ -10,7 +10,7 @@
 //   it went to had been prefetched; idle: rAF interval p50/p95/max.
 //   --taps: input (every interaction) and input.phases: beforePaint (before first contentful paint, nothing to press), load
 //   (first paint to the switch key: the L3d gate, max <= 200 ms) and switch; longOver100 lists the load's tasks over 100 ms.
-import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep} from './lib/plate-env.mjs';
+import {PERF_DEBUG_PORT, DEV_HOME_URL, launchTempChrome, waitForChrome, isChromeAlive, connectCdp, sleep, PAGE_OPEN} from './lib/plate-env.mjs';
 import {cliArg as arg, LONG_FRAME_MS as LONG_TASK_MS, GPU_RENDERER_EXPR} from './lib/perf-common.mjs';
 
 const CPU_RATE = Number(arg('cpu', '1'));
@@ -99,9 +99,9 @@ for (let load = 1; load <= LOADS; load++) {
       const deadline = Date.now() + READY_TIMEOUT_MS;
       while (Date.now() < deadline) {
         const s = await evalJs(`(() => { const c = document.querySelector('#scene'), l = document.querySelector('#loading');
-          return {now: performance.now(), r: c?.dataset.renderer ?? '', bg: Boolean(c && getComputedStyle(c).backgroundImage !== 'none'), hidden: Boolean(l?.hidden), plate: c?.dataset.plate}; })()`);
+          return {now: performance.now(), r: c?.dataset.renderer ?? '', bg: Boolean(c && getComputedStyle(c).backgroundImage !== 'none'), hidden: Boolean(l?.hidden), plate: c?.dataset.plate, open: ${PAGE_OPEN}}; })()`);
         if (s && !fallbackMs && (s.bg || s.r === 'static')) fallbackMs = Math.round(s.now);
-        if (s && s.hidden && s.r && s.plate === 'true') { readyMs = Math.round(s.now); break; }
+        if (s && s.open && s.hidden && s.r && s.plate === 'true') { readyMs = Math.round(s.now); break; }
         await sleep(POLL_MS);
       }
       const upToReady = await evalJs(`__perf.long.filter(([t]) => t <= ${readyMs || 1e9})`);

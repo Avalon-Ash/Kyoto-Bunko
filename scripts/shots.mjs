@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEV_HOME_URL } from './lib/plate-env.mjs';
+import { DEV_HOME_URL, PAGE_OPEN } from './lib/plate-env.mjs';
 
 /**
  * @typedef {{
@@ -139,6 +139,7 @@ async function runGroup(browser, group, baseUrl, only, generatedFiles) {
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.kyoto-app', { timeout: 15000 });
+    await page.waitForFunction(PAGE_OPEN, undefined, { timeout: 30000 });
 
     // 主題設定：App.tsx 預設 preferences.night = true ('dark')
     // 暖日 (day) 需要 'light'；月光 (night) 保持 'dark'
@@ -170,7 +171,7 @@ async function runGroup(browser, group, baseUrl, only, generatedFiles) {
       );
     }
 
-    // 等待 #scene 的 data-renderer="webgl"
+    // 等待 #scene 畫出來（實景，或退回的靜態圖）
     const scene = page.locator('#scene');
     await scene.waitFor({ state: 'attached', timeout: 15000 });
     await page.waitForFunction(() => {
@@ -180,7 +181,7 @@ async function runGroup(browser, group, baseUrl, only, generatedFiles) {
       if (renderer === 'failed') {
         throw new Error('Canvas #scene 渲染器初始化失敗 (data-renderer="failed")');
       }
-      return renderer === 'webgl';
+      return renderer === 'three' || renderer === 'static';
     }, { timeout: 20000 });
 
     // 再等 1.5 秒拍「全景」

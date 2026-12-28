@@ -95,6 +95,7 @@
    way in and the seal (the user's choice, 2026-12-25). As r g b, each with how much of it lies over the room by itself; solid where the room
    cannot be seen through it. through: what the glass does to the room. Its ink is light by day too, so the words read whatever stands behind. */
 :root {
+  --opening-ground:#17130f; /* the loading page's (index.html) */
   --glass-ink:#fbfaf4; --glass-soft:#f1eee6; --glass-gold:#efd798; --glass-lip:255 250 236; --glass-dark:22 19 16; --glass-shade:rgb(30 23 17/.42);
   --glass-through:blur(4px) brightness(.45) saturate(.8);
 }

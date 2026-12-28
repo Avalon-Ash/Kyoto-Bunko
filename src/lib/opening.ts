@@ -6,10 +6,12 @@
 /** words: the page and its type. room, engine, box: the study's (study.js onArrive). */
 export type Part = 'words' | 'room' | 'engine' | 'box';
 
-/** From the start of the visit. Then the page opens with what it has; the rest comes in as it does after a change of cabinet. */
-const LONGEST_WAIT_MS = 20_000;
+/** From the start of the visit (index.html <html>, where it also bounds the wait for this code). Then the page opens with what it has; the rest comes in as it does after a change of cabinet. */
+const longestWaitMs = () => Number(document.documentElement.dataset.longestWait);
 /** The loading page fades over this long. */
 const FADE_MS = 500;
+/** The word that it is done stays this long, for a screen reader to come to it. */
+const SAID_MS = 5000;
 
 const came = new Set<Part>();
 let wanted: readonly Part[] | null = null;
@@ -25,8 +27,13 @@ function openPage() {
   open = true;
   document.getElementById('root')?.removeAttribute('inert');
   tellOpened();
-  const page = veil();
+  const page = veil(), said = document.getElementById('opening-said');
+  if (said) {
+    if (said.textContent) said.textContent = said.dataset.done!; // only to whom "loading" was said
+    setTimeout(() => said.remove(), SAID_MS);
+  }
   if (!page) return;
+  page.style.pointerEvents = 'none';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (still) page.remove();
   else void page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out' }).finished.finally(() => page.remove());
@@ -48,7 +55,7 @@ export function openWith(parts: readonly Part[]) {
   if (wanted) return;
   wanted = parts;
   document.documentElement.dataset.opening = 'waiting'; // index.html: the page's code is here
-  setTimeout(openPage, Math.max(0, LONGEST_WAIT_MS - performance.now()));
+  setTimeout(openPage, Math.max(0, longestWaitMs() - performance.now()));
   sync();
 }
 

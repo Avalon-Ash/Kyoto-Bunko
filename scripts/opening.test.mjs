@@ -19,9 +19,10 @@ async function visit(t) {
   const server = await createServer({server: {middlewareMode: true, hmr: false}, appType: 'custom', logLevel: 'silent'});
   t.after(async () => { await server.close(); window.close(); for (const [key, was] of own) if (was) Object.defineProperty(globalThis, key, was); else Reflect.deleteProperty(globalThis, key); });
   const opening = /** @type {typeof import('../src/lib/opening')} */ (await server.ssrLoadModule('/src/lib/opening.ts'));
+  const {UI_DICT} = /** @type {typeof import('../src/data/i18n')} */ (await server.ssrLoadModule('/src/data/i18n.ts'));
   const turn = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ...opening, document, turn,
+    ...opening, UI_DICT, document,
     isOpen: async () => { await turn(); return !document.getElementById('opening') && !document.getElementById('root').hasAttribute('inert'); },
     come: () => document.querySelector('[role=progressbar]').getAttribute('aria-valuenow'),
     sheet: () => document.querySelector('link[media=print]'),
@@ -39,6 +40,21 @@ test('the page opens once every part of the first view has come, in any order, a
   page.arrived('box');
   assert.equal(await page.isOpen(), true);
   await page.opened;
+});
+
+test('the title is the site\'s, as its four characters of type were cut for it', async t => {
+  const {document, UI_DICT} = await visit(t);
+  for (const lang of /** @type {const} */ (['zh', 'ja'])) assert.equal(document.querySelector('#opening b').textContent, UI_DICT.app_title[lang].replace(' ', ''));
+});
+
+test('a screen reader hears that it is loading and that it is done, unless it was done at once', async t => {
+  for (const [slow, said] of /** @type {const} */ ([[true, '載入完成・読み込みました'], [false, '']])) {
+    const page = await visit(t), status = page.document.getElementById('opening-said');
+    if (slow) status.textContent = status.dataset.loading; // index.html's own script, left out here
+    page.openWith(['words']); page.arrived('words');
+    assert.equal(await page.isOpen(), true); assert.equal(status.textContent, said);
+    t.mock.timers.reset();
+  }
 });
 
 test('a part that never comes holds the page up for twenty seconds, no longer', async t => {
