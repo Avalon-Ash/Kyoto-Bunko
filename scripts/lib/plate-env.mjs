@@ -5,7 +5,15 @@ import {fileURLToPath} from 'node:url';
 
 // DEV_ORIGIN in the environment: a worktree's own dev server, so parallel lines do not share port 3000.
 export const DEV_ORIGIN = process.env.DEV_ORIGIN || 'http://127.0.0.1:3000';
-export const DEV_HOME_URL = `${DEV_ORIGIN}/`;
+/** The page's `at` for a picture that does not depend on the hour it is taken: by night, the STEADY slots (room-sky.js skyMoment). */
+export const PINNED_SKY = 'steady';
+/** The home page's address with an optional query string. @param {string} [query] */
+export function homeUrl(query) {
+  const params = new URLSearchParams(query);
+  if (!params.has('at')) params.set('at', PINNED_SKY);
+  return `${DEV_ORIGIN}/?${params}`;
+}
+export const DEV_HOME_URL = homeUrl();
 export const DEV_STUDY_URL = `${DEV_ORIGIN}/toji-study/index.html`;
 
 /** The season the wards' own still pictures are of: a picture taken in it does not depend on the day. */
@@ -18,6 +26,7 @@ export const OWN_SEASON = 'autumn';
 export function studyUrl(query) {
   const params = new URLSearchParams(query ? String(query).replace(/^\?/, '') : '');
   if (!params.has('season')) params.set('season', OWN_SEASON); // so a picture does not depend on the day it was taken
+  if (!params.has('at')) params.set('at', PINNED_SKY);
   return `${DEV_STUDY_URL}?${params}`;
 }
 

@@ -7,7 +7,7 @@ import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {PLATE} from './vocab.js';
-import {BOX_VERTEX, BOX_WALLS, MIDDLE_ROLL_PART} from './box.js';
+import {BOX_VERTEX, BOX_WALLS, MIDDLE_ROLL_PART, PAPER_Y} from './box.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -209,11 +209,15 @@ const glslVec3 = c => `vec3(${c.map(glslFloat).join(',')})`;
  * ROOM (room.js) as GLSL constants: the room the box sits in, for the lid's shader and the pieces' alike. The shaders name
  * these and never spell a value of the room themselves (scripts/room.test.mjs).
  */
-/** The sun by day. uSunAt: the way to it; uSunEdge: the line its light ends at about the box, the same at every height (bake-box-room.py beam_edge). */
+/**
+ * The Sun, or by night the Moon. uSunAt: the way to it. uSunMap: how much of it each point of the paper's level sees (bake-box-room.py), over uSunRect
+ * (x0, z0, 1 / width, 1 / depth), and none outside. A point over the paper sees what the paper does where its ray to the light comes down.
+ */
 export const SUN_GLSL = `
-uniform vec3 uSunAt; uniform vec4 uSunEdge;
+uniform vec3 uSunAt; uniform sampler2D uSunMap; uniform vec4 uSunRect;
 uniform vec3 uSunPaper; // how much more of it the paper sends on than of all the other light there (0: it does not come to the box)
-float kyotoSunBeam(vec3 at){return clamp(.5+(dot(at.xz,uSunEdge.xy)-uSunEdge.z)/uSunEdge.w,0.,1.);}`;
+float kyotoSunOnPaper(vec2 p,float lod){vec2 uv=(p-uSunRect.xy)*uSunRect.zw;return uv==clamp(uv,0.,1.)?textureLod(uSunMap,uv,lod).r:0.;}
+float kyotoSunBeam(vec3 at){return kyotoSunOnPaper(at.xz-uSunAt.xz/uSunAt.y*(at.y-(${glslFloat(PAPER_Y)})),0.);}`;
 /**
  * How the room's pictures are developed (bake-room.py tone(), docs/adr/0055), linear light in and out: x / (1 + z x) as far as x; from there a logarithm
  * of the scale y. The share w of it goes by the brightest channel, hue kept, the rest channel by channel, so what is very bright pales.

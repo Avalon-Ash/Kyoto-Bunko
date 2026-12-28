@@ -62,6 +62,34 @@ export function skySlot(ms, night) {
   return moon === null ? NO_MOON : SKY_SLOTS.night[moon];
 }
 
+/** The slot the page shows by either light at one moment, so the day/night button has the other one ready. @typedef {{day: SkySlot, night: SkySlot}} Sky */
+
+/**
+ * The moment the page goes by: the clock's, unless the address pins it (`?at=` an ISO time or Unix ms). null for `?at=steady`, which asks for STEADY whatever the hour (the shooting scripts).
+ * @param {string} search location.search
+ * @returns {number | null}
+ */
+export function skyMoment(search) {
+  const at = new URLSearchParams(search).get('at');
+  if (at === 'steady') return null;
+  const pinned = at ? Number(at) || Date.parse(at) : NaN;
+  return Number.isFinite(pinned) ? pinned : Date.now();
+}
+
+/** @param {number | null} ms skyMoment() @returns {Sky} */
+export const skyAt = ms => ms === null ? STEADY : {day: skySlot(ms, false), night: skySlot(ms, true)};
+
+/**
+ * Whether the page opens by night: as Kyoto is at its moment, unless the address says (`?night=1` or `0`); pinned to STEADY, by night.
+ * @param {string} search location.search
+ */
+export function opensAtNight(search) {
+  const asked = new URLSearchParams(search).get('night');
+  if (asked === '0' || asked === '1') return asked === '1';
+  const ms = skyMoment(search);
+  return ms === null || dayPart(ms) === null;
+}
+
 /**
  * Returns the plate-space direction and horizontal angles for a season's sky slot, or null for 'none'.
  * @param {Season} season

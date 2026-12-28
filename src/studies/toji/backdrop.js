@@ -5,6 +5,7 @@
 import {normalize, cross, subtract} from './geometry.js';
 import {baseHalf, viewBox, HOME_RISE} from './view.js';
 import {EYE, TARGET} from './plate/camera.js';
+import {STEADY} from './plate/room-sky.js';
 import {PAPER_Y} from './plate/box.js';
 import {SHOIN, candlestickOnSheet} from './plate/room.js';
 import {pictureLayout, ROOM_REF} from './plate/static-layout.js';
@@ -132,11 +133,12 @@ const DECODE_MS = 1500;
 /**
  * Mounts the backdrop as the first child of `host` (the .stage).
  * @param {HTMLElement} host
- * @param {{night:boolean, motion:boolean, wardId?:string, season?:import('../../data/events/seasons').Season|null,
- * picture?:(season: import('../../data/events/seasons').Season|null, light: 'day'|'night'|'moon', shape: 'wide'|'tall') => Promise<string|null>,
+ * @param {{night:boolean, motion:boolean, wardId?:string, season?:import('../../data/events/seasons').Season|null, sky?:import('./plate/room-sky.js').Sky,
+ * picture?:(season: import('../../data/events/seasons').Season|null, light: 'day'|'night'|'moon', slot: import('./plate/room-sky.js').SkySlot, shape: 'wide'|'tall') => Promise<string|null>,
  * flame?:() => Promise<Flame>, onSettled?:() => void}} options
  * picture: the address of a picture of the room (plate/room-picture.js); without one, or until it is here, the stage's plain ground shows.
  * flame: the candle's flame, for the picture by night, which has its light in it but not the flame.
+ * sky: where the Sun and the Moon stand (plate/room-sky.js); the pictures of the light in hand are of its slot.
  * onSettled: the room asked for is up, or did not come (settled()).
  */
 export function mountBackdrop(host, options) {
@@ -144,7 +146,7 @@ export function mountBackdrop(host, options) {
   const layer = make('div', 'backdrop'), room = make('div', 'room'), print = /** @type {HTMLCanvasElement} */ (make('canvas', 'print')), outside = make('div', 'outside');
   layer.setAttribute('aria-hidden', 'true');
   layer.append(room); room.append(print, outside); host.prepend(layer);
-  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, gone = false;
+  let night = options.night, motion = options.motion, wardId = options.wardId, season = options.season ?? null, sky = options.sky ?? STEADY, gone = false;
   /** @type {{width: number, height: number, read: {left: number, top: number, right: number, bottom: number}[]} | null} */
   let size = null;
   let motes = [], held = null, burn = 1, view = {zoom: 1, cx: 0, cy: 0};
@@ -168,7 +170,9 @@ export function mountBackdrop(host, options) {
 
   /** @returns {'wide' | 'tall'} */
   const shapeOf = () => size.width >= size.height ? 'wide' : 'tall';
-  /** Puts the room of this season, light and stage behind the box. The one on show stays until the next has decoded, unless its light is wrong for the words over it. */
+  /** The slot of the light in hand. */
+  const slotNow = () => sky[night ? 'night' : 'day'];
+  /** Puts the room of this season, light, hour and stage behind the box. The one on show stays until the next has decoded, unless its light is wrong for the words over it. */
   async function hang() {
     const turn = ++hangs;
     settled = false;
@@ -177,7 +181,7 @@ export function mountBackdrop(host, options) {
   /** @param {number} turn */
   async function hangPictures(turn) {
     if (!size || !options.picture) return;
-    const shape = shapeOf(), key = [season, night, shape].join(), ref = ROOM_REF[shape];
+    const shape = shapeOf(), slot = slotNow(), key = [season, night, slot, shape].join(), ref = ROOM_REF[shape];
     if (hung?.key === key) { place(hung); return; }
     if (hung) { place(hung); if (hung.night !== night) { hung.element.remove(); hung = null; } }
     /** @type {Record<string, HTMLImageElement>} */
@@ -186,7 +190,7 @@ export function mountBackdrop(host, options) {
     let flame;
     await Promise.all((night ? ['moon', 'night', 'flame'] : ['day']).map(async light => { try {
       if (light === 'flame') flame = await options.flame?.();
-      const url = light === 'flame' ? flame?.url : await options.picture?.(season, /** @type {'day'|'night'|'moon'} */ (light), shape);
+      const url = light === 'flame' ? flame?.url : await options.picture?.(season, /** @type {'day'|'night'|'moon'} */ (light), slot, shape);
       if (!url) return;
       const image = doc.createElement('img');
       image.alt = ''; image.decoding = 'async'; image.className = light;
@@ -338,6 +342,12 @@ export function mountBackdrop(host, options) {
       if (next === season) return;
       season = next;
       if (size) { void hang(); addMotes(); }
+    },
+    /** The Sun or the Moon has moved on; the room on show stays until the next hour's has decoded. */
+    setSky(next) {
+      const before = slotNow();
+      sky = next;
+      if (size && slotNow() !== before) void hang();
     },
     /** Another cabinet: its own pattern comes up on the sheet; the room stays as it is. */
     setWard(next) {

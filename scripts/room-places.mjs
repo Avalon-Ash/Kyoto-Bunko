@@ -31,7 +31,7 @@ const paper = {day: sheet('day'), night: sheet('night'), tile: property(':root',
 const made = {eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW, lidMm: LID_MM, footRimMm: FOOT_RIM_MM, paper};
 
 const skies = Object.fromEntries(
-  Object.keys(DAYS).map(season => [
+  /** @type {import('../src/studies/toji/plate/kyoto-sky.js').Season[]} */ (Object.keys(DAYS)).map(season => [
     season,
     {
       day: Object.fromEntries(SKY_SLOTS.day.map(slot => [slot, skyOf(season, slot)])),

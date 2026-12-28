@@ -135,6 +135,7 @@ uniform float uProbeExposure; uniform vec3 uProbePaper; // the share of its ligh
 uniform vec3 uProbeWhite; // see kyotoShown
 uniform vec3 uSun; // on a face turned to it, exposed
 uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed and for its white
+uniform vec3 uPaperRest; // how much of that there is just now (by night, as far as the candle burns)
 ${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
@@ -183,8 +184,10 @@ vec3 kyotoOnPaper(vec3 light, vec3 from, vec3 ray, float roughness) {
   if (uSunPaper.g <= 0.0) return light * left;
   // So near, the lobe takes in another stretch of the paper than it does from where the panorama was taken, and the sun is on some of it: worked out from what the
   // sheet sends on.
-  vec2 edge = vec2(dot(at.xz, uSunEdge.xy) - uSunEdge.z, -kyotoThroughBox(at, uSunAt)), past = .5 + .5 * edge / sqrt(spread * spread + edge * edge);
-  return uPaperLight / uProbeWhite * (left + uSunPaper * past.x * past.y);
+  // The sun's picture is read at the level whose texel is as wide as the lobe's spread.
+  float deepSun = -kyotoThroughBox(at, uSunAt), lod = max(log2(spread * uSunRect.z * float(textureSize(uSunMap, 0).x)), 0.0);
+  float past = kyotoSunOnPaper(at.xz, lod) * (.5 + .5 * deepSun / sqrt(spread * spread + deepSun * deepSun));
+  return uPaperLight / uProbeWhite * (left * uPaperRest + uSunPaper * past);
 }
 
 vec3 kyotoProbeDiffuse(vec3 worldNormal) {

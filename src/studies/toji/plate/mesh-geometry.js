@@ -38,3 +38,37 @@ export function stretchPast(data, nx, nz, past) {
   from -= from % 3;
   return [from, Math.ceil((to - from) / 3) * 3];
 }
+
+/**
+ * Where the Sun or the Moon reaches the paper's level, as half planes [nx, nz, past] no point outside of which can stand in its light: a point of the box
+ * and the paper it is over, down the light, share nx x + nz z across the light, and along the light the point is the further one.
+ * @param {Uint8Array} data how much of it each texel sees, row 0 at z0 @param {number} width @param {number} height
+ * @param {number[]} rect [x0, z0, x1, z1] in plate units @param {number[]} toward the way to it
+ * @returns {[number, number, number][]}
+ */
+export function sunPlanes(data, width, height, [x0, z0, x1, z1], toward) {
+  const flat = Math.hypot(toward[0], toward[2]), ax = flat ? toward[0] / flat : 1, az = flat ? toward[2] / flat : 0;
+  const planes = /** @type {[number, number, number][]} */ ([[-az, ax, Infinity], [az, -ax, Infinity], [ax, az, Infinity]]);
+  const cellX = (x1 - x0) / width, cellZ = (z1 - z0) / height;
+  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+    if (!data[j * width + i]) continue;
+    // The card reads between texels: a lit one reaches half a texel past its own edges.
+    for (const x of [x0 + (i - .5) * cellX, x0 + (i + 1.5) * cellX]) for (const z of [z0 + (j - .5) * cellZ, z0 + (j + 1.5) * cellZ]) {
+      for (const plane of planes) plane[2] = Math.min(plane[2], plane[0] * x + plane[1] * z);
+    }
+  }
+  return planes;
+}
+
+/**
+ * The stretch of the triangles that takes in every one past all the planes (each stretchPast's own stretch cut down to what they share), let out by `slack`.
+ * @param {Float32Array} data @param {[number, number, number][]} planes @param {number} slack @returns {[number, number]}
+ */
+export function stretchWithin(data, planes, slack) {
+  let from = 0, end = data.length / PART_VERTEX.stride;
+  for (const [nx, nz, past] of planes) {
+    const [first, count] = stretchPast(data, nx, nz, past - slack);
+    from = Math.max(from, first); end = Math.min(end, first + count);
+  }
+  return [from, Math.max(0, end - from)];
+}

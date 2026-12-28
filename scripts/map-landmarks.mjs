@@ -3,7 +3,7 @@
 // Needs a server (vite dev or preview) at DEV_ORIGIN; starts its own headless Chrome and kills it on exit.
 import fs from 'node:fs';
 import path from 'node:path';
-import {launchTempChrome, waitForChrome, connectCdp, sleep, DEV_HOME_URL, PAGE_OPEN} from './lib/plate-env.mjs';
+import {launchTempChrome, waitForChrome, connectCdp, sleep, homeUrl, PAGE_OPEN} from './lib/plate-env.mjs';
 import {cliArg, GPU_RENDERER_EXPR} from './lib/perf-common.mjs';
 
 const MODE = process.argv[2] ?? 'count';
@@ -30,7 +30,7 @@ const emulate = async (width, reduced = true) => {
   await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}]});
 };
 const openMap = async (query, night = true) => {
-  await send('Page.navigate', {url: `${DEV_HOME_URL}?${query}`});
+  await send('Page.navigate', {url: homeUrl(query)});
   await sleep(300);
   await until(`${PAGE_OPEN} && !!document.querySelector('.view-switch button:nth-child(2)') && !document.querySelector('.detail-content .ui-status')`, query);
   if (!night) await evalJs(`document.querySelector('[data-tool="theme"]').click()`); // the site opens in night

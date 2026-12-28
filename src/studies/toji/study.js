@@ -12,13 +12,16 @@ import {WARD_ART} from './ward-art.js';
 import {stepDamped} from './plate/spring.js';
 import {FEEL} from './feel.js';
 import {createSound} from './sound.js';
-import {currentSeason,setSeason} from './plate/season.js';
+import {currentSeason,setSeason,setSky} from './plate/season.js';
+import {skyMoment,skyAt} from './plate/room-sky.js';
 import {seasonOfMonth} from '../../data/events/seasons';
 import {tokyoToday} from '../../lib/seasonal-query';
 import {candleCatch} from './plate/room.js';
 import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.js';
 
 // Cabinet timings, distances and feel coefficients: feel.js (one table, read by the expressions below).
+/** How often the page looks at the clock for the next pictured Sun or Moon (room-sky.js); the slots last an hour and more. */
+const SKY_CHECK_MS=60_000;
 
 /**
  * The cabinet itself: canvas, light, zoom, cabinet changes and the lid. It owns no buttons and no page chrome.
@@ -66,6 +69,9 @@ let cabinet=cabinetFor(options.wardId??DEFAULT_CABINET),switchAnimation=null,upd
 // The season the visitor chose (null: today's in Kyoto), and the choice on show. They differ while the other season's plate is made ready.
 let seasonChoice=options.season??null,seasonOnShow=seasonChoice,/** @type {BunkoState['seasonStatus']} */seasonStatus='idle';
 const seasonNow=()=>seasonChoice??seasonOfMonth(Number(tokyoToday(new Date()).slice(5,7)))??null;
+// Where the Sun and the Moon stand, decided here and nowhere else: the room behind the box and the box are told.
+const skyNow=()=>skyAt(skyMoment(typeof location!=='undefined'?location.search:''));
+let sky=skyNow();
 // A plate made ready beside the one on show (renderer.js prepare): a season chosen, a cabinet further along the track, or both.
 let prepare=null,plateReady=false,/** @type {string|null} */goal=null,/** @type {Animation|null} */seasonPass=null;
 if(import.meta.env.DEV)window.__kyotoCabinetIds=CABINETS.map(c=>c.id);
@@ -108,7 +114,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture,flame:roomFlame,onSettled:()=>schedule()});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),sky,picture:roomPicture,flame:roomFlame,onSettled:()=>schedule()});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)
@@ -704,7 +710,14 @@ listen(canvas,'keydown',e=>{
   ty=Math.max(-1,Math.min(1,ty+(e.key==='ArrowUp'?-FEEL.keyLightStep:e.key==='ArrowDown'?FEEL.keyLightStep:0)));
   addTrail(tx,ty);schedule();
 });
-listen(document,'visibilitychange',()=>{if(document.hidden){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});
+function syncSky(){
+  const next=skyNow();
+  if(next.day===sky.day&&next.night===sky.night)return;
+  sky=next;setSky(sky);backdrop.setSky(sky);queueSnapshot();schedule();
+}
+const skyTimer=setInterval(syncSky,SKY_CHECK_MS);
+events.signal.addEventListener('abort',()=>clearInterval(skyTimer));
+listen(document,'visibilitychange',()=>{if(document.hidden){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else{syncSky();schedule();}});
 const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
@@ -731,7 +744,7 @@ listen(canvas,'webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(fra
 listen(canvas,'webglcontextrestored',()=>{dispose?.();try{init();syncMotion();}catch(e){failure(e);}});
 listen(window,'pagehide',event=>{cancelAnimationFrame(frame);frame=0;if(!event.persisted)dispose?.();});
 listen(window,'pageshow',event=>{if(event.persisted)schedule();});
-setSeason(seasonNow());
+setSeason(seasonNow());setSky(sky);
 try{init();}catch(e){failure(e);}
 syncNight();syncLanguage();syncMotion();syncBackdrop();
 return {

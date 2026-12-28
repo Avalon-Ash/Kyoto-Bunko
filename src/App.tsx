@@ -5,13 +5,16 @@ import { HomeView } from './components/HomeView';
 import { DetailView, VolumePaintWarmup, volumeTitle } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
 import { openWith, typeArrived } from './lib/opening';
+import { opensAtNight } from './studies/toji/plate/room-sky.js';
 
 /** Matches --entry-paper in theme.css so the browser chrome blends with the page. */
 const THEME_COLOR = { dark: '#1b2228', light: '#eee8db' };
 
 export default function App() {
   const engine = useKyotoEngine();
-  const [preferences, setPreferences] = useState<BunkoPreferences>({ night: true, paused: false });
+  const [preferences, setPreferences] = useState<BunkoPreferences>(
+    // As Kyoto is when the visit opens; from then on the button decides, and an open page does not turn by itself.
+    () => ({ night: opensAtNight(window.location.search), paused: false }));
   const theme = preferences.night ? 'dark' : 'light';
   const lang = engine.lang === 'zh' ? 'zh-Hant' : 'ja';
   const reading = engine.scope !== null;

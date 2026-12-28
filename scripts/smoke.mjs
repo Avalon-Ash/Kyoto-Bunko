@@ -7,11 +7,11 @@
 // Enter opens the matching ward volume (.detail-view .back-button, .spot-grid, heading title), .back-button returns to #scene
 // on that same ward, and console has zero errors or uncaught exceptions (warnings are listed without failing).
 // Does not check: pixel rendering, mobile layout, drag/pinch gestures, map view, theme/language/motion toggles, or tag/area modes.
-import {SHARED_DEBUG_PORT, DEV_HOME_URL, ensureSharedChrome, connectCdp, sleep, PAGE_OPEN} from './lib/plate-env.mjs';
+import {SHARED_DEBUG_PORT, DEV_HOME_URL, homeUrl, ensureSharedChrome, connectCdp, sleep, PAGE_OPEN} from './lib/plate-env.mjs';
 
 const QUERY = process.argv.find(a => a.startsWith('--query='))?.slice('--query='.length) ?? '';
 /** The page the run opens: the home page, with --query when given. */
-const HOME_URL = QUERY ? `${DEV_HOME_URL}?${QUERY}` : DEV_HOME_URL;
+const HOME_URL = homeUrl(QUERY);
 
 const VIEWPORT_WIDTH = 1440;
 const VIEWPORT_HEIGHT = 900;

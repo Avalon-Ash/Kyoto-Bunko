@@ -14,7 +14,7 @@ import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
 import {handLampPosition} from './room-hand.js';
 import {createRoomHand} from './room-hand-layer.js';
-import {PART_VERTEX, stretchPast} from './mesh-geometry.js';
+import {PART_VERTEX, stretchWithin} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
 import {groundPoint, normalize, trailIntensity} from '../geometry.js';
@@ -30,7 +30,7 @@ import {
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
-import {currentSeason} from './season.js';
+import {currentSeason, currentSky} from './season.js';
 import {ageFromSearch} from './age.js';
 import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
@@ -86,7 +86,11 @@ export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
 const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
-const SUN_OVER = Object.freeze({at: [230, 0, -160], reach: 300, sway: 60}); // plate units: the corner of the lid the sun comes to, shut or open, what its shadow map takes in about it, and how far a piece may move from where it lies
+/**
+ * The sun's shadow camera takes in the box where the lid is now, shut or open. plate units. headroom: the tallest a piece stands over the lid;
+ * sway: how far the vertex shader may move a piece from where it rests (standing, leaning); margin: from the camera to the nearest of the box, as NEAR
+ */
+const SUN_SHADOW = Object.freeze({headroom: 150, sway: 60, margin: 50});
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
 const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
@@ -186,9 +190,20 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const lamp = new THREE.PointLight(ROOM.lamp.color, 0, 0, 2);
   // The sun, where the season's comes in to the box. The rest of the year it stays in the scene, dark and with its shadows not drawn: the programs are made for two.
   const sun = new THREE.DirectionalLight('#ffffff', 0);
-  sun.target.position.set(...SUN_OVER.at); sun.position.set(0, KEY_DISTANCE, 0).add(sun.target.position);
-  Object.assign(sun.shadow.camera, {left: -SUN_OVER.reach, right: SUN_OVER.reach, top: SUN_OVER.reach, bottom: -SUN_OVER.reach, near: 50, far: 1500});
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .3; sun.shadow.radius = 1;
+  sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); sun.shadow.bias = -.0006; sun.shadow.radius = 1;
+  /** Points the sun's shadow camera from the way `toward` at a sphere round the box as the lid stands at `opening` (0 shut to 1). */
+  const fitSun = (toward, opening) => {
+    const {halfW, halfH, top} = BOX_WALLS.lid, high = top + LID.open.lift * opening + SUN_SHADOW.headroom, back = -halfH - LID.open.slide * opening;
+    const reach = Math.hypot(halfW, (halfH - back) / 2, (high - PAPER_Y) / 2) + SUN_SHADOW.sway, away = reach + SUN_SHADOW.margin;
+    sun.target.position.set(0, (high + PAPER_Y) / 2, (halfH + back) / 2);
+    sun.position.copy(toward).multiplyScalar(away).add(sun.target.position);
+    const camera = sun.shadow.camera;
+    if (camera.right !== reach) {
+      Object.assign(camera, {left: -reach, right: reach, top: reach, bottom: -reach, near: SUN_SHADOW.margin, far: away + reach});
+      camera.updateProjectionMatrix();
+      sun.shadow.normalBias = reach / shadowSize; // half a texel of the map
+    }
+  };
   sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
   scene.add(ambient, key, key.target, sun, sun.target, lamp);
 
@@ -212,7 +227,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // Dev only: ?ground has the lid and the box's walls paint their reflectance (what they send the camera over what a white thing would, square
   // root); window.__kyotoGround hands over the lid from straight above and the two near walls laid flat, for the path tracer (scripts/bake-light.py).
   const groundProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('ground'), wallsFlat = {value: 0};
-  if (!groundProbe) roomProbe.select(currentSeason());
+  if (!groundProbe) roomProbe.select(currentSeason(), currentSky());
   // Dev only: ?matSwap=21:19,2:3 draws material 21 as 19 and 2 as 3 on the lid, so that ground-shader paths no ward uses can be exercised.
   const matSwap = new Map(/** @type {[number, number][]} */ (import.meta.env.DEV ? (new URLSearchParams(location.search).get('matSwap') ?? '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)) : []));
   // How old the box looks when no frame says (0 is as new; every ageing effect is scaled by it): ?years=N or ?age=0..1, else the
@@ -428,16 +443,16 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     return m;
   };
   /**
-   * The edge of the sun runs the way the sun shines, so on the shut lid only what stands in the sun throws a shadow there: of a mesh of many pieces no more than that is drawn
-   * into the sun's map (their vertices are what a shadow map costs). The open lid has slid further in, and draws them all.
+   * On the shut lid only what stands in the sun throws a shadow where the sun is seen, so of a mesh of many pieces no more than that is drawn into the sun's
+   * map (their vertices are what a shadow map costs). The open lid has slid further in, and draws them all.
    */
   const castInSun = (pieces, data) => {
-    const edge = new THREE.Vector4(); let stretch = [0, 0];
+    let planes = null, stretch = [0, 0];
     pieces.onBeforeShadow = (_renderer, _object, _camera, shadowCamera, geometry) => {
-      if (shadowCamera !== sun.shadow.camera || shared.uOpening.value > 0) return;
-      const now = shared.uSunEdge.value;
-      if (!edge.equals(now)) { edge.copy(now); stretch = stretchPast(data, now.x, now.y, now.z - now.w / 2 - SUN_OVER.sway); }
-      geometry.setDrawRange(...stretch);
+      const now = roomProbe.sunPlanes();
+      if (shadowCamera !== sun.shadow.camera || shared.uOpening.value > 0 || !now) return;
+      if (planes !== now) { planes = now; stretch = stretchWithin(data, now, SUN_SHADOW.sway); }
+      geometry.setDrawRange(stretch[0], stretch[1]);
     };
     pieces.onAfterShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => geometry.setDrawRange(0, Infinity);
   };
@@ -456,7 +471,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -2; // under what the hand's lamp adds to the room (room-hand-layer.js)
   paperShadow.frustumCulled = false; scene.add(paperShadow);
@@ -922,7 +937,7 @@ void main() {`)
 
   function activate(slot, started, prefetched) {
     const {entry, buildMs} = slot;
-    if (!groundProbe) roomProbe.select(slot.season);
+    if (!groundProbe) roomProbe.select(slot.season, currentSky());
     bind(entry);
     const before = plate?.ward === entry.ward ? life : null;
     if (shown !== slot) freeShown();
@@ -1176,6 +1191,7 @@ void main() {`)
     const lampLit = night ? f.burn ?? 1 : 1; // the hand's lamp is lit from the candle
     const roomLit = shared.uRoomLit.value = ROOM.candle.moon + (1 - ROOM.candle.moon) * lampLit;
     setKey(night, quiet || fixedClock !== null ? null : now, f.burn); key.intensity *= dayDim;
+    if (!groundProbe) roomProbe.select(shown.season, currentSky());
     const traced = !groundProbe && roomProbe.update(night, lampLit, KEY[1], shared.uKeyAt.value, ROOM.candle.color);
     if (traced) {
       const {x, y, z} = shared.uProbeDirect.value;
@@ -1190,11 +1206,15 @@ void main() {`)
     sun.shadow.autoUpdate = sunny; sun.intensity = Number(sunny);
     if (sunny) {
       const {x, y, z} = shared.uSun.value;
-      sun.color.setRGB(x, y, z); sun.position.copy(shared.uSunAt.value).multiplyScalar(KEY_DISTANCE).add(sun.target.position);
+      sun.color.setRGB(x, y, z); fitSun(shared.uSunAt.value, shared.uOpening.value);
     }
     // Under the traced room, cast shadows block 100% of direct light because SH + PMREM supply physical indirect fill.
     key.shadow.intensity = traced ? 1 : SHADOW_STRENGTH;
-    if (import.meta.env.DEV) canvas.dataset.roomProbe = traced ? `${shown?.season ?? 'winter'}.${night ? 'moon+candle' : 'day'}` : 'fallback';
+    if (import.meta.env.DEV) {
+      const set = roomProbe.shown(night);
+      canvas.dataset.roomProbe = traced ? `${set.season}.${night ? 'moon+candle' : 'day'}` : 'fallback';
+      canvas.dataset.skySlot = traced ? set.slot : '';
+    }
     shared.uRoomTint.value.fromArray(roomTint(night));
     // The old light atlas and both lid programs still use the exposure they were baked against.
     placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
