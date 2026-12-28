@@ -1293,6 +1293,8 @@ void main() {`)
     setWard, prefetch, prepare, newSeason, draw, drawNeighbour, poke, active: () => Boolean(plate),
     /** True during the first build and compile, or while a failure waits for the still picture. */
     loading: () => failed || Boolean(foreground || (plate && !compiled)),
+    /** The room the box mirrors is here too, or did not come; until then the box stands in for it with a plainer one. */
+    settled: roomProbe.settled,
     dispose() {
       disposed = true;
       pausePrefetch();

@@ -18,11 +18,44 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- One request: TC body text, JP fallback for Japanese, Shippori for titles. -->
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&family=Noto+Serif+JP:wght@400;500;700&family=Shippori+Mincho+B1:wght@400;600&display=swap" rel="stylesheet">
+    <!-- One request: TC body text, JP fallback for Japanese, Shippori for titles. For print until it is here, so that it does not hold up the loading page (src/lib/opening.ts). -->
+    <link media="print" onload="this.media='all'" onerror="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500&family=Noto+Serif+JP:wght@400;500;700&family=Shippori+Mincho+B1:wght@400;600&display=swap" rel="stylesheet">
+    <!-- The loading page (docs/adr/0061): it stands here whole, so that it needs no other file, and wears its own colours. Its title's four characters are Shippori Mincho B1 (OFL). -->
+    <style>
+      @font-face { font-family:"Opening"; src:url("/src/opening/title.woff2") format("woff2"); }
+      #opening { position:fixed; inset:0; z-index:1000; display:grid; place-content:center; justify-items:center; background:#17130f; color:#fbfaf4; }
+      /* A page that is here within the second shows only its ground. */
+      #opening > div { display:grid; justify-items:center; animation:opening-in .5s .8s both; }
+      @keyframes opening-in { from { opacity:0; } }
+      #opening i { width:54px; height:62px; background:#d24e32; --stamped:url("/src/opening/seal.webp") 0 0/100% 100%; -webkit-mask:var(--stamped); mask:var(--stamped); transform:rotate(-3deg); }
+      #opening b { margin:22px 0 26px; padding-left:.3em; font:400 23px/1.5 "Opening",serif; letter-spacing:.3em; }
+      #opening [role=progressbar] { --come:0; position:relative; width:168px; height:1px; overflow:hidden; background:rgb(239 215 152/.2); }
+      #opening [role=progressbar]::before { content:""; position:absolute; inset:0; background:#efd798; transform:scaleX(var(--come)); transform-origin:0; transition:transform .6s ease-out; }
+      #opening [role=progressbar]::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,transparent,#fffbe9,transparent) 0/40% 100% no-repeat; animation:opening-glint 2.4s ease-in-out infinite; }
+      @keyframes opening-glint { from { transform:translateX(-40%); } to { transform:translateX(100%); } }
+      #opening p { margin:0; font:16px/1.9 serif; text-align:center; }
+      #opening button { min-height:44px; margin-top:12px; padding:0 20px; border:1px solid #efd798; border-radius:3px; background:none; color:inherit; font:inherit; }
+      html:not([data-opening=failed]) #opening p, html[data-opening=failed] #opening [role=progressbar] { display:none; }
+      @media (prefers-reduced-motion:reduce) { #opening > div, #opening [role=progressbar]::after { animation:none; } #opening [role=progressbar]::before { transition:none; } }
+      @media (forced-colors:active) { #opening i { forced-color-adjust:none; } #opening [role=progressbar] { forced-color-adjust:none; } }
+    </style>
+    <script>
+      // The page's own code (src/lib/opening.ts writes "waiting" when it runs) does not come: say so, and offer to try again.
+      (function () {
+        var root = document.documentElement, fail = function () { if (!root.dataset.opening) root.dataset.opening = 'failed'; };
+        addEventListener('error', function (event) { if (event.target.tagName === 'SCRIPT') fail(); }, true);
+        setTimeout(fail, 20000);
+      })();
+    </script>
+    <noscript><style>#opening { display:none; }</style></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="opening"><div>
+      <i></i><b>雅遊手帖</b>
+      <span role="progressbar" aria-label="載入中・読み込み中" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span>
+      <p role="alert">沒有載入完成<br><span lang="ja">読み込めませんでした</span><br><button type="button" onclick="location.reload()">重新整理・<span lang="ja">再読み込み</span></button></p>
+    </div></div>
+    <div id="root" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

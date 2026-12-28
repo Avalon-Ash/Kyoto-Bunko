@@ -134,9 +134,10 @@ const DECODE_MS = 1500;
  * @param {HTMLElement} host
  * @param {{night:boolean, motion:boolean, wardId?:string, season?:import('../../data/events/seasons').Season|null,
  * picture?:(season: import('../../data/events/seasons').Season|null, light: 'day'|'night'|'moon', shape: 'wide'|'tall') => Promise<string|null>,
- * flame?:() => Promise<Flame>}} options
+ * flame?:() => Promise<Flame>, onSettled?:() => void}} options
  * picture: the address of a picture of the room (plate/room-picture.js); without one, or until it is here, the stage's plain ground shows.
  * flame: the candle's flame, for the picture by night, which has its light in it but not the flame.
+ * onSettled: the room asked for is up, or did not come (settled()).
  */
 export function mountBackdrop(host, options) {
   const doc = host.ownerDocument, make = (tag, className) => { const element = doc.createElement(tag); element.className = className; return element; };
@@ -149,7 +150,7 @@ export function mountBackdrop(host, options) {
   let motes = [], held = null, burn = 1, view = {zoom: 1, cx: 0, cy: 0};
   /** The pictures on show. @type {{key: string, night: boolean, ref: {w: number, h: number, y: number}, element: HTMLElement, images: Record<string, HTMLImageElement>, fire: ReturnType<typeof kindle> | null} | null} */
   let hung = null;
-  let hangs = 0;
+  let hangs = 0, settled = false;
   // The fibres for the hand's lamp: the same file the page's paper is made of. Decoding never holds up the cabinet.
   let fibre = null;
   function fibres() {
@@ -169,6 +170,11 @@ export function mountBackdrop(host, options) {
   /** Puts the room of this season, light and stage behind the box. The one on show stays until the next has decoded, unless its light is wrong for the words over it. */
   async function hang() {
     const turn = ++hangs;
+    settled = false;
+    try { await hangPictures(turn); } finally { if (turn === hangs && !gone) { settled = true; options.onSettled?.(); } }
+  }
+  /** @param {number} turn */
+  async function hangPictures(turn) {
     if (!size || !options.picture) return;
     const shape = shapeOf(), key = [season, night, shape].join(), ref = ROOM_REF[shape];
     if (hung?.key === key) { place(hung); return; }
@@ -199,8 +205,8 @@ export function mountBackdrop(host, options) {
     print.before(element);
     layer.dataset.room = key;
     const fade = motion && typeof element.animate === 'function' ? element.animate([{opacity: 0}, {opacity: 1}], {duration: FADE_MS, easing: 'ease-out'}) : null;
-    await fade?.finished.catch(() => {});
-    last?.element.remove();
+    const clear = () => last?.element.remove();
+    if (fade) fade.finished.then(clear, clear); else clear(); // not waited for: the room is up
   }
   function place({images, ref, fire}) {
     const lay = (element, box) => { for (const [side, px] of Object.entries(box)) element.style[side] = `${px.toFixed(2)}px`; };
@@ -305,6 +311,8 @@ export function mountBackdrop(host, options) {
 
   return {
     element: layer,
+    /** The room of this season, light and stage is up, or did not come. */
+    settled: () => settled,
     /** Only when the stage's size changes. read: the boxes with words in them; read once per size, kept for the next ward and light. */
     resize(width, height, read = []) {
       if (size && size.width === width && size.height === height) return;

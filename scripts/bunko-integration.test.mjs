@@ -218,6 +218,20 @@ test('still picture takes over when three.js cannot start, when the context is l
   }
 });
 
+test('each part of the box is said once when it is here (the room: backdrop-room.test.mjs), and the candle waits until the box can be seen',async t=>{
+  const env=environment(t,false,{layout:true,image:true,search:'?plate=static'}),{root}=env,said=[],canvas=root.querySelector('#scene');
+  let see=()=>{};const seen=new Promise(resolve=>{see=()=>resolve(undefined);});
+  const controller=mountBunko(root,{embedded:true,wardId:'W_KITA',season:'autumn',paused:false,seen,onArrive:part=>said.push(part)});
+  await until(()=>{env.frames();return said.length===2;});
+  assert.deepEqual(said,['engine','box']);
+  for(let i=0;i<5;i++){await settle();env.frames();}
+  assert.equal(said.length,2);
+  const dark=canvas.style.filter;assert.match(dark,/brightness/,'unlit behind the loading page');
+  see();
+  await until(()=>{env.frames();return canvas.style.filter!==dark;});
+  controller.destroy();
+});
+
 test('the season: the last one asked for is the one shown, one that does not come leaves the one on show, and the lid goes first',async t=>{
   const missing=name=>name.includes('W_HIGASHIYAMA-spring');
   const env=environment(t,false,{layout:true,image:name=>!missing(name),search:'?plate=static'}),{root}=env,canvas=root.querySelector('#scene'),states=[];

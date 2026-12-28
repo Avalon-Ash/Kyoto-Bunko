@@ -1,7 +1,7 @@
 """Stamps the head's seal (src/bunko-ui.css .app-seal): the character cut away, in one colour of vermilion paste. Only how much of the paste took
 varies, so each picture is an alpha, used as a mask; the colour is theme.css's --seal-ink. Needs numpy, scipy, pillow and the font below.
 
-    python scripts/stamp-seal.py        -> src/kiriko/seal.png (the wide head's), src/kiriko/seal-small.png (the phone's)
+    python scripts/stamp-seal.py        -> src/kiriko/seal.png (the wide head's), src/kiriko/seal-small.png (the phone's), src/opening/seal.webp (the loading page's)
 """
 from pathlib import Path
 import numpy as np
@@ -15,6 +15,12 @@ K = SUPER * DPR
 FULL_WIDTH = 35                   # CSS px: a smaller seal's strokes are thinned in proportion
 # name: width, height, the character's size (CSS px), and the seed of this one pressing
 SEALS = {'seal': (43, 49, 34.4, 11), 'seal-small': (32, 37, 25.5, 5)}
+OPENING_SIZE = (112, 128)         # the wide head's again, small enough (< 4 KB) for Vite to write it into index.html
+
+
+def for_opening():
+    path = OUT.parent / 'opening' / 'seal.webp'
+    Image.open(OUT / 'seal.png').convert('RGBA').resize(OPENING_SIZE, Image.LANCZOS).save(path, 'WEBP', quality=10, alpha_quality=40, method=6)
 
 
 def stamp(w, h, size, seed):
@@ -55,3 +61,4 @@ if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     for name, seal in SEALS.items():
         stamp(*seal).save(OUT / f'{name}.png', optimize=True)
+    for_opening()

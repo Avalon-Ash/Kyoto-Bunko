@@ -39,8 +39,10 @@ import {AGE_DEFAULT, ageFromSearch, yearsFromAge, hatsuneAge} from './plate/age.
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
  * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
- * controls?: ()=>Iterable<Element>, onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
+ * controls?: ()=>Iterable<Element>, onArrive?: (part: 'room'|'engine'|'box')=>void, seen?: Promise<void>, onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
  * controls: the page's own controls standing over the stage beside the ward caption; the hand's lamp holds back from them (readOverMist).
+ * onArrive: a part of the first view has come, or will not: the room, what draws the box, the box as it will stay. Each is said once.
+ * seen: resolves when the visitor can see the stage; the candle is lit then. Without it, at once.
  * onOpenVolume: called once the lid is open, with where the middle roll lies on screen (null when there is no live plate:
  * reduced motion, a still picture or a failed renderer); without it the lid simply stays open until closed again.
  */
@@ -106,7 +108,7 @@ const syncEra=()=>{
 /** The demonstration ends: by itself after demoDurationSec, or when the age slider takes over. */
 function endDemo(){demoStart=0;hover=false;tx=ty=0;notify();}
 let projection,render,dispose,poke,paintGhost=null;
-const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture,flame:roomFlame});
+const backdrop=mountBackdrop($('stage'),{night,motion:!still(),wardId:cabinet.id,season:seasonNow(),picture:roomPicture,flame:roomFlame,onSettled:()=>schedule()});
 // The cabinets either side of this one stand on the same track. Each is a still picture of that cabinet at rest,
 // drawn by the same renderer and kept until the cabinet changes; it travels with the box and becomes the box.
 // (With the still picture of plate/static-plate.js the neighbours simply carry their own pictures.)
@@ -193,8 +195,9 @@ function syncTrack(offset=0){
 }
 function syncNight(){root.classList.toggle('night',night);}
 // The candle is lit when the night begins: on arrival once the box is there to be seen, and whenever the page turns to night.
-/** When it was lit (performance.now()); Infinity: not yet, the box's picture is still to come; null: it has been burning. */
-let lit=night&&!still()?Infinity:null;
+/** When it was lit (performance.now()); Infinity: not yet, the box's picture is still to come or not to be seen; null: it has been burning. */
+let lit=night&&!still()?Infinity:null,seen=!options.seen;
+void options.seen?.then(()=>{seen=true;schedule();});
 const burnAt=time=>!night||still()||lit===null?1:lit===Infinity?0:candleCatch(time-lit);
 /** The light of this frame on what the renderer does not draw: the room, and the still picture. The picture was taken by full candlelight. */
 function syncBurn(burn){
@@ -391,7 +394,7 @@ function tick(time){
   }
   syncZoomUi();
   trails=trails.filter(p=>trailIntensity(p.time,time)>0);
-  render(time,Boolean(autoPlaying||demoStart||trails.length));
+  render(time,Boolean(autoPlaying||demoStart||trails.length));sayArrived();
   canvas.dataset.autoplay=String(autoPlaying);canvas.dataset.idlePhase=idlePhase.toFixed(3);
   canvas.dataset.bookState=bookState;canvas.dataset.opening=bookProgress.toFixed(3);
   canvas.dataset.mode=flat?'flat':'relief';canvas.dataset.lift=lift.toFixed(3);canvas.dataset.trails=String(trails.length);canvas.dataset.still=String(still());canvas.dataset.zoom=zoom.toFixed(3);canvas.dataset.pan=`${panX.toFixed(1)},${panY.toFixed(1)}`;
@@ -705,16 +708,24 @@ listen(document,'visibilitychange',()=>{if(document.hidden){cancelTap();cancelAn
 const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
+/** @type {Set<'room'|'engine'|'box'>} */
+const said=new Set();
+let /** @type {() => ('engine'|'box')[]} */arrivals=()=>[];
+function sayArrived(){
+  const say=(/** @type {'room'|'engine'|'box'} */ part)=>{if(!said.has(part)){said.add(part);options.onArrive?.(part);}};
+  if(backdrop.settled()||failed)say('room');
+  arrivals().forEach(say);
+}
 function init(settings){
   const renderer=createRenderer(canvas,cabinet.id,()=>{if(!destroyed){const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';queueSnapshot();schedule();}},{...settings,night});
-  updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
-  render=(time,moving)=>{const burn=burnAt(time);backdrop.setView(zoom,panX,panY);projection=renderer.draw({time,moving,burn,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;syncBurn(burn);if(lit===Infinity&&(canvas.dataset.renderer==='three'||canvas.style.backgroundImage))lit=time;};
+  updateMesh=()=>renderer.setMesh(cabinet.id);prepare=renderer.prepare;arrivals=renderer.arrived;drawNeighbour=(id,frame)=>renderer.drawNeighbour(id,frame);queueSnapshot();
+  render=(time,moving)=>{const burn=burnAt(time);backdrop.setView(zoom,panX,panY);projection=renderer.draw({time,moving,burn,still:still(),flat,night,ground,lift,opening:bookProgress,rollTaken:rollTaken&&coveredByVolume(),px,py,zoom,panX,panY,trails,presence:hover||autoPlaying||demoStart?1:0,paper:backdrop.paper(),offset:dragOffset,kick,years});kick=0;syncBurn(burn);if(lit===Infinity&&seen&&(canvas.dataset.renderer==='three'||canvas.style.backgroundImage))lit=time;};
   paintGhost=(ghost,ward)=>renderer.paintNeighbour(ghost,ward,night);
   poke=renderer.poke;
   dispose=renderer.dispose;failed=false;{const pending=Boolean(renderer.loading());$('loading').hidden=!pending;$('loading').dataset.kind=pending?'plate':'';}canvas.dataset.renderer=renderer.mode();schedule();
   if(seasonStatus==='changing'||goal)void makeReady(); // asked of the renderer this one replaces
 }
-function failure(error){failed=true;render=null;lit=null;syncBurn(1);updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
+function failure(error){failed=true;render=null;lit=null;syncBurn(1);updateMesh=prepare=null;poke=null;drawNeighbour=paintGhost=null;arrivals=()=>['engine','box'];sayArrived();canvas.dataset.renderer='failed';$('loading').dataset.kind='';$('loading').hidden=false;syncLanguage();syncMotion();console.error('Toji study:',error);}
 // A lost context leaves the still picture; if the browser restores the context, three.js is tried again.
 listen(canvas,'webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(frame);frame=0;dispose?.();try{init({static:true});syncMotion();}catch(error){failure(error);}});
 listen(canvas,'webglcontextrestored',()=>{dispose?.();try{init();syncMotion();}catch(e){failure(e);}});

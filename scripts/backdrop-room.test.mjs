@@ -17,11 +17,11 @@ function stage(t) {
   globalThis.getComputedStyle = window.getComputedStyle.bind(window);
   t.mock.method(console, 'warn', () => {});
   const host = window.document.querySelector('#stage');
-  const backdrop = mountBackdrop(host, {night: true, motion: false, wardId: 'W_KITA', season: 'winter', picture: async (season, light) => light, flame: async () => FLAME});
+  const settled = t.mock.fn(), backdrop = mountBackdrop(host, {night: true, motion: false, wardId: 'W_KITA', season: 'winter', picture: async (season, light) => light, flame: async () => FLAME, onSettled: settled});
   t.after(() => { backdrop.destroy(); window.close(); if (own) Object.defineProperty(globalThis, 'getComputedStyle', own); else Reflect.deleteProperty(globalThis, 'getComputedStyle'); });
   backdrop.resize(1440, 809);
   return {
-    backdrop, host, shown: () => [...host.querySelectorAll('.room-picture img')].map(image => image.className),
+    backdrop, host, settled, shown: () => [...host.querySelectorAll('.room-picture img')].map(image => image.className),
     settle: async (light, came = true) => { await turn(); const image = waiting.get(light); (came ? image.onload : image.onerror)(); await turn(); },
   };
 }
@@ -54,4 +54,16 @@ test('the flame burns over the night, at rest one picture of it, and fades in wi
   assert.equal(flame.style.height, `${(parseFloat(flame.style.width) * 2).toFixed(2)}px`, 'as tall to its width as a picture of it');
   backdrop.setBurn(0); assert.equal(flame.style.opacity, '0');
   backdrop.setBurn(1); assert.equal(flame.style.opacity, '');
+});
+
+test('the room says it is settled once its pictures are up, and as well when none of them comes', async t => {
+  const {backdrop, settled, settle} = stage(t);
+  await settle('night'); await settle('flame');
+  assert.equal(backdrop.settled(), false); assert.equal(settled.mock.callCount(), 0);
+  await settle('moon');
+  assert.equal(backdrop.settled(), true); assert.equal(settled.mock.callCount(), 1);
+  backdrop.setNight(false); await turn();
+  assert.equal(backdrop.settled(), false);
+  await settle('day', false);
+  assert.equal(backdrop.settled(), true); assert.equal(settled.mock.callCount(), 2);
 });

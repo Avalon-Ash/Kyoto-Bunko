@@ -6,6 +6,7 @@ import { BUNKO_STAGE } from '../studies/toji/template';
 import { mountBunko } from '../studies/toji/study.js';
 import { CABINETS, cabinetFor } from '../studies/toji/collection';
 import '../studies/toji/bunko.css';
+import { arrived, opened } from '../lib/opening';
 import { rollQuad, setUnrollOrigin } from '../lib/unroll';
 import type { Season } from '../data/events/seasons';
 import { SeasonPicker, type SeasonStatus } from './SeasonPicker';
@@ -43,6 +44,7 @@ export function BunkoEntrance(props: Props) {
     const instance=mountBunko(element,{
       embedded:true,language:initial.lang,wardId:initial.wardId,season:initial.season,...initial.preferences,
       controls:()=>actions.current?.children??[],
+      onArrive:arrived,seen:opened,
       onState:state=>{
         setSeasonStatus(state.seasonStatus);
         if(state.seasonStatus==='failed'&&state.season!==current.current.season)current.current.onSeasonChange(state.season);

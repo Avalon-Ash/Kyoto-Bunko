@@ -26,10 +26,26 @@ function entryPages(): Plugin {
   };
 }
 
+/** The page's own style sheets go after the loading page, which is then painted without them (docs/adr/0061). They are still in before the page's code runs. */
+function sheetsAfterOpening(): Plugin {
+  return {
+    name: 'sheets-after-opening',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const sheets: string[] = [], root = '<div id="root" inert>';
+        if (!html.includes(root)) return html;
+        return html.replace(/[ \t]*<link rel="stylesheet"[^>]*href="\.[^>]*>\r?\n/g, sheet => { sheets.push(sheet.trim()); return ''; })
+          .replace(root, () => `${sheets.join('\n    ')}\n    ${root}`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // Relative asset paths: the same build works at the GitHub Pages subpath and at a local root.
   base: './',
-  plugins: [react(), tailwindcss(), entryPages()],
+  plugins: [react(), tailwindcss(), entryPages(), sheetsAfterOpening()],
   build: {
     rollupOptions: {
       input: {

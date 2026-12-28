@@ -110,7 +110,10 @@ export function createRoomProbe(renderer, doc, onReady) {
   let active, box;
   const candle = new AbortController();
   const maps = new Map();
+  let coming = 0; // how much has been asked for and has neither come nor failed
+  const done = () => { coming--; onReady?.(); };
   async function load(name, signal) {
+    coming++;
     try {
       const texture = await loadRoomPanorama(doc, box, name, signal);
       try {
@@ -121,10 +124,9 @@ export function createRoomProbe(renderer, doc, onReady) {
         const moon = maps.get(`${active.name}.moon`), wax = maps.get('candle');
         if (moon && wax) lit.texture(moon, wax, 0); // its program is compiled now, not in the first frame by night
       } finally { texture.dispose(); }
-      onReady?.();
     } catch (error) {
       if (!signal.aborted) console.warn(`Room panorama ${name} unavailable:`, error);
-    }
+    } finally { done(); }
   }
   function releaseSeason() {
     if (!active) return;
@@ -137,6 +139,7 @@ export function createRoomProbe(renderer, doc, onReady) {
     for (const key of active.maps) void load(key, active.controller.signal);
   }
   async function loadManifest() {
+    coming++;
     try {
       const url = new URL('./room/box/box.json', import.meta.url);
       const response = await fetch(url, {signal: candle.signal});
@@ -155,11 +158,12 @@ export function createRoomProbe(renderer, doc, onReady) {
       loadSeasonMaps();
     } catch (error) {
       if (!candle.signal.aborted) console.warn('Room panorama manifest unavailable:', error);
-    }
+    } finally { done(); }
   }
 
   return {
     uniforms,
+    settled: () => coming === 0,
     select(season) {
       const name = season ?? 'winter'; // the same stand-in as room-picture.js
       if (active?.name === name) return;

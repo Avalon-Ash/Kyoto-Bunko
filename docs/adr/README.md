@@ -87,7 +87,7 @@
 - [0015 主代理整合、Git 權限邊界與定調工作歸屬](0015-agent-authority-and-git-integration-boundary.md)：子代理不執行 Git 操作且限於派工單範圍，主代理負責整合與前後相依的定調視覺工作，架構決策記錄於 `docs/adr/`。
 - [0016 材質表併表：網格參數與烘焙畫法也是材質表的欄](0016-material-table-mesh-and-bake-columns.md)：`MATERIALS` 成為 `MAT_LOOK` 的 `mesh` 欄，renderer 讀網格欄不比名字（包漿與光澤下限分兩欄），bake 依 `fine` 欄選畫法，參考圖顏色是 `refColour` 欄。
 - [0017 禁止架構耦合與蒔繪盤的一張材質表](0017-no-coupling-one-material-table.md)：沿用 0013 的不做耦合原則與著色器做法，材質性質全在 `mat.js` 的一張 `MAT_LOOK`（`lookOf` 讀列），不以名字、編號或填色旗標判斷材質（取代 0013）。
-- [0018 蒔繪盤先非同步編譯完再畫，期間顯示降級圖](0018-plate-precompile-with-still-placeholder.md)：第一塊盤先 `compileAsync` 整個場景，編譯中不畫、canvas 鋪降級圖，避免冷快取時整頁卡十幾秒；`data-renderer` 第一幀實景才變 `three`。
+- [0018 蒔繪盤先非同步編譯完再畫，期間顯示降級圖](0018-plate-precompile-with-still-placeholder.md)：第一塊盤先 `compileAsync` 整個場景，編譯中不畫、canvas 鋪降級圖，避免冷快取時整頁卡十幾秒；`data-renderer` 第一幀實景才變 `three`（第一次打開的那一段由 0061 修訂）。
 - [0019 著色器先用 mSetLightAt 設好光與位置，再呼叫 mNashiji、mMetal](0019-shaders-set-light-and-position-once.md)：兩者只跟位置與光有關的部分每個像素算一次，地著色器冷編譯 9–11 秒 → 約 5 秒。
 - [0020 鄰盒的預覽只畫背景已建好的區，沒好就淡出淡入](0020-neighbour-pictures-only-from-prefetch.md)：畫預覽圖不再同步建鄰區（換函後 285–600 ms 的卡頓 → ≤77 ms），來不及預建時換函改淡出淡入。
 - [0021 JavaScript 也做型別檢查，ESLint 只管正確性](0021-javascript-type-check-and-correctness-lint.md)：`tsconfig.js.json` 用 JSDoc 檢查全部 JavaScript、關卡是 0 個錯誤、只用 JSDoc 修；ESLint 只開正確性規則，兩者都接在 `npm run lint`。
@@ -130,3 +130,4 @@
 - [0058 盒子映光追的書院，和房間圖用同一個曝光與顯影](0058-the-box-mirrors-the-traced-room.md)：全景圖、球諧與顯影的數字都在 `box.json`，`room-probe.js` 唯一載入；`kyotoShown()` 是盒子唯一的曲線；金收燭光用金屬的瓣；沒載到圖時退回 0028 的公式房間（取代 0055 裡盒子色調映射那一段）（顯影曲線由 0060 修訂）。
 - [0059 燭火是事先算好的流體，頁面只播放](0059-the-flame-is-a-flow-worked-out-ahead-and-played.md)：`flame.json` 存 288 格的光心，火和盒上的光讀同一份光心、同一個時鐘。
 - [0060 白天的太陽從開著的窗照進來，盒子另有一盞日光](0060-the-sun-comes-in-at-the-window.md)：`ROOM.sun` 是唯一的太陽；日光在盒子附近只有一條邊界，寫在 `box.json`；即時盒子多一盞有影子的方向光；顯影曲線改成分色版。
+- [0061 首頁先放載入頁，第一個畫面到齊才開](0061-the-page-opens-once-its-first-view-is-here.md)：載入頁內嵌在 `index.html`；到齊只在 `src/lib/opening.ts` 判斷，失敗也算到了，最多等 20 秒；修訂 0018「期間顯示降級圖」。

@@ -4,6 +4,7 @@ import { useKyotoEngine } from './hooks/useKyotoEngine';
 import { HomeView } from './components/HomeView';
 import { DetailView, VolumePaintWarmup, volumeTitle } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
+import { openWith, typeArrived } from './lib/opening';
 
 /** Matches --entry-paper in theme.css so the browser chrome blends with the page. */
 const THEME_COLOR = { dark: '#1b2228', light: '#eee8db' };
@@ -27,6 +28,11 @@ export default function App() {
   const [homeTitle] = useState(() => document.title);
   const volumeName = engine.scope ? volumeTitle(engine.scope, engine.lang, engine.t) : '';
   useEffect(() => { document.title = volumeName ? `${volumeName}・${homeTitle}` : homeTitle; }, [volumeName, homeTitle]);
+
+  // What the visit opens on: the box in its room, or a page of words (a volume opened by its address, an index gone back to).
+  useEffect(() => { openWith(!reading && engine.mode === 'ward' ? ['words', 'room', 'engine', 'box'] : ['words']); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the first view only
+  const written = !reading || !engine.isLoading;
+  useEffect(() => { if (written) void typeArrived(); }, [written]);
 
   // The root carries theme and language too, so overscroll, scrollbars and the browser chrome follow the app.
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);

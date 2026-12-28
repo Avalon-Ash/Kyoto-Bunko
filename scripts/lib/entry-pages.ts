@@ -26,7 +26,8 @@ const HONOUR_TAGS = ['世界遺產', '國寶'];
 
 /** The site's name and font links are index.html's own. */
 const SITE_NAME = indexHtml.match(/<title>(.*?)<\/title>/)![1];
-const FONT_LINKS = indexHtml.match(/<link [^>]*fonts\.g[^>]*>/g)!.join('\n');
+// index.html's own waits behind its loading page; these pages have none.
+const FONT_LINKS = indexHtml.match(/<link [^>]*fonts\.g[^>]*>/g)!.join('\n').replace(/ media="print"(?: on\w+="[^"]*")+/, '');
 
 const TEXT = {
   zh: {

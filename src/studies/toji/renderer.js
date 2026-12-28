@@ -184,6 +184,8 @@ export function createRenderer(canvas, wardId, onReady, options = {}) {
     },
     /** True while the first live frame is in preparation, or the still picture has not arrived. */
     loading: pending,
+    /** Which of its own parts have come: 'engine', what draws or the still picture in its place; 'box', as it will stay. */
+    arrived: () => /** @type {('engine'|'box')[]} */ (!plate ? [] : pending() || plate.settled?.() === false ? ['engine'] : ['engine', 'box']),
     /** 'webgl' (preparing the first live frame), 'three' or 'static'. */
     mode: () => plate?.kind ?? (pending() ? 'webgl' : 'three'),
     /** A tap on a part of a plate in close-up; '' when there is no plate or nothing was met. */
