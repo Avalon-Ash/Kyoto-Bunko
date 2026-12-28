@@ -7,10 +7,10 @@ Needs Mitsuba 3 (CUDA, an NVIDIA GPU), numpy, pillow and node. On an RTX 4070 al
 
 The box and its shadow are not in the picture: the page draws them live over it (ADR 0051). The room is one closed scene of the site's own
 sizes. Its light comes from things that stand in it: a high shoji on the left wall, placed so that what it sends to the box comes from
-ROOM.keyDir; the open window and the shoji beside it, with the garden's sky, ground and wood outside (outside()); by night the flame. The
-garden the camera sees is a model of itself, small so that it shows through an orthographic window, so the room's lamps and window light
-would reach it at the wrong distances: it is traced again alone under its own sky, sun or moon and lantern. In the room's pass the camera
-finds nothing beyond the window, so that pass is the room's share of each pixel and no more, and the two are added once, by one mask.
+ROOM.keyDir; the open window and the shoji beside it, with the garden, its sky and by day its sun outside, which comes in over the desk
+(ROOM.sun); by night the flame. The garden the camera sees is a model of itself, small so that it shows through an orthographic window, so the
+room's lamps would reach it at the wrong distances: it is traced again alone under its own sky, sun or moon and lantern, and the two are added
+once, by one mask. The flame is not in the picture either: it burns in a layer of its own over it (scripts/bake-flame.py), whose light is here.
 
 Bake again when the site's numbers the pictures are made of change (scripts/room-places.mjs gathers them and their digest, which this
 writes beside the pictures in manifest.json; scripts/room-pictures.test.mjs fails when they differ). What is only the room's is named
@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location('bake_light', ROOT / 'scripts/bake-light.py')  # its helpers only; also picks the CUDA variant
@@ -69,8 +69,6 @@ EAVE_OUT, EAVE_HIGH = 900., 2100.
 # cedar boards 25 to 35 %, pale fusuma paper 40 to 70 % (docs/agent-runs/2026-12-26-gold-sketch.md, sources). Used: .40 and .50, .28, .50, .30, .55.
 PAPER_BACK, PAPER_THROUGH, PAPER_TINT = .40, .50, np.array((1.035, 1., .915))
 KEY_LEAVES, KEY_WIDE, KEY_HIGH, KEY_CELLS = 2, 800., 1300., (4, 5)  # the high shoji on the left wall: its leaves, a leaf's paper, its cells across and up
-LID_OVER_DESK = -DESK_Y * MM              # mm
-OVER_GARDEN = 640. + LID_OVER_DESK        # mm: how high the lid stands over the garden's ground, for what it sees of it (GARDEN_Y)
 
 # ---- light (what a season changes is in SEASONS)
 CANDELA = 1.0e6                           # plate units: irradiance at d is CANDELA / d², in the brightest channel
@@ -84,8 +82,10 @@ AIR_LIGHT = .55                           # how bright the lit air is against al
 
 # ---- picture
 SHOULDER = .42                            # the curve is x / (1 + SHOULDER x) up to its bend
-DAY_BEND, DAY_WHITE = 1.4, 6.             # exposed light where the day's curve leaves that for its logarithm (over the sheet's own), and where it reaches white
-NIGHT_BEND = 135 / 255                    # by night it bends from this display value, and reaches white at the flame itself
+CURVE = {'day': (1.1, 14.), 'night': (.27, 8.)}  # exposed light where the curve leaves that for its logarithm, and where it reaches white. By night it leaves early,
+# so a wall by the candle stands well over one across the room; the flame is far past white, as it is to an eye (measured: docs/plans/2026-12-28-shoin-light-and-materials.md)
+KEEP_HUE = .35                            # the share of the light shown by its brightest channel, hue kept; the rest goes channel by channel, so what is very bright pales
+GLARE = {'day': .02, 'night': .01}        # the share of all light that strays in the eye or the lens
 PAPER_ALBEDO = .85                        # the sheet throws back this much of its colour as the page shows it (exposure makes up the rest)
 AVIF_QUALITY = 70
 FIREFLY = 2.                              # a pass may be this many times the passes' median at a pixel: rare paths come out as bright specks
@@ -117,10 +117,15 @@ def project(point, layout):
 
 
 def camera(layout):
+    return mi.load_dict(camera_film(layout))
+
+
+def camera_film(layout, crop={}):
+    """crop: hdrfilm's own names for a part of the picture."""
     (w, h), ref = pixels(layout), SITE['ref'][layout]
     # Mitsuba's orthographic film spans ±1 across and ±h/w up: scale each so the frame is exactly ref's.
     to_world = mi.ScalarTransform4f().look_at(origin=list(map(float, middle(layout) - VIEW * CAMERA_BACK)), target=list(map(float, middle(layout))), up=[0, 1, 0]).scale([ref['w'] / 2, ref['h'] / 2 * w / h, 1])
-    return mi.load_dict({'type': 'orthographic', 'near_clip': 1., 'far_clip': CAMERA_FAR, 'to_world': to_world, 'film': {'type': 'hdrfilm', 'width': w, 'height': h, 'rfilter': {'type': 'box'}}})  # box: a pixel is its area, as the mask counts it
+    return {'type': 'orthographic', 'near_clip': 1., 'far_clip': CAMERA_FAR, 'to_world': to_world, 'film': {'type': 'hdrfilm', 'width': w, 'height': h, 'rfilter': {'type': 'box'}, **crop}}  # box: a pixel is its area, as the mask counts it
 
 
 def check_camera(layout):
@@ -302,16 +307,20 @@ def snow_on(parts, name, V, F, thick, look, up=.35, over=0.):
 TIMBER = np.array((2400., 600.))          # mm: the piece the sticks of the window are cut from, along and across its grain
 
 
-def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clamp'):
+def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clamp', mottle=.9, wander=1., film=None):
     """A sawn face of a log, u along the grain. size: mm along and across. pith: (mm across the face, mm under it) where the log's heart
     runs; it tapers and wanders, so the year rings (`ring` mm apart) come out as lines far from it and as nested arches over it. Each ring
     is pale, soft early wood darkening to a hard line of late wood, which takes the better polish (rough: early, late) and stands `relief`
-    mm proud. depth: how much darker the late wood is (its absorbance). The mean colour is `color`."""
+    mm proud. depth: how much darker the late wood is (its absorbance). The mean colour is `color`. mottle: how much the board's slow changes are.
+    wander: how far the log grew from straight; the lines of a straight one lie side by side like a ruled sheet's.
+    film: (roughness, waves in mm): wiped with lacquer, which lies over the wood as a clear film of its own, waving as it was wiped, and under it
+    the wood's fibres throw light back across themselves (Marschner et al., Measuring and Modeling the Appearance of Finished Wood, 2005; here
+    a coloured lobe, narrow along the grain and wide across it, stands in for their cone)."""
     R = np.random.default_rng(seed)
     x, z = np.meshgrid((np.arange(texels[0]) + .5) / texels[0] * size[0], (np.arange(texels[1]) + .5) / texels[1] * size[1])
-    heart = pith[0] + 40 * (noise(x / 600, 0 * x, seed, 2) - .5)
-    under = pith[1] + TAPER * (x - size[0] / 2) + 60 * (noise(x / 420, 0 * x + 9, seed + 1, 2) - .5)
-    r = np.hypot(z - heart, under) + .8 * ring * (noise(x / 150, z / 45, seed + 2, 3) - .5) + .2 * ring * (noise(x / 14, z / 3, seed + 4, 2) - .5)
+    heart = pith[0] + 40 * wander * (noise(x / 600, 0 * x, seed, 2) - .5)
+    under = pith[1] + TAPER * (x - size[0] / 2) + 60 * wander * (noise(x / 420, 0 * x + 9, seed + 1, 2) - .5)
+    r = np.hypot(z - heart, under) + .8 * wander * ring * (noise(x / 150, z / 45, seed + 2, 3) - .5) + .2 * ring * (noise(x / 14, z / 3, seed + 4, 2) - .5)
     years = int(2 * r.max() / ring) + 40
     lean = np.convolve(R.normal(size=years + 11), np.full(12, 12 ** -.5), 'valid')  # runs of good years and of lean ones
     ends = np.cumsum(np.exp(.35 * lean + .25 * R.normal(size=years)))
@@ -322,19 +331,28 @@ def sawn(color, size, texels, seed, pith, ring, depth, rough, relief, wrap='clam
     streak = np.cumsum(R.normal(size=(texels[1], texels[0] + run)), 1)
     streak = (streak[:, run:] - streak[:, :-run]) / math.sqrt(run)
     broad = noise(z / 55, x / 1300, seed + 3, 3) - .5  # heartwood and sapwood, the board's slow changes
-    tone_ = np.exp(-depth * late - .12 * streak + .9 * broad)[..., None] ** np.array((.9, 1.05, 1.2))  # the dark lines are also the redder
-    grain = {'type': 'principled', 'base_color': picture(tone_ / tone_.mean((0, 1)) * color, wrap), 'specular': .4,
+    tone_ = np.exp(-depth * late - .12 * streak + mottle * broad)[..., None] ** np.array((.9, 1.05, 1.2))  # the dark lines are also the redder
+    tone_ = tone_ / tone_.mean((0, 1)) * color
+    if film:
+        wave = film[1] * (noise(x / 420, z / 70, seed + 9, 3) - .5)
+        shine = FIBRE * (.55 + .9 * noise(x / 160, z / 22, seed + 11, 3)) * np.clip(tone_.mean(-1) / tone_.mean(), .4, 1.6)
+        coat = {'type': 'roughplastic', 'distribution': 'ggx', 'alpha': film[0], 'int_ior': 1.52, 'nonlinear': True, 'diffuse_reflectance': picture(tone_, wrap)}
+        fibres = {'type': 'roughconductor', 'material': 'none', 'distribution': 'ggx', 'alpha_u': .16, 'alpha_v': .42, 'specular_reflectance': picture(tone_ * 3.2, wrap)}
+        return two({'type': 'bumpmap', 'arbitrary': field(relief * (late + .12 * streak) + wave, wrap), 'scale': 1 / MM,
+                    'bsdf': {'type': 'blendbsdf', 'weight': field(np.clip(shine, 0, .9), wrap), 'a': coat, 'b': fibres}})
+    grain = {'type': 'principled', 'base_color': picture(tone_, wrap), 'specular': .4,
              'roughness': field(rough[0] + (rough[1] - rough[0]) * late + .02 * streak, wrap)}
     return two({'type': 'bumpmap', 'arbitrary': field(relief * (late + .12 * streak), wrap), 'scale': 1 / MM, 'bsdf': grain})  # the height in plate units
 
 
+FIBRE = .30                               # the share of the light the fibres under a film throw back
 TAPER = .05                               # mm the log's surface falls away from its heart line a mm along
 
 
 def desk(parts):
     x, z = np.meshgrid([-DESK_HALF, DESK_HALF], [WINDOW_Z, DESK_HALF], indexing='ij')
     size = (2 * DESK_HALF * MM, (DESK_HALF - WINDOW_Z) * MM)
-    look = sawn(SHOIN['desk'], size, (2048, 4096), 5, pith=(DESK_HEART, 110.), ring=9., depth=1.2, rough=(.4, .26), relief=.06)
+    look = sawn(SHOIN['desk'], size, (2048, 4096), 5, pith=(DESK_HEART, 110.), ring=6.5, depth=.85, rough=(.4, .26), relief=.012, wander=3.2, film=(.07, .07))
     add(parts, 'desk', np.stack([x, np.full_like(x, DESK_Y), z], -1).reshape(-1, 3), [[0, 1, 3], [0, 3, 2]], look, np.array([[0, 0], [0, 1], [1, 0], [1, 1]], float))
 
 
@@ -352,7 +370,7 @@ def washi():
         for _ in range(int(R.uniform(6, 16))):
             line.append(tuple(p)); p = p + 5 * np.array((np.cos(a), np.sin(a))); a += bend + R.normal(0, .12)
         draw.line(line, fill=int(R.uniform(60, 255)), width=1)
-    k = 1 + cloud - .16 * np.asarray(im, float) / 255  # a fibre stops a little of the light
+    k = 1 + cloud - .42 * np.asarray(im, float) / 255  # a fibre stops a little of the light
     whole = PAPER_BACK + PAPER_THROUGH  # the thin sheet's colour is both together, and diff_trans twice the share that goes through
     return {**thin((1, 1, 1), 2 * PAPER_THROUGH / whole), 'base_color': picture((k / k.mean())[..., None] * whole * PAPER_TINT, 'mirror')}
 
@@ -361,25 +379,29 @@ WASHI = 560.                              # mm: the piece of paper the picture c
 
 
 def sheet_of_paper(parts, time_of):
-    """The page's sheet (colour and fibre tile as backdrop.js lays them), torn at the edges and lifting a little."""
+    """The page's sheet (colour and fibre tile as backdrop.js lays them), torn at the edges, cockled a little and lying down on the desk all round."""
     tile = paper_tile()
     albedo = unsrgb(paper_srgb(time_of, tile)) * PAPER_ALBEDO
     (cx, cz), (hw, hh) = SHOIN['sheet']['at'], SHOIN['sheet']['half']
-    a, b = np.meshgrid(np.linspace(-1, 1, 420), np.linspace(-1, 1, 360), indexing='ij')
+    a, b = np.meshgrid(np.linspace(-1, 1, 700), np.linspace(-1, 1, 520), indexing='ij')
     px, pz = cx + a * hw, cz + b * hh
     ragged, grain = float(mm(6)), float(mm(18))
     ex = (noise(pz / grain + 40, np.sign(a) * 3 + 8, 11, 3) - .5) * ragged * np.abs(a) ** 10
     ez = (noise(px / grain + 7, np.sign(b) * 5 + 20, 12, 3) - .5) * ragged * np.abs(b) ** 10
-    lift = (np.clip(np.maximum(np.abs(a), np.abs(b)) - .93, 0, 1) / .07) ** 2 * float(mm(1)) * noise(px / mm(86) + 3, pz / mm(86) + 5, 13)
+    rim = np.clip(np.maximum(np.abs(a), np.abs(b)) - .95, 0, 1) / .05
+    lie = float(mm(.55)) * (noise(px / mm(95) + 3, pz / mm(70) + 5, 13, 2) - .5) * (1 - rim)  # as handmade paper cockles
+    lie = lie - (PAPER_Y - DESK_Y - float(mm(.12))) * BL.smooth(0, 1, rim) + float(mm(1.6)) * rim ** 2 * np.clip(noise(px / mm(120) + 9, pz / mm(120) + 2, 29, 2) - .52, 0, 1)
+    pulp = tile.mean(-1); pulp = (pulp - pulp.mean()) / max(pulp.std(), 1e-6)
     wide = SHOIN['sheet']['fibre']  # one fibre tile, as the page's lamp reads it (ground-shadow.js)
     uv = np.stack([px / wide, pz / (wide * tile.shape[0] / tile.shape[1])], -1).reshape(-1, 2)
-    surface(parts, 'paper', px + ex, pz + ez, PAPER_Y + lift, two({'type': 'diffuse', 'reflectance': picture(albedo, 'repeat')}), uv)
+    look = {'type': 'bumpmap', 'arbitrary': field(.025 * pulp, 'repeat'), 'scale': 1 / MM, 'bsdf': {'type': 'diffuse', 'reflectance': picture(albedo, 'repeat')}}
+    surface(parts, 'paper', px + ex, pz + ez, PAPER_Y + lie, two(look), uv)
 
 
 def window(parts):
     """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
     SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
-    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.013, wrap='mirror')
+    stick = sawn((.13, .075, .04), TIMBER, (2048, 2048), 6, pith=(-140., 70.), ring=2.8, depth=.85, rough=(.5, .36), relief=.013, wrap='mirror', mottle=1.8)
     paper = washi()
     left, right = SHOIN['window']['open']
     half = DESK_HALF
@@ -415,10 +437,34 @@ def window(parts):
 
 def candlestick(parts):
     """scripts/room/shokudai.obj, standing on the desk under ROOM.candle.at."""
-    x, _, z = ROOM['candle']['at']
-    looks = {'dai': principled((.035, .03, .027), metallic=.8, roughness=.42), 'rosoku': diffuse((.75, .68, .52)), 'shin': diffuse((.02, .015, .01))}
+    looks = {'dai': principled((.035, .03, .027), metallic=.8, roughness=.42), 'rosoku': diffuse(WAX), 'shin': diffuse((.02, .015, .01))}
     for name, (V, F) in load_obj(MODEL['shokudai']).items():
-        add(parts, name, stand(V, (x, PAPER_Y, z), float(mm(1)) * candle_scale()), F, looks[name])
+        add(parts, name, stood(V), F, looks[name])
+
+
+def stood(V):
+    """The candlestick's points where it stands."""
+    x, _, z = ROOM['candle']['at']
+    return stand(V, (x, PAPER_Y, z), float(mm(1)) * candle_scale())
+
+
+WAX = (.78, .66, .46)
+WAX_WALK, WAX_ALBEDO = 2., (.9985, .995, .982)  # mm between one scattering in the wax and the next, and what each leaves of the light: a guess by eye, no measurement was found
+
+
+def wax_glow(parts, lamps, layout):
+    """The candle as the camera sees it, of wax the light goes into: a small picture of its own (volpath; the whole room so would take hours), and
+    the pixels of it that are wax. -> (where, light, share)."""
+    waxen = {**parts['rosoku'], 'b': {'type': 'roughdielectric', 'distribution': 'ggx', 'alpha': .35, 'int_ior': 1.44, 'ext_ior': 1.},
+             'interior': {'type': 'homogeneous', 'albedo': rgb(WAX_ALBEDO), 'sigma_t': MM / WAX_WALK, 'phase': {'type': 'hg', 'g': 0.}}}
+    scene = mi.load_dict({'type': 'scene', **lamps, **parts, 'rosoku': waxen})
+    box = crop_round(stood(load_obj(MODEL['shokudai'])['rosoku'][0]), layout, 6)
+    light = trace(scene, mi.load_dict(camera_film(layout, box)), WAX_SPP, per=256, label=f'{layout} wax', bare=True, integrator={'type': 'volpath', 'max_depth': 400, 'rr_depth': 200})
+    near = [depth_of(mi.load_dict({'type': 'scene', 'a': parts[k]}), layout, box) for k in ('rosoku', 'dai', 'shin')]
+    return where(box), light, (near[0] < np.minimum(near[1], near[2])).mean((1, 3))[..., None]
+
+
+WAX_SPP = 1536
 
 
 FOOT_RIM = SITE['footRimMm']  # the candlestick's foot is widest within this of the desk (it is chamfered underneath)
@@ -435,7 +481,7 @@ def flame():
     """The warosoku's flame (scripts/candle-flame.py: a laminar diffusion flame filled with glowing soot): its fields, and the round thing that
     lights the room in its place, whose skin glows: heights over the wax (mm), half widths there (to half the brightness) and the radiance of the
     skin, so that each height sends out as much as the line of sight through the real one gathers from the side; and the height its light comes
-    from as a whole. The camera sees not that skin but the flame itself (flame_picture). Soot at some 1880 K, white balanced as
+    from as a whole. The camera does not see that skin (behind_flame). Soot at some 1880 K, white balanced as
     ROOM.candle.color says. The model's blue at the root is left out: how much there is of it is a guess in it, and photographs of rooms lit by
     warosoku, exposed for the room as this one is, show none."""
     spec = importlib.util.spec_from_file_location('candle_flame', ROOT / 'scripts/candle-flame.py')
@@ -454,31 +500,44 @@ def flame():
 FLAME_STEP = .25                          # mm
 
 
-def flame_picture(layout):
-    """What the camera sees of the flame: its glow gathered along each pixel's line of sight, and what gets through it from behind."""
-    fields, *_, middle_ = flame()
-    (w, h), ref, k = pixels(layout), SITE['ref'][layout], 3
-    c0, r0 = project(ROOM['candle']['at'], layout)
-    reach = 45 / MM / ref['w'] * w  # pixels: 45 mm to each side hold all of it
-    box = [int(v) for v in (c0 - reach / 2, c0 + reach / 2, r0 - reach, r0 + reach)]
-    c, r = np.meshgrid(np.arange(box[0] * k, box[1] * k) + .5, np.arange(box[2] * k, box[3] * k) + .5)
-    O = middle(layout) + ((c / k / w - .5) * ref['w'])[..., None] * RIGHT + ((.5 - r / k / h) * ref['h'])[..., None] * UP - ROOM['candle']['at']
-    O = (O - (O @ VIEW)[..., None] * VIEW) * MM  # mm from the middle of the flame, the point of the ray nearest it
-    j, kappa = np.asarray(fields['emission_rgb'], float), np.asarray(fields['kappa_rgb'], float)
-    j = j[..., :1] * ROOM['candle']['color']
-    glow, through, step = np.zeros((*c.shape, 3)), np.ones((*c.shape, 3)), .5
-    for t in np.arange(-50, 50, step):
-        P = O + t * VIEW
-        a, b = np.hypot(P[..., 0], P[..., 2]) / FLAME_STEP, (P[..., 1] + middle_) / FLAME_STEP
-        in_ = (a < j.shape[1] - 1) & (b >= 0) & (b < j.shape[0] - 1)
-        if not in_.any():
-            continue
-        a0, b0 = a[in_].astype(int), b[in_].astype(int); f, g = (a[in_] - a0)[:, None], (b[in_] - b0)[:, None]
-        at = lambda A: (A[b0, a0] * (1 - f) + A[b0, a0 + 1] * f) * (1 - g) + (A[b0 + 1, a0] * (1 - f) + A[b0 + 1, a0 + 1] * f) * g
-        glow[in_] += through[in_] * at(j) * step / 1e3
-        through[in_] *= np.exp(-at(kappa) * step / 1e3)
-    mean = lambda A: A.reshape(A.shape[0] // k, k, A.shape[1] // k, k, 3).mean((1, 3))
-    return np.s_[box[2]:box[3], box[0]:box[1]], (mean(glow) * flame_scale()).astype(np.float32), mean(through).astype(np.float32)
+def behind_flame(parts, lamps, layout):
+    """What stands behind the flame, for the flame itself is a moving picture of its own, laid over this one (scripts/bake-flame.py): the pixels its
+    skin hides, traced again with lights along its middle in its place, which nobody sees. -> (where, light, share)."""
+    z, wide, glow, middle_ = flame()[1:]
+    lights = {k: v for k, v in lamps.items() if k != 'flame'}
+    for n, at in enumerate(np.array_split(np.arange(len(z)), 12)):
+        light = (glow[at] * (2 * wide[at] * FLAME_STEP)[:, None]).sum(0) / MM ** 2 * flame_scale()
+        lights[f'flame{n}'] = {'type': 'point', 'position': [float(v) for v in ROOM['candle']['at'] + np.array((0, float(mm(z[at].mean() - middle_)), 0))], 'intensity': rgb(light)}
+    V, F, _ = flame_mesh()
+    box, skin = crop_round(V, layout, 8), mi.load_dict({'type': 'scene', 'a': {'type': 'ply', 'filename': str(TMP / 'flame.ply')}})
+    light = trace(mi.load_dict({'type': 'scene', **lights, **parts}), mi.load_dict(camera_film(layout, box)), BEHIND_SPP, per=256, label=f'{layout} behind the flame', bare=True)
+    hidden = np.isfinite(depth_of(skin, layout, box)).mean((1, 3))
+    share = np.clip(np.asarray(Image.fromarray((hidden > 0).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.BoxBlur(1)), float) / 255, 0, 1)
+    return where(box), light, share[..., None]
+
+
+BEHIND_SPP = 1024
+
+
+def crop_round(V, layout, pad):
+    """The part of the picture the points V lie in, with `pad` pixels round it, in hdrfilm's words."""
+    (w, h), ref, q = pixels(layout), SITE['ref'][layout], V - middle(layout)
+    c, r = (q @ RIGHT / ref['w'] + .5) * w, (.5 - q @ UP / ref['h']) * h
+    x0, x1, y0, y1 = max(int(c.min()) - pad, 0), min(int(c.max()) + pad + 1, w), max(int(r.min()) - pad, 0), min(int(r.max()) + pad + 1, h)
+    return {'crop_offset_x': x0, 'crop_offset_y': y0, 'crop_width': x1 - x0, 'crop_height': y1 - y0}
+
+
+def where(box):
+    return np.s_[box['crop_offset_y']:box['crop_offset_y'] + box['crop_height'], box['crop_offset_x']:box['crop_offset_x'] + box['crop_width']]
+
+
+def depth_of(scene, layout, box, n=4):
+    """How far along the camera's rays the scene lies (inf: nowhere), n x n to a pixel of `box`: (rows, n, columns, n)."""
+    (w, h), ref = pixels(layout), SITE['ref'][layout]
+    cc, rr = np.meshgrid(box['crop_offset_x'] + (np.arange(box['crop_width'] * n) + .5) / n, box['crop_offset_y'] + (np.arange(box['crop_height'] * n) + .5) / n)
+    O = (middle(layout) - VIEW * CAMERA_BACK + ((cc / w - .5) * ref['w'])[..., None] * RIGHT + ((.5 - rr / h) * ref['h'])[..., None] * UP).reshape(-1, 3).astype(np.float32)
+    si = scene.ray_intersect(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in VIEW])))
+    return np.where(np.array(si.is_valid()), np.array(si.t), np.inf).reshape(box['crop_height'], n, box['crop_width'], n)
 
 
 def flame_mesh():
@@ -507,11 +566,6 @@ def flame_scale():
     at = np.interp(v[F].mean(1), np.linspace(0, 1, len(glow)), glow)
     faces = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]) / 2  # area along each normal
     return CANDELA / (np.clip(faces @ (-to_candle() / np.linalg.norm(to_candle())), 0, None) * at).sum()
-
-
-def flame_radiance():
-    """The brightest the flame is anywhere, in its brightest channel."""
-    return float(flame()[3].max() * flame_scale())
 
 
 def candle_on_sheet():
@@ -742,15 +796,15 @@ def build_garden(parts, season):
     return fire
 
 
-# What a season changes. Light: elevations in degrees (the azimuth is ROOM.keyDir's, so the garden's shadows fall as the box's does),
+# What a season changes. Light: the moon's elevation in degrees (the sun's is ROOM.sun.high),
 # irradiances of sun and moon, radiance of the sky; the night's are stated per unit of candle_on_sheet, what the eye is adapted to.
 _snow = principled((.82, .84, .88), roughness=.75, specular=.2)
 SEASONS = {
     'winter': {
-        'ground': _snow, 'ground_mean': (.82, .84, .88), 'wood_mean': (.11, .13, .13), 'snow': _snow,  # snow: what lies on the stones, lantern, fence and bushes; None: nothing does
+        'ground': _snow, 'ground_mean': (.82, .84, .88), 'snow': _snow,  # snow: what lies on the stones, lantern, fence and bushes; None: nothing does
         'leaf': diffuse((.028, .05, .032)),
         'wood': (('wood', lambda patch: 0, diffuse((.035, .055, .045))), ('wood-snow', lambda patch: 220 * patch - 120, diffuse((.34, .37, .4)))),
-        'sun_elevation': 28., 'sun': (5.2, 4.3, 3.1),  # low and warm
+        'sun': (5.2, 4.3, 3.1),  # low and warm
         'day_sky': (.2, .27, .42),                      # cold; against the sun it sets how deep the shadows are
         'moon_elevation': 50., 'moon': (.219, .295, .419),  # a cold grey: the snow is not to be the most coloured thing on the page
         'night_sky': (.0118, .0176, .0311),
@@ -1126,7 +1180,7 @@ PETAL_LONG = 30.  # mm: a petal is 12 to 15; at the garden's scale that is under
 
 def dress_autumn(parts, feet):
     tops = chozubachi(parts)
-    maple(parts, [leaf_look(c) for c in AUTUMN], density=1.7)
+    maple(parts, **SEASONS['autumn']['tree']())
     foliage(parts, ((.035, .06, .03), (.055, .082, .036), (.075, .085, .038)))
     tufts(parts, feet, SEASONS['autumn']['ground'])
     R = np.random.default_rng(23)
@@ -1135,14 +1189,14 @@ def dress_autumn(parts, feet):
 
 def dress_summer(parts, feet):
     tops = chozubachi(parts)
-    maple(parts, [leaf_look(c, 1.35) for c in AOKAEDE], density=2.1)
+    maple(parts, **SEASONS['summer']['tree']())
     foliage(parts, ((.035, .07, .030), (.060, .10, .036), (.085, .12, .042)))
     tufts(parts, feet, SEASONS['summer']['ground'])
 
 
 def dress_spring(parts, feet):
     tops = chozubachi(parts)
-    maple(parts, [leaf_look(c, 1.35) for c in SHINME], density=.6, size=.68, hang=.6)
+    maple(parts, **SEASONS['spring']['tree']())
     foliage(parts, ((.040, .068, .030), (.070, .10, .038), (.11, .14, .046)))
     tufts(parts, feet, SEASONS['spring']['ground'])
     R = np.random.default_rng(29)
@@ -1153,7 +1207,7 @@ def dress_spring(parts, feet):
 def dress_winter(parts, feet):
     snow = SEASONS['winter']['snow']
     chozubachi(parts, water=(.10, .11, .12), snow=snow)  # the water lies dark in the snow
-    maple(parts, snow=snow)
+    maple(parts, **SEASONS['winter']['tree']())
 
 
 # 常緑 hills behind the fence, and what each season puts into them.
@@ -1163,27 +1217,27 @@ def hills(color, *patches):
 
 # By night the moss throws back a tenth of what snow does, and winter's moon leaves it black: the three green seasons give the eye some back.
 MOSS_NIGHT = {'moon_elevation': 50., 'moon': (.42, .56, .80), 'night_sky': (.022, .033, .058), 'lamp': 19.}
-SEASONS['winter']['dress'] = dress_winter
+SEASONS['winter'].update(dress=dress_winter, tree=lambda: dict(snow=_snow))
 SEASONS['autumn'] = {
-    'ground': moss((.034, .054, .022), (.105, .125, .036), (.075, .058, .027)), 'ground_mean': (.072, .087, .030), 'wood_mean': (.040, .045, .028), 'ground_tile': MOSS_TILE, 'snow': None,
+    'ground': moss((.034, .054, .022), (.105, .125, .036), (.075, .058, .027)), 'ground_mean': (.072, .087, .030), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.022, .040, .024)),
     'wood': hills((.022, .038, .028), ('wood-gold', lambda patch: 420 * patch - 366, diffuse((.16, .10, .030)))),
-    'sun_elevation': 34., 'sun': (12.5, 9.0, 5.2), 'haze': .35,   # late November noon: low, warm, the air clear
-    'day_sky': (.2, .27, .42), **MOSS_NIGHT, 'dress': dress_autumn,
+    'sun': (12.5, 9.0, 5.2), 'haze': .35,   # late November noon: low, warm, the air clear
+    'day_sky': (.2, .27, .42), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c) for c in AUTUMN], density=1.7), 'dress': dress_autumn,
 }
 SEASONS['summer'] = {
-    'ground': moss((.030, .060, .022), (.085, .135, .034), (.050, .058, .024)), 'ground_mean': (.058, .093, .028), 'wood_mean': (.025, .054, .029), 'ground_tile': MOSS_TILE, 'snow': None,
+    'ground': moss((.030, .060, .022), (.085, .135, .034), (.050, .058, .024)), 'ground_mean': (.058, .093, .028), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.020, .048, .022)),
     'wood': hills((.020, .046, .028), ('wood-light', lambda patch: 380 * patch - 318, diffuse((.040, .078, .032)))),
-    'sun_elevation': 75., 'sun': (10.5, 10.0, 8.6), 'haze': .65,     # late July: high and hard, the air a little damp
-    'day_sky': (.30, .36, .46), **MOSS_NIGHT, 'dress': dress_summer,
+    'sun': (10.5, 10.0, 8.6), 'haze': .65,     # late July: high and hard, the air a little damp
+    'day_sky': (.30, .36, .46), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in AOKAEDE], density=2.1), 'dress': dress_summer,
 }
 SEASONS['spring'] = {
-    'ground': moss((.040, .064, .024), (.120, .150, .040), (.072, .064, .028)), 'ground_mean': (.080, .105, .032), 'wood_mean': (.038, .060, .032), 'ground_tile': MOSS_TILE, 'snow': None,
+    'ground': moss((.040, .064, .024), (.120, .150, .040), (.072, .064, .028)), 'ground_mean': (.080, .105, .032), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.028, .050, .024)),
     'wood': hills((.028, .046, .030), ('wood-young', lambda patch: 420 * patch - 362, diffuse((.085, .12, .042)))),
-    'sun_elevation': 55., 'sun': (9.4, 8.3, 6.8), 'haze': .6,     # early April: soft, a little veiled
-    'day_sky': (.30, .36, .48), **MOSS_NIGHT, 'dress': dress_spring,
+    'sun': (9.4, 8.3, 6.8), 'haze': .6,     # early April: soft, a little veiled
+    'day_sky': (.30, .36, .48), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in SHINME], density=.6, size=.68, hang=.6), 'dress': dress_spring,
 }
 
 
@@ -1191,11 +1245,13 @@ LAMP_COLOR, LAMP_RADIUS = np.array((1., .56, .22)), 60.  # radius in real mm of 
 
 
 # ---- light
-def directions(h, w):
-    """The directions of an envmap's texels, and their solid angles."""
-    v, u = np.meshgrid((np.arange(h) + .5) / h, (np.arange(w) + .5) / w, indexing='ij')
-    th, ph = v * np.pi, u * 2 * np.pi
-    return np.stack([np.sin(th) * np.sin(ph), np.cos(th), -np.sin(th) * np.cos(ph)], -1), (np.sin(th) * np.pi / h * 2 * np.pi / w)[..., None]
+CLOUD = np.array((.262, .267, .282))
+
+
+def heading(light):
+    """Toward the sun or the moon over the ground: x, z, of length 1. The sun stands over the garden (ROOM.sun, the user's choice of 2026-12-28), the moon where ROOM.keyDir points."""
+    x, z = ROOM['sun']['toward'] if light == 'day' else (ROOM['keyDir'][0], ROOM['keyDir'][2])
+    return np.array((x, z)) / np.hypot(x, z)
 
 
 def weather(season, light):
@@ -1203,40 +1259,10 @@ def weather(season, light):
     sun or moon on what faces it, its elevation (radians), and the radiance of the ground under both. By day the sky is thin cloud: as bright as
     the season's, without its blue (the user's choice of 2026-12-26)."""
     spec, day = SEASONS[season], light == 'day'
-    sky, sun, high = (np.array(spec[k]) for k in (('day_sky', 'sun', 'sun_elevation') if day else ('night_sky', 'moon', 'moon_elevation')))
+    sky, sun, high = np.array(spec['day_sky' if day else 'night_sky']), np.array(spec['sun' if day else 'moon']), ROOM['sun']['high'][season] if day else spec['moon_elevation']
     sky = CLOUD * (LUMA @ sky) / (LUMA @ CLOUD) if day else sky * candle_on_sheet()
     sun, high = sun * (1. if day else candle_on_sheet()), np.radians(high)
     return sky, sun, high, np.array(spec['ground_mean']) * (sun * np.sin(high) + np.pi * sky) / np.pi
-
-
-def outside(season, light):
-    """What the window looks out on, from the lid, as an envmap: the season's ground, fence and wood, and over them the sky, at the brightness
-    the garden's picture has them, so gold mirrors the garden one sees. By day the sky is thin cloud: as bright as the season's, without its
-    blue (the user's choice of 2026-12-26). The one direction the orthographic camera looks along is black: the picture's own garden goes there."""
-    spec, day, unit = SEASONS[season], light == 'day', 1. if light == 'day' else candle_on_sheet()
-    sky, sun, high, ground = weather(season, light)
-    D, _ = directions(512, 1024)
-    up, aside = np.degrees(np.arcsin(D[..., 1])), np.arctan2(D[..., 0], -D[..., 2])  # aside: 0 straight out of the window
-    facing = sun * np.cos(high) * ROOM['keyDir'][2] / np.hypot(ROOM['keyDir'][0], ROOM['keyDir'][2])  # what of sun or moon falls on what stands along the window
-    upright = lambda color: np.array(color) * (facing + np.pi / 2 * (sky + ground)) / np.pi
-    far = np.maximum(np.cos(aside), .15) / (WINDOW_Z * -MM - FENCE_Z)  # over the distance to the fence, a plane along the window
-    ends = lambda height: np.degrees(np.arctan((height - OVER_GARDEN) * far))
-    out = np.where((up < 0)[..., None], ground, sky)
-    out = np.where(((up >= 0) & (up < WOOD_UP))[..., None], upright(spec['wood_mean']), out)
-    out = np.where(((up > ends(0)) & (up < ends(FENCE_HIGH)))[..., None], upright(FENCE_MEAN), out)
-    if spec['snow']:
-        out = np.where(((up >= ends(FENCE_HIGH)) & (up < ends(FENCE_HIGH + 100)))[..., None], ground, out)
-    around_ = lambda way: np.degrees(np.arccos(np.clip(D @ (way / np.linalg.norm(way)), -1, 1)))
-    if not day:  # the lantern's fire, as small as it is from there
-        fire = np.array((LANTERN[0], LANTERN_FIRE - OVER_GARDEN, LANTERN[1] + WINDOW_Z * MM))
-        out = out + LAMP_COLOR * spec['lamp'] * unit * (around_(fire) < np.degrees(LAMP_RADIUS / np.linalg.norm(fire)))[..., None]
-    out = np.where((np.abs(aside) > np.pi / 2)[..., None], 0, out)  # the house
-    return np.where((around_(VIEW) < 1.2)[..., None], 0, out).astype(np.float32)
-
-
-CLOUD = np.array((.262, .267, .282))
-WOOD_UP = 11.                              # degrees: how high the wood behind the fence reaches (wood_behind)
-FENCE_MEAN, LANTERN_FIRE = (.17, .125, .065), 420.  # its canes together; mm over the ground
 
 
 def key_window():
@@ -1288,7 +1314,7 @@ def closed_room(parts, season, light):
 
     x, y, z = key_window()
     sky, sun, elevation, ground = weather(season, light)
-    toward = -ROOM['keyDir'][0] / np.hypot(ROOM['keyDir'][0], ROOM['keyDir'][2])  # sun and moon stand over ROOM.keyDir: how squarely the wall has them
+    toward = max(-heading(light)[0], 0)  # how squarely the left wall has sun or moon
     glow = PAPER_THROUGH * PAPER_TINT * (sun * np.cos(elevation) * toward + np.pi / 2 * (sky + ground)) / np.pi
     leaf, tall, bar, thick = (float(mm(v)) for v in (KEY_WIDE, KEY_HIGH, KUMIKO, STILE))
     foot, wide = y - tall / 2, leaf * KEY_LEAVES
@@ -1306,43 +1332,93 @@ def closed_room(parts, season, light):
     parts['key-lattice']['to_world'] = mi.ScalarTransform4f().translate([x + 1, 0, 0]).rotate([0, 1, 0], 90)
 
 
-def parallel(elevation, irradiance):
-    """A sun or moon out in the garden, its azimuth that of ROOM.keyDir."""
-    x, _, z = ROOM['keyDir']
-    flat = np.array([x, z]) / np.hypot(x, z) * np.cos(np.radians(elevation))
-    toward = (flat[0], np.sin(np.radians(elevation)), flat[1])
-    return {'type': 'directional', 'direction': [float(-v) for v in toward], 'irradiance': rgb(irradiance)}
+def parallel(light, high, irradiance):
+    """The sun or the moon out in the garden, as SUN_PARTS directions over its disc, so its shadows soften with their distance."""
+    (x, z), lamps = heading(light), {}
+    for k in range(SUN_PARTS):
+        r, a = np.radians(SUN_RADIUS) * math.sqrt((k + .5) / SUN_PARTS), k * 2.4
+        up, aside = high + r * math.sin(a), r * math.cos(a) / math.cos(high)
+        c, s_ = math.cos(aside), math.sin(aside)
+        toward = ((x * c - z * s_) * math.cos(up), math.sin(up), (x * s_ + z * c) * math.cos(up))
+        lamps[f'beam{k}'] = {'type': 'directional', 'direction': [float(-v) for v in toward], 'irradiance': rgb(np.asarray(irradiance) / SUN_PARTS)}
+    return lamps
+
+
+SUN_PARTS, SUN_RADIUS = 32, .27           # degrees: half the sun's width, and the moon's
+def indoors(season, light):
+    """All that stands in the room."""
+    parts = {}
+    desk(parts); sheet_of_paper(parts, 'day' if light == 'day' else 'night'); window(parts); candlestick(parts); closed_room(parts, season, light)
+    return parts
+
+
+def outdoors(season, light):
+    """The garden, and what lights it and the room: the sky all round, sun or moon, by night the stone lantern's fire."""
+    garden, spec = {}, SEASONS[season]
+    fire = build_garden(garden, season)
+    sky, sun, high, _ = weather(season, light)
+    lamps = {'all-round': {'type': 'constant', 'radiance': rgb(sky)}, **parallel(light, high, sun)}
+    if light != 'day':
+        lamps['ember'] = {'type': 'sphere', 'center': list(map(float, fire)), 'radius': float(gmm(LAMP_RADIUS)), 'emitter': {'type': 'area', 'radiance': rgb(LAMP_COLOR * spec['lamp'] * candle_on_sheet())}}
+    return garden, lamps
+
+
+def crown(season):
+    """The garden's maple once more in its real size, out beyond the eaves where the desk and the lid mirror it. The camera never sees it: the garden
+    in the picture is a model of itself (GARDEN_SCALE), and what a table mirrors of a model is its foot and a bare sky."""
+    global place, gmm
+    middle_, model = np.array(PADS, float)[:, :3].mean(0), (place, gmm)
+    at = np.array((CROWN_OVER[0], DESK_Y, CROWN_OVER[1]))
+    way = VIEW * (1, -1, 1)  # how the eye's ray leaves the desk there
+    at = at + way * (at[2] - (WINDOW_Z - float(mm(CROWN_OUT)))) / -way[2]
+    gmm, place = mm, lambda x, y, z: np.stack(np.broadcast_arrays(*(at[k] + mm(np.asarray(v) - middle_[k]) for k, v in enumerate((x, y, z)))), -1)
+    tree = {}
+    try:
+        maple(tree, **SEASONS[season]['tree']())
+    finally:
+        place, gmm = model
+    return {'crown-' + k: v for k, v in tree.items()}
+
+
+CROWN_OVER, CROWN_OUT = (700., 60.), 3300.  # where on the desk (x, z) the eye finds its middle; mm beyond the window
+
+
+def lit(season, light, alone=False):
+    """The room with the garden's light in it: (parts, lamps). What the picture, the box's panorama (bake-box-room.py) and its reference (tools/box-trace)
+    are all traced from. alone: the night by the candle and nothing else."""
+    garden, lamps = outdoors(season, light)
+    parts = {**indoors(season, light), **{'garden-' + k: v for k, v in {**garden, **crown(season)}.items()}}
+    if light == 'night':
+        lamps['flame'] = flame_light()
+    if alone:
+        parts['key-paper'] = {k: v for k, v in parts['key-paper'].items() if k != 'emitter'}
+        lamps = {'flame': lamps['flame']}
+    return parts, lamps
 
 
 def scenes(season, light):
-    """The room with its lamps and, through its window, the light of the world outside; and the garden alone under its sky, sun or moon and
-    lantern (by night one scene serves night and moon)."""
-    time_of, spec = 'day' if light == 'day' else 'night', SEASONS[season]
-    parts, garden = {}, {}
-    fire = build_garden(garden, season)
-    desk(parts); sheet_of_paper(parts, time_of); window(parts); candlestick(parts); closed_room(parts, season, light)
-    lamps = {'env': {'type': 'envmap', 'bitmap': mi.Bitmap(outside(season, light))}}
-    if light == 'night':
-        lamps['flame'] = flame_light()
-    sky, sun, *_ = weather(season, light)
-    out = {'sky': parallel(spec['sun_elevation' if time_of == 'day' else 'moon_elevation'], sun)}
-    if time_of == 'night':
-        out['ember'] = {'type': 'sphere', 'center': list(map(float, fire)), 'radius': float(gmm(LAMP_RADIUS)), 'emitter': {'type': 'area', 'radiance': rgb(LAMP_COLOR * spec['lamp'] * candle_on_sheet())}}
-    out['all-round'] = {'type': 'constant', 'radiance': rgb(sky)}
-    return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', **out, **garden}), (parts, garden)
-
-
-def trace(scene, cam, spp, per=64, label='', bare=False):
+    """The room and the garden's light in it; the garden alone (by night one scene serves night and moon); the meshes of both; and what the first is made of."""
+    parts, lamps = lit(season, light)
+    garden, sky = outdoors(season, light)
+    inside = {k: v for k, v in parts.items() if not k.startswith('garden-')}
+    return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', **sky, **garden}), (inside, garden), (parts, lamps)
+def trace(scene, cam, spp, per=64, label='', bare=False, integrator=None):
     """bare: without the lamps themselves, which light what is seen but are not seen."""
     per = min(per, math.ceil(spp / 3))  # at least three passes, or the specks cannot be told
     sizes = [min(per, spp - k) for k in range(0, spp, per)]
-    integrator = mi.load_dict({'type': 'path', 'max_depth': DEPTH, 'hide_emitters': bare})
+    integrator = mi.load_dict({**(integrator or {'type': 'path', 'max_depth': DEPTH}), 'hide_emitters': bare})
     passes = np.stack([np.array(mi.render(scene, sensor=cam, integrator=integrator, spp=n, seed=k))[..., :3] for k, n in enumerate(sizes)])
     raw = np.average(passes, 0, sizes)
     total = np.average(np.minimum(passes, FIREFLY * np.median(passes, 0)), 0, sizes)
     cut = 1 - float((total @ LUMA).sum()) / max(float((raw @ LUMA).sum()), 1e-12)
     print(f'firefly{f" ({label})" if label else ""}: {cut * 100:.2f}% cut', flush=True)
-    return np.array(mi.OptixDenoiser(input_size=[total.shape[1], total.shape[0]])(mi.TensorXf(total.astype(np.float32))))
+    # The denoiser is told what is a pattern in the things themselves (their own colour, and which way they face), or it wipes it off with the noise.
+    told = np.array(mi.render(scene, sensor=cam, integrator=mi.load_dict({'type': 'aov', 'aovs': 'colour:albedo,facing:sh_normal'}), spp=TOLD_SPP))[..., -6:].astype(np.float32)
+    clean = mi.OptixDenoiser(input_size=[total.shape[1], total.shape[0]], albedo=True, normals=True)
+    return np.array(clean(mi.TensorXf(total.astype(np.float32)), albedo=mi.TensorXf(np.clip(told[..., :3], 0, 1)), normals=mi.TensorXf(told[..., 3:])))
+
+
+TOLD_SPP = 64
 
 
 def seen_through(season_parts, layout):
@@ -1373,21 +1449,37 @@ srgb = lambda c: np.where(c <= .0031308, 12.92 * c, 1.055 * np.maximum(c, 1e-9) 
 unsrgb = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
 
 
-def tone(c, exposure, bend, white):
-    """Linear light to what the browser shows, the same curve for every pixel, on the brightest channel (hue kept), then sRGB.
-    x / (1 + SHOULDER x) up to `bend` (exposed light); from there a logarithm that leaves it at the same slope and reaches 1 at `white`,
-    so nothing clips and nothing creases."""
-    c = np.maximum(c * exposure, 0)
-    x = np.maximum(c.max(-1, keepdims=True), 1e-9)
+def logarithm(bend, white):
+    """The scale s of the curve's logarithm, with which it reaches 1 at `white`."""
     foot, slope = bend / (1 + SHOULDER * bend), (1 + SHOULDER * bend) ** -2
-    lo, hi = 1e-6, 1e6  # the logarithm's scale s: slope * s * log(1 + (white - bend) / s) = 1 - foot
+    lo, hi = 1e-6, 1e6
     for _ in range(80):
         s = math.sqrt(lo * hi)
         lo, hi = (s, hi) if slope * s * math.log1p((white - bend) / s) < 1 - foot else (lo, s)
-    y = np.where(x <= bend, x / (1 + SHOULDER * x), foot + slope * s * np.log1p(np.maximum(x - bend, 0) / s))
-    return np.clip(srgb(c * np.minimum(y, 1) / x), 0, 1)
+    return s
 
 
+def tone(c, exposure, bend, white):
+    """Linear light to what the browser shows, the same curve for every pixel, then sRGB: x / (1 + SHOULDER x) up to `bend` (exposed light); from there
+    a logarithm that leaves it at the same slope and reaches 1 at `white`. KEEP_HUE of it on the brightest channel, the rest on each channel by
+    itself, as film and sensors have it. room-env.js kyotoShown is the same."""
+    c = np.maximum(c * exposure, 0)
+    s, foot, slope = logarithm(bend, white), bend / (1 + SHOULDER * bend), (1 + SHOULDER * bend) ** -2
+    shown = lambda x: np.minimum(np.where(x <= bend, x / (1 + SHOULDER * x), foot + slope * s * np.log1p(np.maximum(x - bend, 0) / s)), 1)
+    x = np.maximum(c.max(-1, keepdims=True), 1e-9)
+    return np.clip(srgb(KEEP_HUE * c * shown(x) / x + (1 - KEEP_HUE) * shown(c)), 0, 1)
+
+
+def glare(c, share):
+    """Light that strays in the eye and the lens: `share` of what every point sends, spread round it as 1 / distance² (the shape of Stiles and
+    Holladay's glare formula). Worked out on every fourth pixel."""
+    k, (h, w) = 4, c.shape[:2]
+    small = np.stack([np.asarray(Image.fromarray(c[..., i].astype(np.float32)).resize((w // k, h // k), Image.BOX)) for i in range(3)], -1)
+    n, m = small.shape[:2]
+    y, x = np.meshgrid(np.fft.fftfreq(2 * n) * 2 * n, np.fft.fftfreq(2 * m) * 2 * m, indexing='ij')
+    spread = np.where(np.hypot(x, y) > m, 0, 1 / (x * x + y * y + 1.5 ** 2)); spread = np.fft.rfft2(spread / spread.sum())
+    out = np.stack([np.fft.irfft2(np.fft.rfft2(small[..., i], (2 * n, 2 * m)) * spread, (2 * n, 2 * m))[:n, :m] for i in range(3)], -1)
+    return (1 - share) * c + share * np.stack([np.asarray(Image.fromarray(out[..., i].astype(np.float32)).resize((w, h), Image.BICUBIC)) for i in range(3)], -1)
 LUMA = np.array((.2126, .7152, .0722))
 
 
@@ -1396,6 +1488,15 @@ def sheet_middle(a, layout):
     (cx, cz), h = SHOIN['sheet']['at'], 6
     c, r = (int(v) for v in project((cx, PAPER_Y, cz), layout))
     return a[r - h:r + h + 1, c - h:c + h + 1].reshape(-1, 3).mean(0)
+
+
+def sheet_level(a, layout):
+    """How bright the sheet is on the whole, in sun and shade together (the mean of the logarithm): what an eye that rests on it settles by."""
+    (cx, cz), (hw, hh) = SHOIN['sheet']['at'], SHOIN['sheet']['half']
+    x, z = np.meshgrid(cx + hw * np.linspace(-.9, .9, 60), cz + hh * np.linspace(-.9, .9, 60))
+    c, r = project(np.stack([x, np.full_like(x, PAPER_Y), z], -1), layout)
+    in_it = (c >= 0) & (c < a.shape[1]) & (r >= 0) & (r < a.shape[0])
+    return float(np.exp(np.log(np.maximum(a[r[in_it].astype(int), c[in_it].astype(int)] @ LUMA, 1e-7)).mean()))
 
 
 def paper_tile():
@@ -1427,23 +1528,17 @@ def traced(season, light, layout, check_script=True):
     return np.load(path).astype(np.float32)
 
 
-def curve(time_of, exposure):
-    """Where the time's curve bends and where it reaches white, in exposed light."""
-    if time_of == 'day':
-        return DAY_BEND, DAY_WHITE
-    knee = float(unsrgb(np.array(NIGHT_BEND)))
-    return knee / (1 - knee * SHOULDER), flame_radiance() * exposure
-
-
 def exposure_for(season, time_of, check_script=True):
-    """One exposure a time of day, so wide, tall, night and moon agree: the middle of the sheet as bright as the page's paper."""
+    """One exposure a time of day, so wide, tall, night and moon agree: by day the sheet on the whole as bright as the page's paper, so where the sun
+    lies on it it is brighter and in the shade it is darker; by night its middle, as the candle's light is laid out round it."""
     # As a grey of its brightness: the light through the shoji is warm, and red would reach white before the paper is as bright as it should be.
-    x = np.full(3, sheet_middle(traced(season, time_of, 'wide', check_script)[..., :3], 'wide') @ LUMA)
+    a = traced(season, time_of, 'wide', check_script)[..., :3]
+    x = np.full(3, sheet_level(a, 'wide') if time_of == 'day' else sheet_middle(a, 'wide') @ LUMA)
     want = unsrgb(paper_target(time_of) / 255) @ LUMA
     lo, hi = 1e-3, 1e3
     for _ in range(40):
         e = math.sqrt(lo * hi)
-        lo, hi = (e, hi) if unsrgb(tone(x, e, *curve(time_of, e))) @ LUMA < want else (lo, e)
+        lo, hi = (e, hi) if unsrgb(tone(x, e, *CURVE[time_of])) @ LUMA < want else (lo, e)
     return float(e)
 
 
@@ -1475,22 +1570,20 @@ ADAPT_FROM, ADAPT_KEEP, ADAPT_WIDE = 2., .3, 77.  # times the brightness of whit
 ADAPT_EDGE = .02                          # a step in log10 brightness whose square is well over this is an edge, and the base keeps it sharp
 
 
-def adapted(room, garden, white_there, paper, time_of, layout):
-    """The picture as an eye in the room has it, which takes in a dark room and a bright garden each at its own level, where one exposure burns
+def adapted(room, garden, white_there, paper, settled, layout):
+    """The day's picture as an eye in the room has it, which takes in a dark room and a bright garden each at its own level, where one exposure burns
     the garden white. The light is not touched: this is how it is shown (docs/adr/0055). After Durand and Dorsey, Fast Bilateral Filtering for
     the Display of High-Dynamic-Range Images, 2002: log brightness is parted into a broad base, sharp at the edges (here by a guided filter), and
-    the detail on it; the base is drawn together, the detail stays. Only what is broad and ADAPT_FROM times as bright as the day's white paper would be in the
-    light on the sheet is, so the room itself and the dark are as they were; a flame is no place an eye settles on, and is kept out (shown_as). One set of numbers for every season, time and layout.
+    the detail on it; the base is drawn together, the detail stays. Only what is broad and ADAPT_FROM times as bright as `settled`, the level the eye
+    rests at (sheet_level), is, so the room itself and the dark are as they were. One set of numbers for every season and layout.
     An eye settles by the light in a place, not by how light the things there are, or moss would come out as bright as snow. Out of the window that
-    light is known: white_there, what white paper sends lying in the garden; so the garden goes down as one, by what is done to that white.
-    room, garden: the light each sends to a pixel, its own share of it. paper: the light the middle of the sheet sends. By day the white is that paper's: it comes out in the colour the page has it. By night the
-    white is already in ROOM.candle.color, and an eye never takes candlelight for white."""
-    if time_of == 'day':
-        white = unsrgb(paper_target('day') / 255) / paper
-        white = white * (LUMA @ paper) / (LUMA @ (white * paper))
-        room, garden = room * white, garden * white
-    pale = lambda time: unsrgb(paper_srgb(time, paper_tile().reshape(-1, 3).mean(0)))
-    settled = LUMA @ (paper / pale(time_of) * pale('day'))
+    light is known: white_there, what white paper sends in the garden, lying and standing toward the window, on the mean; so the garden goes down as one, by what is done to that white.
+    room, garden: the light each sends to a pixel, its own share of it. paper: the light the middle of the sheet sends, in the shade: it is taken for
+    white, and comes out in the colour the page has it. By night there is no such white (it is already in ROOM.candle.color, and an eye never takes
+    candlelight for it) and no brighter place to settle to, so the night's picture is the light as it is."""
+    white = unsrgb(paper_target('day') / 255) / paper
+    white = white * (LUMA @ paper) / (LUMA @ (white * paper))
+    room, garden = room * white, garden * white
     small, r = 4, round(ADAPT_WIDE * SITE['ref'][layout]['texel'] / 4)
     h, w = room.shape[:2]
     down = lambda base: 10 ** (np.maximum(base, 0) * (ADAPT_KEEP - 1))
@@ -1507,20 +1600,30 @@ def adapted(room, garden, white_there, paper, time_of, layout):
     return room * down(base)[..., None] + garden * down(np.log10(LUMA @ white_there / settled / ADAPT_FROM))
 
 
-def shown_as(season, light, layout, check_script=True):
+def eyes_light(season, light, layout, check_script=True):
+    """The light the picture is developed from: the room's and the garden's as the eye has them, and what strays in it; the npy; the exposure."""
     a = traced(season, light, layout, check_script)
     time_of = 'day' if light == 'day' else 'night'
     exposure = exposure_for(season, time_of, check_script)
-    room, garden = a[..., :3].copy(), air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
-    paper = sheet_middle(traced(season, time_of, 'wide', check_script)[..., :3], 'wide')
-    sky, sun, high, _ = weather(season, light)
-    if light == 'night':
-        at, glow, _ = flame_picture(layout)
-        room[at] -= glow
-    linear = adapted(np.maximum(room, 0), garden, (sun * np.sin(high) + np.pi * sky) / np.pi, paper, time_of, layout)
-    if light == 'night':
-        linear[at] += glow
-    return tone(linear, exposure, *curve(time_of, exposure)), a, exposure
+    room, garden = np.maximum(a[..., :3], 0), air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
+    linear = room + garden
+    if time_of == 'day':
+        wide = traced(season, 'day', 'wide', check_script)[..., :3]
+        sky, sun, high, ground = weather(season, light)
+        lying, standing = sun * np.sin(high) + np.pi * sky, sun * np.cos(high) * max(heading(light)[1], 0) + np.pi / 2 * (sky + ground)
+        linear = adapted(room, garden, (lying + standing) / 2 / np.pi, sheet_middle(wide, 'wide'), sheet_level(wide, 'wide'), layout)
+    if light != 'night':
+        return glare(linear, GLARE[time_of]), a, exposure
+    # The flame strays too, all round it, though it is not in this picture itself. How it is shaped does not matter to that, only how much light it is.
+    lit_, k = linear.copy(), SITE['ref'][layout]['texel']
+    c, r = (int(v) for v in project(ROOM['candle']['at'], layout))
+    lit_[r - 40:r + 24, c - 8:c + 8] += CANDELA * k * k / (64 * 16) * np.array(ROOM['candle']['color'])
+    return (1 - GLARE['night']) * linear + glare(lit_, GLARE['night']) - (1 - GLARE['night']) * lit_, a, exposure
+
+
+def shown_as(season, light, layout, check_script=True):
+    linear, a, exposure = eyes_light(season, light, layout, check_script)
+    return tone(linear, exposure, *CURVE['day' if light == 'day' else 'night']), a, exposure
 
 
 def replace(path, write):
@@ -1550,7 +1653,6 @@ def develop(season, light, layout, facts, check_script=True):
     if light == 'moon':
         saved = np.asarray(Image.fromarray(saved.astype(np.uint8)).resize(pixels(layout), Image.BILINEAR), float)
     garden, paper = a[..., 6] > .99, a[..., 8] > .99
-    paper &= a[..., :3].max(-1) < flame_radiance() / 2  # the flame stands in front of the shoji
     key = f'{season}.{light}.{layout}'
     facts[key] = {'size': im.size, 'bytes': path.stat().st_size, 'exposure': round(exposure, 4),
                   'sheet_rgb': [round(float(v)) for v in at], 'site_rgb': [round(float(v)) for v in paper_target('day' if light == 'day' else 'night')],
@@ -1589,10 +1691,15 @@ def contact_sheet(season):
 BARE_PAD = 4  # pixels of albedo bled into empty areas so lossy AVIF does not pull black across a hard-cut edge
 
 
+INSIDE = {'twosided': 'b', 'bumpmap': 'bsdf', 'blendbsdf': 'a'}  # where a material that wraps others keeps the one whose colour it has
+
+
 def albedo_of(look):
     """Pure diffuse reflectance of an indoor material, with no light or gloss (for --bare)."""
-    while look['type'] in ('twosided', 'bumpmap'):
-        look = look['b'] if look['type'] == 'twosided' else look['bsdf']
+    while look['type'] in INSIDE:
+        look = look[INSIDE[look['type']]]
+    if look['type'] == 'roughplastic':
+        return {'type': 'diffuse', 'reflectance': look['diffuse_reflectance']}
     if look['type'] == 'diffuse':
         return look
     if look['type'] == 'principled':
@@ -1783,14 +1890,15 @@ def bake(season, lights, spp, resume):
         todo = [l for l in LAYOUTS if not (resume and saved_npy(season, light, l, want))]
         if not todo:
             continue
-        room, garden, parts = scenes(season, light)
+        room, garden, parts, made = scenes(season, light)
         for layout in todo:
             t, cam = time.time(), camera(layout)
             seen = seen_through(parts, layout)
             indoor = trace(room, cam, spp, label=f'{season} {light} {layout} room', bare=True)
-            if light == 'night':
-                at, glow, through = flame_picture(layout)
-                indoor[at] = indoor[at] * through + glow
+            for part in (behind_flame, wax_glow) if light == 'night' else (wax_glow,):
+                at, better, share = part(*made, layout)
+                indoor[at] = indoor[at] * (1 - share) + better * share
+            indoor *= 1 - seen[..., :1]  # what it saw of the garden is the garden's own pass
             if light == 'day':
                 out_there = trace(garden, cam, spp, label=f'{season} {light} {layout} garden')
             elif light == 'moon' and layout in night_garden:

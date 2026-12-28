@@ -30,10 +30,10 @@ const made = {eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, paperY: PAP
 
 /** A digest of all that the pictures are traced from, and of nothing that leaves them as they are. */
 function digest() {
-  const {keyDir, key, candle, direct, shadow} = ROOM;
+  const {keyDir, sun, key, candle, direct, shadow} = ROOM;
   const inputs = {
     ...made,
-    room: {keyDir, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
+    room: {keyDir, beam: sun, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
       sun: direct.key.day.intensity, share: shadow.night.sky},
   };
   const hash = createHash('sha256').update(JSON.stringify(inputs));

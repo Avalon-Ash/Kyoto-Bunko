@@ -283,47 +283,17 @@ def load_decoded(path, entry):
 
 
 # ---- scene building (imports everything from bake-room.py, no duplication)
-_STATIC_PARTS = None
-_PAPER_PARTS = {}
-
-
 def build_room_scene(kind):
-    """Build the closed shoin room scene for kind ('<season>.day', '<season>.moon', or 'candle').
-    Caches static geometry/textures (desk, window, candlestick, paper) across calls while importing all
-    geometry, materials, and lighting directly from bake-room.py.
-    Returns (mi_scene, parts_dict, hide_emitters, key_glow_rgb)."""
-    global _STATIC_PARTS
+    """The room as bake-room.py traces it (lit()), for kind ('<season>.day', '<season>.moon', or 'candle': by the candle alone).
+    Returns (mi_scene, parts, the parts without lights when the flame is to be looked past, key_glow_rgb)."""
     BR.TMP.mkdir(parents=True, exist_ok=True)
-    if kind == 'candle':
-        season, light, time_of = 'winter', 'candle', 'night'
-    else:
-        season, light = kind.split('.')
-        time_of = 'day' if light == 'day' else 'night'
-    if _STATIC_PARTS is None:
-        _STATIC_PARTS = {}
-        BR.desk(_STATIC_PARTS)
-        BR.window(_STATIC_PARTS)
-        BR.candlestick(_STATIC_PARTS)
-    if time_of not in _PAPER_PARTS:
-        p = {}
-        BR.sheet_of_paper(p, time_of)
-        _PAPER_PARTS[time_of] = p
-    closed = {}
-    BR.closed_room(closed, season, 'moon' if light == 'candle' else light)
-    parts = {**_STATIC_PARTS, **_PAPER_PARTS[time_of], **closed}
-    # Also note key-paper glow for moon so denoiser preserves crisp moonlit high-shoji lattice too
-    if light == 'candle':
-        parts['key-paper'] = {k: v for k, v in parts['key-paper'].items() if k != 'emitter'}
-        lamps = {'flame': BR.flame_light()}
-        exclude_flame = True
-        key_glow = np.zeros(3, np.float64)
-    else:
-        lamps = {'env': {'type': 'envmap', 'bitmap': mi.Bitmap(BR.outside(season, light))}}
-        exclude_flame = False
-        key_glow = np.array(parts['key-paper']['emitter']['radiance']['value'], np.float64)
+    season, light = ('winter', 'night') if kind == 'candle' else kind.split('.')
+    parts, lamps = BR.lit(season, light, alone=kind == 'candle')
     scene = mi.load_dict({'type': 'scene', **lamps, **parts})
-    geom_scene = mi.load_dict({'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}}) if exclude_flame else None
-    return scene, parts, geom_scene, key_glow
+    # the key paper's glow, so the denoiser keeps the high shoji's lattice crisp
+    key_glow = np.array(parts['key-paper']['emitter']['radiance']['value'], np.float64) if 'emitter' in parts['key-paper'] else np.zeros(3)
+    dark = {'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}}
+    return scene, parts, mi.load_dict(dark) if kind == 'candle' else None, key_glow
 
 
 def advance_past_flame(geom_scene, origins, dirs):
@@ -446,7 +416,7 @@ def pano_masks(parts, sub=4):
     - vis_key: fraction of pixel directly hitting key-paper (high shoji)
     - vis_indoor: fraction of pixel hitting any indoor part (not escaping out the window or hitting eaves)"""
     geom_all = {k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}
-    geom_indoor = {k: v for k, v in geom_all.items() if k != 'eaves'}
+    geom_indoor = {k: v for k, v in geom_all.items() if k != 'eaves' and not k.startswith('garden-')}
     geom_key = {'key-paper': geom_all['key-paper']}
     sc_all = mi.load_dict({'type': 'scene', **geom_all})
     sc_indoor = mi.load_dict({'type': 'scene', **geom_indoor})
@@ -471,28 +441,25 @@ def pano_masks(parts, sub=4):
 
 def developed(season, time_of):
     """How bake-room.py develops this season's picture (shown_as): the exposure, the white it takes the light on the sheet for, and tone()'s curve as
-    where it bends, the scale of its logarithm and SHOULDER."""
-    exposure = BR.exposure_for(season, time_of, check_script=False); bend, white = BR.curve(time_of, exposure)
-    lo, hi = 1e-6, 1e6  # as tone() finds it: the logarithm reaches 1 at `white`
-    for _ in range(80):
-        s = np.sqrt(lo * hi)
-        lo, hi = (s, hi) if s * np.log1p((white - bend) / s) / (1 + BR.SHOULDER * bend) ** 2 < 1 - bend / (1 + BR.SHOULDER * bend) else (lo, s)
+    where it bends, the scale of its logarithm, SHOULDER and KEEP_HUE."""
+    exposure, bend = BR.exposure_for(season, time_of, check_script=False), BR.CURVE[time_of][0]
     balance = np.ones(3)
     if time_of == 'day':  # as adapted() does
         paper = BR.sheet_middle(BR.traced(season, 'day', 'wide', check_script=False)[..., :3], 'wide')
         balance = BR.unsrgb(BR.paper_target('day') / 255) / paper
         balance *= (BR.LUMA @ paper) / (BR.LUMA @ (balance * paper))
-    return {'exposure': round(exposure, 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, s, BR.SHOULDER)]}
+    return {'exposure': round(exposure, 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
 
 
 def calibration(vis_key):
     """What room-probe.js shows the box by, season by season: developed() by day and by night, so that the box and the room behind it are one picture, and
-    shojiUp, the irradiance the high shoji's own light gives a level lid by day."""
+    shojiUp, the irradiance the high shoji's own light gives a level lid by day; sun, what the sun gives a face turned to it (from ROOM.sun)."""
     up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
     seen = float((vis_key * up).sum())
     return {s: {
         'day': developed(s, 'day'), 'night': developed(s, 'night'),
         'shojiUp': [round(float(v) * seen, 8) for v in build_room_scene(f'{s}.day')[3]],
+        'sun': [round(float(v), 6) for v in BR.weather(s, 'day')[1]],
     } for s in SEASONS}
 
 
@@ -664,7 +631,7 @@ def check_parallax(meta, decoded_day):
 
     # Classify each ray: indoor wall/shoji/window-frame vs outside (through open window to env/eaves).
     geom_all = {k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items()}
-    geom_indoor = {k: v for k, v in geom_all.items() if k != 'eaves'}
+    geom_indoor = {k: v for k, v in geom_all.items() if k != 'eaves' and not k.startswith('garden-')}
     geom_window_wall = {k: v for k, v in geom_indoor.items() if k.startswith(('shoji-', 'wall', 'post', 'head', 'sill')) and k not in ('wall-left', 'wall-right', 'wall-back')}
     sc_all = mi.load_dict({'type': 'scene', **geom_all})
     sc_in = mi.load_dict({'type': 'scene', **geom_indoor})

@@ -28,24 +28,9 @@ ROOM, LID, two, rgb, diffuse, principled, picture = BR.ROOM, SITE['lid'], BR.two
 half = np.array([LID['picture']['halfW'], LID['picture']['halfH']])
 DEPTH = BR.DEPTH
 
-_STATIC_ROOM = None
-
-
-def shoin(time_of):
-    """Closed shoin room and physical lights directly from scripts/bake-room.py."""
-    global _STATIC_ROOM
-    if _STATIC_ROOM is None:
-        _STATIC_ROOM = {}
-        BR.desk(_STATIC_ROOM)
-        BR.window(_STATIC_ROOM)
-        BR.candlestick(_STATIC_ROOM)
-    parts = dict(_STATIC_ROOM)
-    light = 'day' if time_of == 'day' else 'night'
-    BR.sheet_of_paper(parts, time_of)
-    BR.closed_room(parts, SEASON, light)
-    lamps = {'env': {'type': 'envmap', 'bitmap': mi.Bitmap(BR.outside(SEASON, light))}}
-    if time_of == 'night':
-        lamps['flame'] = BR.flame_light()
+def shoin(time_of, alone=False):
+    """The room and what lights it, as its picture is traced (scripts/bake-room.py lit). alone: by the candle and nothing else."""
+    parts, lamps = BR.lit(SEASON, time_of, alone)
     return {**parts, **lamps}
 
 
@@ -290,11 +275,10 @@ def main():
         shot = trace(sc, cam, spp, .5, per=16 if spp <= 128 else 32)
         exp = float(SITE['exposure'][time_of])
         np.save(OUT / f'{name}{args.tag}.npy', shot.astype(np.float32))
-        shown = BR.tone(shot * SITE['white'][time_of], exp, *BR.curve(time_of, exp))  # as the page shows the box and the room behind it
+        shown = BR.tone(shot * SITE['white'][time_of], exp, *BR.CURVE[time_of])  # as the page shows the box and the room behind it
         Image.fromarray((shown * 255 + .5).astype(np.uint8)).save(OUT / f'{name}{args.tag}.png')
         if time_of == 'night':  # the candle alone, to hold against the live key light and its shadow
-            room = shoin(time_of); del room['env']
-            alone = mi.load_dict({'type': 'scene', **room, **solids})
+            alone = mi.load_dict({'type': 'scene', **shoin(time_of, alone=True), **solids})
             np.savez_compressed(OUT / f'{name}{args.tag}.candle.npz', direct=trace(alone, cam, spp, .5, per=16 if spp <= 128 else 32, depth=2).astype(np.float32))
         dt = round(time.time() - t, 1)
         facts['seconds'][name] = dt

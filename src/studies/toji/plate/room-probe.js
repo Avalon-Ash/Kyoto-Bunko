@@ -91,7 +91,7 @@ export function createRoomProbe(renderer, doc, onReady) {
   const uniforms = {
     uProbeMap: {value: null}, uProbeExposure: {value: 0}, uProbePaper: {value: 1},
     uProbeSH: {value: sh}, uProbeDirect: {value: new THREE.Vector3()},
-    uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector3()},
+    uProbeWhite: {value: new THREE.Vector3()}, uProbeCurve: {value: new THREE.Vector4()},
     uProbeMin: {value: new THREE.Vector3()}, uProbeMax: {value: new THREE.Vector3()}, uProbeOrigin: {value: new THREE.Vector3()},
   };
   let active, box;

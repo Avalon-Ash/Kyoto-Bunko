@@ -129,7 +129,7 @@ const PROBE_DECLARATIONS = `
 uniform sampler2D uProbeMap;
 uniform vec3 uProbeMin, uProbeMax, uProbeOrigin, uProbeDirect;
 uniform float uProbeExposure, uProbePaper; // uProbePaper: the share of its light the paper keeps in the box's shadow
-uniform vec3 uProbeWhite, uProbeCurve; // see kyotoShown
+uniform vec3 uProbeWhite; uniform vec4 uProbeCurve; // see kyotoShown
 uniform vec3 uProbeSH[9];
 uniform vec3 ${TINT_UNIFORM}; uniform float ${GAIN_UNIFORM}; uniform vec4 ${KEY_UNIFORM};
 float kyotoDirectSpecularWeight = 1.0;
@@ -201,12 +201,12 @@ vec3 kyotoProbeLevel(vec3 worldPos, vec3 ray, float level) {
 }
 
 // The box stands in the room's picture, so it is developed as that picture is (bake-room.py tone(), docs/adr/0055): linear light in, linear out. The same
-// curve for every channel, on the brightest: x / (1 + z x) as far as x; from there a logarithm of the scale y, which leaves room up to the flame itself.
+// curve for all: x / (1 + z x) as far as x; from there a logarithm of the scale y. The share w of it goes by the brightest channel, hue kept, the rest channel by channel, so what is very bright pales.
 vec3 kyotoShown(vec3 c) {
   c = max(c * uProbeWhite, vec3(0.0));
-  float light = max(max(c.r, c.g), max(c.b, 1e-6)), low = min(light, uProbeCurve.x);
-  float shown = low / (1.0 + uProbeCurve.z * low) + uProbeCurve.y * log(1.0 + (light - low) / uProbeCurve.y) / pow2(1.0 + uProbeCurve.z * uProbeCurve.x);
-  return c * min(shown, 1.0) / light;
+  vec4 light = vec4(c, max(max(c.r, c.g), max(c.b, 1e-6))), low = min(light, uProbeCurve.x);
+  vec4 shown = min(low / (1.0 + uProbeCurve.z * low) + uProbeCurve.y * log(1.0 + (light - low) / uProbeCurve.y) / pow2(1.0 + uProbeCurve.z * uProbeCurve.x), 1.0);
+  return mix(shown.rgb, c * shown.a / light.a, uProbeCurve.w);
 }
 `;
 
