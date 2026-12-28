@@ -781,19 +781,19 @@ def lantern(parts, snow=None):
 
 
 def fence(parts, snow=None):
-    """Kenninji-gaki: split canes, each its own shade and height; four rails; snow along the top, deep and thin."""
+    """Kenninji-gaki: split canes edge to edge, so no sun comes through, each its own shade and height; four rails; snow along the top, deep and thin."""
     shades = ((.23, .17, .08), (.17, .12, .055), (.12, .09, .045), (.2, .17, .10), (.09, .065, .032))
     bamboos = [principled(c, roughness=.5, specular=.3) for c in shades]
     # Of the same old bamboo, its darker shades, and weathered dull: lying, they turn their backs to the sun and moon, and a gloss there outshines the canes.
     rail, cap = diffuse(shades[2]), diffuse(shades[4])
     R = np.random.default_rng(7)
-    t = np.linspace(.08, np.pi - .08, 6)
+    t, wide = np.linspace(0, np.pi, 6), 43  # a cane's width, in mm
     canes = [([], []) for _ in bamboos]
-    for i in range((GARDEN_ENDS[1] - GARDEN_ENDS[0]) // 43):
+    for i in range((GARDEN_ENDS[1] - GARDEN_ENDS[0]) // wide):
         V, F = canes[R.choice(len(bamboos), p=(.3, .28, .17, .17, .08))]
-        k, cx, top = len(V), GARDEN_ENDS[0] + i * 43, FENCE_HIGH + R.uniform(-15, 45)
+        k, cx, top = len(V), GARDEN_ENDS[0] + i * wide, FENCE_HIGH + R.uniform(-15, 45)
         for h in (-60, top):
-            V += list(place(cx + 19 * np.cos(t), h, FENCE_Z + 16 * np.sin(t)))
+            V += list(place(cx + wide / 2 * np.cos(t), h, FENCE_Z + 16 * np.sin(t)))
         F += [[k + j, k + j + 1, k + 7 + j] for j in range(5)] + [[k + j, k + 7 + j, k + 6 + j] for j in range(5)]
     for i, ((V, F), look) in enumerate(zip(canes, bamboos)):
         add(parts, f'canes{i}', V, F, look)
