@@ -1,25 +1,26 @@
-"""The room behind the box, path traced ahead of time (docs/adr/0053, docs/plans/2026-12-25-shoin-room.md): a tsuke-shoin's desk, the low
-window of little shoji with two leaves slid away, and a small garden in snow with a yukimi lantern.
-    python scripts/bake-room.py <season> [day,night,moon] [--spp N] [--retone] [--resume] [--out DIR]
+"""The room behind the box, path traced ahead of time (docs/adr/0053, docs/plans/2026-12-28-room-rebake.md): a tsuke-shoin's desk, the low
+window of little shoji with two leaves slid away, and a small garden with a yukimi lantern.
+    python scripts/bake-room.py <season> [day|night|moon|<light>.<slot>,...] [--spp N] [--retone] [--resume] [--out DIR]
     python scripts/bake-room.py --bare [--out DIR]
-Needs Mitsuba 3 (CUDA, an NVIDIA GPU), numpy, pillow and node. On an RTX 4070 all six pictures take about five minutes at the default
-512 samples. Mitsuba now and then dies of a CUDA illegal memory access: run it again, with --resume to keep what was traced.
+Needs Mitsuba 3 (CUDA, an NVIDIA GPU), numpy, pillow and node. Run one Mitsuba process at a time (12 GB VRAM). Mitsuba now and then dies
+of a CUDA illegal memory access: run it again, with --resume to keep what was traced.
 
 The box and its shadow are not in the picture: the page draws them live over it (ADR 0051). The room is one closed scene of the site's own
 sizes. Its light comes from things that stand in it: a high shoji on the left wall, placed so that what it sends to the box comes from
-ROOM.keyDir; the open window and the shoji beside it, with the garden, its sky and by day its sun outside, which comes in over the desk
-(ROOM.sun); by night the flame. The garden the camera sees is a model of itself, small so that it shows through an orthographic window, so the
-room's lamps would reach it at the wrong distances: it is traced again alone under its own sky, sun or moon and lantern, and the two are added
-once, by one mask. The flame is not in the picture either: it burns in a layer of its own over it (scripts/bake-flame.py), whose light is here.
+ROOM.keyDir; the open window and the shoji beside it, with the garden, its sky and Kyoto's sun or moon for the shot's slot (ROOM.facing and
+room-sky.js); by night the flame. The garden the camera sees is a model of itself, small so that it shows through an orthographic window, so
+the room's lamps would reach it at the wrong distances: it is traced again alone under its own sky, sun or moon (with a single-story house
+occluder when the body sits behind the house) and lantern, and the two are added once, by one mask. The flame is not in the picture either:
+it burns in a layer of its own over it (scripts/bake-flame.py), whose light is here.
 
 Bake again when the site's numbers the pictures are made of change (scripts/room-places.mjs gathers them and their digest, which this
 writes beside the pictures in manifest.json; scripts/room-pictures.test.mjs fails when they differ). What is only the room's is named
 below, what a season changes is in SEASONS; the stones, lantern and candlestick are scripts/room/*.obj.
-Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<wide|tall>.avif and manifest.json, and to .shots/shoin/bake/ the linear
-light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing. --bare
-writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.json). night has
-the candle burning; moon is the same without flame or its light (the page cross-fades the two), so it takes night's exposure and garden,
-and asking for night bakes both.
+Writes src/studies/toji/plate/room/<season>.<day|night|moon>.<slot>.<wide|tall>.avif and manifest.json, and to .shots/shoin/bake/ the
+linear light of each (npy), measures.json, <season>-sheet.png and crops. --retone rewrites the pictures from the npy without tracing.
+--bare writes light-free indoor data shared by all seasons and times (bare.albedo.<wide|tall>.avif, bare.plane.<wide|tall>.png, bare.json).
+night has the candle burning; moon is the same slot without flame or its light (the page cross-fades the two), so it takes that slot's
+night exposure and garden, and asking for night.<slot> (or night) bakes both.
 """
 import argparse, functools, hashlib, importlib.util, json, math, os, subprocess, sys, time, zlib
 from pathlib import Path
@@ -31,14 +32,17 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location('bake_light', ROOT / 'scripts/bake-light.py')  # its helpers only; also picks the CUDA variant
 BL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(BL)
+import drjit as dr
 import mitsuba as mi
 
 SITE = json.loads(subprocess.run(['node', str(ROOT / 'scripts/room-places.mjs')], capture_output=True, text=True, encoding='utf8', check=True).stdout)
 ROOM, SHOIN, PAPER_Y = SITE['room'], SITE['shoin'], SITE['paperY']
+SLOTS, STEADY = SITE['slots'], SITE['steady']
 OUT = ROOT / 'src/studies/toji/plate/room'
 WORK = ROOT / '.shots/shoin/bake'
 TMP = WORK / 'tmp'
 LIGHTS, LAYOUTS = ('day', 'night', 'moon'), ('wide', 'tall')
+ALL_SHOTS = [(light, slot) for light in LIGHTS for slot in SLOTS['day' if light == 'day' else 'night']]
 
 # ---- sizes (real millimetres; sources in .shots/shoin/ref/dimensions.md)
 MM = SITE['lidMm'] / SITE['lidWidth']     # millimetres a plate unit
@@ -50,7 +54,8 @@ WINDOW_Z = SHOIN['window']['z']
 DESK_Y = PAPER_Y - float(mm(.6))         # the sheet lies on the desk, and is this thick
 SILL_Y = PAPER_Y + SHOIN['window']['sill']  # over the desk as the page reckons it (backdrop.js openingOnStage): the paper's plane
 DESK_HALF = float(mm(1400))              # half the board, and how far it comes toward the viewer
-GARDEN_Y = DESK_Y - float(gmm(640))      # the garden's ground
+GARDEN_DROP = 640.                       # mm the garden's ground lies below the desk
+GARDEN_Y = DESK_Y - float(gmm(GARDEN_DROP))  # the garden's ground
 
 # The shoin's little shoji, four leaves sliding in two tracks on a low sill; sizes rough (no source). Post and head: the same.
 LEAF = (SHOIN['window']['open'][1] - SHOIN['window']['open'][0]) / 2 * MM  # mm: two leaves are slid away
@@ -65,6 +70,11 @@ HEAD, HEAD_HIGH, POST = 1000., 40., 105.  # the head beam's underside over the d
 # as a room of eight mats is (no source); the left wall is as near as the widest picture lets it be.
 WALL_LEFT, WALL_RIGHT, WALL_BACK, FLOOR, CEILING = -900., 2550., 3300., -300., 2500.
 EAVE_OUT, EAVE_HIGH = 900., 2100.
+# Single-story shoin roof and walls for the standalone garden pass when sun or moon is behind the house (z > 0):
+# ridge ~4700 mm over the garden ground (~4.4 sun tile roof pitch from eave at GARDEN_DROP + EAVE_HIGH over 4500 mm run),
+# set 2 ken (3600 mm) behind the window plane, symmetric to the back wall at 4 ken.
+HOUSE_RIDGE_Y, HOUSE_RIDGE_Z = 4700., 3600.
+HOUSE_FOOT_Y = -200.  # mm below garden ground so no light leaks under the walls
 # What light does on them: shoji paper throws back 30 to 50 % and lets some 50 % through; sand plaster throws back 20 to 40 %, new mats 50 to 60 %,
 # cedar boards 25 to 35 %, pale fusuma paper 40 to 70 % (docs/agent-runs/2026-12-26-gold-sketch.md, sources). Used: .40 and .50, .28, .50, .30, .55.
 PAPER_BACK, PAPER_THROUGH, PAPER_TINT = .40, .50, np.array((1.035, 1., .915))
@@ -831,8 +841,8 @@ def build_garden(parts, season):
     return fire
 
 
-# What a season changes. Light: the moon's elevation in degrees (the sun's is ROOM.sun.high),
-# irradiances of sun and moon, radiance of the sky; the night's are stated per unit of candle_on_sheet, what the eye is adapted to.
+# What a season changes. Light: sun and day_sky are at solar noon (room-sky.js); moon is at moon_elevation degrees; other slots scale by
+# clear-sky atmospheric transmittance. Night values are stated per unit of candle_on_sheet, what the eye is adapted to.
 _snow = principled((.82, .84, .88), roughness=.75, specular=.2)
 SEASONS = {
     'winter': {
@@ -1276,23 +1286,81 @@ LAMP_COLOR, LAMP_RADIUS = np.array((1., .56, .22)), 60.  # radius in real mm of 
 
 # ---- light
 CLOUD = np.array((.262, .267, .282))
+# Zenith optical depth at (610, 550, 450) nm for clear sky (Rayleigh, aerosol, ozone).
+TAU = np.array((.24, .34, .56))
+# Kasten & Young (1989) relative optical air mass constants for elevation h in degrees.
+AIRMASS_A, AIRMASS_B, AIRMASS_C = .50572, 6.07995, -1.6364
 
 
-def heading(light):
-    """Toward the sun or the moon over the ground: x, z, of length 1. The sun stands over the garden (ROOM.sun, the user's choice of 2026-12-28), the moon where ROOM.keyDir points."""
-    x, z = ROOM['sun']['toward'] if light == 'day' else (ROOM['keyDir'][0], ROOM['keyDir'][2])
-    return np.array((x, z)) / np.hypot(x, z)
+def air_mass(deg):
+    """Relative optical air mass at elevation `deg` (Kasten & Young 1989)."""
+    return 1. / (math.sin(math.radians(deg)) + AIRMASS_A * (deg + AIRMASS_B) ** AIRMASS_C)
 
 
-def weather(season, light):
-    """What all that stands outdoors is lit by, the garden, the shoji and what the window looks out on alike: the sky's radiance, the irradiance of
-    sun or moon on what faces it, its elevation (radians), and the radiance of the ground under both. By day the sky is thin cloud: as bright as
-    the season's, without its blue (the user's choice of 2026-12-26)."""
+def transmittance(deg):
+    """Clear-sky atmospheric transmittance per RGB channel at elevation `deg`."""
+    return np.exp(-TAU * air_mass(deg))
+
+
+def sky_of(season, light, slot):
+    """Pictured sky entry ({toward, azimuth, elevation}) for this shot from room-sky.js, or None when no moon is up."""
+    return SITE['skies'][season]['day' if light == 'day' else 'night'][slot]
+
+
+def sky_factors(season, light, slot):
+    """(beam scale per RGB channel, sky scale) relative to noon (day) or moon_elevation (night); (zeros, 1) for 'none'."""
+    info = sky_of(season, light, slot)
+    if info is None:
+        return np.zeros(3), 1.
+    deg = info['elevation']
+    if light == 'day':
+        ref = sky_of(season, 'day', STEADY['day'])['elevation']
+        scatter = lambda d: math.sin(math.radians(d)) * (1. - float(LUMA @ transmittance(d)))
+        return transmittance(deg) / transmittance(ref), scatter(deg) / scatter(ref)
+    return transmittance(deg) / transmittance(SEASONS[season]['moon_elevation']), 1.
+
+
+def heading(season, light, slot):
+    """Unit ground vector (x, z) toward the sun or moon for this slot, or None when no moon is up."""
+    info = sky_of(season, light, slot)
+    if info is None:
+        return None
+    x, _, z = info['toward']
+    return np.array((x, z)) / math.hypot(x, z)
+
+
+def weather(season, light, slot):
+    """What all that stands outdoors is lit by for this slot, the garden, the shoji and what the window looks out on alike: the sky's radiance,
+    the irradiance of sun or moon on what faces it, its elevation (radians), and the radiance of the ground under both. By day the sky is thin
+    cloud: as bright as the season's scaled sky, without its blue (the user's choice of 2026-12-26). For 'none', beam irradiance is zero."""
     spec, day = SEASONS[season], light == 'day'
-    sky, sun, high = np.array(spec['day_sky' if day else 'night_sky']), np.array(spec['sun' if day else 'moon']), ROOM['sun']['high'][season] if day else spec['moon_elevation']
+    beam_scale, sky_scale = sky_factors(season, light, slot)
+    info = sky_of(season, light, slot)
+    sky = np.array(spec['day_sky' if day else 'night_sky']) * sky_scale
+    sun = np.array(spec['sun' if day else 'moon']) * beam_scale
     sky = CLOUD * (LUMA @ sky) / (LUMA @ CLOUD) if day else sky * candle_on_sheet()
-    sun, high = sun * (1. if day else candle_on_sheet()), np.radians(high)
-    return sky, sun, high, np.array(spec['ground_mean']) * (sun * np.sin(high) + np.pi * sky) / np.pi
+    sun = sun * (1. if day else candle_on_sheet())
+    high = math.radians(info['elevation']) if info else 0.
+    return sky, sun, high, np.array(spec['ground_mean']) * (sun * math.sin(high) + np.pi * sky) / np.pi
+
+
+def house_blocker():
+    """Opaque single-story shoin walls and pitched roof in garden scale, casting the house's shadow onto the garden when sun or moon sits behind it (z > 0)."""
+    x0, x1 = GARDEN_ENDS
+    eave_y, ridge_y = GARDEN_DROP + EAVE_HIGH, HOUSE_RIDGE_Y
+    ridge_z, back_z = HOUSE_RIDGE_Z, 2 * HOUSE_RIDGE_Z
+    black, parts = diffuse((0., 0., 0.)), {}
+
+    def strip(name, y0, z0, y1, z1):
+        V = place(np.array((x0, x1, x1, x0)), np.array((y0, y0, y1, y1)), np.array((z0, z0, z1, z1)))
+        add(parts, name, V, [[0, 1, 2], [0, 2, 3]], black)
+
+    strip('house-front', HOUSE_FOOT_Y, 0., eave_y, 0.)
+    strip('house-soffit', eave_y, -EAVE_OUT, eave_y, 0.)
+    strip('house-roof-front', eave_y, -EAVE_OUT, ridge_y, ridge_z)
+    strip('house-roof-back', ridge_y, ridge_z, eave_y, back_z + EAVE_OUT)
+    strip('house-back', HOUSE_FOOT_Y, back_z, eave_y, back_z)
+    return parts
 
 
 def key_window():
@@ -1318,8 +1386,8 @@ def key_window():
     return x, y, z
 
 
-def closed_room(parts, season, light):
-    """Ceiling, mats and walls round the desk, the eaves, and the high shoji (key_window), lit from behind by the weather the garden has: what
+def closed_room(parts, season, light, slot=None):
+    """Ceiling, mats and walls round the desk, the eaves, and the high shoji (key_window), lit from behind by the slot's weather: what
     falls on the outside of the left wall comes through its paper."""
     left, right, back, floor, ceiling = (float(mm(v)) for v in (WALL_LEFT, WALL_RIGHT, WALL_BACK, FLOOR, CEILING))
     floor, ceiling, near = DESK_Y + floor, DESK_Y + ceiling, WINDOW_Z - float(mm(22))
@@ -1343,8 +1411,10 @@ def closed_room(parts, season, light):
     plane('eaves', (left - out, high, near), (right + out, high, near), (left - out, high, near - out), boards)
 
     x, y, z = key_window()
-    sky, sun, elevation, ground = weather(season, light)
-    toward = max(-heading(light)[0], 0)  # how squarely the left wall has sun or moon
+    slot = slot or STEADY['day' if light == 'day' else 'night']
+    sky, sun, elevation, ground = weather(season, light, slot)
+    way = heading(season, light, slot)
+    toward = max(-way[0], 0) if way is not None else 0.  # how squarely the left wall has sun or moon
     glow = PAPER_THROUGH * PAPER_TINT * (sun * np.cos(elevation) * toward + np.pi / 2 * (sky + ground)) / np.pi
     leaf, tall, bar, thick = (float(mm(v)) for v in (KEY_WIDE, KEY_HIGH, KUMIKO, STILE))
     foot, wide = y - tall / 2, leaf * KEY_LEAVES
@@ -1362,9 +1432,12 @@ def closed_room(parts, season, light):
     parts['key-lattice']['to_world'] = mi.ScalarTransform4f().translate([x + 1, 0, 0]).rotate([0, 1, 0], 90)
 
 
-def parallel(light, high, irradiance):
-    """The sun or the moon out in the garden, as SUN_PARTS directions over its disc, so its shadows soften with their distance."""
-    (x, z), lamps = heading(light), {}
+def parallel(season, light, slot, high, irradiance):
+    """The sun or the moon out in the garden for this slot, as SUN_PARTS directions over its disc, so its shadows soften with their distance; empty for 'none'."""
+    way = heading(season, light, slot)
+    if way is None:
+        return {}
+    (x, z), lamps = way, {}
     for k in range(SUN_PARTS):
         r, a = np.radians(SUN_RADIUS) * math.sqrt((k + .5) / SUN_PARTS), k * 2.4
         up, aside = high + r * math.sin(a), r * math.cos(a) / math.cos(high)
@@ -1375,19 +1448,34 @@ def parallel(light, high, irradiance):
 
 
 SUN_PARTS, SUN_RADIUS = 32, .27           # degrees: half the sun's width, and the moon's
-def indoors(season, light):
-    """All that stands in the room."""
+
+
+def indoors(season, light, slot=None):
+    """All that stands in the room for this slot."""
+    slot = slot or STEADY['day' if light == 'day' else 'night']
     parts = {}
-    desk(parts); sheet_of_paper(parts, 'day' if light == 'day' else 'night'); window(parts); candlestick(parts); closed_room(parts, season, light)
+    desk(parts); sheet_of_paper(parts, 'day' if light == 'day' else 'night'); window(parts); candlestick(parts); closed_room(parts, season, light, slot)
     return parts
 
 
-def outdoors(season, light):
-    """The garden, and what lights it and the room: the sky all round, sun or moon, by night the stone lantern's fire."""
-    garden, spec = {}, SEASONS[season]
+def season_garden(season):
+    """Builds the season's garden, its lantern fire position, and the mirrored maple crown once so all slots reuse the same geometry."""
+    garden = {}
     fire = build_garden(garden, season)
-    sky, sun, high, _ = weather(season, light)
-    lamps = {'all-round': {'type': 'constant', 'radiance': rgb(sky)}, **parallel(light, high, sun)}
+    return garden, fire, crown(season)
+
+
+def outdoors(season, light, slot=None, garden_built=None):
+    """The garden and what lights it and the room for this slot: the sky all round, sun or moon (absent for 'none'), and by night the stone lantern's fire."""
+    slot = slot or STEADY['day' if light == 'day' else 'night']
+    spec = SEASONS[season]
+    if garden_built is None:
+        garden = {}
+        fire = build_garden(garden, season)
+    else:
+        garden, fire = garden_built
+    sky, sun, high, _ = weather(season, light, slot)
+    lamps = {'all-round': {'type': 'constant', 'radiance': rgb(sky)}, **parallel(season, light, slot, high, sun)}
     if light != 'day':
         lamps['ember'] = {'type': 'sphere', 'center': list(map(float, fire)), 'radius': float(gmm(LAMP_RADIUS)), 'emitter': {'type': 'area', 'radiance': rgb(LAMP_COLOR * spec['lamp'] * candle_on_sheet())}}
     return garden, lamps
@@ -1413,11 +1501,13 @@ def crown(season):
 CROWN_OVER, CROWN_OUT = (700., 60.), 3300.  # where on the desk (x, z) the eye finds its middle; mm beyond the window
 
 
-def lit(season, light, alone=False):
-    """The room with the garden's light in it: (parts, lamps). What the picture, the box's panorama (bake-box-room.py) and its reference (tools/box-trace)
-    are all traced from. alone: the night by the candle and nothing else."""
-    garden, lamps = outdoors(season, light)
-    parts = {**indoors(season, light), **{'garden-' + k: v for k, v in {**garden, **crown(season)}.items()}}
+def lit(season, light, alone=False, slot=None, built=None):
+    """The room with the garden's light in it for this slot: (parts, lamps). What the picture, the box's panorama (bake-box-room.py) and its
+    reference (tools/box-trace) are all traced from. alone: the night by the candle and nothing else. built: optional output of season_garden(season)."""
+    slot = slot or STEADY['day' if light == 'day' else 'night']
+    garden, fire, crown_parts = built if built is not None else season_garden(season)
+    garden, lamps = outdoors(season, light, slot, (garden, fire))
+    parts = {**indoors(season, light, slot), **{'garden-' + k: v for k, v in {**garden, **crown_parts}.items()}}
     if light == 'night':
         lamps['flame'] = flame_light()
     if alone:
@@ -1426,26 +1516,49 @@ def lit(season, light, alone=False):
     return parts, lamps
 
 
-def scenes(season, light):
-    """The room and the garden's light in it; the garden alone (by night one scene serves night and moon); the meshes of both; and what the first is made of."""
-    parts, lamps = lit(season, light)
-    garden, sky = outdoors(season, light)
+def scenes(season, light, slot=None, built=None):
+    """The room and the garden's light in it; the garden alone; the meshes of both; and what the first is made of."""
+    slot = slot or STEADY['day' if light == 'day' else 'night']
+    built = built if built is not None else season_garden(season)
+    parts, lamps = lit(season, light, slot=slot, built=built)
+    garden, sky = outdoors(season, light, slot, built[:2])
     inside = {k: v for k, v in parts.items() if not k.startswith('garden-')}
     return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', **sky, **garden}), (inside, garden), (parts, lamps)
 
 
-def trace(scene, cam, spp, per=64, label='', bare=False, integrator=None):
-    """bare: without the lamps themselves, which light what is seen but are not seen."""
+HOUSE_RAY_EPS = 1e-2  # plate units in front of the garden surface where a shadowed beam ray starts, past the house
+
+
+class PastHouseIntegrator(mi.SamplingIntegrator):
+    """Runs `inner` from just before each ray's first hit in `unblocked`, so the house casts shadows without blocking the orthographic camera."""
+
+    def __init__(self, unblocked, inner):
+        super().__init__(mi.Properties())
+        self.unblocked, self.inner = unblocked, inner
+
+    def sample(self, scene, sampler, ray, medium=None, active=True):
+        si = self.unblocked.ray_intersect(ray, active)
+        hit = active & si.is_valid()
+        t_start = dr.select(hit, si.t - HOUSE_RAY_EPS, 0.)
+        pushed = mi.Ray3f(ray.o + ray.d * t_start, ray.d, ray.time, ray.wavelengths)
+        dr.eval(pushed, hit)  # split OptiX pipelines: unblocked intersect vs shadowed path
+        L, valid = self.inner.sample(scene, sampler, pushed, medium, hit)
+        return dr.select(hit, L, 0.), valid & hit
+
+
+def trace(scene, cam, spp, per=64, label='', bare=False, integrator=None, aov_scene=None):
+    """bare: without the lamps themselves, which light what is seen but are not seen. aov_scene: optional scene for denoiser AOVs."""
     per = min(per, math.ceil(spp / 3))  # at least three passes, or the specks cannot be told
     sizes = [min(per, spp - k) for k in range(0, spp, per)]
-    integrator = mi.load_dict({**(integrator or {'type': 'path', 'max_depth': DEPTH}), 'hide_emitters': bare})
+    if integrator is None or isinstance(integrator, dict):
+        integrator = mi.load_dict({**(integrator or {'type': 'path', 'max_depth': DEPTH}), 'hide_emitters': bare})
     passes = np.stack([np.array(mi.render(scene, sensor=cam, integrator=integrator, spp=n, seed=k))[..., :3] for k, n in enumerate(sizes)])
     raw = np.average(passes, 0, sizes)
     total = np.average(np.minimum(passes, FIREFLY * np.median(passes, 0)), 0, sizes)
     cut = 1 - float((total @ LUMA).sum()) / max(float((raw @ LUMA).sum()), 1e-12)
     print(f'firefly{f" ({label})" if label else ""}: {cut * 100:.2f}% cut', flush=True)
     # The denoiser is told what is a pattern in the things themselves (their own colour, and which way they face), or it wipes it off with the noise.
-    told = np.array(mi.render(scene, sensor=cam, integrator=mi.load_dict({'type': 'aov', 'aovs': 'colour:albedo,facing:sh_normal'}), spp=TOLD_SPP))[..., -6:].astype(np.float32)
+    told = np.array(mi.render(aov_scene or scene, sensor=cam, integrator=mi.load_dict({'type': 'aov', 'aovs': 'colour:albedo,facing:sh_normal'}), spp=TOLD_SPP))[..., -6:].astype(np.float32)
     clean = mi.OptixDenoiser(input_size=[total.shape[1], total.shape[0]], albedo=True, normals=True)
     return np.array(clean(mi.TensorXf(total.astype(np.float32)), albedo=mi.TensorXf(np.clip(told[..., :3], 0, 1)), normals=mi.TensorXf(told[..., 3:])))
 
@@ -1522,13 +1635,25 @@ def sheet_middle(a, layout):
     return a[r - h:r + h + 1, c - h:c + h + 1].reshape(-1, 3).mean(0)
 
 
+BESIDE = 2.75                             # max ratio of sheet adaptation level to the surrounding indoor log-mean (tuned across 20 seasonal drafts)
+INDOOR_MIDDLE = .6                        # middle share of the wide frame's width used to measure the indoor surround
+INDOOR_GARDEN_MAX = .01                   # pixels with garden share below this count as indoors for adaptation
+
+
 def sheet_level(a, layout):
-    """How bright the sheet is on the whole, in sun and shade together (the mean of the logarithm): what an eye that rests on it settles by."""
+    """How bright the eye settles at by day: the sheet's log-mean luminance, capped at BESIDE times the indoor surround's log-mean (middle
+    INDOOR_MIDDLE of the frame, pixels with garden share < INDOOR_GARDEN_MAX), so full sun on the paper does not crush the room black."""
+    room = a[..., :3]
     (cx, cz), (hw, hh) = SHOIN['sheet']['at'], SHOIN['sheet']['half']
     x, z = np.meshgrid(cx + hw * np.linspace(-.9, .9, 60), cz + hh * np.linspace(-.9, .9, 60))
     c, r = project(np.stack([x, np.full_like(x, PAPER_Y), z], -1), layout)
     in_it = (c >= 0) & (c < a.shape[1]) & (r >= 0) & (r < a.shape[0])
-    return float(np.exp(np.log(np.maximum(a[r[in_it].astype(int), c[in_it].astype(int)] @ LUMA, 1e-7)).mean()))
+    sheet = float(np.exp(np.log(np.maximum(room[r[in_it].astype(int), c[in_it].astype(int)] @ LUMA, 1e-7)).mean()))
+    w = a.shape[1]
+    x0, x1 = round(w * (1 - INDOOR_MIDDLE) / 2), round(w * (1 + INDOOR_MIDDLE) / 2)
+    inside = a[:, x0:x1, 6] < INDOOR_GARDEN_MAX
+    surround = float(np.exp(np.log(np.maximum(room[:, x0:x1][inside] @ LUMA, 1e-7)).mean()))
+    return min(sheet, BESIDE * surround)
 
 
 def paper_tile():
@@ -1551,21 +1676,21 @@ def script_hash():
     return hashlib.sha256(b''.join(p.read_bytes() for p in (Path(__file__), Path(BL.__file__), ROOT / 'scripts/candle-flame.py'))).hexdigest()
 
 
-def traced(season, light, layout, check_script=True):
-    path = WORK / f'{season}.{light}.{layout}.npy'
+def traced(season, light, slot, layout, check_script=True):
+    path = WORK / f'{season}.{light}.{slot}.{layout}.npy'
     note = path.with_suffix('.json')
     meta = json.loads(note.read_text('utf8')) if note.exists() else {}
     if not path.exists() or meta.get('site') != SITE['digest'] or (check_script and meta.get('script') != script_hash()):
-        sys.exit(f'bake {light} first: {path} is missing or was traced from other numbers or another script')
+        sys.exit(f'bake {light}.{slot} first: {path} is missing or was traced from other numbers or another script')
     return np.load(path).astype(np.float32)
 
 
-def exposure_for(season, time_of, check_script=True):
-    """One exposure a time of day, so wide, tall, night and moon agree: by day the sheet on the whole as bright as the page's paper, so where the sun
-    lies on it it is brighter and in the shade it is darker; by night its middle, as the candle's light is laid out round it."""
+def exposure_for(season, time_of, slot, check_script=True):
+    """One exposure per slot, shared by wide, tall, night and moon of that slot: by day from sheet_level (capped against the indoor surround);
+    by night from the sheet's middle, as the candle's light is laid out round it."""
     # As a grey of its brightness: the light through the shoji is warm, and red would reach white before the paper is as bright as it should be.
-    a = traced(season, time_of, 'wide', check_script)[..., :3]
-    x = np.full(3, sheet_level(a, 'wide') if time_of == 'day' else sheet_middle(a, 'wide') @ LUMA)
+    a = traced(season, time_of, slot, 'wide', check_script)
+    x = np.full(3, sheet_level(a, 'wide') if time_of == 'day' else sheet_middle(a[..., :3], 'wide') @ LUMA)
     want = unsrgb(paper_target(time_of) / 255) @ LUMA
     lo, hi = 1e-3, 1e3
     for _ in range(40):
@@ -1574,10 +1699,10 @@ def exposure_for(season, time_of, check_script=True):
     return float(e)
 
 
-def air(a, season, time_of, layout):
+def air(a, season, light, slot, layout):
     """The garden set back: softer and more the colour of the lit air the farther it is, the wood behind the fence most. a: a picture's
-    npy. The garden's pass is whole under the room, so nothing of the window bleeds into it; the wood is blurred only with itself, so it
-    does not bleed over the fence."""
+    npy. Scaled to the slot's sky and sun/moon (for 'none', night sky only). The garden's pass is whole under the room, so nothing of the
+    window bleeds into it; the wood is blurred only with itself, so it does not bleed over the fence."""
     spec = SEASONS[season]
     c, depth = a[..., 3:6], a[..., 7:8]
     texel = SITE['ref'][layout]['texel']
@@ -1589,13 +1714,14 @@ def air(a, season, time_of, layout):
     soft = blur(c * wood, SOFT_WOOD * texel) / np.maximum(blur(wood, SOFT_WOOD * texel), 1e-4)
     out = out * (1 - wood) + soft * wood
     haze = HAZE_NEAR + (HAZE_FAR - HAZE_NEAR) * reach + (HAZE_WOOD - HAZE_FAR) * wood
-    # The lit air: the sky's radiance and what the sun or moon scatters alike all ways.
-    if time_of == 'day':
-        lit = np.array(spec['day_sky']) + np.array(spec['sun']) / (4 * np.pi)
+    # The lit air: the slot's sky radiance and what its sun or moon scatters alike all ways.
+    beam_scale, sky_scale = sky_factors(season, light, slot)
+    if light == 'day':
+        lit_ = np.array(spec['day_sky']) * sky_scale + np.array(spec['sun']) * beam_scale / (4 * np.pi)
     else:
-        lit = (np.array(spec['night_sky']) + np.array(spec['moon']) / (4 * np.pi)) * candle_on_sheet()
+        lit_ = (np.array(spec['night_sky']) * sky_scale + np.array(spec['moon']) * beam_scale / (4 * np.pi)) * candle_on_sheet()
     haze = haze * spec.get('haze', 1.)  # the season's air: 1 is winter's
-    return out * (1 - haze) + lit * AIR_LIGHT * haze
+    return out * (1 - haze) + lit_ * AIR_LIGHT * haze
 
 
 ADAPT_FROM, ADAPT_KEEP, ADAPT_WIDE = 2., .3, 77.  # times the brightness of white paper there; the share of the base's contrast left over that; plate units
@@ -1632,18 +1758,20 @@ def adapted(room, garden, white_there, paper, settled, layout):
     return room * down(base)[..., None] + garden * down(np.log10(LUMA @ white_there / settled / ADAPT_FROM))
 
 
-def eyes_light(season, light, layout, check_script=True):
-    """The light the picture is developed from: the room's and the garden's as the eye has them, and what strays in it; the npy; the exposure."""
-    a = traced(season, light, layout, check_script)
+def eyes_light(season, light, slot, layout, check_script=True):
+    """The light the picture is developed from for this slot: the room's and the garden's as the eye has them, and what strays in it; the npy; the exposure."""
+    a = traced(season, light, slot, layout, check_script)
     time_of = 'day' if light == 'day' else 'night'
-    exposure = exposure_for(season, time_of, check_script)
-    room, garden = np.maximum(a[..., :3], 0), air(a, season, time_of, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
+    exposure = exposure_for(season, time_of, slot, check_script)
+    room, garden = np.maximum(a[..., :3], 0), air(a, season, light, slot, layout) * a[..., 6:7]  # the room's pass is already its own share of the pixel
     linear = room + garden
     if time_of == 'day':
-        wide = traced(season, 'day', 'wide', check_script)[..., :3]
-        sky, sun, high, ground = weather(season, light)
-        lying, standing = sun * np.sin(high) + np.pi * sky, sun * np.cos(high) * max(heading(light)[1], 0) + np.pi / 2 * (sky + ground)
-        linear = adapted(room, garden, (lying + standing) / 2 / np.pi, sheet_middle(wide, 'wide'), sheet_level(wide, 'wide'), layout)
+        wide = traced(season, 'day', slot, 'wide', check_script)
+        sky, sun, high, ground = weather(season, light, slot)
+        way = heading(season, light, slot)
+        lying = sun * math.sin(high) + np.pi * sky
+        standing = sun * math.cos(high) * (max(way[1], 0) if way is not None else 0.) + np.pi / 2 * (sky + ground)
+        linear = adapted(room, garden, (lying + standing) / 2 / np.pi, sheet_middle(wide[..., :3], 'wide'), sheet_level(wide, 'wide'), layout)
     if light != 'night':
         return glare(linear, GLARE[time_of]), a, exposure
     # The flame strays too, all round it, though it is not in this picture itself. How it is shaped does not matter to that, only how much light it is.
@@ -1653,8 +1781,8 @@ def eyes_light(season, light, layout, check_script=True):
     return (1 - GLARE['night']) * linear + glare(lit_, GLARE['night']) - (1 - GLARE['night']) * lit_, a, exposure
 
 
-def shown_as(season, light, layout, check_script=True):
-    linear, a, exposure = eyes_light(season, light, layout, check_script)
+def shown_as(season, light, slot, layout, check_script=True):
+    linear, a, exposure = eyes_light(season, light, slot, layout, check_script)
     return tone(linear, exposure, *CURVE['day' if light == 'day' else 'night']), a, exposure
 
 
@@ -1673,45 +1801,48 @@ def replace(path, write):
     part.unlink()
 
 
-def develop(season, light, layout, facts, check_script=True):
-    shown, a, exposure = shown_as(season, light, layout, check_script)
+def develop(season, light, slot, layout, facts, check_script=True):
+    shown, a, exposure = shown_as(season, light, slot, layout, check_script)
     im = Image.fromarray((shown * 255 + .5).astype(np.uint8))
     if light == 'moon':
         im = im.resize((round(im.width * MOON_SCALE), round(im.height * MOON_SCALE)), Image.LANCZOS)
-    path = OUT / f'{season}.{light}.{layout}.avif'
+    path = OUT / f'{season}.{light}.{slot}.{layout}.avif'
     replace(path, lambda to: im.save(to, 'AVIF', quality=AVIF_QUALITY, speed=4, advanced=KEEP_FIBRES))
     at = sheet_middle(shown, layout) * 255
     saved = np.asarray(Image.open(path).convert('RGB'), float)
     if light == 'moon':
         saved = np.asarray(Image.fromarray(saved.astype(np.uint8)).resize(pixels(layout), Image.BILINEAR), float)
     garden, paper = a[..., 6] > .99, a[..., 8] > .99
-    key = f'{season}.{light}.{layout}'
+    key = f'{season}.{light}.{slot}.{layout}'
     facts[key] = {'size': im.size, 'bytes': path.stat().st_size, 'exposure': round(exposure, 4),
                   'sheet_rgb': [round(float(v)) for v in at], 'site_rgb': [round(float(v)) for v in paper_target('day' if light == 'day' else 'night')],
                   'garden_white_share': round(float((saved[garden].min(-1) >= 250).mean()), 4), 'garden_median_rgb': [int(v) for v in np.median(saved[garden], 0)],
                   'shoji_paper_max': int(saved[paper].max()), 'shoji_paper_p999': int(np.percentile(saved[paper].max(-1), 99.9))}
-    print(season, light, layout, facts[key], flush=True)
+    print(season, light, slot, layout, facts[key], flush=True)
 
 
 def crops(season):
-    """What a desktop shows of the wide picture (<season>-desktop-*.png), and its garden at the picture's own size (<season>-garden-*.png)."""
+    """What a desktop shows of the steady wide pictures (<season>-desktop-*.png), and the garden at the picture's own size (<season>-garden-*.png)."""
     view, texel = SITE['desktop'], SITE['ref']['wide']['texel']
     (left, top), (right, bottom) = (project(TARGET + RIGHT * u + UP * v, 'wide') for u, v in ((view['left'], view['top']), (view['right'], view['bottom'])))
     c = project(place(LANTERN[0], 500, LANTERN[1]), 'wide')[0]  # the garden crop is round the lantern
     for light in ('day', 'night'):
-        im = Image.open(OUT / f'{season}.{light}.wide.avif').convert('RGB')
+        im = Image.open(OUT / f'{season}.{light}.{STEADY[light]}.wide.avif').convert('RGB')
         im.crop((int(left), int(top), int(right), int(bottom))).save(WORK / f'{season}-desktop-{light}.png')
         im.crop((int(c - 336 * texel), int(top), int(c + 496 * texel), int(top + 352 * texel))).save(WORK / f'{season}-garden-{light}.png')
 
 
 def contact_sheet(season):
+    shots = [(light, slot) for light, slot in ALL_SHOTS if any((OUT / f'{season}.{light}.{slot}.{l}.avif').exists() for l in LAYOUTS)]
+    if not shots:
+        return
     cell_w, label = 640, 22
     rows = [round((cell_w - 8) * pixels(l)[1] / pixels(l)[0]) for l in LAYOUTS]
-    out = Image.new('RGB', (cell_w * len(LIGHTS), sum(rows) + label * len(rows)), (128, 0, 128))
+    out = Image.new('RGB', (cell_w * len(shots), sum(rows) + label * len(rows)), (128, 0, 128))
     draw = ImageDraw.Draw(out)
-    for i, light in enumerate(LIGHTS):
+    for i, (light, slot) in enumerate(shots):
         for j, layout in enumerate(LAYOUTS):
-            path = OUT / f'{season}.{light}.{layout}.avif'
+            path = OUT / f'{season}.{light}.{slot}.{layout}.avif'
             if path.exists():
                 im = Image.open(path).convert('RGB'); im = im.resize((cell_w - 8, rows[j]), Image.LANCZOS)
                 top = sum(rows[:j]) + label * j
@@ -1942,40 +2073,107 @@ def stamp(season, spp):
     return {'site': SITE['digest'], 'script': script_hash(), 'spp': spp}
 
 
-def saved_npy(season, light, layout, want):
-    path = WORK / f'{season}.{light}.{layout}.npy'
+def saved_npy(season, light, slot, layout, want):
+    path = WORK / f'{season}.{light}.{slot}.{layout}.npy'
     note = path.with_suffix('.json')
     return path if path.exists() and note.exists() and json.loads(note.read_text('utf8')) == want else None
 
 
-def bake(season, lights, spp, resume):
+def parse_shots(spec):
+    """Parses comma-separated '<light>' or '<light>.<slot>' tokens into ordered (light, slot) pairs; any night.<slot> adds moon.<slot>."""
+    valid = set(ALL_SHOTS)
+    asked = set()
+    for token in spec.split(','):
+        if token in LIGHTS:
+            asked.update((token, slot) for slot in SLOTS['day' if token == 'day' else 'night'])
+        elif '.' in token:
+            pair = tuple(token.split('.', 1))
+            if pair not in valid:
+                sys.exit(f'unknown shot {token!r}; expected one of {LIGHTS} or <light>.<slot>')
+            asked.add(pair)
+        else:
+            sys.exit(f'unknown shot {token!r}; expected one of {LIGHTS} or <light>.<slot>')
+    asked.update(('moon', slot) for light, slot in list(asked) if light == 'night')
+    return [pair for pair in ALL_SHOTS if pair in asked]  # night before moon
+
+
+def trace_garden(season, light, slot, garden_parts, garden_lamps, layouts, spp):
+    """Traces the standalone garden for `layouts`, splitting sky and shadowed sun/moon passes when the body sits behind the house (z > 0)."""
+    info = sky_of(season, light, slot)
+    behind = info is not None and info['toward'][2] > 0
+    garden_spp = spp if light == 'day' else spp * NIGHT_GARDEN
+    garden_per = 64 if light == 'day' else 256
+    out = {}
+    if not behind:
+        garden_scene = mi.load_dict({'type': 'scene', **garden_lamps, **garden_parts})
+        for layout in layouts:
+            out[layout] = trace(garden_scene, camera(layout), garden_spp, per=garden_per, label=f'{season} {light}.{slot} {layout} garden')
+        del garden_scene
+        return out
+    # Sun or moon is behind the house: sky (+ lantern) stays unchanged without the house; beam adds a second pass shadowed by the house.
+    sky_lamps = {k: v for k, v in garden_lamps.items() if not k.startswith('beam')}
+    beam_lamps = {k: v for k, v in garden_lamps.items() if k.startswith('beam')}
+    garden_sky = mi.load_dict({'type': 'scene', **sky_lamps, **garden_parts})
+    sky_pass = {layout: trace(garden_sky, camera(layout), garden_spp, per=garden_per, label=f'{season} {light}.{slot} {layout} garden sky') for layout in layouts}
+    garden_beam = mi.load_dict({'type': 'scene', **beam_lamps, **garden_parts, **house_blocker()})
+    beam_integrator = PastHouseIntegrator(garden_sky, mi.load_dict({'type': 'path', 'max_depth': DEPTH, 'hide_emitters': False}))
+    for layout in layouts:
+        beam_pass = trace(garden_beam, camera(layout), garden_spp, per=garden_per, label=f'{season} {light}.{slot} {layout} garden beam', integrator=beam_integrator, aov_scene=garden_sky)
+        out[layout] = sky_pass[layout] + beam_pass
+    del beam_integrator, garden_beam, garden_sky
+    return out
+
+
+def bake(season, shots, spp, resume):
+    """Traces every requested (light, slot) pair, building the season's garden and maple once and keeping only one heavy scene in VRAM at a time."""
     want = stamp(season, spp)
-    night_garden = {}  # the moon's garden is the night's
-    for light in lights:
-        todo = [l for l in LAYOUTS if not (resume and saved_npy(season, light, l, want))]
+    todo_by_shot = {pair: [l for l in LAYOUTS if not (resume and saved_npy(season, *pair, l, want))] for pair in shots}
+    if not any(todo_by_shot.values()):
+        return
+    built = season_garden(season)
+    garden_parts = built[0]
+    seen_by_layout = {}
+    night_garden = {}  # (slot, layout) -> moon's garden is that slot's night garden
+    for light, slot in shots:
+        todo = todo_by_shot[(light, slot)]
         if not todo:
             continue
-        room, garden, parts, made = scenes(season, light)
+        t0 = time.time()
+        parts, lamps = lit(season, light, slot=slot, built=built)
+        inside = {k: v for k, v in parts.items() if not k.startswith('garden-')}
         for layout in todo:
-            t, cam = time.time(), camera(layout)
-            seen = seen_through(parts, layout)
-            indoor = trace(room, cam, spp, label=f'{season} {light} {layout} room', bare=True)
+            if layout not in seen_by_layout:
+                seen_by_layout[layout] = seen_through((inside, garden_parts), layout)
+        room_scene = mi.load_dict({'type': 'scene', **lamps, **parts})
+        indoors_traced = {layout: trace(room_scene, camera(layout), spp, label=f'{season} {light}.{slot} {layout} room', bare=True) for layout in todo}
+        del room_scene
+        for layout in todo:
+            indoor = indoors_traced[layout]
             for part in (behind_flame, wax_glow) if light == 'night' else (wax_glow,):
-                at, better, share = part(*made, layout)
+                at, better, share = part(parts, lamps, layout)
                 indoor[at] = indoor[at] * (1 - share) + better * share
-            indoor *= 1 - seen[..., :1]  # what it saw of the garden is the garden's own pass
-            if light == 'day':
-                out_there = trace(garden, cam, spp, label=f'{season} {light} {layout} garden')
-            elif light == 'moon' and layout in night_garden:
-                out_there = night_garden[layout]
-            elif light == 'moon' and (night_path := saved_npy(season, 'night', layout, want)):
-                out_there = night_garden[layout] = np.load(night_path).astype(np.float32)[..., 3:6]
+            indoor *= 1 - seen_by_layout[layout][..., :1]  # what it saw of the garden is the garden's own pass
+        need_garden = []
+        gardens_traced = {}
+        for layout in todo:
+            if light == 'moon' and (slot, layout) in night_garden:
+                gardens_traced[layout] = night_garden[(slot, layout)]
+            elif light == 'moon' and (night_path := saved_npy(season, 'night', slot, layout, want)):
+                gardens_traced[layout] = night_garden[(slot, layout)] = np.load(night_path).astype(np.float32)[..., 3:6]
             else:
-                out_there = night_garden[layout] = trace(garden, cam, spp * NIGHT_GARDEN, per=256, label=f'{season} {light} {layout} garden')
-            a = np.dstack([indoor, out_there, seen]).astype(np.float16)
-            replace(WORK / f'{season}.{light}.{layout}.npy', lambda to: np.save(to, a))
-            replace(WORK / f'{season}.{light}.{layout}.json', lambda to: to.write(json.dumps(want).encode()))
-            print('traced', season, light, layout, round(time.time() - t, 1), 's', flush=True)
+                need_garden.append(layout)
+        if need_garden:
+            _, garden_lamps = outdoors(season, light, slot, built[:2])
+            fresh = trace_garden(season, light, slot, garden_parts, garden_lamps, need_garden, spp)
+            gardens_traced.update(fresh)
+            if light != 'day':
+                for layout, img in fresh.items():
+                    night_garden[(slot, layout)] = img
+        for layout in todo:
+            a = np.dstack([indoors_traced[layout], gardens_traced[layout], seen_by_layout[layout]]).astype(np.float16)
+            replace(WORK / f'{season}.{light}.{slot}.{layout}.npy', lambda to: np.save(to, a))
+            replace(WORK / f'{season}.{light}.{slot}.{layout}.json', lambda to: to.write(json.dumps(want).encode()))
+        print('traced', season, f'{light}.{slot}', round(time.time() - t0, 1), 's', flush=True)
 
 
 def main():
@@ -2000,37 +2198,34 @@ def main():
         return
     if args.season is None:
         parser.error('season is required unless --bare is set')
-    asked = set(args.lights.split(','))
-    if asked - set(LIGHTS):
-        sys.exit(f'lights are {LIGHTS}')
-    if 'night' in asked:
-        asked.add('moon')
-    lights = [l for l in LIGHTS if l in asked]  # night before moon
+    shots = parse_shots(args.lights)
+    shot_set = set(shots)
     season = args.season
     TMP = WORK / 'tmp' / season
     for d in (OUT, TMP):
         d.mkdir(parents=True, exist_ok=True)
-    needed = [(l, layout) for l in lights for layout in LAYOUTS] + ([('night', 'wide')] if 'moon' in lights else [])
-    if args.retone or 'night' not in lights:  # fail before an hour's work, not after it
-        for light, layout in needed:
-            if args.retone or light == 'night' and 'night' not in lights:
-                traced(season, light, layout, check_script=not args.retone)
+    needed = [(light, slot, layout) for light, slot in shots for layout in LAYOUTS] + [
+        ('night', slot, 'wide') for light, slot in shots if light == 'moon' and ('night', slot) not in shot_set
+    ]
+    for light, slot, layout in needed:
+        if args.retone or (light == 'night' and (light, slot) not in shot_set):
+            traced(season, light, slot, layout, check_script=not args.retone)
     for layout in LAYOUTS:
         check_camera(layout)
     if not args.retone:
-        bake(season, lights, args.spp, args.resume)
+        bake(season, shots, args.spp, args.resume)
     measures, manifest = WORK / 'measures.json', OUT / 'manifest.json'
     facts = json.loads(measures.read_text('utf8')) if measures.exists() else {}
     made = json.loads(manifest.read_text('utf8')) if manifest.exists() else {}
-    for light in lights:
+    for light, slot in shots:
         for layout in LAYOUTS:
-            develop(season, light, layout, facts, check_script=not args.retone)
-            at = WORK / f'{season}.{light}.{layout}.json'
-            made.setdefault(season, {})[f'{season}.{light}.{layout}.avif'] = json.loads(at.read_text('utf8'))['site']
+            develop(season, light, slot, layout, facts, check_script=not args.retone)
+            at = WORK / f'{season}.{light}.{slot}.{layout}.json'
+            made.setdefault(season, {})[f'{season}.{light}.{slot}.{layout}.avif'] = json.loads(at.read_text('utf8'))['site']
     replace(measures, lambda to: to.write(json.dumps(facts, indent=1).encode()))
     replace(manifest, lambda to: to.write((json.dumps(made, indent=1, sort_keys=True) + '\n').encode()))
     contact_sheet(season)
-    if all((OUT / f'{season}.{light}.wide.avif').exists() for light in ('day', 'night')):
+    if all((OUT / f'{season}.{light}.{STEADY[light]}.wide.avif').exists() for light in ('day', 'night')):
         crops(season)
 
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {ROOM} from './room.js';
+import {STEADY, skyOf} from './room-sky.js';
 
 // The flame normalisation used by this bake (bake-room.py CANDELA and flame_scale), in plate units.
 export const BAKED_FLAME_INTENSITY = 1e6;
@@ -83,11 +83,8 @@ function createNight(renderer) {
   };
 }
 
-/** The way to the season's sun, in plate space (bake-room.py takes it the same way from ROOM.sun). */
-const sunAt = season => {
-  const {toward: [x, z], high} = ROOM.sun, up = high[season] * Math.PI / 180, flat = Math.cos(up) / Math.hypot(x, z);
-  return [x * flat, Math.sin(up), z * flat];
-};
+/** The way to the season's noon sun, in plate space (room-sky.js). */
+const sunAt = season => skyOf(season, STEADY.day).toward;
 
 /** Irradiance on a face turned straight up, from three's nine coefficients (shGetIrradianceAt at y = 1). */
 const upward = (sh, to) => to.fromArray(sh[0]).multiplyScalar(.886227).addScaledVector(scratch.fromArray(sh[1]), 2 * .511664).addScaledVector(scratch.fromArray(sh[6]), -.247708).addScaledVector(scratch.fromArray(sh[8]), -.429043);

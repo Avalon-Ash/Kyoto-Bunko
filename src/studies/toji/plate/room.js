@@ -8,8 +8,8 @@
 export const ROOM = {
   /** Toward the window (the key light), in plate space; not normalised (normalize() it, as three-renderer.js does). */
   keyDir: [-.5, .78, .22],
-  /** The sun, by day, out over the garden, so it comes in at the open window (the user's choice of 2026-12-28). toward: x, z over the ground toward it, 50 degrees to the left of straight out: nearer the middle the lacquered desk throws it straight at the eye and shows no wood. high: degrees up, by season: under the eaves the winter's reaches across the desk, the summer's not at all. The high shoji at keyDir is lit by it from outside. */
-  sun: {toward: [-.77, -.64], high: {winter: 28, spring: 55, summer: 75, autumn: 34}},
+  /** Azimuth in degrees (clockwise from true north) that the open window faces: southwest. At solar noon (180 deg), the sun sits 45 deg left of straight out, matching the user's 2026-12-28 choice. */
+  facing: 225,
   /** The window's light and that of the rest of the room, as the lid's shader mixes them by uNight. By night: the moon through the same paper, and what the walls give back of the candle, a little warm. Dimmer than this, the raised gold (which shows the room it mirrors) falls below the ground it stands on. */
   key: {day: [1, .95, .86], night: [.36, .38, .44]},
   amb: {day: [1, .96, .90], night: [.33, .29, .28]},

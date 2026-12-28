@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
+import {SKY_SLOTS} from '../src/studies/toji/plate/room-sky.js';
 
 const DIR = new URL('../src/studies/toji/plate/room/', import.meta.url);
 const allFiles = readdirSync(DIR);
@@ -33,7 +34,7 @@ const roomDigest = () => JSON.parse(execFileSync(process.execPath, [fileURLToPat
 test('every picture of the room has its box\'s pixels; the moon\'s is the same shape, smaller', () => {
   assert.ok(files.length, 'no pictures: bake them with scripts/bake-room.py');
   for (const file of files) {
-    const [, light, shape] = file.split('.'), {w, h, texel} = ROOM_REF[shape], full = [w, h].map(v => Math.round(v * texel)), got = size(file);
+    const [, light, , shape] = file.split('.'), {w, h, texel} = ROOM_REF[shape], full = [w, h].map(v => Math.round(v * texel)), got = size(file);
     if (light !== 'moon') assert.deepEqual(got, full, `${file}: ROOM_REF moved, bake again`);
     else assert.ok(got[0] < full[0] && Math.abs(got[1] - got[0] * full[1] / full[0]) <= 1, `${file}: ${got} is not ${full} scaled down, bake again`);
   }
@@ -41,7 +42,8 @@ test('every picture of the room has its box\'s pixels; the moon\'s is the same s
 
 test('every season has all its pictures, traced from the site as it is now', () => {
   const digest = roomDigest();
-  const all = season => ['day', 'night', 'moon'].flatMap(light => ['wide', 'tall'].map(shape => `${season}.${light}.${shape}.avif`)).sort();
+  const shots = [...SKY_SLOTS.day.map(slot => ['day', slot]), ...SKY_SLOTS.night.flatMap(slot => [['night', slot], ['moon', slot]])];
+  const all = season => shots.flatMap(([light, slot]) => ['wide', 'tall'].map(shape => `${season}.${light}.${slot}.${shape}.avif`)).sort();
   assert.ok(Object.keys(manifest).length, 'manifest.json names no season');
   assert.deepEqual([...files].sort(), Object.keys(manifest).flatMap(all).sort(), 'a season lacks a picture, or a picture is in no season');
   for (const [season, pictures] of Object.entries(manifest)) {

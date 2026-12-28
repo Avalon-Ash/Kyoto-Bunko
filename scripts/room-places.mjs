@@ -3,7 +3,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {viewBox} from '../src/studies/toji/view.js';
 import {ROOM_HEAD, ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
+import {DAYS} from '../src/studies/toji/plate/kyoto-sky.js';
 import {ROOM, SHOIN} from '../src/studies/toji/plate/room.js';
+import {SKY_SLOTS, STEADY, skyOf} from '../src/studies/toji/plate/room-sky.js';
 import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
 import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
 
@@ -28,12 +30,23 @@ const FOOT_RIM_MM = 6; // the candlestick's foot is widest within this of the de
 const paper = {day: sheet('day'), night: sheet('night'), tile: property(':root', '--washi-fibre').match(/url\("\/?([^"]+)"\)/)[1]};
 const made = {eye: EYE, target: TARGET, ref: ROOM_REF, shoin: SHOIN, paperY: PAPER_Y, lidWidth: 2 * BOX_WALLS.lid.halfW, lidMm: LID_MM, footRimMm: FOOT_RIM_MM, paper};
 
+const skies = Object.fromEntries(
+  Object.keys(DAYS).map(season => [
+    season,
+    {
+      day: Object.fromEntries(SKY_SLOTS.day.map(slot => [slot, skyOf(season, slot)])),
+      night: Object.fromEntries(SKY_SLOTS.night.map(slot => [slot, skyOf(season, slot)])),
+    },
+  ]),
+);
+
 /** A digest of all that the pictures are traced from, and of nothing that leaves them as they are. */
 function digest() {
-  const {keyDir, sun, key, candle, direct, shadow} = ROOM;
+  const {keyDir, facing, key, candle, direct, shadow} = ROOM;
   const inputs = {
     ...made,
-    room: {keyDir, beam: sun, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
+    skies,
+    room: {keyDir, facing, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
       sun: direct.key.day.intensity, share: shadow.night.sky},
   };
   const hash = createHash('sha256').update(JSON.stringify(inputs));
@@ -43,6 +56,6 @@ function digest() {
 }
 
 console.log(JSON.stringify({
-  ...made, room: ROOM, digest: digest(), models: MODELS, box: BOX_WALLS,
+  ...made, room: ROOM, skies, slots: SKY_SLOTS, steady: STEADY, digest: digest(), models: MODELS, box: BOX_WALLS,
   desktop: viewBox(1440 / (900 - ROOM_HEAD.head)), // the home view of the stage of a 1440x900 desktop, under the head at its highest: the lantern is composed for it
 }));
