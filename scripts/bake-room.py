@@ -1482,14 +1482,14 @@ SEASONS['summer'] = {
     'ground': moss((.030, .060, .022), (.085, .135, .034), (.050, .058, .024)), 'ground_mean': (.058, .093, .028), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.020, .048, .022)),
     'wood': dict(leaf=(.026, .058, .028), others=((.35, (.050, .098, .034)),)),
-    'sun': (10.5, 10.0, 8.6), 'haze': .65,     # late July: high and hard, the air a little damp
+    'sun': (10.5, 10.0, 8.6), 'haze': .2,      # late July: high and hard, the air a little damp
     'day_sky': (.30, .36, .46), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in AOKAEDE], density=2.1), 'dress': dress_summer,
 }
 SEASONS['spring'] = {
     'ground': moss((.040, .064, .024), (.120, .150, .040), (.072, .064, .028)), 'ground_mean': (.080, .105, .032), 'ground_tile': MOSS_TILE, 'snow': None,
     'leaf': diffuse((.028, .050, .024)),
     'wood': dict(leaf=(.034, .056, .032), others=((.40, (.095, .14, .045)), (.10, (.13, .10, .075)))),
-    'sun': (9.4, 8.3, 6.8), 'haze': .6,     # early April: soft, a little veiled
+    'sun': (9.4, 8.3, 6.8), 'haze': .3,     # early April: soft, a little veiled
     'day_sky': (.30, .36, .48), **MOSS_NIGHT, 'tree': lambda: dict(looks=[leaf_look(c, 1.35) for c in SHINME], density=.6, size=.68, hang=.6), 'dress': dress_spring,
 }
 
@@ -1520,11 +1520,16 @@ def sky_of(season, light, slot):
     return SITE['skies'][season]['day' if light == 'day' else 'night'][slot]
 
 
+# Of the sky of a moonlit night, what is left with no moon up. A full moon at 45 degrees lights a clear sky by about 6.6 mcd/m2 (Krisciunas and Schaefer, 1991); a town's own
+# sky is taken for 4 (18.5 mag/arcsec2, a guess: no figure for Kyoto was found).
+MOONLESS_SKY = .4
+
+
 def sky_factors(season, light, slot):
-    """(beam scale per RGB channel, sky scale) relative to noon (day) or moon_elevation (night); (zeros, 1) for 'none'."""
+    """(beam scale per RGB channel, sky scale) relative to noon (day) or moon_elevation (night)."""
     info = sky_of(season, light, slot)
     if info is None:
-        return np.zeros(3), 1.
+        return np.zeros(3), MOONLESS_SKY
     deg = info['elevation']
     if light == 'day':
         ref = sky_of(season, 'day', STEADY['day'])['elevation']
