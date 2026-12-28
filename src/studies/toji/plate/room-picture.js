@@ -3,6 +3,7 @@
 
 // Lazy, as in static-plate.js: nothing is requested until a picture is wanted.
 const pictures = import.meta.glob('./room/*.avif', {query: '?url', import: 'default'});
+const planes = import.meta.glob('./room/bare.plane.*.png', {query: '?url', import: 'default'});
 /** The garden a season without pictures of its own shows. */
 const STAND_IN = 'winter';
 
@@ -21,4 +22,15 @@ export async function roomPicture(season, light, shape) {
 export async function roomFlame() {
   const [{default: said}, url] = await Promise.all([import('./room/flame.json'), pictures['./room/flame.avif']()]);
   return {...said, url: /** @type {string} */ (url)};
+}
+
+/**
+ * The unlit room data for the hand's candle (scripts/bake-room.py --bare; docs/adr/0054): shared plane/finish metadata
+ * plus the layout's sRGB albedo AVIF and lossless 8-bit plane-index PNG addresses.
+ * @param {'wide' | 'tall'} shape
+ * @returns {Promise<{bare: import('./room-hand.js').BareRoom, albedo: string, plane: string}>}
+ */
+export async function roomBare(shape) {
+  const [{default: bare}, albedo, plane] = await Promise.all([import('./room/bare.json'), pictures[`./room/bare.albedo.${shape}.avif`](), planes[`./room/bare.plane.${shape}.png`]()]);
+  return {bare: /** @type {import('./room-hand.js').BareRoom} */ (bare), albedo: /** @type {string} */ (albedo), plane: /** @type {string} */ (plane)};
 }

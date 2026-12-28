@@ -41,8 +41,30 @@ export function windowShade() {
 
 /** A part of the box as the arguments shutOut and hidden take: half size, then its foot and top over the paper. */
 const slab = ({halfW, halfH, top, foot}, lift = '') => `vec2(${glslFloat(halfW)},${glslFloat(halfH)}),${glslFloat(foot - PAPER_Y)}${lift},${glslFloat(top - PAPER_Y)}${lift}`;
-const HAND_COLOR = [1, 3, 5].map(i => (parseInt(ROOM.lamp.color.slice(i, i + 2), 16) / 255) ** 2.2);
+/** Linear colour of the visitor's hand lamp (from ROOM.lamp.color), shared with the room hand-candle layer (room-hand.js). */
+export const HAND_COLOR = [1, 3, 5].map(i => (parseInt(ROOM.lamp.color.slice(i, i + 2), 16) / 255) ** 2.2);
 const vec2Glsl = v => `vec2(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`, vec3Glsl = v => `vec3(${v.map(n => glslFloat(Number(n.toFixed(4)))).join()})`;
+/** Box-shadow occlusion for a soft light, shared with the room hand-candle layer (room-hand.js). */
+export const SHUT_OUT_GLSL = `float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
+  vec2 d=g-c,end=d+slope*h1,wide=hs+soft*h1;
+  if(any(greaterThan(min(d,end),wide))||any(lessThan(max(d,end),-wide)))return 0.;
+  vec4 p=vec4(hs-d,hs+d)/soft,q=vec4(-slope,slope)/soft;
+  float w0=1./h1,w1=1./max(h0,.01),t=1e5;
+  for(int i=0;i<4;i++){
+    t=min(t,p[i]*(p[i]>0.?w1:w0)+q[i]);
+    if(p[i]>0.)for(int j=0;j<4;j++)if(p[j]<0.){
+      float w=(q[j]-q[i])/(p[i]-p[j]);
+      if(w>w0&&w<w1)t=min(t,p[i]*w+q[i]);
+    }
+  }
+  return smoothstep(-1.,1.,t);
+}`;
+/** How much of the hand's lamp is kept behind the stage's text boxes (uRead), shared with the room hand-candle layer (room-hand.js). */
+export const READ_HOLD_GLSL = `float readHold(vec2 css){
+  float hold=1.;
+  for(int i=0;i<${READ_BOXES};i++)hold*=mix(${glslFloat(ROOM.hand.read)},1.,smoothstep(0.,${glslFloat(ROOM.hand.clear)},length(max(max(uRead[i].xy-css,css-uRead[i].zw),0.))));
+  return hold;
+}`;
 const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the paper only while the lid is on
 /** How far a point of the sheet's level is from what the candlestick hides of it (0: at its outline), as the least of its strokes' distances. */
 const CANDLESTICK = candlestickOnSheet(normalize(subtract(TARGET, EYE))).map(({r, from, to}) => `off=min(off,toStroke(at.xz,${vec2Glsl(from)},${vec2Glsl(to)})-${glslFloat(r)});`).join('');
@@ -76,8 +98,8 @@ uniform vec4 uShadeFrom;
 // lying on the sheet; uSheet: CSS pixels a device pixel, the canvas's height in device pixels, and the size of the watermark's tile in plate units.
 uniform vec4 uHand, uSheet, uRead[${READ_BOXES}]; // uRead: left, top, right, bottom in CSS pixels
 uniform sampler2D uFibre, uMark;
-uniform vec3 uSheetColor; // linear
-const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)},DESK_COLOR=${vec3Glsl(SHOIN.desk)};
+uniform vec3 uSheetColor, uDeskColor; // linear; uDeskColor turns 0 once the room hand-candle layer is shown
+const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)};
 const vec2 SHEET_AT=${vec2Glsl(SHOIN.sheet.at)},SHEET_HALF=${vec2Glsl(SHOIN.sheet.half)};
 const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
 ${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
@@ -85,20 +107,8 @@ uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the pict
 const vec3 WINDOW=${vec3Glsl(ROOM.shadow.day.window)},ROUND=${vec3Glsl(ROOM.shadow.day.round)},SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
 const float ROUND_REACH=3.1; // in heights of the box: from there it hides under half of (1/(1+3.1*3.1))^2 of all round
 const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
-float shutOut(vec2 g,vec2 c,vec2 hs,float h0,float h1,vec2 slope,float soft){
-  vec2 d=g-c,end=d+slope*h1,wide=hs+soft*h1;
-  if(any(greaterThan(min(d,end),wide))||any(lessThan(max(d,end),-wide)))return 0.;
-  vec4 p=vec4(hs-d,hs+d)/soft,q=vec4(-slope,slope)/soft;
-  float w0=1./h1,w1=1./max(h0,.01),t=1e5;
-  for(int i=0;i<4;i++){
-    t=min(t,p[i]*(p[i]>0.?w1:w0)+q[i]);
-    if(p[i]>0.)for(int j=0;j<4;j++)if(p[j]<0.){
-      float w=(q[j]-q[i])/(p[i]-p[j]);
-      if(w>w0&&w<w1)t=min(t,p[i]*w+q[i]);
-    }
-  }
-  return smoothstep(-1.,1.,t);
-}
+${SHUT_OUT_GLSL}
+${READ_HOLD_GLSL}
 float edgeOf(vec3 a,vec3 b){
   vec3 u=normalize(a),v=normalize(b),n=cross(u,v);
   return acos(clamp(dot(u,v),-1.,1.))*n.y/max(length(n),1e-5);
@@ -137,8 +147,8 @@ vec3 handLight(vec3 at){
   float d2=dot(to,to),lit=max(dot(n,to),0.)*inversesqrt(d2)/(1.+d2/${glslFloat(ROOM.lamp.spread)});
   vec2 away=to.xz/to.y;float soft=${glslFloat(ROOM.hand.flame)}/to.y;
   lit*=1.-max(shutOut(at.xz,${BODY},away,soft),shutOut(at.xz,${TOP_SHUT},away,soft));
-  for(int i=0;i<${READ_BOXES};i++)lit*=mix(${glslFloat(ROOM.hand.read)},1.,smoothstep(0.,${glslFloat(ROOM.hand.clear)},length(max(max(uRead[i].xy-css,css-uRead[i].zw),0.))));
-  return HAND_COLOR*mix(DESK_COLOR,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*texture(uMark,(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw).a);
+  lit*=readHold(css);
+  return HAND_COLOR*mix(uDeskColor,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*texture(uMark,(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw).a);
 }
 void main(){
   vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at;

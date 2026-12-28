@@ -3,6 +3,7 @@ the same sums, in NumPy, against what hand.py traced. It is what the shader is w
 Shares: what the model gives over what was traced, 1.00 when alike; first the light itself, then what it adds to the night's picture as shown.
 Run after hand.py (any Python with NumPy and Pillow; the site's numbers come from scripts/room-places.mjs):
     python tools/box-trace/hand_model.py [--trace .shots/hand-candle/trace] [--layout wide|tall] [--season autumn] [--without term ...]
+With --live <folder of hand-live.mjs>, the page itself against the trace: what the lamp adds on the screen, of 255, and the page's share of it.
 """
 import argparse, json, re, subprocess
 from pathlib import Path
@@ -148,12 +149,35 @@ class Model:
         return encoded(developed(was + add)) - encoded(developed(was))
 
 
+def on_page(model, live, name, want, clear, kinds):
+    """The page's picture (hand-live.mjs) less the one without the lamp, against `want` (the light, linear) at the same points of the room."""
+    if not (live / f'{name}.png').exists(): return
+    info = json.loads((live / 'live.json').read_text('utf8')); page = lambda n: np.asarray(Image.open(live / f'{n}.png').convert('RGB'), float) / 255
+    (left, top, w, h), (sx, sy, sw, sh), away, (rows, cols), step = info['picture'], info['stage'], page('away'), model.ids.shape, SHRINK * SKIP
+    x, y = np.meshgrid(left + (np.arange(cols) * step + SHRINK // 2 + .5) / model.size[0] * w, top + (np.arange(rows) * step + SHRINK // 2 + .5) / model.size[1] * h)
+    inside = (x > sx + 2) & (x < sx + sw - 2) & (y > sy + 2) & (y < min(sy + sh, away.shape[0]) - 2)
+    at = np.clip(y.astype(int), 0, away.shape[0] - 1), np.clip(x.astype(int), 0, away.shape[1] - 1)
+    hold, rule = np.ones(x.shape), model.site['hand']  # the lamp holds back from the words (ground-shadow.js readHold)
+    for a, b, c, d in info['read']:
+        off = np.hypot(np.maximum(np.maximum(a + sx - x, x - c - sx), 0), np.maximum(np.maximum(b + sy - y, y - d - sy), 0)); hold *= rule['read'] + (1 - rule['read']) * smooth(0, rule['clear'], off)
+    same = np.zeros(x.shape, bool); i = model.ids; same[1:-1, 1:-1] = np.all([i[1:-1, 1:-1] == o for o in (i[:-2, 1:-1], i[2:, 1:-1], i[1:-1, :-2], i[1:-1, 2:])], 0)  # the page's pixels straddle an edge
+    bare = np.abs(away[at] - encoded(model.under)).max(-1) < .12  # not behind the box
+    a, b, line = model.shown(want * hold[..., None]) @ LUMA * 255, ((page(name) - away)[at]) @ LUMA * 255, []
+    for kind, m in kinds.items():
+        m = m & inside & clear & same & bare
+        if m.sum() < 50: continue
+        hi = a[m] >= np.percentile(a[m], 90)
+        line.append(f'{kind} {a[m].mean():.1f} x{b[m].mean() / a[m].mean():.2f}, brightest tenth {a[m][hi].mean():.1f} x{b[m][hi].mean() / a[m][hi].mean():.2f}, off by {np.abs(a[m] - b[m]).mean():.1f}')
+    print(f'{name:10s} page  | ' + ' | '.join(line), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--trace', type=Path, default=ROOT / '.shots/hand-candle/trace')
     parser.add_argument('--layout', choices=('wide', 'tall'), default='wide')
     parser.add_argument('--season', default='autumn')
     parser.add_argument('--without', nargs='*', default=[], choices=TERMS)
+    parser.add_argument('--live', type=Path)
     args = parser.parse_args()
     model, terms, rows = Model(args.layout, args.season), [t for t in TERMS if t not in args.without], []
     places = eval(re.search(r'^HANDS = (\{.*?\})', (Path(__file__).parent / 'hand.py').read_text('utf8'), re.M | re.S)[1])
@@ -167,6 +191,7 @@ def main():
         d2 = dot(lamp - model.at, lamp - model.at); spread = model.site['lamp']['spread']
         soft = np.nan_to_num(full) * (d2 / (spread + d2))[..., None]
         away = lamp - model.ray; clear = np.linalg.norm(away - (away @ model.view)[..., None] * model.view, axis=-1) > 1.5 * model.site['hand']['flame']  # the traced flame is seen itself
+        if args.live: on_page(model, args.live, name, np.where(model.lit[..., None], soft, 0), clear, kinds); continue
         mine = model.light(lamp, terms); pairs = {'light': (soft, mine), 'shown': (model.shown(soft), model.shown(mine))}
         for what, (a, b) in pairs.items():
             line = []
@@ -176,7 +201,7 @@ def main():
                 top = u >= np.percentile(u, 90); line.append(f'{kind} {u.mean():.4f} x{v.mean() / u.mean():.2f}, brightest tenth {u[top].mean():.3f} x{v[top].mean() / u[top].mean():.2f}')
             print(f'{name:10s} {what:5s} | ' + ' | '.join(line), flush=True)
         rows.append(np.hstack([np.clip(encoded(model.under) + model.shown(v), 0, 1) for v in (np.where(model.lit[..., None], soft, 0), mine)]))
-    Image.fromarray((np.vstack(rows) * 255 + .5).astype(np.uint8)).save(args.trace / f'model.{args.layout}.png')
+    if rows: Image.fromarray((np.vstack(rows) * 255 + .5).astype(np.uint8)).save(args.trace / f'model.{args.layout}.png')
 
 
 if __name__ == '__main__':

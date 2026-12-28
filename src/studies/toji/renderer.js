@@ -25,7 +25,7 @@ export function cameraMatrix(width, height, zoom = 1, cx = 0, cy = 0) {
 
 /**
  * @typedef {{time:number, moving:boolean, still:boolean, flat:boolean, night:boolean, ground:number, lift:number, opening:number, rollTaken?:boolean,
- * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, burn?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, tile: [number, number]|null, color: string, read: {left:number, top:number, right:number, bottom:number}[]}|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
+ * px:number, py:number, zoom:number, panX:number, panY:number, presence?:number, burn?:number, paper?: {fibre: HTMLImageElement, mark: HTMLCanvasElement|null, tile: [number, number]|null, color: string, read: {left:number, top:number, right:number, bottom:number}[]}|null, room?: import('./plate/room-hand-layer.js').NightRoom|null, offset?:number, kick?:number, years?:number|null, trails:{x:number, z:number, time:number}[]}} Frame
  * px, py: the hand, counted from the middle of the box (view.js handOnScreen); 0, 0 at rest.
  * @param {HTMLCanvasElement} canvas
  * @param {string} wardId
@@ -188,6 +188,8 @@ export function createRenderer(canvas, wardId, onReady, options = {}) {
     arrived: () => /** @type {('engine'|'box')[]} */ (!plate ? [] : pending() || plate.settled?.() === false ? ['engine'] : ['engine', 'box']),
     /** 'webgl' (preparing the first live frame), 'three' or 'static'. */
     mode: () => plate?.kind ?? (pending() ? 'webgl' : 'three'),
+    /** True while the renderer itself is fading a layer in and needs another frame. */
+    animating: () => Boolean(plate?.animating?.()),
     /** A tap on a part of a plate in close-up; '' when there is no plate or nothing was met. */
     poke: (x, z, time) => plate?.poke(x, z, time) ?? '',
     /** The still picture of `id` on a neighbour's canvas. False when this renderer is not the still picture (the caller draws it itself). */

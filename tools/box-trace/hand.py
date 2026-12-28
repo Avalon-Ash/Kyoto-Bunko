@@ -20,7 +20,8 @@ mi, ROOM = BR.mi, BR.ROOM
 SHRINK = 2
 # Where the lamp is, x and z; it hangs at ROOM.lamp.height. Over the bare desk left of the sheet; before the shut shoji; before the box, whose shadow climbs the sill; over the bare desk
 # right of the sheet, before the open window.
-HANDS = {'desk': (-800., 120.), 'shoji': (-480., -400.), 'behind-box': (60., 300.), 'right': (820., -150.)}
+HANDS = {'desk': (-800., 120.), 'shoji': (-480., -400.), 'behind-box': (60., 300.), 'right': (820., -150.),
+         'left': (-858., -304.), 'front': (-513., 295.)}                         # both on the desk where a 1440x900 page shows it
 
 
 def box():

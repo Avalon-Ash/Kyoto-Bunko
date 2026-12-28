@@ -11,7 +11,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {inflateSync} from 'node:zlib';
 
-/** Decodes a PNG file to {width, height, channels, data}: 8 bits a channel, colour type 2 (RGB) or 6 (RGBA), not interlaced. */
+/** Decodes a PNG file to {width, height, channels, data}: 8 bits a channel, colour type 0 (grey), 2 (RGB) or 6 (RGBA), not interlaced. */
 export function decodePng(buf) {
   if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
   let at = 8, width = 0, height = 0, channels = 0;
@@ -20,8 +20,8 @@ export function decodePng(buf) {
     const len = buf.readUInt32BE(at), type = buf.toString('latin1', at + 4, at + 8), body = buf.subarray(at + 8, at + 8 + len);
     if (type === 'IHDR') {
       width = body.readUInt32BE(0); height = body.readUInt32BE(4);
-      if (body[8] !== 8 || (body[9] !== 2 && body[9] !== 6) || body[12] !== 0) throw new Error(`unsupported PNG (depth ${body[8]}, colour ${body[9]}, interlace ${body[12]})`);
-      channels = body[9] === 6 ? 4 : 3;
+      if (body[8] !== 8 || ![0, 2, 6].includes(body[9]) || body[12] !== 0) throw new Error(`unsupported PNG (depth ${body[8]}, colour ${body[9]}, interlace ${body[12]})`);
+      channels = {0: 1, 2: 3, 6: 4}[body[9]];
     } else if (type === 'IDAT') idat.push(body);
     else if (type === 'IEND') break;
     at += 12 + len;

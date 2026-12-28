@@ -148,7 +148,7 @@ export function mountBackdrop(host, options) {
   /** @type {{width: number, height: number, read: {left: number, top: number, right: number, bottom: number}[]} | null} */
   let size = null;
   let motes = [], held = null, burn = 1, view = {zoom: 1, cx: 0, cy: 0};
-  /** The pictures on show. @type {{key: string, night: boolean, ref: {w: number, h: number, y: number}, element: HTMLElement, images: Record<string, HTMLImageElement>, fire: ReturnType<typeof kindle> | null} | null} */
+  /** The pictures on show. @type {{key: string, night: boolean, ref: {w: number, h: number, y: number}, element: HTMLElement, images: Record<string, HTMLImageElement>, fire: ReturnType<typeof kindle> | null, room: {shape: 'wide' | 'tall', picture: HTMLImageElement} | null} | null} */
   let hung = null;
   let hangs = 0, settled = false;
   // The fibres for the hand's lamp: the same file the page's paper is made of. Decoding never holds up the cabinet.
@@ -166,6 +166,7 @@ export function mountBackdrop(host, options) {
   // Drawn by the processor: the sheet is printed while the graphics card is busy making the box ready, and a page would wait .3 s for its turn.
   const context = canvas => { try { return canvas.getContext('2d', {willReadFrequently: true}); } catch { return null; } };
 
+  /** @returns {'wide' | 'tall'} */
   const shapeOf = () => size.width >= size.height ? 'wide' : 'tall';
   /** Puts the room of this season, light and stage behind the box. The one on show stays until the next has decoded, unless its light is wrong for the words over it. */
   async function hang() {
@@ -200,7 +201,7 @@ export function mountBackdrop(host, options) {
     for (const light of room) element.append(images[light]);
     const last = hung, fire = flame && images.night && images.flame ? kindle(images.flame, flame) : null;
     if (fire) element.append(fire.element);
-    hung = {key, night, ref, element, images, fire};
+    hung = {key, night, ref, element, images, fire, room: images.night ? {shape, picture: images.night} : null};
     place(hung); lightCandle(); applyMotion();
     print.before(element);
     layer.dataset.room = key;
@@ -354,6 +355,8 @@ export function mountBackdrop(host, options) {
      * words in them, where the light holds back. A new object when any of it changes; null by day.
      */
     paper: () => held,
+    /** The picture of the room by night, for the hand's lamp to be added to (plate/room-hand-layer.js); null by day. */
+    room: () => hung?.room ?? null,
     /** The room as it stands behind the box now, without what floats outside, for the "save image" export. */
     compose(ctx, width, height) {
       if (!size) return;

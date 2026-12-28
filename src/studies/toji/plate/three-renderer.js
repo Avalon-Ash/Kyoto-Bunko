@@ -12,6 +12,8 @@ import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
+import {handLampPosition} from './room-hand.js';
+import {createRoomHand} from './room-hand-layer.js';
 import {PART_VERTEX, stretchPast} from './mesh-geometry.js';
 import {createCord, cordTube, CORD_MAT} from './cord.js';
 import {stepSpring} from './spring.js';
@@ -454,9 +456,10 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunEdge: shared.uSunEdge, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
-  paperShadow.renderOrder = -1; paperShadow.frustumCulled = false; scene.add(paperShadow);
+  paperShadow.renderOrder = -2; // under what the hand's lamp adds to the room (room-hand-layer.js)
+  paperShadow.frustumCulled = false; scene.add(paperShadow);
   // The lid's top in two programs over the same vertices: the painted field, and the border round it (MAKIE_BORDER_FRAG_GLSL).
   const lidPars = patchLidPars(MAKIE_GROUND_PARS_GLSL);
   const lidMaterial = (key, frag) => {
@@ -1072,6 +1075,7 @@ void main() {`)
     prefetchTimer = setTimeout(pumpPrefetch, PREFETCH_DELAY_MS);
   }
 
+  const roomHand = createRoomHand({renderer, scene, camera, paper: paperShadow.material.uniforms, curve: shared.uProbeCurve, onReady: () => onReady?.()});
   let paper = null; // the sheet the hand's lamp has textures of (backdrop.js paper())
   /** Takes up another sheet, or none. */
   function setPaper(next) {
@@ -1090,13 +1094,14 @@ void main() {`)
   }
   /** Where the hand is on the lid's level (x, z): at rest, behind the middle of the box as the page sees it. */
   const handOnLid = (f, projection) => groundPoint(projection, ...handOnScreen(canvas.width / canvas.height, f.px, f.py));
-  /** The hand's lamp over the page's paper (ground-shadow.js), `bright` of it. */
-  function lightPaper(f, projection, bright) {
+  /** The hand's lamp over the page's paper (ground-shadow.js) and room (room-hand.js), `bright` of it. */
+  function lightPaper(f, projection, bright, dt) {
     if ((f.paper ?? null) !== paper) setPaper(f.paper ?? null);
     const u = paperShadow.material.uniforms;
-    const [x, z] = handOnLid(f, projection); // where the hand is on the lid's level; on down the same line of sight to the paper
-    u.uHand.value.set(x + VIEW[0] / VIEW[1] * PAPER_Y, ROOM.lamp.height, z + VIEW[2] / VIEW[1] * PAPER_Y, paper ? bright * ROOM.hand.bright : 0);
+    const [x, z] = handOnLid(f, projection), [lx, ly, lz] = handLampPosition(x, z);
+    u.uHand.value.set(lx, ly, lz, paper ? bright * ROOM.hand.bright : 0);
     u.uSheet.value.x = canvas.clientWidth / Math.max(1, canvas.width); u.uSheet.value.y = canvas.height;
+    roomHand.update({night: f.night, room: f.room ?? null, bright, still: f.still, dt, aspect: canvas.width / Math.max(1, canvas.height), zoom: f.zoom, panX: f.panX, panY: f.panY});
   }
 
   /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still), giving `burn` of its light. */
@@ -1195,7 +1200,7 @@ void main() {`)
     placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
-    lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0);
+    lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0, dt);
     const {uShadeSky, uShadeKey} = paperShadow.material.uniforms;
     uShadeKey.value.setScalar(1).sub(uShadeSky.value).multiplyScalar(night ? f.burn ?? 1 : 0);
 
@@ -1291,6 +1296,7 @@ void main() {`)
   built = true;
   return {
     setWard, prefetch, prepare, newSeason, draw, drawNeighbour, poke, active: () => Boolean(plate),
+    animating: roomHand.animating,
     /** True during the first build and compile, or while a failure waits for the still picture. */
     loading: () => failed || Boolean(foreground || (plate && !compiled)),
     /** The room the box mirrors is here too, or did not come; until then the box stands in for it with a plainer one. */
@@ -1303,6 +1309,7 @@ void main() {`)
       freeShown();
       evict(new Set());
       if (cordMesh) cordMesh.geometry.dispose();
+      roomHand.dispose();
       setPaper(null);
       for (const d of disposables.splice(0)) d.dispose?.();
       scene.environment = null;
