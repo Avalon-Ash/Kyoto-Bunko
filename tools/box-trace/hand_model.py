@@ -17,6 +17,8 @@ LUMA = np.array((.2126, .7152, .0722))
 SHRINK, SKIP = 2, 2                       # the trace is half the picture's size (hand.py), and every other pixel of that is enough
 TERMS = ('box', 'candlestick', 'lattice', 'film', 'mirror', 'relief')  # relief: what changes over a board; without it each has the means of its finish
 FLAME_WIDENS = .4                         # of (its half size / its distance)^2, added to a film's alpha^2: a flame is no point (fitted at three places, checked at a fourth and on `tall`)
+LEAF_PAPER = .82                          # of a leaf of the shoji, the share that is paper: 402 of its 450 mm less three kumiko of 6, and between those across 144 of 150 (bake-room.py STILE, KUMIKO, KUMIKO_UP)
+WOOD_BLUR, WOOD_SPREAD = 2., .5           # the leaf in the wood under the film, by how wide the fibres' lobe is at the leaf: its edges blurred over so many of that; so much of its square added to the lamp's distance squared, for the lit patch (tried against the leaf summed piece by piece, at three places and on `tall`)
 STEPS, THICK, CLEAR = 12, 16., 1.         # of the walk from a point of the shoji out to the front of the sill: steps; how deep a stick is along the view, and how far under it counts, plate units
 
 unit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)
@@ -89,12 +91,19 @@ def film_light(film, albedo, l, d2, strikes, eye, flame):
     return np.asarray(strikes)[..., None] * (matte + np.pi * shine)
 
 
-def shoji_mirror(film, at, lamp, falls, eye, leaf):
-    """The lit shoji in the desk's film. falls: the lamp's light at a distance, squared; leaf: bare.json `shoji`."""
-    n, _, _, its = film; nv = np.maximum(dot(n, eye), 1e-3); back = 2 * nv[..., None] * n - eye
-    k = (leaf['z'] - at[..., 2]) / np.minimum(back[..., 2], -1e-3); q = at + back * k[..., None]; to = lamp - q; e2 = dot(to, to)
-    blur = np.maximum(its['alpha'] * 2 * k, 1); edge = smooth(-1, 1, (leaf['right'] - q[..., 0]) / blur) * smooth(-1, 1, (q[..., 1] - leaf['foot']) / blur)
-    return (falls(e2) * np.maximum(to[..., 2], 0) / np.sqrt(e2) * edge * fresnel(nv, its['ior']) * (1 - its['share']))[..., None] * leaf['color']
+def shoji_mirror(film, albedo, at, lamp, falls, eye, leaf):
+    """The lit shoji in the desk: sharp in its film; and in the wood under it, whose fibres and own colour throw back a wide patch of it, taken as one lobe as wide as the
+    fibres' (against the leaf summed piece by piece: .8 to 1.5 of it). falls: the lamp's light at a distance, squared; leaf: bare.json `shoji`."""
+    n, _, _, its = film; share = its['share']; nv = np.maximum(dot(n, eye), 1e-3); back = 2 * nv[..., None] * n - eye
+    k = (leaf['z'] - at[..., 2]) / np.minimum(back[..., 2], -1e-3); q = at + back * k[..., None]; to = lamp - q; e2 = dot(to, to); wide = its['across'] * 2 * k
+
+    def glow(blur, e2):  # the leaf where the desk looks at it, blurred so far, its lit patch with it
+        edge = smooth(-1, 1, (leaf['right'] - q[..., 0]) / blur) * smooth(-1, 1, (q[..., 1] - leaf['foot']) / blur)
+        return falls(e2) * np.maximum(to[..., 2], 0) / np.sqrt(e2) * edge * LEAF_PAPER
+
+    sharp = glow(np.maximum(its['alpha'] * 2 * k, 1), e2) * fresnel(nv, its['ior']) * (1 - share)
+    wood = np.minimum(np.asarray(its['gain'])[..., None] * albedo, 1) * np.asarray(share)[..., None] + albedo * np.asarray(1 - share)[..., None]
+    return (sharp[..., None] + wood * glow(np.maximum(WOOD_BLUR * wide, 1), e2 + WOOD_SPREAD * wide ** 2)[..., None]) * leaf['color']
 
 
 def sums(asked):
@@ -105,7 +114,7 @@ def sums(asked):
     for plane, texel, albedo, at, lamp in asked['points']:
         its = {k: bare['finishes'][bare['finish'][plane]].get(k, 0.) for k in KEYS}; at, lamp = np.array(at, float), np.array(lamp, float); to = lamp - at; d2 = dot(to, to)
         film = film_at(its, np.array(texel), np.array(bare['planes'][plane][:3]), np.eye(3)[bare['grain'][plane]], bare['relief'])
-        out.append((film_light(film, np.array(albedo), to / np.sqrt(d2), d2, falls(d2), eye, asked['flame']) + (its['share'] > 0) * shoji_mirror(film, at, lamp, falls, eye, bare['shoji'])).tolist())
+        out.append((film_light(film, np.array(albedo), to / np.sqrt(d2), d2, falls(d2), eye, asked['flame']) + (its['share'] > 0) * shoji_mirror(film, np.array(albedo), at, lamp, falls, eye, bare['shoji'])).tolist())
     return out
 
 
@@ -192,7 +201,7 @@ class Model:
             m = self.its['ior'] > 0; its = {k: v[m] for k, v in self.its.items()}; told = self.told[m] if 'relief' in terms else np.full((m.sum(), 3), self.bare['relief']['even'] / 255)
             film = film_at(its, told, self.n[m], self.grain[m], self.bare['relief']); eyes = np.broadcast_to(eye, film[0].shape)
             out[m] = film_light(film, self.albedo[m], l[m], d2[m], strikes[m], eyes, flame)
-            if 'mirror' in terms: out[m] += (its['share'] > 0)[..., None] * shoji_mirror(film, self.at[m], lamp, falls, eyes, self.bare['shoji'])
+            if 'mirror' in terms: out[m] += (its['share'] > 0)[..., None] * shoji_mirror(film, self.albedo[m], self.at[m], lamp, falls, eyes, self.bare['shoji'])
         return out * self.color * self.lit[..., None]
 
     def shown(self, add):
