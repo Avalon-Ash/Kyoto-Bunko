@@ -1747,6 +1747,28 @@ def albedo_of(look):
     raise ValueError(f'bare: unsupported BSDF {look["type"]}')
 
 
+def finish_of(look):
+    """What of an indoor material shines, in the numbers a shader needs (--bare); {} for a matte one. alpha: GGX; share, along, across, gain: the wood's fibres under
+    a film, how much of the light they take, their lobe along the grain (x) and across it, and how much more colour they have than the wood (sawn)."""
+    mean = lambda t, of=lambda a: a: float(of(np.array(t['bitmap'], float)).mean())
+    while look['type'] in ('twosided', 'bumpmap'):
+        look = look[INSIDE[look['type']]]
+    if look['type'] == 'blendbsdf':
+        coat, fibres = look['a'], look['b']
+        return {'alpha': coat['alpha'], 'ior': coat['int_ior'], 'share': round(mean(look['weight']), 4), 'along': fibres['alpha_u'], 'across': fibres['alpha_v'],
+                'gain': round(mean(fibres['specular_reflectance']) / mean(coat['diffuse_reflectance']), 4)}
+    if look['type'] == 'principled':
+        return {'alpha': round(mean(look['roughness']) ** 2, 4), 'ior': round(2 / (1 - math.sqrt(.08 * look['specular'])) - 1, 4)}  # as Mitsuba reads the two
+    return {}
+
+
+def two_sheets(color):
+    """The colour of one sheet of shoji paper before another, as those of a leaf and the one slid behind it: what goes through the first comes back off the second, and so on."""
+    back, through = PAPER_BACK * PAPER_TINT, PAPER_THROUGH * PAPER_TINT
+    more = 1 + through ** 2 / (1 - back ** 2)
+    return {**color, 'reflectance': picture(np.array(color['reflectance']['bitmap'], float) * more, color['reflectance']['wrap_mode'])}, back * more
+
+
 def pad_albedo(albedo, valid, steps=BARE_PAD):
     """Bleeds valid albedo a few pixels into empty areas so lossy AVIF does not pull black across a hard-cut edge."""
     out, mask = albedo.copy(), valid.copy()
@@ -1864,18 +1886,28 @@ def cluster_planes(captured):
 
 def bake_bare():
     """Writes light-free indoor data shared across all seasons and times: bare.albedo.<layout>.avif (sRGB linear reflectance),
-    bare.plane.<layout>.png (lossless 8-bit plane index; 0 = garden, candlestick or paper), and bare.json (shared plane table)."""
+    bare.plane.<layout>.png (lossless 8-bit plane index; 0 = garden, candlestick or paper), and bare.json: the shared plane table, how each plane shines
+    (`finish`, an index into `finishes`), and `shoji`, the leaf by the opening as the desk's film mirrors it: its plane, its paper's right and lower edge, its colour."""
     t = time.time()
     lit_parts, skip_parts = {}, {}
     desk(lit_parts); window(lit_parts); closed_room(lit_parts, 'winter', 'day')
     sheet_of_paper(skip_parts, 'day'); candlestick(skip_parts)
     assert not (set(lit_parts) & set(skip_parts)), 'bare: lit and skipped part names collide'
     lit_bare = {k: {**{m: v for m, v in spec.items() if m != 'emitter'}, 'b': albedo_of(spec['b'])} for k, spec in lit_parts.items()}
+    leaves = [k for k in lit_bare if k.startswith('shoji-') and k.endswith('-paper')]
+    for k in leaves:
+        lit_bare[k]['b'], shoji_color = two_sheets(lit_bare[k]['b'])
     skip_bare = {k: {**spec, 'b': diffuse((0, 0, 0))} for k, spec in skip_parts.items()}
+    finish = {k: finish_of(spec['b']) for k, spec in lit_parts.items()}
+    finishes = [{}] + [f for f in map(json.loads, sorted({json.dumps(f) for f in finish.values()}, reverse=True)) if f]
+    told_scene = mi.load_dict({'type': 'scene', **{k: {**spec, 'b': diffuse([finishes.index(finish[k]) / 10] * 3)} for k, spec in lit_bare.items()}})
     lit_scene = mi.load_dict({'type': 'scene', **lit_bare})
     all_scene = mi.load_dict({'type': 'scene', **lit_bare, **skip_bare})
     captured = {layout: bare_layout(lit_scene, all_scene, layout) for layout in LAYOUTS}
     planes, ids = cluster_planes(captured)
+    told = np.concatenate([np.stack([ids[layout][hit], np.rint(which[..., 0][hit] * 10)], -1) for layout in LAYOUTS for which, hit in [bare_layout(told_scene, all_scene, layout)[:2]]]).astype(int)
+    plane_finish = [0] + [int(np.bincount(told[told[:, 0] == i, 1]).argmax()) for i in range(1, len(planes) + 1)]
+    beside = max((mi.load_dict({k: v for k, v in lit_parts[leaf].items() if k != 'b'}).bbox() for leaf in leaves), key=lambda box: (box.max.z, box.max.x))  # nothing stands before it
     plane_arr = np.array([[0., 0., 0., 0.]] + [[round(float(v), 6) for v in (*n, d)] for n, d in planes], np.float64)
     for layout in LAYOUTS:
         albedo, hit, p, _, _ = captured[layout]
@@ -1899,7 +1931,8 @@ def bake_bare():
         print('bare', layout, f'{len(planes)} planes', f'max_err={err:.4f}',
               f'albedo={albedo_path.stat().st_size}B', f'plane={plane_path.stat().st_size}B', flush=True)
     bare_json = OUT / 'bare.json'
-    meta = {'site': SITE['digest'], 'encoding': 'srgb', 'planes': plane_arr.tolist()}
+    meta = {'site': SITE['digest'], 'encoding': 'srgb', 'planes': plane_arr.tolist(), 'finish': plane_finish, 'finishes': finishes,
+            'shoji': {'z': round(float(beside.max.z), 3), 'right': round(float(beside.max.x), 3), 'foot': round(float(beside.min.y), 3), 'color': [round(float(v), 4) for v in shoji_color]}}
     replace(bare_json, lambda to: to.write((json.dumps(meta, indent=1) + '\n').encode()))
     print('bare done', round(time.time() - t, 1), 's', f'json={bare_json.stat().st_size}B', flush=True)
 

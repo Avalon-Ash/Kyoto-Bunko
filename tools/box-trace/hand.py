@@ -2,7 +2,7 @@
 at a few places of the hand. What the page should add to the desk, the sill and the shoji, and what that light is made of: thrown back by the
 colour of the wood (matte), mirrored in its film (gloss), and come round by way of something else (bounce). Linear, in the page's own numbers.
 Run (a Python with Mitsuba 3, as scripts/bake-room.py):
-    python tools/box-trace/hand.py [--out .shots/hand-candle/trace] [--spp 256]
+    python tools/box-trace/hand.py [--out .shots/hand-candle/trace] [--layout wide|tall] [--spp 96] [place ...]
 """
 import argparse, importlib.util, json, sys, time
 from pathlib import Path
@@ -17,9 +17,10 @@ spec = importlib.util.spec_from_file_location('bake_room', ROOT / 'scripts/bake-
 BR = importlib.util.module_from_spec(spec); spec.loader.exec_module(BR)
 mi, ROOM = BR.mi, BR.ROOM
 
-LAYOUT, SHRINK = 'wide', 2
-# Where the lamp is, x and z; it hangs at ROOM.lamp.height. Over the bare desk left of the sheet; before the shut shoji; before the box, whose shadow climbs the sill.
-HANDS = {'desk': (-800., 120.), 'shoji': (-480., -400.), 'behind-box': (60., 300.)}
+SHRINK = 2
+# Where the lamp is, x and z; it hangs at ROOM.lamp.height. Over the bare desk left of the sheet; before the shut shoji; before the box, whose shadow climbs the sill; over the bare desk
+# right of the sheet, before the open window.
+HANDS = {'desk': (-800., 120.), 'shoji': (-480., -400.), 'behind-box': (60., 300.), 'right': (820., -150.)}
 
 
 def box():
@@ -46,8 +47,8 @@ def room(matte):
     return {k: {m: v for m, v in part.items() if m != 'emitter'} for k, part in parts.items()}
 
 
-def camera():
-    film = BR.camera_film(LAYOUT)
+def camera(layout):
+    film = BR.camera_film(layout)
     film['film'] = {**film['film'], 'width': film['film']['width'] // SHRINK, 'height': film['film']['height'] // SHRINK}
     return mi.load_dict(film)
 
@@ -55,16 +56,19 @@ def camera():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', type=Path, default=ROOT / '.shots/hand-candle/trace')
-    parser.add_argument('--spp', type=int, default=256)
+    parser.add_argument('--layout', choices=BR.LAYOUTS, default='wide')
+    parser.add_argument('--spp', type=int, default=96)
+    parser.add_argument('places', nargs='*', default=[], help=f'of {", ".join(HANDS)}; all of them if none is named')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     BR.TMP = args.out / 'tmp'
-    made, cam, table = {matte: room(matte) for matte in (False, True)}, camera(), {}
-    ids = np.asarray(Image.open(BR.OUT / f'bare.plane.{LAYOUT}.png'))[SHRINK // 2::SHRINK, SHRINK // 2::SHRINK]
+    made, cam, table = {matte: room(matte) for matte in (False, True)}, camera(args.layout), {}
+    ids = np.asarray(Image.open(BR.OUT / f'bare.plane.{args.layout}.png'))[SHRINK // 2::SHRINK, SHRINK // 2::SHRINK]
     planes = np.array(json.loads((BR.OUT / 'bare.json').read_text('utf8'))['planes'])
     facing = np.where(ids == 0, 'none', np.where(ids == 1, 'desk', np.where(planes[ids][..., 1] > .9, 'flat wood', 'upright')))
     rows = []
-    for name, (x, z) in HANDS.items():
+    for name in args.places or HANDS:
+        x, z = HANDS[name]
         t, got = time.time(), {}
         for what, matte, depth in (('full', False, BR.DEPTH), ('direct', False, 2), ('matte', True, 2)):
             scene = mi.load_dict({'type': 'scene', **made[matte], **box(), 'lamp': lamp(x, z)})

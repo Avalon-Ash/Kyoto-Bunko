@@ -80,4 +80,9 @@ test('bare room data, when present, has full-size albedo and lossless plane maps
     assert.ok(Array.isArray(p) && p.length === 4 && p.every(Number.isFinite), `bare.json: plane ${i} is not 4 numbers`);
     assert.ok(Math.abs(Math.hypot(p[0], p[1], p[2]) - 1) < 1e-3, `bare.json: plane ${i} normal is not unit length`);
   }
+  assert.deepEqual(meta.finishes[0], {}, 'bare.json: finish 0 is the matte one');
+  assert.equal(meta.finish.length, meta.planes.length, 'bare.json: every plane needs its finish');
+  assert.ok(meta.finish.every(f => meta.finishes[f]), 'bare.json: a finish the table does not have');
+  assert.ok('share' in meta.finishes[meta.finish[meta.planes.findIndex(([, y]) => y === 1)]], 'bare.json: the desk has lost its film');
+  assert.ok([meta.shoji.z, meta.shoji.right, meta.shoji.foot, ...meta.shoji.color].every(Number.isFinite), 'bare.json: the shoji the desk mirrors is missing');
 });
