@@ -43,6 +43,6 @@ function digest() {
 }
 
 console.log(JSON.stringify({
-  ...made, room: ROOM, digest: digest(), models: MODELS,
+  ...made, room: ROOM, digest: digest(), models: MODELS, box: BOX_WALLS,
   desktop: viewBox(1440 / (900 - ROOM_HEAD.head)), // the home view of the stage of a 1440x900 desktop, under the head at its highest: the lantern is composed for it
 }));
