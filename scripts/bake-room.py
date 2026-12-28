@@ -875,14 +875,22 @@ def rock(parts, i, name, x, z, size, turn, snow):
     return wide, deep
 
 
+def bush_shape(D, wide, high, seed):
+    """A clipped bush, a lumpy dome, in the directions D (unit) from its foot: how far out it comes there, of its half axes; those (mm); and the noise it is lumpy by."""
+    around = lambda k, s: noise(D[..., 0] * k + D[..., 1] * k * .7 + 9, D[..., 2] * k - D[..., 1] * k * .6 + 4, s, 3) - .5
+    return 1 + .14 * around(1.6, seed), np.array((wide / 2, high, wide / 2 * np.random.default_rng(seed).uniform(.75, 1.))), around
+
+
+def snow_lies(D, seed, around):
+    """How much of its full depth the snow on a clipped bush has there, 0 to 1."""
+    return BL.smooth(.3, .62, D[..., 1] + .2 * around(2.5, seed + 2))
+
+
 def shrub(parts, name, x, z, wide, high, seed, leaf, snow=None):
-    """A clipped bush: a lumpy dome, snow on what of it faces the sky."""
-    R = np.random.default_rng(seed)
+    """A clipped bush, snow on what of it faces the sky; its leaves are foliage()'s."""
     t, p = np.meshgrid(np.linspace(0, .62, 40) * np.pi, np.arange(72) / 72 * 2 * np.pi, indexing='ij')
     D = np.stack([np.sin(t) * np.cos(p), np.cos(t), np.sin(t) * np.sin(p)], -1)
-    around = lambda k, s: noise(D[..., 0] * k + D[..., 1] * k * .7 + 9, D[..., 2] * k - D[..., 1] * k * .6 + 4, s, 3) - .5
-    swell = 1 + .14 * around(1.6, seed)
-    size = np.array((wide / 2, high, wide / 2 * R.uniform(.75, 1.)))
+    swell, size, around = bush_shape(D, wide, high, seed)
     at = np.array((x, 0, z), float)
     n, m = t.shape
     idx = np.arange(n * m).reshape(n, m)
@@ -896,10 +904,10 @@ def shrub(parts, name, x, z, wide, high, seed, leaf, snow=None):
     mesh('', swell * (1 + .05 * around(14, seed + 1)), leaf)
     if not snow:
         return
-    lie = BL.smooth(.3, .62, D[..., 1] + .2 * around(2.5, seed + 2))
-    mesh('-snow', swell * (.95 + .17 * lie), snow)
+    mesh('-snow', swell * (.95 + .17 * snow_lies(D, seed, around)), snow)
 
 
+BUSH_SEED = 100
 CROWN_APART, WOOD_LEAVES, TUFT = 1500., 260000, (90, 190)  # mm from one crown of the wood behind to the next; its tufts of leaves; mm across one
 
 
@@ -1030,7 +1038,7 @@ def build_garden(parts, season):
     ground(parts, feet, spec['ground'], spec.get('ground_tile'))
     fence(parts, snow)
     for i, (sx, sz, wide, high) in enumerate(SHRUBS):
-        shrub(parts, f'bush{i}', sx, sz, wide, high, 100 + i, leaf, snow)
+        shrub(parts, f'bush{i}', sx, sz, wide, high, BUSH_SEED + i, leaf, snow)
     wood_behind(parts, **spec['wood'])
     if 'dress' in spec:  # what only this season has
         spec['dress'](parts, feet)
@@ -1382,20 +1390,25 @@ def tufts(parts, feet, look, seed=31):
     add(parts, 'tufts', place(V[:, 0], V[:, 1], V[:, 2]), F, look, uv)
 
 
-def foliage(parts, colors, seed=41):
-    """The clipped bushes' small leaves (サツキ), over their domes, so no bush is a smooth ball."""
+SATSUKI_LONG = 22., 40.  # mm, a leaf of the clipped bushes
+SATSUKI = 16000          # of them on a bush, which covers it
+
+
+def foliage(parts, colors, seed=41, snowed=False):
+    """The clipped bushes' small leaves (サツキ), over their domes, so no bush is a smooth ball. snowed: none where the snow lies."""
     R = np.random.default_rng(seed)
     looks = [leaf_look(c, .5) for c in colors]
     leaves = Leaves(leaf_shapes(12, lobes=(3,), kinds=4))
-    for sx, sz, wide, high in SHRUBS:
-        n = 4200
+    for i, (sx, sz, wide, high) in enumerate(SHRUBS):
+        n = SATSUKI
         a, h = R.uniform(0, 6.283, n), R.uniform(0, 1, n)
         t = np.arccos(h)
         D = np.stack([np.sin(t) * np.cos(a), np.cos(t), np.sin(t) * np.sin(a)], -1)
-        r = 1.0 + .2 * (noise(a * 2.4, t * 6, seed, 3) - .5) + R.uniform(-.02, .09, n)
-        P = D * r[:, None] * (wide / 2, high, wide / 2 * .87) + (sx, 0, sz)
-        normal = D / (wide / 2, high, wide / 2) * 400 + R.normal(0, .8, (n, 3))
-        leaves.put(R, R.integers(0, len(looks), n), place(P[:, 0], P[:, 1], P[:, 2]), normal, mm(R.uniform(45, 85, n)))
+        swell, size, around = bush_shape(D, wide, high, BUSH_SEED + i)
+        P = D * (swell + R.uniform(0, .09, n))[:, None] * size + (sx, 0, sz)
+        normal = D / size * 400 + R.normal(0, .8, (n, 3))
+        out = snow_lies(D, BUSH_SEED + i, around) < R.uniform(.1, .5, n) if snowed else np.ones(n, bool)
+        leaves.put(R, R.integers(0, len(looks), n)[out], place(*P[out].T), normal[out], mm(R.uniform(*SATSUKI_LONG, n))[out])
     leaves.add(parts, 'satsuki', looks)
 
 
@@ -1451,6 +1464,7 @@ def dress_spring(parts, feet):
 def dress_winter(parts, feet):
     snow = SEASONS['winter']['snow']
     chozubachi(parts, water=(.10, .11, .12), snow=snow)  # the water lies dark in the snow
+    foliage(parts, ((.026, .042, .024), (.040, .054, .028), (.062, .040, .026)), snowed=True)  # some leaves go bronze in the cold
     maple(parts, **SEASONS['winter']['tree']())
 
 
