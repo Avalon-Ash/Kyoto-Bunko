@@ -191,18 +191,26 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // The sun, where the season's comes in to the box. The rest of the year it stays in the scene, dark and with its shadows not drawn: the programs are made for two.
   const sun = new THREE.DirectionalLight('#ffffff', 0);
   sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); sun.shadow.bias = -.0006; sun.shadow.radius = 1;
-  /** Points the sun's shadow camera from the way `toward` at a sphere round the box as the lid stands at `opening` (0 shut to 1). */
+  const sunRight = new THREE.Vector3(), sunUp = new THREE.Vector3(), corner = new THREE.Vector3(); // the first two as three.js's own lookAt turns the camera
+  /**
+   * Points the sun's shadow camera from the way `toward` at the box as the lid stands at `opening` (0 shut to 1), and has it take in no more than the box and
+   * the lid cover from there: over the whole sphere round an open box, a texel is up to twice as wide and shows as steps where the sun gets in under the lid.
+   */
   const fitSun = (toward, opening) => {
-    const {halfW, halfH, top} = BOX_WALLS.lid, high = top + LID.open.lift * opening + SUN_SHADOW.headroom, back = -halfH - LID.open.slide * opening;
-    const reach = Math.hypot(halfW, (halfH - back) / 2, (high - PAPER_Y) / 2) + SUN_SHADOW.sway, away = reach + SUN_SHADOW.margin;
-    sun.target.position.set(0, (high + PAPER_Y) / 2, (halfH + back) / 2);
+    const {halfW, halfH, top} = BOX_WALLS.lid, rise = top + LID.open.lift * opening, high = rise + SUN_SHADOW.headroom, slid = LID.open.slide * opening;
+    const reach = Math.hypot(halfW, halfH + slid / 2, (high - PAPER_Y) / 2) + SUN_SHADOW.sway, away = reach + SUN_SHADOW.margin;
+    sun.target.position.set(0, (high + PAPER_Y) / 2, -slid / 2);
     sun.position.copy(toward).multiplyScalar(away).add(sun.target.position);
-    const camera = sun.shadow.camera;
-    if (camera.right !== reach) {
-      Object.assign(camera, {left: -reach, right: reach, top: reach, bottom: -reach, near: SUN_SHADOW.margin, far: away + reach});
-      camera.updateProjectionMatrix();
-      sun.shadow.normalBias = reach / shadowSize; // half a texel of the map
+    sunRight.set(toward.z, 0, -toward.x).normalize(); sunUp.crossVectors(toward, sunRight);
+    let left = Infinity, right = -Infinity, bottom = Infinity, over = -Infinity;
+    for (const x of [-halfW, halfW]) for (const z of [-halfH, halfH]) for (const [y, back] of [[PAPER_Y, 0], [top, 0], [rise, slid], [high, slid]]) {
+      corner.set(x, y, z - back).sub(sun.target.position); const across = corner.dot(sunRight), along = corner.dot(sunUp);
+      left = Math.min(left, across); right = Math.max(right, across); bottom = Math.min(bottom, along); over = Math.max(over, along);
     }
+    const {sway, margin} = SUN_SHADOW, camera = sun.shadow.camera;
+    Object.assign(camera, {left: left - sway, right: right + sway, bottom: bottom - sway, top: over + sway, near: margin, far: away + reach});
+    camera.updateProjectionMatrix();
+    sun.shadow.normalBias = Math.max(camera.right - camera.left, camera.top - camera.bottom) / 2 / shadowSize; // half a texel of the map
   };
   sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
   scene.add(ambient, key, key.target, sun, sun.target, lamp);
