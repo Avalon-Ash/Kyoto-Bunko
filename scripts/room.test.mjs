@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {PART_VERTEX, stretchPast} from '../src/studies/toji/plate/mesh-geometry.js';
 import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {STEADY, skyOf} from '../src/studies/toji/plate/room-sky.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
 /** A number as a regular expression that matches any way GLSL or JS may spell it: .5, 0.5, 0.50, 1., 1.0. */
@@ -151,7 +152,7 @@ test('traced room: the calibration and both background exposures are from this r
     assert.ok([...measured.day.sheet, ...measured.night.sheet].every(v => v > 0), season);
     if (!measured.sun) continue;
     // The shoji's upright shades the box along the sun's own way over the ground, so one line does at every height (ground-shadow.js, room-env.js).
-    const {light, edge: [x, z, , soft], over} = measured.sun, [sx, sz] = ROOM.sun.toward;
+    const {light, edge: [x, z, , soft], over} = measured.sun, [sx, , sz] = skyOf(season, STEADY.day).toward;
     assert.ok(Math.abs(Math.hypot(x, z) - 1) < 1e-3 && Math.abs(x * sx + z * sz) < 1e-3 * Math.hypot(sx, sz) && soft > 0, `${season}: the edge of the sun does not lie along it, bake again (bake-box-room.py --calibration)`);
     assert.ok(light.every(v => v > 0) && over.every(v => v > 1), season);
   }
@@ -242,9 +243,9 @@ test('room: the box keeps from the paper what of the open window it stands befor
 });
 
 test('only what stands in the sun shades what the sun falls on: its edge runs the way it shines, and the pieces drawn for its shadows are those past it', () => {
-  const {calibration} = JSON.parse(read('room/box/box.json')), {toward: [x, z]} = ROOM.sun;
-  const edges = Object.values(calibration).flatMap(({sun}) => sun ? [sun.edge] : []);
-  assert.ok(edges.length); for (const [nx, nz] of edges) assert.ok(Math.abs(nx * x + nz * z) < .01, `${nx}, ${nz}`);
+  const {calibration} = JSON.parse(read('room/box/box.json'));
+  const edges = Object.entries(calibration).flatMap(([season, {sun}]) => sun ? [[season, sun.edge]] : []);
+  assert.ok(edges.length); for (const [season, [nx, nz]] of edges) { const [x, , z] = skyOf(season, STEADY.day).toward; assert.ok(Math.abs(nx * x + nz * z) < .01, `${season}: ${nx}, ${nz}`); }
   const corners = [0, 0, 0, 5, 0, 0, 5, 0, 0], data = new Float32Array(corners.length * PART_VERTEX.stride); // three triangles; the second reaches x = 5, the last too
   corners.forEach((value, i) => { data[i * PART_VERTEX.stride + PART_VERTEX.position] = value; });
   assert.deepEqual(stretchPast(data, 1, 0, 4), [3, 6]);
