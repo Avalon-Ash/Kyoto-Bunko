@@ -82,7 +82,7 @@ export const ROOM = {
  */
 export const SHOIN = {
   sheet: {at: [0, 25], half: [640, 455], fibre: 354},
-  desk: [.045, .02, .01], stand: 50,
+  desk: [.035, .015, .0085], stand: 50,
   window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
 };
 
