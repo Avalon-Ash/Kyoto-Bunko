@@ -1,4 +1,4 @@
-"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA near view), as the page would show it: the room and its light
+"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA), as the page would show it: the room and its light
 are scripts/bake-room.py's, and so are the exposure and the tone curve, for the box as for the room (box.json calibration). What the raised pieces are made of comes from the site's own
 shader, pixel by pixel through the same camera (live.mjs: albedo, finish), as ADR 0050 has it: what is left to differ is how light travels.
 Run:
@@ -214,7 +214,7 @@ def box(state, looks, frame):
     uv = np.stack([(X / rx + 1) / 2, (Z / rz + 1) / 2], -1).reshape(-1, 2)
     BL.write_ply(TMP / 'lid.ply', np.stack([X, Y, Z], -1).reshape(-1, 3), np.concatenate([c[:, [0, 1, 2]], c[:, [0, 2, 3]]]), uv)
     parts['lid'] = {'type': 'ply', 'filename': str(TMP / 'lid.ply'), 'b': lid}
-    gold = two(metal(np.array((.95, .66, .28)), .16))
+    rim = next(s for s in SITE['shell'] if s['name'] == 'rim'); gold = two(metal(BL.linear(rim['color']), rim['roughness'] ** 2))
     hw, hh = half[0] + 6.5, half[1] + 6.5
     lip = np.array([[a, .35, b] for x0, z0, x1, z1 in ((-rx, -rz, rx, -hh), (-rx, hh, rx, rz), (-rx, -hh, -hw, hh), (hw, -hh, rx, hh)) for a, b in ((x0, z0), (x0, z1), (x1, z1), (x0, z0), (x1, z1), (x1, z0))])
     BL.write_ply(TMP / 'lip.ply', lip, np.arange(len(lip)).reshape(-1, 3))

@@ -1,4 +1,5 @@
-// The live box in the close view of autumn Kita, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night]   (DEV_ORIGIN: the dev server)
+// The live box of autumn Kita, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night] [near,whole]   (DEV_ORIGIN: the dev server)
+// near: at its closest, where the figures are read. whole: as the page opens, to look at.
 //   live/<name>.png    the canvas as the page shows it, with the interface hidden and the visitor's lamp out (the tracer has no such lamp)
 //   live/<name>.json   the pose, the light and TERMS' names
 //   live/<name>.f16    half floats [TERMS, h, w, rgba], rows from the bottom: scene-linear, before the tone curve. Only the raised pieces (alpha: whether one is there).
@@ -49,8 +50,8 @@ const read = i => `(()=>{const {THREE,scene,camera,renderer}=window.__kyotoView,
   const x=new Uint8Array(px.buffer);let s='';for(let j=0;j<x.length;j+=32768)s+=String.fromCharCode(...x.subarray(j,j+32768));return btoa(s)})()`;
 
 await ensureSharedChrome();
-for (const theme of (process.argv[2] ?? 'day,night').split(',')) {
-  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `kita-${theme}-near`;
+for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view of (process.argv[3] ?? 'near').split(',')) {
+  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `kita-${theme}-${view}`;
   const until = async (x, what) => { for (let i = 0; i < 400 && !logs.some(l => l.text?.includes('unavailable')); i++) { if (await evalJs(x)) return; await sleep(150); } throw new Error(`${name}: ${what} ${JSON.stringify(logs.slice(0, 4))}`); };
   try {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
@@ -72,7 +73,7 @@ for (const theme of (process.argv[2] ?? 'day,night').split(',')) {
     await evalJs(`document.querySelector('#scene').scrollIntoView({block:'center'})`); await sleep(300);
     const [left, top, w, h] = await evalJs(`(()=>{const r=document.querySelector('#scene').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), x = left + w * .5, y = top + h * .45;
     for (const at of [{x: x - 30, y: y - 20}, {x, y}]) { await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...at}); await sleep(120); }
-    await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2}); // as plate-shot.mjs zoom 3
+    if (view === 'near') await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2}); // as plate-shot.mjs zoom 3
     await sleep(2800); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + 1, y}); await sleep(400);
     const state = await evalJs(STATE), {data, probeExposure} = JSON.parse(state);
     if (data.renderedWard !== 'W_KITA' || data.roomProbe !== (theme === 'day' ? 'autumn.day' : 'autumn.moon+candle')) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
