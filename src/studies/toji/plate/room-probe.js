@@ -179,7 +179,7 @@ export function createRoomProbe(renderer, doc, onReady) {
       }
       const measured = box.calibration[active.name], {exposure, sheet, white, curve} = measured[night ? 'night' : 'day'], amount = night ? burn : 0;
       uniforms.uProbeMap.value = night ? lit.texture(base, wax, amount) : base.texture;
-      uniforms.uProbeExposure.value = exposure; 
+      uniforms.uProbeExposure.value = exposure;
       for (let i = 0; i < sh.length; i++) {
         sh[i].fromArray(box.maps[name].sh[i]).addScaledVector(candleSH[i], amount);
       }

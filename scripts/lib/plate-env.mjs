@@ -8,13 +8,16 @@ export const DEV_ORIGIN = process.env.DEV_ORIGIN || 'http://127.0.0.1:3000';
 export const DEV_HOME_URL = `${DEV_ORIGIN}/`;
 export const DEV_STUDY_URL = `${DEV_ORIGIN}/toji-study/index.html`;
 
+/** The season the wards' own still pictures are of: a picture taken in it does not depend on the day. */
+export const OWN_SEASON = 'autumn';
+
 /**
  * Builds the standalone toji-study URL with an optional query string or URLSearchParams.
  * @param {URLSearchParams | string} [query]
  */
 export function studyUrl(query) {
   const params = new URLSearchParams(query ? String(query).replace(/^\?/, '') : '');
-  if (!params.has('season')) params.set('season', 'autumn'); // the plates' own season, so a picture does not depend on the day it was taken
+  if (!params.has('season')) params.set('season', OWN_SEASON); // so a picture does not depend on the day it was taken
   return `${DEV_STUDY_URL}?${params}`;
 }
 

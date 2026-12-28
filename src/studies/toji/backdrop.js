@@ -118,6 +118,8 @@ const PRINT_TEXEL = 1.5;
 const PRINT_MARGIN = 8;
 /** The next room, and the next ward's print, come up over this long. */
 const FADE_MS = 420;
+/** The pictures of the room, the lower first. */
+const LIGHTS = ['moon', 'night', 'day'];
 /** The longest a picture that has come waits to be decoded. */
 const DECODE_MS = 1500;
 
@@ -187,8 +189,9 @@ export function mountBackdrop(host, options) {
       image.decoding = 'sync'; // shown with the others, not a frame after them
       images[light] = image;
     } catch (error) { console.warn('A picture of the room did not come:', light, error); } }));
-    if (gone || turn !== hangs || !Object.keys(images).length) return;
-    for (const light of ['moon', 'night', 'day']) if (images[light]) element.append(images[light]);
+    const room = LIGHTS.filter(light => images[light]);
+    if (gone || turn !== hangs || !room.length) return;
+    for (const light of room) element.append(images[light]);
     const last = hung, fire = flame && images.night && images.flame ? kindle(images.flame, flame) : null;
     if (fire) element.append(fire.element);
     hung = {key, night, ref, element, images, fire};
@@ -201,7 +204,7 @@ export function mountBackdrop(host, options) {
   }
   function place({images, ref, fire}) {
     const lay = (element, box) => { for (const [side, px] of Object.entries(box)) element.style[side] = `${px.toFixed(2)}px`; };
-    for (const light of ['moon', 'night', 'day']) if (images[light]) lay(images[light], pictureLayout(size.width, size.height, 1, 0, 0, ref));
+    for (const light of LIGHTS) if (images[light]) lay(images[light], pictureLayout(size.width, size.height, 1, 0, 0, ref));
     if (fire) lay(fire.element, fire.box());
   }
   /** The flame as an element that shows one of its pictures at a time through a hole its own size. */

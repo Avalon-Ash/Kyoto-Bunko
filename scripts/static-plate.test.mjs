@@ -11,6 +11,7 @@ import {multiply, lookAt, ortho, project} from '../src/studies/toji/geometry.js'
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
 import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
 import {ROOM} from '../src/studies/toji/plate/room.js';
+import {OWN_SEASON} from './lib/plate-env.mjs';
 
 const DIR = new URL('../src/studies/toji/plate/static/', import.meta.url);
 
@@ -48,8 +49,8 @@ test('the picture of the room for a stage\'s shape reaches past its edges and up
   }
 });
 
-/** The season the wards' own pictures are of (plate-env.mjs studyUrl); by day the light of every other season is its own. */
-const OWN_SEASON = 'autumn', OTHER_DAYS = SEASONS.filter(season => season !== OWN_SEASON);
+/** By day the light of every season but the wards' own is its own. */
+const OTHER_DAYS = SEASONS.filter(season => season !== OWN_SEASON);
 
 test('the shadow under every still picture: one by night and one a season by day, see-through, covering SHADOW_REF', () => {
   const lights = ['day', 'night', ...OTHER_DAYS.map(season => `${season}.day`)];

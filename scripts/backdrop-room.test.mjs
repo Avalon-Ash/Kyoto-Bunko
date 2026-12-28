@@ -32,6 +32,12 @@ test('a picture of the room that does not come leaves the others on show', async
   assert.deepEqual(shown(), ['moon']);
 });
 
+test('the flame alone is no room: what is on show stays', async t => {
+  const {shown, settle, host} = stage(t);
+  await settle('night', false); await settle('moon', false); await settle('flame');
+  assert.deepEqual(shown(), []); assert.equal(host.querySelectorAll('.room-picture').length, 0);
+});
+
 test('the light changed before the last pictures came: only the light in hand is hung', async t => {
   const {backdrop, shown, settle} = stage(t);
   await turn(); backdrop.setNight(false);
