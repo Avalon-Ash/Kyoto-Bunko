@@ -1,4 +1,4 @@
-// The live box of autumn Kita, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night] [near,whole]   (DEV_ORIGIN: the dev server)
+// The live box of autumn Kita, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night,day.afternoon,…] [near,whole]   (DEV_ORIGIN: the dev server)
 // near: at its closest, where the figures are read. whole: as the page opens, to look at.
 //   live/<name>.png    the canvas as the page shows it, with the interface hidden and the visitor's lamp out (the tracer has no such lamp)
 //   live/<name>.json   the pose, the light and TERMS' names
@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {SHARED_DEBUG_PORT, ensureSharedChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from '../../scripts/lib/plate-env.mjs';
+import {skySlot} from '../../src/studies/toji/plate/room-sky.js';
 
 const out = p => fileURLToPath(new URL(`live/${p}`, import.meta.url));
 fs.mkdirSync(out('.'), {recursive: true});
@@ -49,9 +50,17 @@ const read = i => `(()=>{const {THREE,scene,camera,renderer}=window.__kyotoView,
   window.__kyotoTerm.value=0;for(const o of hidden)o.visible=true;target.dispose();renderer.resetState();
   const x=new Uint8Array(px.buffer);let s='';for(let j=0;j<x.length;j+=32768)s+=String.fromCharCode(...x.subarray(j,j+32768));return btoa(s)})()`;
 
+/** A moment whose sky is this slot's, for the page's ?at=; "steady" when none is asked for. */
+function moment(light, slot) {
+  if (!slot) return 'steady';
+  const from = Date.parse('2026-11-01T00:00:00+09:00'), HOUR = 3.6e6;
+  for (let h = 0; h < 24 * 30; h++) if (skySlot(from + h * HOUR, light === 'night') === slot) return String(from + h * HOUR);
+  throw new Error(`no moment of November is ${light}.${slot}`);
+}
+
 await ensureSharedChrome();
 for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view of (process.argv[3] ?? 'near').split(',')) {
-  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `kita-${theme}-${view}`;
+  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `kita-${theme}-${view}`, [light, slot] = theme.split('.');
   const until = async (x, what) => { for (let i = 0; i < 400 && !logs.some(l => l.text?.includes('unavailable')); i++) { if (await evalJs(x)) return; await sleep(150); } throw new Error(`${name}: ${what} ${JSON.stringify(logs.slice(0, 4))}`); };
   try {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
@@ -64,10 +73,10 @@ for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view
       let body; try { body = patch(text); } catch (error) { console.error(error); process.exit(1); }
       await send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: responseHeaders.filter(h => !/content-length|content-encoding|etag/i.test(h.name)), body: Buffer.from(body).toString('base64')});
     });
-    await send('Page.navigate', {url: studyUrl('season=autumn')});
+    await send('Page.navigate', {url: studyUrl(`season=autumn&at=${moment(light, slot)}`)});
     await until(`document.querySelector('#scene')?.dataset.renderer === 'three' && document.querySelector('#scene').dataset.roomProbe?.includes('.')`, 'the traced room never came');
     await evalJs(`document.querySelector('#motion').click()`); await sleep(200);
-    if (theme === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(300); }
+    if (light === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(300); }
     const {order, startWard} = await cabinetOrder(evalJs), steps = stepsTo(order, startWard, 'kita');
     for (let i = 0; i < Math.abs(steps); i++) { await evalJs(`document.querySelector('#${steps < 0 ? 'previous' : 'next'}-cabinet').click()`); await sleep(150); await until(`!document.querySelector('#next-cabinet').disabled`, 'the cabinet did not come round'); }
     await evalJs(`document.querySelector('#scene').scrollIntoView({block:'center'})`); await sleep(300);
@@ -76,7 +85,8 @@ for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view
     if (view === 'near') await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2}); // as plate-shot.mjs zoom 3
     await sleep(2800); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + 1, y}); await sleep(400);
     const state = await evalJs(STATE), {data, probeExposure} = JSON.parse(state);
-    if (data.renderedWard !== 'W_KITA' || data.roomProbe !== (theme === 'day' ? 'autumn.day' : 'autumn.moon+candle')) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
+    if (data.renderedWard !== 'W_KITA' || data.roomProbe !== (light === 'day' ? 'autumn.day' : 'autumn.moon+candle')) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
+    if (slot && data.skySlot !== slot) throw new Error(`${name}: the page shows ${data.skySlot}`);
     fs.writeFileSync(out(`${name}.json`), state);
     const planes = [];
     for (const i of Object.keys(TERMS).keys()) planes.push(Buffer.from(await evalJs(read(i)), 'base64'));

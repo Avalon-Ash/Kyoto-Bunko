@@ -1,4 +1,4 @@
-"""The live box against the path-traced one, zone by zone on Kita's gold pavilion: python tools/box-trace/compare.py [day,night]
+"""The live box against the path-traced one, zone by zone on Kita's gold pavilion: python tools/box-trace/compare.py [day,night,day.afternoon,…]
 Reads live/ (live.mjs) and out/ (trace.py). All figures are scene-linear luminance times the exposure, before the tone curve, the visitor's lamp out:
 a ratio read off the finished picture is squeezed towards 1 by the curve's shoulder. Writes out/board.png (live | traced, by day and by night) and out/zones.png."""
 import json, sys
@@ -40,7 +40,7 @@ def main():
         size = t['total'].shape[:2]
         assert np.load(OUT / f'{name}.npy').shape[:2] == size, 'trace.py --film 1 first'
         columns = {'光追': np.load(OUT / f'{name}.npy') * gain, '即時': t['total'][..., :3]}
-        if time == 'night':
+        if time.startswith('night'):
             candle = np.load(OUT / f'{name}.candle.npz')
             columns |= {'光追：燭': candle['direct'] * gain, '即時：燭': t['directDiffuse'][..., :3] + t['directSpecular'][..., :3]}
         columns |= {'漫射': t['directDiffuse'][..., :3], '鏡面': t['directSpecular'][..., :3], '房間漫射': t['indirectDiffuse'][..., :3], '房間反射': t['indirectSpecular'][..., :3], '漆膜': t['coat'][..., :3]}
@@ -52,7 +52,7 @@ def main():
         front = {k: mean[k]['正面'] / mean[k]['屋面'] for k in columns if k[:2] in ('光追', '即時')}
         print('正面／屋面  ' + '  '.join(f'{k} {v:.2f}' for k, v in front.items()), f"  即時差 {front['即時'] / front['光追'] - 1:+.0%}")
         rows.append([np.asarray(Image.open(LIVE / f'{name}.png').convert('RGB').resize(size[::-1])), np.asarray(Image.open(OUT / f'{name}.png').convert('RGB'))])
-        if time == 'night':
+        if time.startswith('night'):
             tint = np.zeros((*size, 3)); [tint.__setitem__(m, c) for m, c in zip(where.values(), np.array([(1, 0, 0), (0, 1, 1), (1, 0, 1), (0, 1, 0), (1, 1, 0)]))]
             Image.fromarray((rows[-1][0] * .5 + tint * 127).astype(np.uint8)).save(OUT / 'zones.png')
     Image.fromarray(np.concatenate([np.concatenate(r, 1) for r in rows])).save(OUT / 'board.png')

@@ -6,7 +6,7 @@ import {setSeason, loadSeason} from '../../src/studies/toji/plate/season.js';
 import {lookOf} from '../../src/studies/toji/plate/mat.js';
 import {agedSpec, BOX_MATERIALS} from '../../src/studies/toji/plate/three-pack.js';
 import {AGE_DEFAULT} from '../../src/studies/toji/plate/age.js';
-import {STEADY} from '../../src/studies/toji/plate/room-sky.js';
+import {SKY_SLOTS, STEADY} from '../../src/studies/toji/plate/room-sky.js';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 const [ward, rawSeason] = process.argv.slice(2);
@@ -20,7 +20,10 @@ const pose = Object.fromEntries(parts.filter(p => p.relief).map(p => [p.id, {ind
 /** Powder drawn flush on the lid: how much of its light a mirror's, and how wide (mat.js: grains face every way). */
 const powder = Object.fromEntries(parts.filter(p => p.relief?.powder).map(p => { const {metalness, scatter, roughness} = lookOf(p.mat).mesh; return [p.id, {metal: metalness * (1 - scatter), rough: roughness}]; }));
 const {calibration} = JSON.parse(readFileSync(new URL('../../src/studies/toji/plate/room/box/box.json', import.meta.url), 'utf8'));
-const day = calibration[season].day[STEADY.day], night = calibration[season].night[STEADY.night], shown = key => ({day: day[key], night: night[key]});
+/** @type {readonly ('day' | 'night')[]} */
+const LIGHTS = ['day', 'night'];
+/** By the name trace.py and live.mjs take: "day.dusk"; "day" and "night" alone are the steady ones. */
+const shown = key => Object.fromEntries(LIGHTS.flatMap(light => [[light, STEADY[light]], ...SKY_SLOTS[light].map(slot => [`${light}.${slot}`, slot])].map(([name, slot]) => [name, calibration[season][light][slot]?.[key]])));
 /** The gold fittings at the age the page shows them. */
 const shell = site.shell.map(s => { const {color, roughness} = agedSpec(Object.values(BOX_MATERIALS).find(m => m.name === s.name), AGE_DEFAULT); return {...s, color, roughness}; });
 console.log(JSON.stringify({...site, shell, pose, powder, lid: LID, rise: HOME_RISE, base: BASE_HALF, home: viewBox(1440 / 810), exposure: shown('exposure'), white: shown('white')}));

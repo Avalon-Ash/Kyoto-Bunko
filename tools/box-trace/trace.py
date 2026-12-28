@@ -4,6 +4,7 @@ shader, pixel by pixel through the same camera (live.mjs: albedo, finish), as AD
 Run:
     python tools/box-trace/trace.py --draft
     python tools/box-trace/trace.py
+    python tools/box-trace/trace.py --only kita-day.afternoon-near    # another hour, by its slot's name (room-sky.js); live.mjs and compare.py take "day.afternoon"
 """
 import argparse, base64, importlib.util, json, subprocess, sys, time
 from pathlib import Path
@@ -30,7 +31,8 @@ DEPTH = BR.DEPTH
 
 def shoin(time_of, alone=False):
     """The room and what lights it, as its picture is traced (scripts/bake-room.py lit). alone: by the candle and nothing else."""
-    parts, lamps = BR.lit(SEASON, time_of, alone)
+    light, _, slot = time_of.partition('.')
+    parts, lamps = BR.lit(SEASON, light, alone, slot or None)
     return {**parts, **lamps}
 
 
@@ -260,7 +262,7 @@ def main():
     t_all = time.time()
     facts = {'season': SEASON, 'ward': WARD, 'spp': spp, 'film': film, 'exposure': SITE['exposure'], 'sheets': {}, 'seconds': {}}
     for name in args.only.split(','):
-        time_of = 'day' if 'day' in name else 'night'
+        time_of = name.split('-')[1]; light = time_of.partition('.')[0]
         state_path = LIVE / f'{name}.json'
         if not state_path.exists():
             raise FileNotFoundError(f'Missing {state_path}; run node tools/box-trace/live.mjs first')
@@ -275,9 +277,9 @@ def main():
         shot = trace(sc, cam, spp, .5, per=16 if spp <= 128 else 32)
         exp = float(SITE['exposure'][time_of])
         np.save(OUT / f'{name}{args.tag}.npy', shot.astype(np.float32))
-        shown = BR.tone(shot * SITE['white'][time_of], exp, *BR.CURVE[time_of])  # as the page shows the box and the room behind it
+        shown = BR.tone(shot * SITE['white'][time_of], exp, *BR.CURVE[light])  # as the page shows the box and the room behind it
         Image.fromarray((shown * 255 + .5).astype(np.uint8)).save(OUT / f'{name}{args.tag}.png')
-        if time_of == 'night':  # the candle alone, to hold against the live key light and its shadow
+        if light == 'night':  # the candle alone, to hold against the live key light and its shadow
             alone = mi.load_dict({'type': 'scene', **shoin(time_of, alone=True), **solids})
             np.savez_compressed(OUT / f'{name}{args.tag}.candle.npz', direct=trace(alone, cam, spp, .5, per=16 if spp <= 128 else 32, depth=2).astype(np.float32))
         dt = round(time.time() - t, 1)
