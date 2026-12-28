@@ -440,26 +440,69 @@ def pano_masks(parts, sub=4):
 
 
 def developed(season, time_of):
-    """How bake-room.py develops this season's picture (shown_as): the exposure, the white it takes the light on the sheet for, and tone()'s curve as
-    where it bends, the scale of its logarithm, SHOULDER and KEEP_HUE."""
+    """How bake-room.py develops this season's picture (shown_as): the exposure, what the middle of the sheet sends as exposed, the white it takes the
+    light on the sheet for, and tone()'s curve as where it bends, the scale of its logarithm, SHOULDER and KEEP_HUE."""
     exposure, bend = BR.exposure_for(season, time_of, check_script=False), BR.CURVE[time_of][0]
     balance = np.ones(3)
     if time_of == 'day':  # as adapted() does
         paper = BR.sheet_middle(BR.traced(season, 'day', 'wide', check_script=False)[..., :3], 'wide')
         balance = BR.unsrgb(BR.paper_target('day') / 255) / paper
         balance *= (BR.LUMA @ paper) / (BR.LUMA @ (balance * paper))
-    return {'exposure': round(exposure, 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
+    sheet = BR.sheet_middle(BR.traced(season, time_of, 'wide', check_script=False)[..., :3], 'wide') * exposure * balance
+    return {'exposure': round(exposure, 6), 'sheet': round(float(BR.LUMA @ sheet), 6), 'white': [round(float(v), 6) for v in balance], 'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)]}
+
+
+BEAM = {'rect': (-640., -480., 960., 640.), 'texel': 3., 'over': .5}  # plate units, at the sheet's level: x and z from, to; over it, so its fibres do not count
+BEAM_REACHES = (-372., -270., 640., 520.)   # where the box stands and its shadow in the sun lies (box.js BOX_WALLS)
+
+
+def beam(season):
+    """Where the season's sun comes to, past the eaves, the maple, the shoji and the candlestick: the share of its disc seen from each point of the
+    sheet's level, with no box there -> (rows, columns), z down. A point over that level lies on a ray to one of these, so this one picture says it of the
+    whole box (room-env.js kyotoSunBeam). None where it does not come near the box."""
+    parts, lamps = BR.lit(season, 'day')
+    scene = mi.load_dict({'type': 'scene', **{k: {m: v for m, v in spec.items() if m != 'emitter'} for k, spec in parts.items() if k not in ('desk', 'paper')}})
+    toward = -np.array([lamp['direction'] for name, lamp in lamps.items() if name.startswith('beam')], np.float64)
+    (x0, z0, x1, z1), step = BEAM['rect'], BEAM['texel']
+    x, z = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(z0 + step / 2, z1, step))
+    R, seen = np.random.default_rng(3), np.zeros(x.shape)
+    for way in toward:
+        O = np.stack([x + R.uniform(-.5, .5, x.shape) * step, np.full(x.shape, BR.PAPER_Y + BEAM['over']), z + R.uniform(-.5, .5, x.shape) * step], -1).reshape(-1, 3).astype(np.float32)
+        seen += ~np.array(scene.ray_test(mi.Ray3f(mi.Point3f(*O.T), mi.Vector3f(*[float(v) for v in way / np.linalg.norm(way)])))).reshape(x.shape)
+    seen /= len(toward)
+    (a, b, c, d) = BEAM_REACHES
+    return seen if seen[(x > a) & (x < c) & (z > b) & (z < d)].max() > .05 else None
+
+
+def sunshine(season):
+    """The season's sun on the box, or None: light, the irradiance of what faces it; over, how much more of it the sheet sends on than of all the other
+    light there (read off the traced picture); file: beam(), which is written here."""
+    seen, name = beam(season), f'{season}.beam.avif'
+    if seen is None:
+        (OUT / name).unlink(missing_ok=True)
+        return None
+    replace(OUT / name, lambda to: Image.fromarray((seen * 255 + .5).astype(np.uint8)).save(to, 'AVIF', quality=80, speed=2))
+    x0, z0, _, _ = BEAM['rect']
+    r, c = np.mgrid[:seen.shape[0], :seen.shape[1]]
+    x, z = x0 + (c + .5) * BEAM['texel'], z0 + (r + .5) * BEAM['texel']
+    (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
+    on = (np.abs(x - cx) < .9 * hw) & (np.abs(z - cz) < .9 * hh) & (x > 0)
+    a = BR.traced(season, 'day', 'wide', check_script=False)[..., :3] @ BR.LUMA
+    def sent(pick):
+        col, row = BR.project(np.stack([x[pick], np.full(pick.sum(), BR.PAPER_Y), z[pick]], -1), 'wide')
+        return float(a[row.astype(int), col.astype(int)].mean())
+    return {'light': [round(float(v), 6) for v in BR.weather(season, 'day')[1]], 'over': round(sent(on & (seen > .98)) / sent(on & (seen < .01)) - 1, 4), 'file': name}
 
 
 def calibration(vis_key):
     """What room-probe.js shows the box by, season by season: developed() by day and by night, so that the box and the room behind it are one picture, and
-    shojiUp, the irradiance the high shoji's own light gives a level lid by day; sun, what the sun gives a face turned to it (from ROOM.sun)."""
+    shojiUp, the irradiance the high shoji's own light gives a level lid by day; sun: sunshine()."""
     up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
     seen = float((vis_key * up).sum())
     return {s: {
         'day': developed(s, 'day'), 'night': developed(s, 'night'),
         'shojiUp': [round(float(v) * seen, 8) for v in build_room_scene(f'{s}.day')[3]],
-        'sun': [round(float(v), 6) for v in BR.weather(s, 'day')[1]],
+        'sun': sunshine(s),
     } for s in SEASONS}
 
 
@@ -559,6 +602,7 @@ def bake_all(draft=False):
             'night': '<season>.moon + candleProgress * candle',
         },
         'calibration': calibration(vis_key),
+        'beam': {'rect': BEAM['rect'], 'y': BR.PAPER_Y},
         'maps': maps_meta,
     }
     box_json = OUT / 'box.json'

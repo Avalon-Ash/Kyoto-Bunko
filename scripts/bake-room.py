@@ -1396,17 +1396,17 @@ def outdoors(season, light):
 def crown(season):
     """The garden's maple once more in its real size, out beyond the eaves where the desk and the lid mirror it. The camera never sees it: the garden
     in the picture is a model of itself (GARDEN_SCALE), and what a table mirrors of a model is its foot and a bare sky."""
-    global place, gmm
-    middle_, model = np.array(PADS, float)[:, :3].mean(0), (place, gmm)
+    global place, gmm, TMP
+    middle_, model = np.array(PADS, float)[:, :3].mean(0), (place, gmm, TMP)
     at = np.array((CROWN_OVER[0], DESK_Y, CROWN_OVER[1]))
     way = VIEW * (1, -1, 1)  # how the eye's ray leaves the desk there
     at = at + way * (at[2] - (WINDOW_Z - float(mm(CROWN_OUT)))) / -way[2]
     gmm, place = mm, lambda x, y, z: np.stack(np.broadcast_arrays(*(at[k] + mm(np.asarray(v) - middle_[k]) for k, v in enumerate((x, y, z)))), -1)
-    tree = {}
+    tree, TMP = {}, TMP / 'crown'  # its files have the names the garden's have
     try:
         maple(tree, **SEASONS[season]['tree']())
     finally:
-        place, gmm = model
+        place, gmm, TMP = model
     return {'crown-' + k: v for k, v in tree.items()}
 
 
@@ -1432,6 +1432,8 @@ def scenes(season, light):
     garden, sky = outdoors(season, light)
     inside = {k: v for k, v in parts.items() if not k.startswith('garden-')}
     return mi.load_dict({'type': 'scene', **lamps, **parts}), mi.load_dict({'type': 'scene', **sky, **garden}), (inside, garden), (parts, lamps)
+
+
 def trace(scene, cam, spp, per=64, label='', bare=False, integrator=None):
     """bare: without the lamps themselves, which light what is seen but are not seen."""
     per = min(per, math.ceil(spp / 3))  # at least three passes, or the specks cannot be told
