@@ -132,23 +132,25 @@ float toStroke(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-
 // Relief from a height picture (Codrops 2026-08-19, Relighting Images with Depth Maps): the slope from four taps, a normal, Lambert's law.
 vec3 handLight(vec3 at){
   // What the page shows past the window's plane stands up (the sill, the shoji) or is the garden: the lamp does not reach it.
+  vec2 markAt=(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw,markX=dFdx(markAt),markY=dFdy(markAt);float across=length(dFdx(at.xz)); // before any way out: a derivative taken after one has every pixel run it all
   float reach=smoothstep(${glslFloat(SHOIN.window.z)},${glslFloat(SHOIN.window.z + 6)},at.z);
   vec2 inside=SHEET_HALF-abs(at.xz-SHEET_AT);
   float sheet=smoothstep(0.,6.,min(inside.x,inside.y)); // its torn edge
+  if(reach<=0.||(sheet<=0.&&uDeskColor.r<=0.))return vec3(0.); // the room's own layer lights what lies there (room-hand.js)
   float off=1e4;${CANDLESTICK}
   reach*=smoothstep(-.5,1.5,off); // the candlestick stands before it, and is in the picture
   vec2 css=vec2(gl_FragCoord.x,uSheet.y-gl_FragCoord.y)*uSheet.x,size=vec2(textureSize(uFibre,0)),texel=1./size;
   float texels=size.x/${glslFloat(SHOIN.sheet.fibre)};
   vec2 uv=at.xz*texels*texel;
   // Over a pixel of the page where that is coarser than the fibres' own, so they do not shimmer on a small screen.
-  float apart=max(1.2,length(dFdx(at.xz))*texels),lod=log2(apart/1.2);vec2 e=apart*texel;
+  float apart=max(1.2,across*texels),lod=log2(apart/1.2);vec2 e=apart*texel;
   vec2 lean=.5*vec2(textureLod(uFibre,uv+vec2(e.x,0.),lod).r-textureLod(uFibre,uv-vec2(e.x,0.),lod).r,textureLod(uFibre,uv+vec2(0.,e.y),lod).r-textureLod(uFibre,uv-vec2(0.,e.y),lod).r)*${glslFloat(ROOM.hand.tooth)}*sheet;
   vec3 n=normalize(vec3(-lean.x,1.,-lean.y)),to=uHand.xyz-at;
   float d2=dot(to,to),lit=max(dot(n,to),0.)*inversesqrt(d2)/(1.+d2/${glslFloat(ROOM.lamp.spread)});
   vec2 away=to.xz/to.y;float soft=${glslFloat(ROOM.hand.flame)}/to.y;
   lit*=1.-max(shutOut(at.xz,${BODY},away,soft),shutOut(at.xz,${TOP_SHUT},away,soft));
   lit*=readHold(css);
-  return HAND_COLOR*mix(uDeskColor,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*texture(uMark,(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw).a);
+  return HAND_COLOR*mix(uDeskColor,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*textureGrad(uMark,markAt,markX,markY).a);
 }
 void main(){
   vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at;

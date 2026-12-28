@@ -77,7 +77,7 @@ const context = Object.fromEntries(list('context').map(pair => pair.split('=')).
 const SETS = {
   base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBoxSide: {skip: ['box-side']},
   noRelief: {skip: ['relief-stack', 'relief-stack-wood', 'relief', 'relief-wood', 'relief-powder', 'relief-stack-brush', 'relief-brush', 'relief-powder-brush']},
-  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
+  noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, noRoomHand: {skip: ['room-hand']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
 };
 const DEFAULT_SETS = 'base,quarter,noShadowPass,noA2C,noLid,noBoxSide,noRelief,noBox,noPaper,nothing,base,byProgram,byProgramQuarter,byProgram15';
 

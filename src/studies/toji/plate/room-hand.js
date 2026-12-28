@@ -155,7 +155,10 @@ vec3 kyotoUndeveloped(vec3 c){
 vec3 encoded(vec3 c){return pow(clamp(c,0.,1.),vec3(GAMMA_INV));}
 vec3 shownDiff(vec3 under,vec3 add){
   vec3 was=kyotoUndeveloped(under);
-  return max(encoded(kyotoDeveloped(was+add))-encoded(kyotoDeveloped(was)),0.);
+  // kyotoDeveloped(was), without working it out: channel by channel it is the picture again, and so is its brightest.
+  float most=max(max(was.r,was.g),max(was.b,1e-6));
+  vec3 before=mix(under,was*(max(under.r,max(under.g,under.b))/most),uProbeCurve.w);
+  return max(encoded(kyotoDeveloped(was+add))-encoded(before),0.);
 }
 float boxPart(vec3 at,vec3 to,vec2 hs,float foot,float top){
   if(at.y>=top||to.y<=0.)return 0.;

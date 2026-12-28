@@ -1,5 +1,7 @@
 # 開案：手上的燭照到桌與窗
 
+**做完了（2026-12-28 晚）**：結果、數字與沒做到的在[報告](../agent-runs/2026-12-28-hand-room-report.md)。和下面「做法」不同的是第 2 點：另開一支程式與圖層，沒有併進 `ground-shadow.js`。內顯多 2.7 ms，沒守住「驗收」裡自訂的 2 ms，為什麼照收寫在 ADR 0054。
+
 2026-12-28 18:30 開案（分支 `claude/hand-candle`）。決定寫在 ADR [0054](../adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md)，量過才從「提議」改成「採用」。
 
 ## 使用者說的
