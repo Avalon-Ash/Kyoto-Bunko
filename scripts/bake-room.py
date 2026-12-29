@@ -1051,6 +1051,7 @@ WOOD_FOOT, WOOD_RISE = -3300., .30            # mm: the ground under the wood wh
                                               # the sun; its rise a mm away, gentler than the sun is high, so that they are lit over one another
 WOOD_STEEP = 8500., .10                       # mm beyond its beginning the hill gets steeper, by so much: past the end of what is built there is nothing to see
 WOOD_CREST = 9000., 18700.                    # mm beyond its beginning: where its far part starts, thickly grown (the tall picture sees it against the sky), and its last trees
+WOOD_SEEN = 7200., .30                        # mm: how far right the widest picture sees where the wood begins, a tree's breadth over, and how much further for each mm beyond
 WOOD_CEDAR_SHARE = .30                        # share of Japanese cedars (sugi) among hillside trees
 GOLDEN = .618034
 WOOD_LIGHTER = (.68, 1., 1.32)                # brightness variation from one tree crown to another
@@ -1141,9 +1142,9 @@ def wood_behind(parts, leaf, others=(), snow=None):
             tz = z_cursor + R.uniform(-.30, .30) * step_z
             if tz > near - 1500.:
                 continue
-            in_view = (-6600. <= tx <= 8200.) and (tz >= z_last)
-            if not in_view and R.random() < .38:
+            if not -6600. <= tx <= 8200. and R.random() < .38:  # thinner to the sides
                 continue
+            in_view = -6600. <= tx <= WOOD_SEEN[0] + WOOD_SEEN[1] * (near - tz) and tz >= z_last
             kind = 'cedar' if R.random() < WOOD_CEDAR_SHARE else 'broad'
             trees.append((tx, tz, kind, R.random(), R.random(), R.random(), R.random(), in_view))
         z_cursor -= step_z
@@ -1171,7 +1172,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
     turn = 0.  # goes on by the golden part: those of one colour stand apart, and each colour has its share of any stretch of the wood
     for uz0 in near - np.array((1150., 2600., 4500., 6800., 9300., 11800., 14200., 16500., WOOD_CREST[1])):
         crest = uz0 == near - WOOD_CREST[1]  # closed: nothing of the ground's end shows under the last trees
-        for ux0 in np.arange(-7600., 9600., 650. if crest else 1150.):
+        for ux0 in np.arange(-7600., WOOD_SEEN[0] + WOOD_SEEN[1] * WOOD_CREST[1] if crest else 9600., 650. if crest else 1150.):
             if R.random() < .22 and not crest:
                 continue
             ux = ux0 + R.uniform(-340., 340.)
@@ -2366,11 +2367,10 @@ def maple(parts, looks=(), density=1., size=1., snow=None, hang=1.):
 
     def wood(name, points, radii, sides, look=bark_limb, **kw):
         bough(parts, name, points, radii, look, sides, **kw)
-        if snow and name != 'limb-trunk' and radii[-1] < 60 and radii[0] >= 10:  # snow settles on spreading boughs, tapering off at ends
+        if snow and radii[-1] < 60 and radii[0] >= 10:  # a line along the top of what is not upright, to a point at its end; the fine twigs stay dark against the snow
             r = np.array(radii, float)
-            taper = np.linspace(1., .15, len(r))
-            bough(parts, name + '-snow', np.array(points, float) + np.stack([0 * r, r * .78 + 2.5 * taper, 0 * r], -1),
-                  r * .48 * taper + 1.5 * taper, snow, 6, cap_tip=True)
+            deep = np.ones(len(r)); deep[-1] = .15
+            bough(parts, name + '-snow', np.array(points, float) + np.stack([0 * r, r * .8 + 3 * deep, 0 * r], -1), (r * .5 + 3) * deep, snow, 6, cap_tip=True)
 
     runs, thick = [], []
     fine_Vs, fine_Fs, fine_UVs = [], [], []
