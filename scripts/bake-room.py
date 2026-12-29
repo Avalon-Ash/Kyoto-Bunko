@@ -1046,11 +1046,12 @@ def shrub(parts, name, x, z, wide, high, seed, leaf, snow=None):
 
 
 BUSH_SEED = 100
-WOOD_STEP_NEAR, WOOD_STEP_FAR = 2050., 2850.  # mm spacing between individual trees in near and far rows
+WOOD_STEP_NEAR, WOOD_STEP_FAR = 2050., 2300.  # mm spacing between individual trees in near and far rows
 WOOD_FOOT, WOOD_RISE = -3300., .30            # mm: the ground under the wood where it begins, so far down that from the study it is the tops of the trees that show, in
                                               # the sun; its rise a mm away, gentler than the sun is high, so that they are lit over one another
-WOOD_STEEP = 8500., .36                       # mm beyond its beginning the hill gets steeper, by so much: past the end of what is built there is nothing to see
-WOOD_CEDAR_SHARE = .36                        # share of Japanese cedars (sugi) among hillside trees
+WOOD_STEEP = 8500., .10                       # mm beyond its beginning the hill gets steeper, by so much: past the end of what is built there is nothing to see
+WOOD_CREST = 9000., 18700.                    # mm beyond its beginning: where its far part starts, thickly grown (the tall picture sees it against the sky), and its last trees
+WOOD_CEDAR_SHARE = .30                        # share of Japanese cedars (sugi) among hillside trees
 GOLDEN = .618034
 WOOD_LIGHTER = (.68, 1., 1.32)                # brightness variation from one tree crown to another
 WOOD_CLUSTER_MM = (68., 128.)                 # mm across one foliage sprig card (small enough never to read as flat polygons)
@@ -1112,7 +1113,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
         return WOOD_RISE * (near - z) + WOOD_STEEP[1] * np.maximum(near - WOOD_STEEP[0] - z, 0) + WOOD_FOOT + 650. * (noise(x / 3400., z / 3400., 71, 3) - .5)
 
     # Shaded mottled forest floor underneath the trees (never a flat grey ramp)
-    gx, gz = np.meshgrid(np.linspace(*GARDEN_ENDS, 120), np.linspace(near, -24500., 80), indexing='ij')
+    gx, gz = np.meshgrid(np.linspace(*GARDEN_ENDS, 120), np.linspace(near, near - WOOD_CREST[1] - 400., 80), indexing='ij')
     P_g = place(gx, hill_y(gx, gz), gz)
     if snow:
         fl_u, fl_v = np.meshgrid((np.arange(256) + .5) / 256, (np.arange(256) + .5) / 256)
@@ -1127,9 +1128,9 @@ def wood_behind(parts, leaf, others=(), snow=None):
     # Deterministic tree positions starting well behind the fence so no crown pokes into the unblurred zone (z > -5400)
     z_clip_max = near - 320.  # mm: strictly inside air()'s wood == 1.0 depth-of-field region
     trees = []
-    z_cursor = near - 1850.
+    z_cursor, z_last = near - 1850., near - WOOD_CREST[1]
     row_idx = 0
-    while z_cursor > -24000.:
+    while z_cursor > z_last:
         frac = np.clip((near - z_cursor) / 18000., 0., 1.)
         step_x = WOOD_STEP_NEAR + (WOOD_STEP_FAR - WOOD_STEP_NEAR) * frac
         step_z = step_x * .84
@@ -1140,7 +1141,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
             tz = z_cursor + R.uniform(-.30, .30) * step_z
             if tz > near - 1500.:
                 continue
-            in_view = (-6600. <= tx <= 8200.) and (tz >= -24000.)
+            in_view = (-6600. <= tx <= 8200.) and (tz >= z_last)
             if not in_view and R.random() < .38:
                 continue
             kind = 'cedar' if R.random() < WOOD_CEDAR_SHARE else 'broad'
@@ -1166,11 +1167,12 @@ def wood_behind(parts, leaf, others=(), snow=None):
     c_at, c_norm, c_size, c_col = [], [], [], []
     b_at, b_norm, b_size, b_col = [], [], [], []
 
-    # Layered evergreen woodland understory (camellia/laurel/young shrubs) tucked cleanly behind z_clip_max
-    # across the near-to-mid slope so no bare striped hillside floor shows beneath the tall trees
-    for uz0 in (near - 1150., near - 2600., near - 4500., near - 6800.):
-        for ux0 in np.arange(-7600., 9600., 1150.):
-            if R.random() < .22:
+    # Young trees and shrubs under the tall ones, or the bare hill shows between their stems.
+    turn = 0.  # goes on by the golden part: those of one colour stand apart, and each colour has its share of any stretch of the wood
+    for uz0 in near - np.array((1150., 2600., 4500., 6800., 9300., 11800., 14200., 16500., WOOD_CREST[1])):
+        crest = uz0 == near - WOOD_CREST[1]  # closed: nothing of the ground's end shows under the last trees
+        for ux0 in np.arange(-7600., 9600., 650. if crest else 1150.):
+            if R.random() < .22 and not crest:
                 continue
             ux = ux0 + R.uniform(-340., 340.)
             uz = uz0 + R.uniform(-420., 420.)
@@ -1183,25 +1185,28 @@ def wood_behind(parts, leaf, others=(), snow=None):
             sh = R.uniform(.50, 1.02, n_u) ** .6
             pts = np.stack([ux + u[:, 0] * rx_u * sh, uy + u[:, 1] * ry_u * sh, np.minimum(uz + u[:, 2] * rx_u * .85 * sh, z_clip_max)], -1)
             shade_u = 0 if R.random() < .65 else 1
-            cols = np.full(n_u, (n_groups - 1) * len(WOOD_LIGHTER) + shade_u, int)
-            cols[u[:, 1] < -.1] = (n_groups - 1) * len(WOOD_LIGHTER)
+            turn = (turn + GOLDEN) % 1.
+            group = int(np.searchsorted(shares, turn, 'right')) * len(WOOD_LIGHTER)
+            cols = np.full(n_u, group + shade_u, int)
+            cols[u[:, 1] < -.1] = group
             if snow:
                 cap_u = u[:, 1] + .18 * (noise(pts[:, 0] / 380., pts[:, 2] / 380., 78, 2) - .5)
                 cols[cap_u > .44] = snow_idx
             b_at.append(pts); b_norm.append(u + np.array([0., .38, 0.]))
             b_size.append(R.uniform(WOOD_CLUSTER_MM[0] * .95, WOOD_CLUSTER_MM[1] * 1.05, n_u)); b_col.append(cols)
 
-    turn = 0.
     for tx, tz, kind, u_size, u_h, _, u_lit, in_view in trees:
         if kind == 'broad':
-            turn = (turn + GOLDEN) % 1.  # trees of one colour stand apart, and each colour has its share of any stretch of the wood
+            turn = (turn + GOLDEN) % 1.
         u_col = turn
         gy = float(hill_y(np.array(tx), np.array(tz)))
-        dist_fac = 1.35 if (in_view and tz > -13500.) else (.85 if in_view else .30)
+        far = float(BL.smooth(0., 4000., near - WOOD_CREST[0] - tz))
+        dist_fac = 1.35 if in_view else .30
+        coarse = 1. + .55 * far  # so many leaves to a spray, the farther the more
         if kind == 'cedar':
             # Tall stately pointed Kyoto sugi spires rising distinctly above the broadleaf canopy
-            height = (5800. + 2900. * u_h) * (.92 + .18 * u_size)
-            base_r = (920. + 480. * u_size)
+            height = (4100. + 1700. * u_h) * (.92 + .18 * u_size)
+            base_r = (980. + 520. * u_size)
             lean_x, lean_z = R.normal(0, 110.), R.normal(0, 110.)
             t_pts = np.stack([
                 np.linspace(tx, tx + lean_x, 6),
@@ -1235,7 +1240,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
                     py = y_tier + droop + dy_loc
                     pts = np.stack([px, py, pz], -1)
                     nrm = np.stack([dx * .35 + R.normal(0, .35, n_spr), np.full(n_spr, .85) + R.normal(0, .25, n_spr), dz * .35 + R.normal(0, .35, n_spr)], -1)
-                    sz = R.uniform(WOOD_CLUSTER_MM[0] * .95, WOOD_CLUSTER_MM[1] * 1.15, n_spr) * (1.05 - .25 * s)
+                    sz = coarse * R.uniform(WOOD_CLUSTER_MM[0] * .95, WOOD_CLUSTER_MM[1] * 1.15, n_spr) * (1.05 - .25 * s)
                     cols = np.full(n_spr, col_group * len(WOOD_LIGHTER) + shade_base, int)
                     cols[along < .46] = col_group * len(WOOD_LIGHTER) + max(0, shade_base - 1)
                     if snow:
@@ -1283,7 +1288,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
                     shell = R.uniform(.52, 1.04, n_spr) ** .6
                     pts = np.stack([sx + u[:, 0] * lobe_rx * shell, sy + u[:, 1] * lobe_ry * shell, np.minimum(sz_c + u[:, 2] * lobe_rx * shell, z_clip_max)], -1)
                     nrm = u + np.array([0., .35, 0.]) + R.normal(0, .38, (n_spr, 3))
-                    sz = R.uniform(*WOOD_CLUSTER_MM, n_spr) * (.85 if bare_winter else 1.0)
+                    sz = coarse * R.uniform(*WOOD_CLUSTER_MM, n_spr) * (.85 if bare_winter else 1.0)
                     cols = np.full(n_spr, col_group * len(WOOD_LIGHTER) + shade_base, int)
                     cols[(u[:, 1] < -.16) | (shell < .72)] = col_group * len(WOOD_LIGHTER) + max(0, shade_base - 1)
                     if snow:
