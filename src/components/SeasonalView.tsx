@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, CalendarRange, ChevronDown } from 'lucide-react';
 import { CoverArt } from './CoverArt';
+import { ReloadButton } from './ReloadButton';
 import { EVENT_OCCURRENCES, loadEvents, type LoadedEvent } from '../data/events/loader';
 import { SEASONS, type Season } from '../data/events/seasons';
 import { STATUS_RULES, type IsoDate } from '../data/events/types';
@@ -315,6 +316,7 @@ export function SeasonalView({ lang, view, onViewChange, returnFocusId, onOpenVe
               : matches.length ? t('seasonal_result_count').replace('{n}', formats.number.format(matches.length))
                 : t(emptyKey)}
           </p>
+          {data === null && <ReloadButton t={t} />}
         </div>
         {data && matches.length > 0 && (
           <ul className="seasonal-results" role="list">

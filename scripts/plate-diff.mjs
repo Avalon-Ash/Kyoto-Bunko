@@ -10,37 +10,12 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {inflateSync} from 'node:zlib';
+import {pngParts, unfilter} from '../src/studies/toji/plate/png.js';
 
 /** Decodes a PNG file to {width, height, channels, data}: 8 bits a channel, colour type 0 (grey), 2 (RGB) or 6 (RGBA), not interlaced. */
 export function decodePng(buf) {
-  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
-  let at = 8, width = 0, height = 0, channels = 0;
-  const idat = [];
-  while (at < buf.length) {
-    const len = buf.readUInt32BE(at), type = buf.toString('latin1', at + 4, at + 8), body = buf.subarray(at + 8, at + 8 + len);
-    if (type === 'IHDR') {
-      width = body.readUInt32BE(0); height = body.readUInt32BE(4);
-      if (body[8] !== 8 || ![0, 2, 6].includes(body[9]) || body[12] !== 0) throw new Error(`unsupported PNG (depth ${body[8]}, colour ${body[9]}, interlace ${body[12]})`);
-      channels = {0: 1, 2: 3, 6: 4}[body[9]];
-    } else if (type === 'IDAT') idat.push(body);
-    else if (type === 'IEND') break;
-    at += 12 + len;
-  }
-  const raw = inflateSync(Buffer.concat(idat)), stride = width * channels, data = new Uint8Array(height * stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)], row = y * (stride + 1) + 1, out = y * stride;
-    for (let x = 0; x < stride; x++) {
-      const left = x >= channels ? data[out + x - channels] : 0, up = y ? data[out + x - stride] : 0, upLeft = y && x >= channels ? data[out + x - stride - channels] : 0;
-      let predicted = 0;
-      if (filter === 1) predicted = left;
-      else if (filter === 2) predicted = up;
-      else if (filter === 3) predicted = (left + up) >> 1;
-      else if (filter === 4) { const p = left + up - upLeft, a = Math.abs(p - left), b = Math.abs(p - up), c = Math.abs(p - upLeft); predicted = a <= b && a <= c ? left : b <= c ? up : upLeft; }
-      else if (filter !== 0) throw new Error(`unknown PNG filter ${filter}`);
-      data[out + x] = (raw[row + x] + predicted) & 255;
-    }
-  }
-  return {width, height, channels, data};
+  const {packed, ...shape} = pngParts(buf);
+  return {...shape, data: unfilter(inflateSync(packed), shape)};
 }
 
 /** Largest channel difference at each pixel of two decoded pictures of the same size (alpha left out). */

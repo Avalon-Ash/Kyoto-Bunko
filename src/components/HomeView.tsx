@@ -6,6 +6,7 @@ import { TAG_REGISTRY, TAG_GROUP_LABELS } from '../data/tags';
 import { BunkoEntrance, type BunkoPreferences } from './BunkoEntrance';
 import { BunkoTools } from './BunkoTools';
 import { CardFontWarmup } from './CardFontWarmup';
+import { LatePart } from './LatePart';
 import { MakieIcon } from './MakieIcon';
 import { PlaceSearch } from './PlaceSearch';
 import type { MakieMotif } from '../lib/makie-icons';
@@ -82,9 +83,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
       </div>
     ),
     seasonal: () => (
-      <React.Suspense fallback={<div className="ui-status" role="status">{t('loading')}</div>}>
+      <LatePart t={t}>
         <SeasonalView lang={lang} view={almanac} onViewChange={setAlmanac} returnFocusId={returnFocusId} onOpenVenue={openWard} />
-      </React.Suspense>
+      </LatePart>
     ),
   };
 

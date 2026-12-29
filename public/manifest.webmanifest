@@ -4,7 +4,7 @@
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#17130f",
   "theme_color": "#1b2228",
   "icons": [

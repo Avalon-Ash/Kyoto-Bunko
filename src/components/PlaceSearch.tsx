@@ -6,6 +6,7 @@ import { matches, searchPlaces, tagMatches } from '../lib/place-search';
 import { rectQuad, setUnrollOrigin } from '../lib/unroll';
 import { WARD_KEY_LIST } from '../lib/ward-keys';
 import type { FlatSpot } from '../types';
+import { ReloadButton } from './ReloadButton';
 
 // The zh load carries both names (name, jaName), so one index serves both languages. Kept here so that
 // coming back from a volume draws the results at once and focus can return to one of them.
@@ -63,7 +64,7 @@ export function PlaceSearch({ engine, children }: { engine: ReturnType<typeof us
         // Results are already there: Enter only puts the phone's keyboard away. 229: an input method's own Enter.
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) event.currentTarget.blur(); }} />
       <p role="status">{count}</p>
-      {typed && failed && <p role="alert">{t('search_failed')}</p>}
+      {typed && failed && <p role="alert">{t('search_failed')} <ReloadButton t={t} /></p>}
     </div>
     {/* While composing, a press below the box keeps the focus: losing it commits the word and the list changes under the finger. */}
     <div style={{ display: 'contents' }} onMouseDown={composing === null ? undefined : event => event.preventDefault()}>
