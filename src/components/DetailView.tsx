@@ -32,6 +32,7 @@ import { MakieIcon } from './MakieIcon';
 import { typeMotifs } from '../lib/makie-icons';
 import type { BunkoPreferences } from './BunkoEntrance';
 import { CoverArt } from './CoverArt';
+import { LatePart } from './LatePart';
 import { FilterRow, TagSelector } from './TagSelector';
 import { TAG_REGISTRY } from '../data/tags';
 import { TYPE_TAG_GROUP_MAP, DEFAULT_TAG_GROUPS } from '../data/type-tag-groups';
@@ -472,9 +473,9 @@ export const DetailView: React.FC<DetailViewProps> = ({ engine, preferences, onP
     <div ref={scrollRef} className={`detail-content${viewMode === 'map' ? ' is-map' : ''}`} onScroll={handleListScroll}>
       {/* A map already drawn stays up while its own volume loads the other language, so its open sheet survives. */}
       {isLoading && !(viewMode === 'map' && mapStaysWhileLoading(loadedVolume.current, volumeKey, filteredSpots.length)) ? <div className="ui-status" role="status">{t('loading')}</div>
-        : viewMode === 'map' ? <React.Suspense fallback={<div role="status" className="ui-status">{t('loading')}</div>}>
+        : viewMode === 'map' ? <LatePart t={t}>
             <ClusterMap engine={engine} night={preferences.night} paused={preferences.paused} />
-          </React.Suspense>
+          </LatePart>
         : <main className="spot-grid" data-enter={list.animate ? "" : undefined} aria-label={title}>
           {cards}
           {shown >= total && total > 0 && addDayButton}

@@ -19,6 +19,7 @@ export const UI_DICT: Record<string, I18nText> = {
   search_and: { zh: "、", ja: "・" },
   search_none: { zh: "沒有找到。試試名稱裡的兩三個字，或清空後從下面的標籤找。", ja: "見つかりません。名前の一部を短く入れるか、消してタグから探してください。" },
   search_failed: { zh: "有些區的資料沒載到，結果可能不全。", ja: "一部の区を読み込めず、結果が欠けている可能性があります。" },
+  part_failed: { zh: "這一頁沒有載入成功，可能是網站剛更新過。", ja: "このページを読み込めませんでした。サイトが更新された可能性があります。" },
   reload: { zh: "重新整理", ja: "再読み込み" },
   seasonal_title: { zh: "{year} 年歲時記", ja: "{year}年の歳時記" },
   seasonal_caption: { zh: "京都與大津的年中行事精選 {n} 項，最近查核 {date}", ja: "京都・大津の年中行事を {n} 件収録（最終確認 {date}）" },

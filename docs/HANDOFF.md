@@ -4,8 +4,8 @@
 
 ## 進行中：手燭的網格、主畫面全畫面（分支 `claude/home-screen-app`，還沒合併、沒 push）
 - **手燭在桌面照出網格**（使用者 12-29 的兩張 iPhone 截圖：「手燭的光在桌面有奇怪的網格」）：記著「這一點是桌面還是紙」的編號圖，經過 iPhone 的瀏覽器讀圖時被加了細點，差 1 就認錯。改成自己解檔，不經瀏覽器讀圖（ADR [0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md) 補記）。在電腦上模仿那種細點，線上版重現同樣的網格，修好版乾淨；一般 Chrome 修前修後一樣。**真的 iPhone 要上線後才看得到**。
-- **從主畫面圖示點開像 App 全畫面**（使用者 12-29 卡片）：`public/manifest.webmanifest` 改 `standalone`。沒有網址列就沒有重新整理，所以兩處資料讀不到的訊息旁邊加了「重新整理」按鈕，每一頁都回得去。退回：把 `display` 改回 `browser`。
-- 量具在本機 `.shots/hand-grid/`：`hand.mjs`（手機手燭，`safari` 模仿 iPhone 的細點）、`desk.mjs`（電腦）、`app.mjs`（全畫面走查）；使用者的截圖是 `user-1.jpg`、`user-2.jpg`。
+- **從主畫面圖示點開像 App 全畫面**（使用者 12-29 卡片）：`public/manifest.webmanifest` 改 `standalone`。沒有網址列就沒有重新整理，所以資料讀不到的訊息旁邊加了「重新整理」按鈕。同一輪補上一個舊的洞：網站上線新版後，還開著的舊頁面點歲時記或地圖會整頁空白（程式檔換名了），現在出現訊息和按鈕（`LatePart.tsx`；以後延後載入的頁面都包它，測試會擋）。退回：把 `display` 改回 `browser`。
+- 量具在本機 `.shots/hand-grid/`：`hand.mjs`（手機手燭，`safari` 模仿 iPhone 的細點）、`desk.mjs`（電腦）、`app.mjs`（全畫面走查）、`chunk.mjs`（程式檔讀不到時的畫面）、`end.mjs`（卷滑到底）；使用者的截圖是 `user-1.jpg`、`user-2.jpg`。
 
 ## 剛做完（都已合併、push、在線上版看過）：造形與材質先定、光一次烘完
 使用者 12-29 定的順序，[開案書](plans/2026-12-29-shape-material-then-one-bake.md)有原話、第一關他選的、第二關的結果與驗收。合併與 push 都是他 12-29 在卡片上同意的。
