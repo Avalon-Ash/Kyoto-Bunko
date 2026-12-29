@@ -49,8 +49,16 @@
 - 不採用：把編號的間隔拉開。會轉多少沒有文件，也量不到，拉多開才夠是猜的。
 - 反射率圖與凹凸圖照舊由瀏覽器讀，差 1 看不出來。
 
+## 補記（2026-12-30）：加上去的光至少蓋住一級
+
+- 使用者的電腦上，紙上的燭光被一條筆直的斜線切掉一半，桌面完全沒有光。畫布上算出來的顏色是對的，只是透明度是 0：這兩層只加光、不遮底圖。斜線就是透明度從 0 變成 1/255 的地方。
+- 他的螢幕是廣色域。Chrome 把畫布換算成螢幕的色域時先除以透明度，透明度是 0 的點整個丟掉；一般（sRGB）螢幕不必換算，所以看不到。在他的 Chrome 上把畫布的最低透明度改成 1/255，斜線當場消失。
+- 所以兩層都由 `ontoPage`（`ground-shadow.js`）送出：有一級以上的顏色，就至少蓋住 1/255。底圖因此最多暗一級。之後疊在頁面圖上的加光也走它。
+- 量到的（無頭 Chrome，`--force-color-profile=display-p3-d65`）：紙上的光和 sRGB 那張換算過去的平均差，修前 21 級、修後 .6 級；sRGB 螢幕上紙面修前修後最多差 1 級。
+- 不採用：另開一張畫布用 `mix-blend-mode: plus-lighter` 加光。多一張全螢幕畫布，影子和光還要拆開畫，換來的只是少暗那一級。
+
 ## 證據
 
-- `tools/box-trace/hand.py`、`tools/box-trace/hand_model.py`、`tools/box-trace/hand-live.mjs`、`scripts/room-hand.test.mjs`、`scripts/png.test.mjs`、`scripts/bake-room.py`、`scripts/room-pictures.test.mjs`、`scripts/room.test.mjs`
+- `tools/box-trace/hand.py`、`tools/box-trace/hand_model.py`、`tools/box-trace/hand-live.mjs`、`scripts/room-hand.test.mjs`、`scripts/smoke.mjs`（`COLOURED`）、`scripts/png.test.mjs`、`scripts/bake-room.py`、`scripts/room-pictures.test.mjs`、`scripts/room.test.mjs`
 - `src/studies/toji/backdrop.js`、`src/studies/toji/plate/room-hand.js`、`src/studies/toji/plate/room-hand-layer.js`、`src/studies/toji/plate/png.js`、`src/studies/toji/plate/ground-shadow.js`、`src/studies/toji/plate/room.js`
 - `docs/plans/2026-12-28-hand-candle-on-the-room.md`、`docs/adr/0053-the-room-behind-the-box-is-traced-ahead.md`、`docs/adr/0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md`

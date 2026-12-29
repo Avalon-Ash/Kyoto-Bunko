@@ -65,6 +65,13 @@ export const READ_HOLD_GLSL = `float readHold(vec2 css){
   for(int i=0;i<${READ_BOXES};i++)hold*=mix(${glslFloat(ROOM.hand.read)},1.,smoothstep(0.,${glslFloat(ROOM.hand.clear)},length(max(max(uRead[i].xy-css,css-uRead[i].zw),0.))));
   return hold;
 }`;
+/**
+ * What a layer over the page's own picture sends it: `add`, encoded, and how much of the picture it covers. On a screen of other colours than sRGB the browser converts the
+ * canvas, divides by the alpha to do so, and drops what has none; so light that covers nothing still covers one step of 8 bits, wherever it is a step of colour itself (docs/adr/0054).
+ */
+export const ONTO_PAGE_GLSL = `vec4 ontoPage(vec3 add,float covers){
+  return vec4(add,max(covers,min(${glslFloat(1 / 255)},max(add.r,max(add.g,add.b)))));
+}`;
 const TOP_SHUT = `vec2(0.),${slab(BOX_WALLS.lid)}`; // the hand is over the paper only while the lid is on
 /** How far a point of the sheet's level is from what the candlestick hides of it (0: at its outline), as the least of its strokes' distances. */
 const CANDLESTICK = candlestickOnSheet(normalize(subtract(TARGET, EYE))).map(({r, from, to}) => `off=min(off,toStroke(at.xz,${vec2Glsl(from)},${vec2Glsl(to)})-${glslFloat(r)});`).join('');
@@ -114,6 +121,7 @@ const float ROUND_REACH=3.1; // in heights of the box: from there it hides under
 const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
 ${SHUT_OUT_GLSL}
 ${READ_HOLD_GLSL}
+${ONTO_PAGE_GLSL}
 float edgeOf(vec3 a,vec3 b){
   vec3 u=normalize(a),v=normalize(b),n=cross(u,v);
   return acos(clamp(dot(u,v),-1.,1.))*n.y/max(length(n),1e-5);
@@ -191,5 +199,5 @@ void main(){
   float least=min(share.r,min(share.g,share.b));vec3 keeps=shade-least*open;
   // The hand's lamp is added to the paper, encoded over the dim paper it falls on.
   vec3 hand=uHand.w>0.?pow(handLight(at)+PAPER_DIM,vec3(.4545))-pow(vec3(PAPER_DIM),vec3(.4545)):vec3(0.);
-  gl_FragColor=vec4(hand+keeps,1.-least);
+  gl_FragColor=ontoPage(hand+keeps,1.-least);
 }`;

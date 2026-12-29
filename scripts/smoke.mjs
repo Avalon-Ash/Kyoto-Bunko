@@ -4,7 +4,7 @@
 // Prerequisite: dev server running at http://127.0.0.1:3000 (npm run dev -- --host 127.0.0.1 --strictPort).
 // Reuses the shared headless Chrome on port 9377 via scripts/lib/plate-env.mjs; closes its own tab on exit, keeps Chrome alive.
 // Checks: #scene reaches 'three' or 'static', ArrowRight and then a drag advance to the next ward in window.__kyotoCabinetIds,
-// a mouse that never left the scene holds the light again and keeps it while it rests, Enter opens the matching ward volume (.detail-view .back-button, .spot-grid, heading title), .back-button returns to #scene
+// a mouse that never left the scene holds the light again and keeps it while it rests, and nothing of its light is colour without alpha, Enter opens the matching ward volume (.detail-view .back-button, .spot-grid, heading title), .back-button returns to #scene
 // on that same ward, and console has zero errors or uncaught exceptions (warnings are listed without failing).
 // Does not check: pixel rendering, mobile layout, touch gestures, map view, theme/language/motion toggles, or tag/area modes.
 import {SHARED_DEBUG_PORT, DEV_HOME_URL, homeUrl, ensureSharedChrome, connectCdp, sleep, PAGE_OPEN} from './lib/plate-env.mjs';
@@ -56,6 +56,22 @@ async function isDevServerReachable() {
     return false;
   }
 }
+
+/**
+ * In the page: how many points of the scene the last frame gave colour, and how many of those no alpha. A browser loses the latter on a screen of other colours than sRGB
+ * (docs/adr/0054), and this Chrome's is sRGB, so they are counted before the browser has them: a frame is only there to be read in the turn that drew it.
+ */
+const COLOURED = `new Promise(done => {
+  const gl = document.querySelector('#scene').getContext('webgl2'), {width, height} = gl.canvas, rows = new Uint8Array(width * height * 4);
+  let left = 60;
+  const read = () => {
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rows);
+    let coloured = 0, lost = 0;
+    for (let i = 0; i < rows.length; i += 4) if (rows[i] || rows[i + 1] || rows[i + 2]) { coloured++; if (!rows[i + 3]) lost++; }
+    if (coloured || !--left) done({coloured, lost}); else requestAnimationFrame(read);
+  };
+  requestAnimationFrame(read);
+})`;
 
 /**
  * Dispatches a keyDown + keyUp pair over CDP.
@@ -164,7 +180,7 @@ try {
   }
 
   // Step 3: a drag of the mouse changes the ward once more, and the mouse never leaves the scene: once it moves it holds the light again, and still does when it
-  // has rested for longer than IDLE_RESUME_DELAY.
+  // has rested for longer than IDLE_RESUME_DELAY. All of that light has alpha.
   if (!failed && home?.renderer === 'three' && nextWard) {
     const tHand = Date.now(), from = nextWard, mouse = (type, x, held) => send('Input.dispatchMouseEvent', {type, x, y: DRAG.y, ...(held && {button: 'left', buttons: 1, clickCount: 1})});
     nextWard = home.ids[(home.ids.indexOf(from) + 1) % home.ids.length];
@@ -178,10 +194,11 @@ try {
     await mouse('mouseMoved', DRAG.to + 8);
     await sleep(IDLE_RESUME_DELAY + 700);
     const seen = await evalJs(`(({ward, hand, autoplay}) => ({ward, hand, autoplay}))(document.querySelector('#scene').dataset)`);
-    const ok = Boolean(expectedWardName) && seen.hand === 'true' && seen.autoplay === 'false';
+    const light = await evalJs(COLOURED);
+    const ok = Boolean(expectedWardName) && seen.hand === 'true' && seen.autoplay === 'false' && light.coloured > 0 && light.lost === 0;
     steps++;
     if (!ok) failed = 'hand';
-    emit({step: 'hand', ok, ms: Date.now() - tHand, from, ...seen});
+    emit({step: 'hand', ok, ms: Date.now() - tHand, from, ...seen, ...light});
   }
 
   // Step 4: Open the lid via Enter, wait for DetailView (.back-button, .spot-grid), and verify the ward title matches.

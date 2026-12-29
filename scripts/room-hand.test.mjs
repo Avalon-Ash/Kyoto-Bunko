@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
 import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
-import {GROUND_SHADOW_FRAG_GLSL, READ_HOLD_GLSL, SHUT_OUT_GLSL} from '../src/studies/toji/plate/ground-shadow.js';
+import {GROUND_SHADOW_FRAG_GLSL, ONTO_PAGE_GLSL, READ_HOLD_GLSL, SHUT_OUT_GLSL} from '../src/studies/toji/plate/ground-shadow.js';
 import {CANDLESTICK, ROOM, SHOIN} from '../src/studies/toji/plate/room.js';
 import {ROOM_REF} from '../src/studies/toji/plate/static-layout.js';
 import {DEVELOP_GLSL, glslFloat} from '../src/studies/toji/plate/three-pack.js';
@@ -158,6 +158,13 @@ test('room-hand shaders: free of GLSL ES 3.00 reserved identifiers and structura
     assert.equal(count('{'), count('}'), `${name}: unmatched braces`);
     assert.equal(count('('), count(')'), `${name}: unmatched parens`);
     assert.equal(count('['), count(']'), `${name}: unmatched brackets`);
+  }
+});
+
+test('hand light: neither layer sends the page colour without alpha, which a browser drops when it converts for the screen (docs/adr/0054)', () => {
+  for (const shader of [GROUND_SHADOW_FRAG_GLSL, buildRoomHandFragment(bare)]) {
+    assert.equal(shader.split(ONTO_PAGE_GLSL).length, 2, 'the one rule for it');
+    assert.deepEqual(shader.match(/gl_FragColor\s*=\s*\w+/g), ['gl_FragColor=ontoPage'], 'and no other way out');
   }
 });
 
