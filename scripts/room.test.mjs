@@ -237,6 +237,22 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   }
 });
 
+// Toward the light a pixel's search stops where its piece's tile ends; along the line of sight it does not, and counts on the empty border instead.
+test('relief shade: the line of sight does not reach past the border round a piece of the atlas', async () => {
+  const {RELIEF_SHADE} = await import('../src/studies/toji/plate/three-pack.js');
+  const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
+  const atlases = readdirSync(folder).filter(name => name.endsWith('-light.avif')).map(name => name.replace('-light.avif', ''));
+  for (const atlas of atlases) {
+    const pieces = Object.entries((await import(new URL(`${atlas}.js`, folder).href)).default).filter(([, p]) => p && !p.powder);
+    for (const [name, {tile: [u, v, du, dv], h, aspect}] of pieces) {
+      const free = (/** @type {number} */ across, /** @type {number} */ down) => Math.max(across / du * h * aspect, down / dv * h); // in plate units
+      const edges = [free(u, 0), free(1 - u - du, 0), free(0, v), free(0, 1 / 3 - v - dv)]; // of the atlas's first plane
+      const others = pieces.filter(([other]) => other !== name).map(([, {tile: [u2, v2, du2, dv2]}]) => free(Math.max(u - u2 - du2, u2 - u - du), Math.max(v - v2 - dv2, v2 - v - dv)));
+      assert.ok(Math.min(...edges, ...others) > RELIEF_SHADE.look.toward, `${atlas}: ${name} has ${Math.min(...edges, ...others).toFixed(2)} plate units round it`);
+    }
+  }
+});
+
 test('box walls: their finish (mFinish) has done the tone curve and the encoding, so three.js does neither again', () => {
   const side = read('three-renderer.js').split('if (spec.nashijiSide)')[1].split('} else if (spec.nashijiInner')[0];
   for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);

@@ -7,7 +7,8 @@ site's own shader (scripts/plate-ground.mjs: needs the dev server and Chrome). T
 With a view named, nothing is baked: the same scene is path traced as the camera sees it (linear light, no tone curve), to hold beside the live one.
 Writes reliefs/<ward>-light.avif, planes one under another, each value stored as its square root:
   the atlas's first plane at half size: light thrown by other surfaces (R, G, B), over BAKED_LIGHT.max (room-env.js);
-  the same layout: the share of the sky each point sees (R);
+  the same layout: the share of the sky each point sees (R); the height, sharp, for the shadows within a piece (G, not a square root:
+  RELIEF_SHADE in three-pack.js); 1 on a piece's tile and 0 between them (B);
   the lid at BAKED_LIGHT.lidTexel texels a unit: thrown light in its left half, the sky it sees in its right;
   the box's two near walls (BAKED_LIGHT.box): the light other things throw on them, as a share of what falls on the open lid, then
   under it the share of the sky (R) and of the window (G) each point sees.
@@ -50,6 +51,19 @@ def baker():
     scope = {'__file__': str(path), '__name__': 'build_reliefs'}
     exec(compile(code, str(path), 'exec'), scope)
     return scope
+
+
+def heights(tiles, specs, folder, B, sheets, aw, ah):
+    """The atlas's height at half size and as sharp as the picture has it, and where a tile is: G and B of the sky's plane."""
+    out = np.zeros((ah, aw, 2), np.float32)
+    for piece, t in tiles.items():
+        if t.get('powder'):  # lies flush
+            continue
+        u, v, du, dv = t['tile']
+        x0, y0, nx, ny = round(u * aw), round(v * 3 * ah), round(du * aw), round(dv * 3 * ah)
+        high = B['piece'](Path(folder), piece, specs[piece], sheets)['planes'][2][..., 0].astype(np.float32)
+        out[y0:y0 + ny, x0:x0 + nx] = np.dstack([np.asarray(Image.fromarray(high).resize((nx, ny), Image.BOX)).clip(0, 1), np.ones((ny, nx), np.float32)])
+    return out
 
 
 def write_ply(path, V, F, uv=None):
@@ -99,6 +113,7 @@ def main(name, folder, spp=256, view_file=None):
     W, H3 = Image.open(RELIEFS / f'{name}.avif').size
     aw, ah = W // 2, H3 // 6  # half size
     meshes, points = {}, []
+    sharp = heights(tiles, specs, folder, B, sheets, aw, ah)
     # The lid as the site paints it, and the powder of the mountains and the mist sprinkled over it.
     half = [float(v) for v in site['half']]
     subprocess.run(['node', str(ROOT / 'scripts/plate-ground.mjs'), str(tmp), f'W_{ward.upper()}', season or 'autumn', str(GROUND_TEXEL)], check=True)
@@ -252,6 +267,7 @@ def main(name, folder, spp=256, view_file=None):
     whole = np.where(right, lit[right].max(), lit[~right].max())
     open_sky, open_window = plane(seen(white, flat, 2)[:, :1])[..., 0], np.where(whole > .01, lit / np.maximum(whole, .01), 1)  # a wall the window never reaches loses nothing
     wall = np.concatenate([plane(arriving(flat, facing) / seen(bare_lid, np.zeros((64, 3)), 2).mean(0)), np.dstack([open_sky, open_window, open_sky * 0])])
+    sky = np.dstack([sky, sharp ** 2])  # squared, for the root taken below
     full = np.zeros((2 * ah + lh + len(wall), max(aw, 2 * lw, wall.shape[1]), 3), np.float32)
     full[:ah, :aw], full[ah:2 * ah, :aw], full[2 * ah:2 * ah + lh, :2 * lw], full[2 * ah + lh:, :wall.shape[1]] = thrown / LIGHT_MAX, sky, lid_planes, wall
     out = RELIEFS / f'{name}-light.avif'

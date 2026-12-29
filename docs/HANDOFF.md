@@ -11,7 +11,8 @@
 ## 書房重烘（12-29 合併、push，使用者卡片同意）
 桌子與障子作舊、燭台換成黃銅，院子是一個真尺寸的院子，日月照京都當下的時刻走。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標與結果；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
-- **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」，最大的一件是下午部件正面太亮（待辦第 14 條）。
+- **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
+- **下午部件正面太亮已修**（分支 `claude/low-sun`，使用者卡片選「接著修」；合併與 push 要另外問）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。
 - 主資料夾還停在分支 `claude/room-rebake`（內容等於 `main`）：沒有別的工作階段在用時 `git switch main`，再刪這條分支。
 - 待清：空資料夾 `.claude/worktrees/room-materials`（Codex 的共用常駐程式佔用，PID 49748；它結束或重開機後刪）。這一輪其餘的工作樹與分支都拆了。
 
@@ -46,7 +47,7 @@ npm run dev -- --host 127.0.0.1 --strictPort
 - 同時開多條線：每條線自己的埠，腳本吃 `DEV_ORIGIN`。工作樹的 `node_modules` 是連到主資料夾的，vite 快取共用，兩個 dev server 會互相清快取，`npm test` 也會（開著的 dev server 之後讀 three.js 得到 504，重開就好；拍圖時不要跑測試）；各線用自己的 `cacheDir`，或改看 `vite preview`。
 - 本機量具在 `.shots/`：走查與開卷計時 `uiux/`、地圖 `issue2/repro.mjs`、金粉 `chip-light/`、第一次展卷 `first-unroll/`、卷的美術 `volume-art/`。十一區比對用 `scripts/plate-matrix.sh`，拍圖時不可改 `src/`。地圖的計數、截圖、鍵盤用 `scripts/map-landmarks.mjs`。
 - 盒子和光追比：`tools/box-trace/live.mjs [day,night,day.afternoon…] [near,whole]` → `trace.py` → `compare.py`。手燭和光追比：`hand.py` → `hand-live.mjs`（對 `vite preview`，對 dev server 會讀圖失敗）→ `hand_model.py --live`。
-- 重烘盤面的光要 Mitsuba 3，而且要先開 dev server 與 Chrome（反射率從網站自己的著色器取，ADR 0050）；指令在盤面報告「怎麼重烘」。Python 用 `.shots/wt-1224/plate/venv/Scripts/python.exe`。
+- 重烘盤面的光要 Mitsuba 3，而且要先開 dev server 與 Chrome（反射率從網站自己的著色器取，ADR 0050）；指令在盤面報告「怎麼重烘」。烘的時候不要用同一個 dev server 拍圖：每烘完一張頁面就重新整理，取蓋面那一步會失敗，或取到錯的蓋面卻不報錯（12-29 遇過）；烘完和舊圖比一次，蓋與牆那半的差應該只有約 1／255。Python 用 `.shots/wt-1224/plate/venv/Scripts/python.exe`。
 - 重烘房間圖：`scripts/bake-room.py <season>`（一季約 25 分鐘，烘的時候腳本不能改：圖記著它的雜湊；只改顯影用 `--retone`）→ `scripts/bake-box-room.py`（約 20 分鐘）；改了取景、`SHOIN`、`ROOM`、紙色、日月或 `scripts/room/` 的模型都要重烘，測試會紅著提醒。顯示卡一次只跑一個有樹葉的場景，兩個會慢幾十倍。
 - 重拍靜態圖先拍到 `.shots/` 再搬進 `static/`；README 截圖用 `scripts/readme-shots.mjs`，照當天季節拍。
 - 資料檔與 `three-pack.js` 有些是 CRLF，用 `sed -i` 會弄壞行尾。MCP `threejs-devtools` 代理 3000 埠，FFT 也用 3000：試改前先用 `scene_tree` 確認是 Kyoto。

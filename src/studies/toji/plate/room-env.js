@@ -93,6 +93,9 @@ function patchLocalLights(shader, keyAt, traced) {
 			directLight.color *= dot( ${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz ) / dot( toKey, toKey ); directLight.direction = normalize( toKey );
 		}${traced ? `
 		if ( UNROLLED_LOOP_INDEX == 1 && uSunPaper.g > 0. ) directLight.color *= kyotoSunBeam( kyotoWorldPosition() );
+#ifdef KYOTO_RELIEF_SHADE
+		if ( ( UNROLLED_LOOP_INDEX == 1 || ${KEY_UNIFORM}.w > 0. ) && directLight.color.g > 0. ) directLight.color *= kyotoReliefShade( directLight.direction ); // not the shoji's: it is as wide as the wall and throws no such edge
+#endif
 		directLight.visible = UNROLLED_LOOP_INDEX == 0 || directLight.color.g > 0.;` : ''}`);
   if (traced) {
     const start = near.indexOf(KEY_LIGHT);
@@ -111,7 +114,7 @@ function patchLocalLights(shader, keyAt, traced) {
  * throws when the chunk is not there, so an upgrade of three fails loudly instead of losing the tint.
  * The visitor's lamp (the one point light) takes the fall-off of ROOM.lamp in place of three's point source. The key light (the one
  * directional light, whose shadow map stays parallel) shines from where the candle is by night: `keyAt` as three-pack.js uKeyAt. Under the traced room
- * a second directional light is the sun, as far as it comes in (SUN_GLSL).
+ * a second directional light is the sun, as far as it comes in (SUN_GLSL). Sun, moon and candle throw a raised piece's own small shadows (RELIEF_SHADE_GLSL).
  */
 export function patchRoomTint(shader, uniform, gain, keyAt) {
   if (!shader.fragmentShader.includes(IBL_CHUNK)) throw new Error('room-env: three.js fragment shader has no lights_fragment_maps chunk to tint');

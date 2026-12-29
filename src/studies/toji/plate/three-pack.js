@@ -380,7 +380,7 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
  */
 /**
  * The light that does not move, worked out ahead of time (scripts/bake-light.py): what gold, silver and lacquer throw on each other towards the
- * fixed camera, and how much of the sky each point sees. uLightMap: the share of the picture's width and height that the atlas's half-size
+ * fixed camera, and how much of the sky each point sees (beside it in G and B, the sharp height: RELIEF_SHADE). uLightMap: the share of the picture's width and height that the atlas's half-size
  * plane takes (x, y; the sky's plane lies under it) and the lid's (z, w; the thrown light left, the sky right). uLightGain: x how bright, 0 with none baked.
  * Under the lid's lie the two walls of the box that face the camera (BAKED_LIGHT.box): the light other things throw on them, as a share of
  * what falls on the open lid (the wall's own shader turns it into its nashiji's colours), then in `open` how much of the sky and of the window each point sees.
@@ -397,7 +397,7 @@ vec3 kyotoBakedWall(vec2 wall,out vec2 open){
 }`;
 const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
-varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake, vReliefRise, vReliefKiri, vReliefStill;
+varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake, vReliefRise, vReliefKiri, vReliefStill, vReliefHeight;
 vec3 kyotoReliefPlane(vec2 at,float plane){return texture2D(uRelief,at+vec2(0.,plane/3.)).rgb;}`;
 export const RELIEF_ATLAS_GLSL = `${RELIEF_PLANE_GLSL}
 // Sprinkled powder (maki-bokashi): c is how thick it lies; grain by grain where a grain is wider than a pixel, smooth beyond.
@@ -423,6 +423,51 @@ float kyotoReliefCover(){
   float owns=smoothstep(1.,3.,min(length(dx),length(dy)))*step(max(max(max(a.r,a.g),max(a.b,b.x)),b.y),c);
   float cover=mix(c,a.r+a.g+a.b+b.x+b.y,owns)*vReliefWake;
   return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
+}`;
+/**
+ * The atlas's height is smoothed for the mesh it raises (MESH_SIGMA in scripts/build-reliefs.py), so an eave is a slope there and throws no shadow on the
+ * wall under it: a low sun lit a hall's front whole, brighter than its roof. The light's picture (bake-light.py) keeps the height sharp, and each pixel the
+ * sun, the moon or the candle reaches reads that: first which point of the sharp form its line of sight meets, for the eye sees the dark side of a step the mesh has smoothed away, then
+ * whether anything stands between that point and the light. Only that light is judged there; colour and normal stay the pixel's own.
+ *   look   how far along the sight line, in plate units, toward the eye and away from it, and in how many steps
+ *   reach  how far toward the light, in plate units, and steps: how many heights are read on the way
+ *   edge   how far under what stands before it, in plate units, a point is wholly in the dark
+ */
+export const RELIEF_SHADE = {look: {toward: 2, away: 1.5, steps: 5}, reach: 6, steps: 16, edge: .12};
+const LOOK_STEP = (RELIEF_SHADE.look.toward + RELIEF_SHADE.look.away) / RELIEF_SHADE.look.steps;
+export const RELIEF_SHADE_GLSL = `
+#define KYOTO_RELIEF_SHADE
+vec3 kyotoPlaneN; vec2 kyotoPerUnit; float kyotoShadeMip; // of the atlas: how far a plate unit goes, and the mip whose texel is a pixel
+void kyotoShadeSetup(vec2 rest,vec3 plane){ // derivatives, so not under a branch
+  vec2 rx=dFdx(rest),ry=dFdy(rest),ux=dFdx(vReliefUv),uy=dFdy(vReliefUv),size=vec2(textureSize(uLight,0))*uLightMap.xy*vec2(1.,3.);
+  kyotoPlaneN=normalize(plane);
+  kyotoPerUnit=vec2(ux.x*rx.x+uy.x*ry.x,ux.y*rx.y+uy.y*ry.y)/max(vec2(rx.x*rx.x+ry.x*ry.x,rx.y*rx.y+ry.y*ry.y),1e-8);
+  kyotoShadeMip=max(log2(max(length(ux*size),length(uy*size))),0.);
+}
+// x: the sharp height, y: whether this is still the same piece (none between the atlas's tiles).
+vec2 kyotoSharp(vec2 uv){ vec2 t=textureLod(uLight,vec2(uv.x,uv.y*3.+1.)*uLightMap.xy,kyotoShadeMip).gb; return vec2(t.x*vReliefRise,step(.5,t.y)); }
+vec3 kyotoOnPiece(vec3 v){ return vec3(dot(v,vTreeTanX),dot(v,vTreeTanZ),dot(v,kyotoPlaneN)); }
+float kyotoReliefShade(vec3 toLight){
+  vec3 l=kyotoOnPiece(toLight),eye=kyotoOnPiece(vec3(0.,0.,1.)); float run=length(l.xy),lean=length(eye.xy);
+  if(uLightGain<=0.||vReliefRise<=0.||l.z<=0.||run<.02)return 1.;
+  vec2 uv=vReliefUv; float from=vReliefHeight;
+  if(eye.z>.05&&lean>.02){
+    vec2 way=eye.xy/lean*kyotoPerUnit; float up=eye.z/lean,hit=-${glslFloat(RELIEF_SHADE.look.away)},before=0.;
+    for(int i=0;i<=${RELIEF_SHADE.look.steps};i++){
+      float a=${glslFloat(RELIEF_SHADE.look.toward)}-float(i)*${glslFloat(LOOK_STEP)},over=vReliefHeight+a*up-kyotoSharp(vReliefUv+way*a).x;
+      if(over<=0.){ hit=i==0?a:a-over/(before-over)*${glslFloat(LOOK_STEP)}; break; }
+      before=over;
+    }
+    uv+=way*hit; from=min(kyotoSharp(uv).x,vReliefHeight+hit*up);
+  }
+  vec2 way=l.xy/run*kyotoPerUnit; float climb=l.z/run,clear=0.;
+  for(int i=1;i<=${RELIEF_SHADE.steps};i++){
+    float s=float(i)*${glslFloat(RELIEF_SHADE.reach / RELIEF_SHADE.steps)}; vec2 there=kyotoSharp(uv+way*s);
+    if(there.y<.5)break;
+    clear=min(clear,from+s*climb-there.x);
+    if(clear<=-${glslFloat(RELIEF_SHADE.edge)})return 0.;
+  }
+  return 1.+clear/${glslFloat(RELIEF_SHADE.edge)};
 }`;
 /**
  * How a raised piece is built up, in the order the work is done (Japanese urushi glossary, III 2-5, 14, 18, 19; docs/adr/0045).
@@ -519,7 +564,8 @@ ${TREE_MOTION_CORE_GLSL}
 void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outNormal, out vec3 outTanX, out vec3 outTanZ){
   // aForm = (rise, lift, sinks): a bird is at one perch at a time and sinks into the lacquer at the other.
   vReliefWake=aForm.z>.5?smoothstep(.04,.22,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).z):1.;
-  float height=(kyotoReliefPlane(aUv,2.).r*aForm.x+aForm.y)*vReliefWake;
+  vReliefHeight=kyotoReliefPlane(aUv,2.).r*aForm.x;
+  float height=(vReliefHeight+aForm.y)*vReliefWake;
   kyotoTreeTransform(aPos.xz, height, vec3(0.,1.,0.), vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
   vReliefUv=aUv; vReliefChannel=aStyle.z; vReliefRise=aForm.x; vReliefKiri=aStyle.w;
   vReliefStill=1.-smoothstep(.02,.5,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).y); // the baked light is that of a piece lying down
