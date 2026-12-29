@@ -29,3 +29,5 @@
 - 本機有 ThreeRT（`C:\Git\_ext\ThreeRT`，RTX 4070 走 Vulkan 硬體光追，南區 64 spp 約 1.1 秒），可以算參考圖；沒有烘焙模式、沒有正交相機。
 - **Codex 沙箱跑不起 `tsx`**（`uv_os_get_passwd` 回 `ENOMEM`；11/25 連續四包都這樣）：`validate_data.js` 與 `npm test` 的 TS 部分它會改用 node 補跑。它回報的數字只當參考，主席在沙箱外重跑四項檢查才算。
 - 整合子代理成果的流程：在工作樹 `git add -A scripts src docs && git commit`，主資料夾 `git cherry-pick`，主資料夾重跑四項驗收，複製截圖到主資料夾 `.shots/`。
+
+**拍季節圖之前先重開 dev server**（2026-12-29）：開著的 dev server 裡改過 `room.js` 這類被很多檔引用的檔之後，`season.js` 會被載成兩份（網址多了 `?t=`），季節只設在其中一份，部件就畫成秋天的，冬天屋頂沒有雪，也不報錯。重開就好，正式建置沒有這個問題。拍圖時也不要寫 `docs/`：頁面會重新整理，腳本以 `not ready` 中斷。
