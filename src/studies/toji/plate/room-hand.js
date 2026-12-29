@@ -3,7 +3,7 @@
 // Pure data and GLSL text: no three.js here, so node:test can inspect it.
 import {BOX_WALLS, PAPER_Y} from './box.js';
 import {EYE, TARGET} from './camera.js';
-import {HAND_COLOR, READ_BOXES, READ_HOLD_GLSL, SHUT_OUT_GLSL} from './ground-shadow.js';
+import {HAND_COLOR, ONTO_PAGE_GLSL, READ_BOXES, READ_HOLD_GLSL, SHUT_OUT_GLSL} from './ground-shadow.js';
 import {CANDLESTICK, ROOM, SHOIN} from './room.js';
 import {DEVELOP_GLSL, glslFloat} from './three-pack.js';
 import {cross, normalize, subtract} from '../geometry.js';
@@ -136,6 +136,7 @@ const float HEIGHT_MIN=${glslFloat(HEIGHT_MIN)},GAMMA_INV=${glslFloat(GAMMA_INV)
 ${DEVELOP_GLSL}
 ${SHUT_OUT_GLSL}
 ${READ_HOLD_GLSL}
+${ONTO_PAGE_GLSL}
 float falls(float d2,float bright){return bright/(1.+d2/LAMP_SPREAD);}
 // Exact dielectric Fresnel: Schlick undercounts the lacquered desk by ~20% at the 56-degree home view (ADR 0054).
 float fresnel(float c,float ior){
@@ -299,6 +300,6 @@ void main(){
   }else add=albedo*(strikes*nl);
   add*=HAND_COLOR;
   vec3 under=texture(uUnder,vUv).rgb;
-  gl_FragColor=vec4(shownDiff(under,add)*uFade,0.);
+  gl_FragColor=ontoPage(shownDiff(under,add)*uFade,0.);
 }`;
 }
