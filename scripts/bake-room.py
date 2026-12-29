@@ -374,23 +374,81 @@ def clouds(R, size, texels, along, across):
 
 
 def rubbed(x, z, size, cuts):
-    """How easily a cloth or a sleeve can reach the wood, before the grain and the unevenness of the rubbing."""
+    """Reach of sleeves, cloths and hands on the unrolled timber, and which cut takes a repair. Distances in mm."""
     if cuts is None:
-        # A pair of forearms at the writing place. Leave the wood by the sill comparatively untouched.
         sheet = SHOIN['sheet']
         across, reach = np.array(sheet['half']) * MM
         middle = size[0] / 2 + sheet['at'][0] * MM
         near = (sheet['at'][1] - WINDOW_Z) * MM + reach
-        return np.exp(-((np.abs(x - middle) - across) / (.85 * across)) ** 2 - ((z - near) / reach) ** 2)
+        # Elbows wide, wrists closer together. The writing hand travels farther across the board.
+        dx = np.abs(x - middle) - across - .37 * (z - near)
+        return np.exp(-(dx / (across * np.where(x > middle, .86, .61))) ** 2 - ((z - near) / reach) ** 2), None
     touch = np.zeros((len(z), x.size), np.float32)
-    joint = 35.  # mm at either end sheltered from rubbing
-    for start, length, pair, bevel in cuts:
-        width = min(2 * bevel, 6.)  # a cloth wraps a little way round a planed edge
-        ends = BL.smooth(0., joint, np.minimum(x - start, start + length - x))
+    repair = None
+    for member, cut in cuts:
+        start, length, pair, bevel = cut
+        width = min(2.5 * bevel, 10.)
+        u = x - start
+        ends = BL.smooth(0., 35., np.minimum(u, length - u))  # sheltered joints
         for edge in pair:
             rows = np.abs(z[:, 0] - edge) < 3 * width
             touch[rows] = np.maximum(touch[rows], np.exp(-((z[rows] - edge) / width) ** 2) * ends)
-    return touch
+        if member == 'sill':
+            # Runners plane the top smooth. The front lip wears through in the opening.
+            rows = (z[:, 0] > pair[1] - 2 * width) & (z[:, 0] < pair[1] + SHOIN['window']['deep'] * MM)
+            touch[rows] += 1.15 * ends * BL.smooth(-2 * width, 0., z[rows] - pair[1])
+        elif member in ('rail', 'spliced'):
+            if member == 'spliced':
+                repair = cut
+            # A cloth wraps over the rail, less often down to its sheltered foot.
+            rows = (z[:, 0] >= pair[0]) & (z[:, 0] < pair[1] + width)
+            touch[rows] += .64 * ends * BL.smooth(pair[0], pair[1], z[rows])
+        elif member in ('upright', 'grip'):
+            # Wiping the sill takes colour out of the end grain and up the first few inches of the stiles.
+            rows = (z[:, 0] > pair[0] - width) & (z[:, 0] < pair[1] + width)
+            touch[rows] += 1.75 * np.exp(-(u / 62) ** 2)
+            if member == 'grip':
+                touch[rows] += 1.6 * np.exp(-((u - 205) / 101) ** 2 - ((z[rows] - pair[1]) / 13) ** 2)
+    return touch, repair
+
+
+def desk_stains(x, z, pores, wear):
+    """Ink taken up along the grain and the broken footprint of a cup. Centres in mm from mid-board and sill."""
+    ink = np.zeros_like(pores)
+    for cx, cz, rx, rz in ((-499, 396, 34, 19), (-474, 407, 20, 9), (-452, 391, 6, 5), (-518, 365, 9, 6)):
+        rows = np.abs(z[:, 0] - cz) < 2 * rz
+        d = ((x - cx) / rx) ** 2 + ((z[rows] - cz) / rz) ** 2
+        ink[rows] = np.maximum(ink[rows], BL.smooth(1.6, .12, d + .4 * wear[rows] + .31 * pores[rows]))
+    # Only one side of the foot was wet. The rim wicked into the softer grain.
+    cx, cz, radius = -454, 139, 34
+    rows = np.abs(z[:, 0] - cz) < 1.5 * radius
+    rim = np.hypot(x - cx, z[rows] - cz) - radius
+    wet = BL.smooth(-.55, .53, (z[rows] - cz + .42 * (x - cx)) / radius + .47 * wear[rows])
+    ink[rows] += .67 * np.exp(-((rim + .67 * pores[rows]) / (1.6 + 1.2 * wet)) ** 2) * wet
+    return ink
+
+
+def splice(x, z, rail):
+    """A fitted strip let into the foot of the rail beside the opening. Distances to the chisel cuts in mm."""
+    start, length, pair, bevel = rail
+    u, v = x - start - .35 * length, z - pair[0]
+    d = np.maximum(np.abs(u - .22 * v) - 42., np.abs(v - 6.) - (6. + bevel))
+    return BL.smooth(.45, -.45, d), np.exp(-(d / .68) ** 2)
+
+
+def bruises(x, z, rail, pores):
+    """Old knocks along the exposed lip of the repaired rail. Positions, half-lengths and widths in mm."""
+    start, length, pair, bevel = rail
+    u, v = x - start, z - pair[1]
+    depth = np.zeros_like(pores)
+    rows = np.abs(v[:, 0]) < 6 * bevel
+    # Fibres split away in splinters. The outer shoulders have been rubbed smooth since.
+    for at, reach, width in ((73, 19, 6), (94, 6, 3), (length - 84, 30, 5), (length - 98, 12, 8)):
+        along = (u - at) / reach
+        across = (v[rows] + bevel + along * 1.4 + .56 * pores[rows]) / width
+        chip = BL.smooth(1., .12, along ** 2 + np.abs(across))
+        depth[rows] = np.maximum(depth[rows], chip)
+    return depth
 
 
 def scuffs(R, size, texels):
@@ -421,7 +479,7 @@ def sawn(color, size, texels, seed, pith, ring, depth, relief, mottle=.9, wander
     desk_top = cuts is None
     if desk_top:
         # Rings bow over buried knots, long along the grain. Centres and rise in mm on this board.
-        for centre, across, rise in ((-418, 225, 14), (518, 430, 9), (-145, 625, 19)):
+        for centre, across, rise in ((-493, 249, 22), (518, 430, 9), (-145, 625, 19)):
             r -= rise * np.exp(-((x - size[0] / 2 - centre) / (5 * rise)) ** 2 - ((z - across) / (1.6 * rise)) ** 2)
     years = int(2 * r.max() / ring) + 40
     lean = np.convolve(R.normal(size=years + 11), np.full(12, 12 ** -.5), 'valid')  # runs of good years and of lean ones
@@ -435,48 +493,68 @@ def sawn(color, size, texels, seed, pith, ring, depth, relief, mottle=.9, wander
     broad = noise(z / 55, x / 1300, seed + 3, 3) - .5  # heartwood and sapwood, the board's slow changes
     # Long rubs break up into smaller patches where hard late wood stands proud of the softer spring growth.
     cloud = functools.partial(clouds, R, size, texels)
-    handling = rubbed(x, z, size, cuts)
+    handling, repair = rubbed(x, z, size, cuts)
     wear = .72 * cloud(145, 83) + .48 * cloud(48, 26) + .28 * cloud(13, 7) + .18 * cloud(3, 2)
     pores = cloud(5, .85)
-    # One full rub brings sound timber nearly to a polish. Repeated passes start to cut through.
-    contact = 1.45 * handling + .85 * wear + .72 * late + .17 * pores
-    polish = BL.smooth(-.4, 1.7, contact)
-    bare = BL.smooth(1.45, 2.85, contact + .25 * streak)
+    # Sample a neighbouring strip 25 mm across the grain for the younger replacement.
+    if repair is not None:
+        insert, seam = splice(x, z, repair)
+        late = late * (1 - insert) + np.roll(late, round(25 * texels[1] / size[1]), axis=0) * insert
+        handling *= 1 - .65 * insert
+    # Years of wiping first polish the film, then break it through along the harder growth.
+    contact = 1.55 * handling + .64 * wear + .22 * late + .065 * pores
+    polish = BL.smooth(-.32, 1.38, contact)
+    bare = BL.smooth(1.54, 2.62, contact + .105 * streak)
     marks = scuffs(R, size, texels) * (.2 + .8 * polish)
-    # The softer growth drinks more stain. Rubbing uncovers the warm ridges first.
-    exposed = BL.smooth(-.9, 1.25, wear + .55 * pores + .4 * streak)
-    wood = late * (1.45 * exposed - .31) if desk_top else -late
-    stain = mottle * broad + depth * wood + .11 * streak + .115 * pores + .21 * wear
-    stain += .31 * polish + bare * .7 + 1.05 * marks
-    # Small pits hold dark grime, particularly where the finish has worn through.
-    pits = BL.smooth(1.45, 2.55, cloud(2.4, 1.1) + .42 * pores + .65 * bare)
-    pits *= .18 + .82 * exposed
-    stain -= .84 * pits
-    tone_ = np.exp(stain[..., None] * np.array((.94, 1., 1.08)))
-    tone_ = tone_ / tone_.mean((0, 1)) * color
-    # Relief in mm. A shallow pit is about as deep as a drag mark, less than the thickness of the finish.
-    height = relief * (late + .12 * streak + .11 * pores) * (1 - .42 * polish) - .037 * (marks + pits)
-    height += .037 * cloud(22, 8) - .064 * bare  # mm of uneven finish and loss
-    # The same wear changes both the width of the reflection and how much of it comes from the fibres.
-    # Principled squares roughness to get GGX alpha. Wiped lacquer starts near .08, uncoated joinery near .35.
-    rough = (.287 if desk_top else .595) - .105 * polish + .14 * bare - .03 * late + .024 * pores + .17 * (marks + pits)
+    pits = BL.smooth(1.6, 2.6, cloud(2.4, 1.1) + .42 * pores + .65 * bare)
+    # The worn film reveals the rings until the wood itself starts to bleach.
+    wood = -late * (.54 + .53 * polish - .59 * bare) if desk_top else -late
+    stain = mottle * broad + depth * wood + .105 * streak + .094 * pores + .22 * wear
+    stain += .09 * polish + .98 * marks - .58 * pits
+    height = relief * (late + .12 * streak + .11 * pores) * (1 - .42 * polish) - .03 * (marks + pits)
+    height += .032 * cloud(22, 8) - .064 * bare  # mm of uneven finish and loss
+    # Principled squares roughness to get GGX alpha.
+    rough = (.316 if desk_top else .61) - .138 * polish + .206 * bare + .015 * pores + .15 * (marks + pits)
+    if desk_top:
+        ink = desk_stains(x - size[0] / 2, z, pores, wear)
+        # Broad streaks where early wood has hollowed under a wiping cloth.
+        furrows = cloud(102, 5) + .46 * cloud(42, 2.8)
+        # A rag cuts first on the ridges of a cupped board, in long runs across the top.
+        rub = BL.smooth(.35, 1.67, .8 * handling + .38 * wear + .3 * furrows + .43 * cloud(185, 33))
+        stain += .14 * furrows - 1.49 * ink + .33 * rub
+        height += .024 * furrows * (.38 + bare) - .075 * rub
+        rough += .14 * ink - .045 * rub
+        tone_ = np.exp(stain[..., None] + bare[..., None] * (.40, .73, .97))
+        tone_ = tone_ / tone_.mean((0, 1)) * color
+    else:
+        # Exposed wood tends to honey, then grey. The sheltered stock keeps its deep brown.
+        if repair is not None:
+            stain += .78 * insert - .94 * seam
+            height -= .18 * seam + .055 * insert
+            rough += .08 * seam
+            dent = bruises(x, z, repair, pores)
+            height -= .86 * dent  # mm at the deepest point
+            rough += .12 * dent
+            bare = np.maximum(bare, BL.smooth(.04, .55, dent))
+            stain -= .48 * dent ** 2
+        tone_ = color * np.exp(stain[..., None] + bare[..., None] * (1.26, 1.44, 1.58))
     grain = {'type': 'principled', 'base_color': picture(tone_), 'specular': .52 if desk_top else .4,
              'roughness': field(np.clip(rough, .18, .85))}
     if desk_top:
         # Finished wood (Marschner et al., 2005): a coloured lobe, narrow along the grain, stands in for the fibre cone.
         height += .09 * cloud(390, 70)
         # The fibre colour follows the base with a fixed gain, leaving only the lobe weight to store.
-        shine = .45 - .18 * polish + .36 * bare + .075 * pores + .09 * late + .17 * pits
+        shine = .39 - .225 * polish + .18 * bare + .03 * pores + .12 * pits - .14 * ink
         fibres = {'type': 'roughconductor', 'material': 'none', 'distribution': 'ggx', 'alpha_u': .16, 'alpha_v': .42, 'specular_reflectance': picture(tone_ * 2.45)}
         grain = {'type': 'blendbsdf', 'weight': field(np.clip(shine, .08, .8)), 'a': grain, 'b': fibres}
     return two({'type': 'bumpmap', 'arbitrary': field(height), 'scale': 1 / MM, 'bsdf': grain})
 
 
-def joinery(size, cuts, seed):
+def joinery(size, cuts, seed, members=None):
     # Spend the resolution across the narrow rings, about seven samples per year.
     texels = tuple(np.ceil(size / (1.3, .4)).astype(int))
-    return sawn((.091, .039, .018), size, texels, seed, pith=(-140., 70.), ring=2.8, depth=.71, relief=.028,
-                mottle=1.1, wander=1.6, cuts=cuts)
+    return sawn((.052, .023, .012), size, texels, seed, pith=(-140., 70.), ring=2.8, depth=.76, relief=.032,
+                mottle=1.25, wander=1.6, cuts=zip(members or [None] * len(cuts), cuts, strict=True))
 
 
 TAPER = .05                               # mm the log's surface falls away from its heart line a mm along
@@ -485,57 +563,94 @@ TAPER = .05                               # mm the log's surface falls away from
 def desk(parts):
     x, z = np.meshgrid([-DESK_HALF, DESK_HALF], [WINDOW_Z, DESK_HALF], indexing='ij')
     size = (2 * DESK_HALF * MM, (DESK_HALF - WINDOW_Z) * MM)
-    look = sawn(SHOIN['desk'], size, (2048, 3584), 5, pith=(DESK_HEART, 110.), ring=5.3, depth=.82,
-                relief=.04, wander=3.6)
+    look = sawn(SHOIN['desk'], size, (2048, 3584), 5, pith=(DESK_HEART, 110.), ring=5.3, depth=.70,
+                relief=.023, mottle=1.24, wander=3.6)
     add(parts, 'desk', np.stack([x, np.full_like(x, DESK_Y), z], -1).reshape(-1, 3), [[0, 1, 3], [0, 3, 2]], look, np.array([[0, 0], [0, 1], [1, 0], [1, 1]], float))
 
 
 DESK_HEART = 800.                         # mm from the window: the arches of the grain run in front of the sheet
 
 
-def washi():
-    """Shoji paper, WASHI mm square: clouded by how the pulp settled, with long kozo fibres in it. The mean colour is the plain paper's."""
-    n, R = 2048, np.random.default_rng(17)
-    u, v = np.meshgrid(np.arange(n) / n, np.arange(n) / n)
-    cloud = .16 * (noise(u * 64, v * 64, 18, 3) - .5) + .08 * (noise(u * 16, v * 16, 19, 3) - .5)
-    im = Image.new('L', (n, n)); draw = ImageDraw.Draw(im)
-    for _ in range(5200):
-        p, a, bend, line = R.uniform(0, n, 2), R.uniform(0, 6.283), R.normal(0, .12), []
+def washi(size, seed, mended):
+    """A leaf's paper from the lower left. Paste and water yellow it first at the foot."""
+    R = np.random.default_rng(seed)
+    texels = tuple(np.ceil(size * 2).astype(int))  # half-mm fibres
+    x, y = [(np.arange(n, dtype=np.float32) + .5) * span / n for n, span in zip(texels, size)]
+    x, y = x[None, :], y[:, None]
+    cloud = functools.partial(clouds, R, size, texels)
+    formation = .035 * cloud(8, 8) + .023 * cloud(30, 30)
+    im = Image.new('L', texels); draw = ImageDraw.Draw(im)
+    for _ in range(round(np.prod(size) / 65)):  # a few conspicuous fibres per square cm
+        p, a, bend, line = R.uniform(0, texels), R.uniform(0, 2 * np.pi), R.normal(0, .12), []
         for _ in range(int(R.uniform(6, 16))):
-            line.append(tuple(p)); p = p + 5 * np.array((np.cos(a), np.sin(a))); a += bend + R.normal(0, .12)
+            line.append(tuple(p)); p = p + 2 * np.array((np.cos(a), np.sin(a))); a += bend + R.normal(0, .12)
         draw.line(line, fill=int(R.uniform(60, 255)), width=1)
-    # The paste and pulp yellow unevenly. Keep both the transmitted and the reflected light in the paper budget.
-    age = BL.smooth(.27, .82, noise(u * 5, v * 5, 21, 4) + cloud)
-    k = 1 + 1.7 * cloud - .35 * np.asarray(im, float) / 255  # a fibre stops a little of the light
-    whole = PAPER_BACK + PAPER_THROUGH  # the thin sheet's colour is both together, and diff_trans twice the share that goes through
+    uneven = cloud(65, 80)
+    tide = y - 21 - 13 * uneven - 68 * formation
+    age = .53 + .17 * uneven + .54 * BL.smooth(16., -8., tide)
+    age += .41 * np.exp(-(tide / 2.5) ** 2)
+    k = 1 + formation - .13 * np.asarray(im, np.float32) / 255
+    if mended:
+        # One bottom pane re-papered up to the lattice, leaving the old pasted margin.
+        cell = size[0] / KUMIKO_ACROSS
+        edge = np.minimum(np.minimum(x - cell, 2 * cell - x), np.minimum(y, KUMIKO_UP - y))
+        age *= 1 - .94 * BL.smooth(5., 7., edge + formation * 13)
+        k *= 1 - .21 * BL.smooth(2., 4., edge) * BL.smooth(10., 8., edge + formation * 19)
+    whole = PAPER_BACK + PAPER_THROUGH
     pulp = (k / k.mean())[..., None] * whole * PAPER_TINT
-    pulp *= 1 - age[..., None] * (.04, .085, .175)
-    return {**thin((1, 1, 1), 2 * PAPER_THROUGH / whole), 'base_color': picture(pulp, 'mirror')}
+    pulp *= 1 - np.clip(age, 0, 1.4)[..., None] * (.105, .19, .32)
+    return {**thin((1, 1, 1), 2 * PAPER_THROUGH / whole), 'base_color': picture(pulp)}
 
 
 def plaster():
-    """Sand and broad changes of colour in the little wall above the head beam, on the same UV scale as the paper."""
-    cloud = functools.partial(clouds, np.random.default_rng(22), (WASHI, WASHI), (512, 512))
+    """Sand and broad changes of colour in the little wall above the head beam."""
+    cloud = functools.partial(clouds, np.random.default_rng(22), (WALL_TILE, WALL_TILE), (512, 512))
     earth = 1 + .09 * cloud(170, 120) + .04 * cloud(35, 18) + .08 * cloud(2, 2)
     return two({'type': 'diffuse', 'reflectance': picture(earth[..., None] * (.30, .227, .139), 'mirror')})
 
 
-WASHI = 560.                              # mm: the piece of paper the picture covers, mirrored past its ends
+WALL_TILE = 560.                              # mm of earthen plaster, mirrored past its ends
+
+
+PULL = 5.                                 # mm either side of the straight edge, less than 8 mm even on the diagonal
+FRINGE = 1.8 * PULL                       # mm, above 1.5 times the pull (peak slope of smoothstep)
+
+
+def deckle(count, span, seed):
+    """A damp tear follows a few long pulls. Short bundles of kozo come away together at the joins."""
+    R = np.random.default_rng(seed)
+    s = np.linspace(0, span, count)
+
+    def pulls(low, high):
+        steps = np.r_[0., np.cumsum(R.uniform(low, high, int(span / low) + 1))]
+        return np.interp(s, steps, R.uniform(-1, 1, len(steps)))
+
+    drag = pulls(36, 109)
+    tufts = BL.smooth(-.55, .6, pulls(5, 28))
+    fibres = R.normal(size=count) * (.26 + .48 * tufts)
+    torn = 2.8 * drag + 1.5 * pulls(3, 13) * tufts + fibres
+    # Let the corner follow the slow pull. Crossing tears need a quiet margin to avoid folding the mesh.
+    margin = BL.smooth(FRINGE, 1.5 * FRINGE, np.minimum(s, span - s))
+    torn = drag + margin * (torn - drag)
+    return mm(np.clip(torn - torn.mean(), -PULL, PULL))
 
 
 def sheet_of_paper(parts, time_of):
-    """The page's sheet (colour and fibre tile as backdrop.js lays them), torn at the edges, cockled a little and lying down on the desk all round."""
+    """The page's sheet (colour and fibre tile as backdrop.js lays them), torn at the edges and cockled a little."""
     tile = paper_tile()
     albedo = unsrgb(paper_srgb(time_of, tile)) * PAPER_ALBEDO
     (cx, cz), (hw, hh) = SHOIN['sheet']['at'], SHOIN['sheet']['half']
     a, b = np.meshgrid(np.linspace(-1, 1, 700), np.linspace(-1, 1, 520), indexing='ij')
     px, pz = cx + a * hw, cz + b * hh
-    ragged, grain = float(mm(6)), float(mm(18))
-    ex = (noise(pz / grain + 40, np.sign(a) * 3 + 8, 11, 3) - .5) * ragged * np.abs(a) ** 10
-    ez = (noise(px / grain + 7, np.sign(b) * 5 + 20, 12, 3) - .5) * ragged * np.abs(b) ** 10
+    # Keep the fibre tile in register with the page.
+    ex = sum(deckle(a.shape[1], 2 * hh * MM, 41 + side) * BL.smooth(FRINGE, 0., (1 - side * a) * hw * MM) for side in (-1, 1))
+    ez = sum(deckle(b.shape[0], 2 * hw * MM, 51 + side)[:, None] * BL.smooth(FRINGE, 0., (1 - side * b) * hh * MM) for side in (-1, 1))
     rim = np.clip(np.maximum(np.abs(a), np.abs(b)) - .95, 0, 1) / .05
     lie = float(mm(.55)) * (noise(px / mm(95) + 3, pz / mm(70) + 5, 13, 2) - .5) * (1 - rim)  # as handmade paper cockles
     lie = lie - (PAPER_Y - DESK_Y - float(mm(.12))) * BL.smooth(0, 1, rim) + float(mm(1.6)) * rim ** 2 * np.clip(noise(px / mm(120) + 9, pz / mm(120) + 2, 29, 2) - .52, 0, 1)
+    # The near corner, often lifted, no longer lies quite flat.
+    from_tip = (1 + a) * hw + (1 - b) * hh
+    lie += mm(2.2) * np.maximum(1 - from_tip / mm(24), 0) ** 2
     pulp = tile.mean(-1); pulp = (pulp - pulp.mean()) / max(pulp.std(), 1e-6)
     wide = SHOIN['sheet']['fibre']  # one fibre tile, as the page's lamp reads it (ground-shadow.js)
     uv = np.stack([px / wide, pz / (wide * tile.shape[0] / tile.shape[1])], -1).reshape(-1, 2)
@@ -546,35 +661,55 @@ def sheet_of_paper(parts, time_of):
 def window(parts):
     """A tsuke-shoin's window: a low sill on the board, four small shoji of which the right two are slid behind the left two, so
     SHOIN.window.open is nothing but air; the post right of it, the head beam and the small wall over it."""
-    paper = washi()
     left, right = SHOIN['window']['open']
     half = DESK_HALF
     leaf, stile, rail, bar, up, deep, post, shy, lap, edge = (float(mm(v)) for v in (LEAF, STILE, RAIL, KUMIKO, KUMIKO_UP, LEAF_DEEP, POST, LEAF_SHY, LEAF_LAP, EDGE))
-    timber(parts, 'sill', [(x0, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], x1, SILL_Y, WINDOW_Z) for x0, x1 in ((-half, right), (right + post, half))], joinery, shy)  # planed no farther than the leaves stand back
+    sill = [(x0, DESK_Y - float(mm(20)), WINDOW_Z - SHOIN['window']['deep'], x1, SILL_Y, WINDOW_Z) for x0, x1 in ((-half, right), (right + post, half))]
+    timber(parts, 'sill', sill, functools.partial(joinery, members=['sill'] * len(sill)), shy)  # planed no farther than the leaves stand back
     head, head_high = DESK_Y + float(mm(HEAD)), float(mm(HEAD_HIGH))
 
-    def quad(name, x0, x1, y0, y1, z, look):
+    def quad(name, x0, x1, y0, y1, z, look, size=None):
         V = np.array([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]])
-        add(parts, name, V, [[0, 1, 2], [0, 2, 3]], look, (V[:, :2] + 7 * z) * MM / WASHI)  # 7 z: two leaves, two pieces of paper
+        uv = (V[:, :2] + 7 * z) * MM / WALL_TILE if size is None else (V[:, :2] - V[0, :2]) * MM / size
+        add(parts, name, V, [[0, 1, 2], [0, 2, 3]], look, uv)
 
-    def shoji(name, x0, track):
+    def shoji(name, x0, track, mended=False):
         x1, front = x0 + leaf, WINDOW_Z - shy - track * deep
         back, foot, top = front - deep * LEAF_THICK, SILL_Y + rail, head - stile
         inside, face = (x0 + stile, x1 - stile), front - edge  # the rails stand between the stiles, back by what is planed off those
-        timber(parts, name + '-frame', [(x0, SILL_Y, back, x0 + stile, head, front), (x1 - stile, SILL_Y, back, x1, head, front),
-                                        (inside[0], SILL_Y, back, inside[1], foot, face), (inside[0], top, back, inside[1], head, face)], joinery, edge)
+        frame = {'upright': (x0, SILL_Y, back, x0 + stile, head, front),
+                 'grip': (x1 - stile, SILL_Y, back, x1, head, front),
+                 'spliced' if mended else 'rail': (inside[0], SILL_Y, back, inside[1], foot, face),
+                 'top': (inside[0], top, back, inside[1], head, face)}
+        timber(parts, name + '-frame', frame.values(), functools.partial(joinery, members=frame.keys()), edge)
         inset = back + edge / 4
         assert back < inset - edge / 8 and inset + bar <= face, f'{name}: kumiko leaves the shoji frame'
         bars = [(x - bar / 2, foot, inset, x + bar / 2, top, inset + bar) for x in inside[0] + (leaf - 2 * stile) * np.arange(1, KUMIKO_ACROSS) / KUMIKO_ACROSS]
         bars += [(inside[0], y, inset + edge / 8, inside[1], y + bar, inset + bar - edge / 4) for y in np.arange(foot + up, top, up)]  # clear of the uprights front and back
         timber(parts, name + '-kumiko', bars, joinery, edge / 3)
-        quad(name + '-paper', inside[0], inside[1], foot, top, inset - edge / 8, paper)  # pasted inside the frame, behind the kumiko
+        size = np.array([inside[1] - inside[0], top - foot]) * MM
+        paper = washi(size, zlib.crc32(name.encode()), mended)
+        quad(name + '-paper', *inside, foot, top, inset - edge / 8, paper, size)
+        if mended:
+            # A narrow scrap pasted behind a thumb's wear beside the stile, edges torn to fit (mm).
+            r = np.random.default_rng(37)
+            corners = np.array([[-41, 39], [-2, 38], [-3, 96], [-39, 98]])
+            samples = 36  # roughly one bundle of fibres per mm of edge
+            rim = np.concatenate([np.linspace(a, b, samples, endpoint=False) for a, b in zip(corners, np.roll(corners, -1, 0))])
+            # Only move points across an edge, never past their neighbours.
+            rim += r.uniform(-.63, .63, rim.shape) * np.repeat([[0, 1], [1, 0]] * 2, samples, axis=0)
+            xy = mm(np.vstack([corners.mean(0), rim])) + (inside[1], foot)
+            # Keep the pasted layer just behind the paper and inside its frame.
+            points = np.column_stack((xy, np.full(len(xy), inset - edge / 5)))
+            i = np.arange(1, len(points))
+            faces = np.column_stack((np.zeros_like(i), i, np.roll(i, -1)))
+            add(parts, name + '-patch', points, faces, thin((.91, .88, .81), 1.32))
 
     for i in range(2):
         x0 = left - (2 - i) * leaf
         shoji(f'shoji-closed{i}', x0 if i else x0 - lap, i % 2)  # the far one leaves its track to the slid leaf that meets it there
-        shoji(f'shoji-slid{i}', x0 - lap, 1 - i % 2)  # the edge of the one behind shows past the one before it
-    timber(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], joinery, POST_EDGE * post)
+        shoji(f'shoji-slid{i}', x0 - lap, 1 - i % 2, mended=i == 1)  # the edge of the one behind shows past the one before it
+    timber(parts, 'post', [(right, DESK_Y - float(mm(20)), WINDOW_Z - post, right + post, head, WINDOW_Z)], functools.partial(joinery, members=['upright']), POST_EDGE * post)
     timber(parts, 'head', [(-half, head, WINDOW_Z - float(mm(60)), half, head + head_high, WINDOW_Z)], joinery, edge)
     quad('wall', -half, half, head + head_high, head + float(mm(900)), WINDOW_Z - float(mm(20)), plaster())
 
@@ -610,15 +745,18 @@ def brass(V, F):
     ridges = np.exp(-((t[:, None] - arc[None, 1:-1]) / 1.15) ** 2) @ bend  # mm either side of a turn
     # The slim stem gets handled, the recesses by its collars stay dull.
     grip = 1 - BL.smooth(.10, .25, radius / profile[:, 0].max())
-    # A patch of oxide survives even on a ridge if cleaning has missed it.
-    clean = BL.smooth(-.22, .08, mottling + .45 * flecks)
-    buff = BL.smooth(-1., 1.88, .75 * mottling + .46 * flecks + ridges[:, None] + .5 * grip)
-    buff *= .55 + .45 * clean
+    # Handling clears broad areas of the brown oxide. The lip stays bright even where the dish has dulled.
+    bloom = noise((x + .3 * up) / 19, (y - up) / 17, 76, 3) - .5
+    clean = BL.smooth(-.18, .22, 1.45 * bloom + .7 * mottling + .37 * flecks)
+    buff = BL.smooth(-.63, 1.92, .56 * clean + .83 * mottling + .38 * flecks + ridges[:, None] + .38 * grip)
+    buff *= .56 + .44 * clean
     # Linear F0 of browned and freshly rubbed brass, estimated by eye. The room supplies the highlights.
-    dark, bright = np.array((.077, .045, .023)), np.array((.87, .72, .39))
+    dark, bright = np.array((.064, .039, .021)), np.array((.83, .69, .39))
     metal = dark + (bright - dark) * buff[..., None]
-    look = two({'type': 'principled', 'metallic': 1., 'base_color': picture(metal),
-                'roughness': field(.295 - .155 * buff + .07 * (1 - clean))})
+    oxide = BL.smooth(.11, .39, -bloom - .61 * mottling - .55 * flecks) * (1 - buff)
+    metal += (np.array((.039, .067, .056)) - metal) * oxide[..., None]
+    look = two({'type': 'principled', 'metallic': field(1 - oxide), 'base_color': picture(metal),
+                'roughness': field(.312 - .147 * buff + .115 * oxide)})
     return V, F, uv, look
 
 
