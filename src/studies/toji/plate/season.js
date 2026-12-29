@@ -7,8 +7,9 @@ import {STEADY} from './room-sky.js';
 /** @typedef {import('../../../data/events/seasons').Season} Season */
 /**
  * What a season does to a ward. name, pieces: another baked atlas (none: the ward's own). mats: pieces cut in other materials, the
- * form untouched; null: the piece is not there.
- * @typedef {{name?: string, pieces?: Record<string, any>, mats?: Record<string, Record<string, string> | null>}} WardSeason
+ * form untouched; null: the piece is not there. light: the light baked over what is left where pieces of the ward's own atlas are gone (scripts/bake-light.py);
+ * without it they would leave their shade on the lid.
+ * @typedef {{name?: string, light?: string, pieces?: Record<string, any>, mats?: Record<string, Record<string, string> | null>}} WardSeason
  */
 /** @type {Partial<Record<Season, () => Promise<{default: Record<string, WardSeason>}>>>} */
 const TABLES = {

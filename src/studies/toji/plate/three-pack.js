@@ -51,8 +51,10 @@ export const BOX_INNER_FRAG_GLSL = `
   lit/=1.+uKeyAt.w*4.*lit;
   outgoingLight=mix(outgoingLight*mix(.55,.3,uKeyAt.w),nj*(.5+2.3*lit),.8);
 }`;
-/** How much of the light on it that nashiji sends on, all of it together (linear; read off the shader above over the floor, by day and by candle): what lies in the box is lit by it. */
-export const BOX_INNER_SENDS = [.17, .07, .02];
+/** What the box's floor and all that lies on it send up, over what a white level face there would with nothing round it (linear; path traced: tools/box-trace/inside.py). It lights what lies in the box from below. */
+export const BOX_INNER_SENDS = [.37, .28, .16];
+/** What the lid's own ground sends on of the light on it: the mean of the eleven lids as scripts/plate-ground.mjs reads them, linear. */
+export const LID_SENDS = [.49, .22, .07];
 /** How thick a leaf reads on the edge of a pile or the end of a scroll, in plate units: several of real paper together, which part where they were turned. */
 const LEAF_EDGE = 1.15;
 /** Matt leaf gold as it lies on paper, linear. It is lit by the light the paper has, so the shader takes it as a share of the paper's own colour (uGoldOver). */
@@ -398,20 +400,25 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
  * layout, one under another (scripts/build-reliefs.py): normals and line work (.5 none, more a line drawn on, less a groove); cover of gold, silver and dark; height and cover of red.
  */
 /**
- * The light that does not move, worked out ahead of time (scripts/bake-light.py): what gold, silver and lacquer throw on each other towards the
- * fixed camera, and how much of the sky each point sees (beside it in G and B, the sharp height: RELIEF_SHADE). uLightMap: the share of the picture's width and height that the atlas's half-size
- * plane takes (x, y; the sky's plane lies under it) and the lid's (z, w; the thrown light left, the sky right). uLightGain: x how bright, 0 with none baked.
+ * What the pieces, the lid and the box do to light that comes from all round, worked out ahead of time (scripts/bake-light.py, docs/adr/0064). It is a
+ * share and holds under any lamp: how much of an even light reaches the fixed camera, by whatever way, over what would with nothing else there.
+ * A piece has that in one figure for each colour (under it in G and B, the sharp height: RELIEF_SHADE). The lid has it in two: what other things throw
+ * on it, and how much of the room it sees; beside that, how much it has of the two lamps that never move, the high shoji and the candle. uLightMap: the share of the picture's width and height that the atlas's half-size plane takes (x, y; the
+ * height's lies under it) and the lid's (z, w; the thrown light left, the open shares right). uLightGain: 1 with a picture there, 0 with none.
  * Under the lid's lie the two walls of the box that face the camera (BAKED_LIGHT.box): the light other things throw on them, as a share of
- * what falls on the open lid (the wall's own shader turns it into its nashiji's colours), then in `open` how much of the sky and of the window each point sees.
+ * what falls on the open lid (the wall's own shader turns it into its nashiji's colours), then in `open` how much of the sky and of the high shoji each point sees.
  */
 export const BAKED_LIGHT_GLSL = `
 uniform sampler2D uLight; uniform vec4 uLightMap; uniform float uLightGain;
-vec4 kyotoBaked(vec2 at,vec2 sky){vec3 t=texture(uLight,at).rgb;float s=texture(uLight,at+sky).r;return vec4(t*t*${glslFloat(BAKED_LIGHT.max)},s*s);}
-vec4 kyotoBakedPiece(vec2 uv){return kyotoBaked(vec2(uv.x,uv.y*3.)*uLightMap.xy,vec2(0.,uLightMap.y));}
-vec4 kyotoBakedLid(vec2 p){return kyotoBaked(vec2(0.,2.*uLightMap.y)+(p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,vec2(uLightMap.z,0.));}
+const float BAKED_EDGE=1.; // texels a read keeps from the next plane of the picture: enough for its own size and for half of it (the box on a small screen)
+vec3 kyotoBakedPiece(vec2 uv){vec3 t=texture(uLight,vec2(uv.x,uv.y*3.)*uLightMap.xy).rgb;return t*t;}
+vec3 kyotoBakedLid(vec2 p,out vec3 open){ // open: what is left here of the room, of the high shoji and of the candle
+  vec2 edge=BAKED_EDGE/vec2(textureSize(uLight,0)),at=vec2(0.,2.*uLightMap.y)+clamp((p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,edge,uLightMap.zw-edge);
+  vec3 t=texture(uLight,at).rgb;open=texture(uLight,at+vec2(uLightMap.z,0.)).rgb;open*=open;return t*t;
+}
 vec3 kyotoBakedWall(vec2 wall,out vec2 open){
   const vec2 SPAN=vec2(${glslFloat(BAKED_LIGHT.box.run[1] - BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top - BAKED_LIGHT.box.foot)})*${glslFloat(BAKED_LIGHT.box.texel)};
-  vec2 size=vec2(textureSize(uLight,0)),at=clamp(vec2(wall.x-${glslFloat(BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top)}-wall.y)*${glslFloat(BAKED_LIGHT.box.texel)},vec2(.5),SPAN-.5)+vec2(0.,(2.*uLightMap.y+uLightMap.w)*size.y);
+  vec2 size=vec2(textureSize(uLight,0)),at=clamp(vec2(wall.x-${glslFloat(BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top)}-wall.y)*${glslFloat(BAKED_LIGHT.box.texel)},vec2(BAKED_EDGE),SPAN-BAKED_EDGE)+vec2(0.,(2.*uLightMap.y+uLightMap.w)*size.y);
   vec3 t=texture(uLight,at/size).rgb;open=texture(uLight,(at+vec2(0.,SPAN.y))/size).rg;open*=open;return t*t;
 }`;
 const RELIEF_PLANE_GLSL = `
@@ -760,11 +767,7 @@ float mHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return
 vec2 mHash2(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float mVnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mHash(i),mHash(i+vec2(1.,0.)),f.x),mix(mHash(i+vec2(0.,1.)),mHash(i+1.),f.x),f.y);}
 vec3 mN, mKey, mHk, mHp, mKeyC, mWinC, mPoolC, mAmbC, mWP; float mThick=1., mKS=1., mKE=0., mKT=0., mAtt, mDk, mDp, mFaceK, mFaceP, mWake=0., mSh=1., mOcc=1., mBand=0., mSheen=0.;
-#ifdef KYOTO_WALL
-vec3 mThrown=vec3(0.); // light other things throw on a wall, as a share of what falls on the open lid; the lid's own is added to its picture (kyotoBakedLid)
-#else
-#define mThrown 0.
-#endif
+vec3 mThrown=vec3(0.); // light other things throw on this point, as a share of what falls on the open lid
 float mPool(){return M_POOL*mix(1.,M_AGE_POOL,uAge);}
 // The light on a surface that takes k of the key and p of the lamp (1, 1 is the lid itself).
 vec3 mLightOf(float k,float p){return M_AMB*mAmbC*mOcc+mThrown*(M_AMB*mAmbC+M_KEY*mKey.y*mKeyC)+(M_KEY*mDk*k*mKeyC+mPool()*mAtt*mDp*p*mPoolC)*mSh;}
@@ -1211,13 +1214,15 @@ mSetKey(lidW);
       sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,lidSc);
     }
   #endif
+  vec3 open=vec3(1.);float still=uLightGain>0.?1.-smoothstep(.1,.5,mWake):0.; // how far this ground is as the light picture has it
+  // The mesh a piece's shadow is drawn from slopes down to the lid where the piece ends steep, so that shadow starts late and ends early: at rest the traced one is read.
+  // By night the drawn one is let through as well, for the birds: they fly, and are not in the picture.
+  if(uLightGain>0.){mThrown=kyotoBakedLid(kp,open)*still;sh=mix(sh,uKeyAt.w>0.?min(sh,open.b):open.g,still);open=mix(vec3(1.),open,still);}
   mSh=mix(1.,sh,.86);
-  // Occlusion from the contact field (bake.js): squared twice over so it has no edge anywhere.
-  float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);
-  mOcc=1.-M_OCC_AMB*occ*uAge;
-  vec4 baked=vec4(0.,0.,0.,1.);
-  if(uLightGain>0.){baked=kyotoBakedLid(kp);float still=1.-smoothstep(.1,.5,mWake);baked=mix(vec4(0.,0.,0.,1.),baked,still);mOcc*=baked.a;}
-  mSh*=1.-M_OCC_ALL*occ*uAge;
+  // Occlusion from the contact field (bake.js), where the light picture does not have it: squared twice over so it has no edge anywhere.
+  float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);float shut=occ*(1.-still);
+  mOcc=open.r*(1.-M_OCC_AMB*shut*uAge);
+  mSh*=1.-M_OCC_ALL*shut*uAge;
   // The film lies thick in the hollows and at the foot of things, thin over raised ground (the coat, kyotoCoatT).
   mThick=(.55+.8*occ+.55*(1.-smoothstep(0.,.3,hs)))*(.85+.3*mVnoise(kp*.3+4.));
   // A flat inlay (cut foil, sheet, coral) is exactly its own outline: the plain ground runs right up to its edge.
@@ -1454,7 +1459,6 @@ mSetKey(lidW);
   else if(uDensView>1.5)c=T_TIER[mi]==TIER_GROUND?vec3(1.,0.,1.):vec3(0.,1.,0.); // dev mask: which pixels are plain ground
   else if(uDensView>.5)c=vec3(dField*.8);
   if(uDensView>.5&&uDensView<5.5){mKS=0.;mKE=0.;mKT=0.;} // dev views are data, not a picture: no coat on them (the coat view itself needs the three amounts)
-  c+=baked.rgb*uRoomTint*uLightGain;
   outgoingLight=mFinish(c,1.).rgb;
   if(uDensView>5.5)outgoingLight=vec3(mKS,mKE,mKT); // dev ?dens=coat: sunk red, wrapped edge green, thin film blue
   if(uDensView>3.5&&uDensView<4.5)outgoingLight=vec3(kiriV,0.,T_HILL[mi]?1.-kiriV:kiriB*(1.-kiriV)); // dev: red = kirikane, blue = other hill ground (?dens=kiri)
@@ -1466,7 +1470,6 @@ mSetKey(lidW);
 export const BOX_SIDE_VERT_GLSL = `varying vec2 vKyotoSide; varying vec3 vKyotoSideW, vKyotoSideN;`;
 export const BOX_SIDE_PARS_GLSL = `
 varying vec2 vKyotoSide; varying vec3 vKyotoSideW, vKyotoSideN;
-#define KYOTO_WALL
 ${MAKIE_COMMON_GLSL}
 ${BAKED_LIGHT_GLSL}
 float mSideBank(vec2 s){return s.y-(-92.+20.*mVnoise(vec2(s.x*.011,1.3))+9.*mVnoise(vec2(s.x*.043,4.1)));}

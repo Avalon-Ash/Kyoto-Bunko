@@ -10,7 +10,7 @@ export default {
   W_HIGASHIYAMA: {name: 'higashiyama-spring', pieces: higashiyama, mats: {'maple-a': maple, 'maple-c': maple}},
   W_KAMIGYO: {name: 'kamigyo-spring', pieces: kamigyo, mats: {'ukon-tachibana': tachibana}},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
-  W_SHIMOGYO: {mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
-  W_UKYO: {mats: {'near-maple': maple, 'near-leaves': null}},
-  W_YAMASHINA: {mats: {'west-maple': maple, 'east-maple': maple, 'west-leaves': null, 'east-leaves': null}},
+  W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
+  W_UKYO: {light: 'ukyo-summer', mats: {'near-maple': maple, 'near-leaves': null}},
+  W_YAMASHINA: {light: 'yamashina-summer', mats: {'west-maple': maple, 'east-maple': maple, 'west-leaves': null, 'east-leaves': null}},
 };

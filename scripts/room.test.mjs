@@ -116,7 +116,8 @@ test('traced room: the physical shader uses projected specular, SH diffuse and a
   assert.match(shader.fragmentShader, /kyotoProbeBase = kyotoProbePolish = iblRadiance/);
   assert.match(shader.fragmentShader, /kyotoProbePolish = clearcoatRadiance/);
   assert.match(shader.fragmentShader, /#define KYOTO_BAKED_RELIEF/);
-  assert.match(shader.fragmentShader, /if \(uLightGain > 0\.0 && hitsDesk\) light \*= 1\.0 - vReliefStill/);
+  assert.match(shader.fragmentShader, /if \(uLightGain > 0\.0\) light = mix\(light, kyotoWhiteLid\(\) \* kyotoLidSends, .* \* vReliefStill\)/, 'below a still piece lies the lid, not the paper');
+  assert.match(shader.fragmentShader, /if \(!KYOTO_LACQUER\) kyotoLidSends = vec3\(.*\);\s*clearcoatRadiance \+= [^}]*?kyotoLidSends = vec3\(1\.0\);/, 'the thin coat over metal mirrors the lid as dark as it is; the metal under it does not');
   assert.throws(() => patchTracedRoom({uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '')}, options), /envmap_physical_pars_fragment/);
   const renderer = read('three-renderer.js');
   assert.equal((renderer.match(/bindRoom\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
@@ -216,7 +217,27 @@ test('room: the candle catches: from nothing, a flare that sinks back, then its 
   assert.ok(flare > .2 && Math.min(...at.slice(25, 60)) < flare / 2, 'it nearly goes out once');
 });
 
-// The light that does not move (docs/adr/0046): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
+// What the pieces do to the light (docs/adr/0064): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
+/** Every light picture, and the atlas it lies over: a season that only takes pieces off a ward's own atlas has a light and no atlas (season.js). */
+const bakedLights = (/** @type {URL} */ folder) => {
+  const files = readdirSync(folder);
+  return files.filter(name => name.endsWith('-light.avif')).map(name => {
+    const own = name.replace('-light.avif', '');
+    return {name, atlas: files.includes(`${own}.avif`) ? own : own.split('-')[0]};
+  });
+};
+
+test('baked light: a season that takes pieces off a ward\'s own atlas brings the light without them', async () => {
+  const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
+  for (const season of ['spring', 'summer', 'winter']) {
+    for (const [ward, {name, light, mats = {}}] of Object.entries((await import(new URL(`${season}.js`, folder).href)).default)) {
+      const gone = !name && Object.values(mats).includes(null);
+      assert.equal(Boolean(light), gone, `${season} ${ward}: ${gone ? 'what is gone still shades the lid' : 'its own light is there already'}`);
+      if (light) assert.ok(readdirSync(folder).includes(`${light}-light.avif`), `${light}: scripts/bake-light.py`);
+    }
+  }
+});
+
 test('baked light: the strip covers the two walls that face the camera, and every ward\'s picture carries it', async () => {
   const {buildBox, BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
   const {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
@@ -229,19 +250,35 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   }
   const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
   const sizeOf = name => { const file = readFileSync(new URL(name, folder)), at = file.indexOf('ispe'); return [file.readUInt32BE(at + 8), file.readUInt32BE(at + 12)]; };
-  const pictures = readdirSync(folder).filter(name => name.endsWith('-light.avif'));
-  assert.ok(pictures.length > 0);
-  for (const name of pictures) {
-    const [w, h] = sizeOf(name.replace('-light', '')), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
+  const lights = bakedLights(folder);
+  assert.ok(lights.length > 0);
+  for (const {name, atlas} of lights) {
+    const [w, h] = sizeOf(`${atlas}.avif`), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
     assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
   }
+});
+
+// The traced shade and the drawn one are two pictures of the same: on the way from one to the other a point that is dark in both stays dark.
+test('baked light: a place in the shade of a piece stays in it while the piece is stirred', async () => {
+  const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
+  const [, sum] = MAKIE_GROUND_FRAG_GLSL.match(/if\(uLightGain>0\.\)\{(mThrown=kyotoBakedLid[^}]*)\}/) ?? [];
+  assert.ok(sum, 'the lid no longer reads its light picture there');
+  /** @param {any} a @param {any} b @param {number} t @returns {any} */
+  const mix = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Object.fromEntries(Object.keys(a).map(k => [k, mix(a[k], b[k], t)]));
+  const shade = new Function('still', 'drawn', 'traced', 'night', 'mix', `let mThrown, kp, sh = drawn, open = {r: 1, g: night ? 1 : traced, b: night ? traced : 1};
+    const uKeyAt = {w: night}, min = Math.min, vec3 = v => ({r: v, g: v, b: v}), kyotoBakedLid = () => 0; ${sum} return sh;`);
+  for (const night of [0, 1]) for (const still of [0, .25, .5, .75, 1]) {
+    assert.equal(shade(still, 0, 0, night, mix), 0, `night ${night}, still ${still}: lit half way`);
+    assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+  }
+  assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
 });
 
 // Toward the light a pixel's search stops where its piece's tile ends; along the line of sight it does not, and counts on the empty border instead.
 test('relief shade: the line of sight does not reach past the border round a piece of the atlas', async () => {
   const {RELIEF_SHADE} = await import('../src/studies/toji/plate/three-pack.js');
   const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
-  const atlases = readdirSync(folder).filter(name => name.endsWith('-light.avif')).map(name => name.replace('-light.avif', ''));
+  const atlases = [...new Set(bakedLights(folder).map(({atlas}) => atlas))];
   for (const atlas of atlases) {
     const pieces = Object.entries((await import(new URL(`${atlas}.js`, folder).href)).default).filter(([, p]) => p && !p.powder);
     for (const [name, {tile: [u, v, du, dv], h, aspect}] of pieces) {

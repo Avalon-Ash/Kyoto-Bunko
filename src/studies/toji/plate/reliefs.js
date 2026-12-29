@@ -33,7 +33,8 @@ const ATLASES = Object.freeze({
 const atlasNameOf = ward => wardSeason(ward)?.name ?? ATLASES[ward]?.name;
 export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}.avif`, import.meta.url).href;
 /** The light that does not move, baked over the same atlas (scripts/bake-light.py). */
-export const reliefLightUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}-light.avif`, import.meta.url).href;
+const lightNameOf = ward => wardSeason(ward)?.light ?? atlasNameOf(ward);
+export const reliefLightUrl = ward => lightNameOf(ward) && new URL(`./reliefs/${lightNameOf(ward)}-light.avif`, import.meta.url).href;
 /** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
 function bakedPiece(ward, piece) {
   const own = ATLASES[ward].pieces, {pieces = own, mats = {}} = wardSeason(ward) ?? {};
