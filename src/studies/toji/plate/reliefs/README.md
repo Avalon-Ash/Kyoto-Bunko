@@ -1,6 +1,6 @@
 # 盤面浮雕的來源帳
 
-本資料夾每區三個檔：`<區>.json`（哪一件取自哪張圖的哪一格、多高、各色用哪種材質）由人寫；`<區>.avif`（法線、高度、材質覆蓋的圖集）與 `<區>.js`（外框、落腳點）由 `scripts/build-reliefs.py` 產生，不手改。做法與理由見 `docs/adr/0035-plate-forms-from-generated-relief-maps.md`。
+本資料夾每區三個檔：`<區>.json`（哪一件取自哪張圖的哪一格、多高、各色用哪種材質）由人寫；`<區>.avif`（法線、高度、材質覆蓋的圖集）與 `<區>.js`（外框、落腳點、每種材質落在哪些塊）由 `scripts/build-reliefs.py` 產生，不手改。做法與理由見 `docs/adr/0035-plate-forms-from-generated-relief-maps.md`。
 
 來源圖由 Nano Banana 3（Gemini API）在 2026-12-19 生成，沒有使用任何人的照片或作品當輸入。每張彩圖各轉一張高度圖與一張法線圖（同畫布、同輪廓）。同一句提示詞重跑不會得到同一張圖，所以**圖檔本身是正本**：PNG 共 120 張（其中 27 張是 2026-12-22 為四季出的；同一夾裡 `*-in.png`、`ya-kare-draft.png` 是拼出來的輸入與草稿，`hi-near-haru*`、`hi-main-fuyu*` 是試作，都不算在內），不進 git，放在這台機器的 `C:\Git\_asset_staging\kyoto_reliefs\`，同處還有出圖腳本與編排腳本。下表的 SHA-256 用來核對。
 

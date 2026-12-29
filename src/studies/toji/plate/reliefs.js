@@ -45,12 +45,30 @@ function bakedPiece(ward, piece) {
 
 /** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py, then its snow), and how many LIFT_STEPs each lies up: snow is on top of all. */
 const CLASSES = Object.entries({gold: 4, silver: 3, dark: 2, red: 1, snow: 5});
-/** Plate units to a grid cell, and the fewest cells up a piece. */
+/** Plate units to a grid cell (CELL_BLOCK in scripts/build-reliefs.py is the same at full size), and the fewest cells up a piece. */
 const CELL = 3, MIN_ROWS = 6;
 /** Materials of one piece overlap by a hair where they meet: each lies this much above the next, so no two share a surface. */
 const LIFT_STEP = .15;
 /** Mist lies over the foot of a hall: higher than a lying building's relief. */
 const MIST_LIFT = 12;
+
+/**
+ * Whether a material lies anywhere in a stretch of a piece (u0 to u1 across, v0 to v1 down, shares of the whole piece), from the blocks
+ * the atlas was baked with (docs/adr/0066). Powder has none and is drawn whole.
+ * @param {{grid: number[]} & Record<string, any>} cells @param {string} name @returns {(u0: number, u1: number, v0: number, v1: number) => boolean}
+ */
+function coverOf(cells, name) {
+  const {grid: [cols, rows], [name]: packed} = cells;
+  if (!packed) throw Error(`relief atlas without the cells of ${name}: rebuild it (scripts/build-reliefs.py)`);
+  const bytes = Uint8Array.from(atob(packed), c => c.charCodeAt(0)), hair = 1e-6; // of a block: an edge shared with the next one is not in it
+  return (u0, u1, v0, v1) => {
+    for (let j = Math.floor(v0 * rows + hair); j < v1 * rows - hair; j++) for (let i = Math.floor(u0 * cols + hair); i < u1 * cols - hair; i++) {
+      const bit = j * cols + i;
+      if (bytes[bit >> 3] & (128 >> (bit & 7))) return true;
+    }
+    return false;
+  };
+}
 
 /**
  * A baked piece standing with its foot at (x, z), as parts: one, or one per band for a tower (bands, from the ground up, each rising
@@ -62,7 +80,7 @@ const MIST_LIFT = 12;
 export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z]} = {}) {
   const baked = bakedPiece(ward, piece);
   if (!baked) return [];
-  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false, kiri = 0} = baked;
+  const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false, kiri = 0, cells} = baked;
   const h = height * scale, rise = powder ? 0 : full * scale; // powder lies flush: its swell is in the normals alone
   const w = h * aspect, left = x - foot * w, top = z - h, cuts = [0, ...bands, 1], storeys = fills.length;
   const layers = CLASSES.flatMap(([name, step], channel) => (mats[name] ? [[MAT[mats[name]], channel, lift + (powder ? 0 : step * LIFT_STEP)]] : []));
@@ -73,7 +91,7 @@ export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id,
       ...basePart(storeys > 1 ? `${id}-${storey}` : id, kind, layer, layers[0][0], base, {group, attach, reach: 1, order: order + storey}),
       ...(motionWith && {motionWith}),
       ...(perch && {perch: [...at(perch), perch[2] * rise]}),
-      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], rise, layers, powder, kiri},
+      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], band: [a, b], cells, rise, layers, powder, kiri},
       fills: outlines.map(d => ({d: d.map(at), soft: 0, crisp: 0})),
     };
   }).reverse();
@@ -86,9 +104,12 @@ export const reliefMist = (ward, id, x, z, piece = id) => relief(ward, id, x, z,
 /** Fallen leaves, steps: a low inlay flush with the lid, which never stands. */
 export const reliefInlay = (ward, id, x, z, opts) => relief(ward, id, x, z, {kind: KIND.still, layer: 1, ...opts});
 
-/** A bird facing right, and the same bird facing left (the piece `<id>-left`), each on its perch: [x, z, 1 or -1, the tree it sits in]. */
-export const reliefBird = (ward, id, perches) => perches.flatMap(([x, z, flip, attach], order) =>
-  relief(ward, `${id}-${order}`, x, z, {kind: KIND.bird, layer: 1, piece: flip < 0 ? `${id}-left` : id, group: id, attach, order}));
+/**
+ * A bird facing right, and the same bird facing left (the piece `<id>-left`), each on its perch: [x, z, 1 or -1, the tree it sits in,
+ * how far above the branch it is laid]. The last is for a bird whose head would lie in the needles: plate units, the least that clears it.
+ */
+export const reliefBird = (ward, id, perches) => perches.flatMap(([x, z, flip, attach, clear = 0], order) =>
+  relief(ward, `${id}-${order}`, x, z, {kind: KIND.bird, layer: 1, piece: flip < 0 ? `${id}-left` : id, group: id, attach, order, lift: clear}));
 
 /** A bird's part moved onto its perch [x, z, height] in the tree that carries it. */
 export function perchRelief(p, [x, z, height]) {
@@ -102,15 +123,18 @@ export function perchRelief(p, [x, z, height]) {
  * Relief parts as grids, grouped by material: Map(mat → Float32Array in the PART_VERTEX layout). position is the rest point (y 0),
  * normal carries (rise, lift, 1 for a bird, which sinks into the lacquer when it is at its other perch), uv the atlas point, and flag
  * the channel of the atlas that covers this material and the share of the piece's ground that carries cut foil (kiri). powder picks the sprinkled pieces (mountains, mist) or the solid ones.
+ * A solid grid has only the cells its material lies in; the rest would be raised, lit and thrown away.
  */
 export function reliefsByMaterial(parts, powder = false) {
   const out = new Map();
   for (const p of parts) for (const [mat, channel, lift] of p.relief?.powder === powder ? p.relief.layers : []) {
-    const {rect: [x, z, w, h], tile: [u, v, du, dv], rise, kiri} = p.relief;
+    const {rect: [x, z, w, h], tile: [u, v, du, dv], band: [a0, b0], rise, kiri} = p.relief;
     const rows = Math.max(MIN_ROWS, Math.round(h / CELL)), cols = Math.max(MIN_ROWS, Math.round(w / CELL));
     const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, mat, channel, kiri], list = out.get(mat) ?? [];
     const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, 0, z + h * j / rows, rise, lift, p.kind === KIND.bird ? 1 : 0, u + du * i / cols, v + dv * j / rows], 0, owner, style);
+    const lies = powder ? () => true : coverOf(p.relief.cells, CLASSES[channel][0]), down = j => a0 + (b0 - a0) * j / rows;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      if (!lies(i / cols, (i + 1) / cols, down(j), down(j + 1))) continue;
       for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) vertex(i + a, j + b);
     }
     out.set(mat, list);
