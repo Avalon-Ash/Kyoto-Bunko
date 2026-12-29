@@ -1,5 +1,6 @@
-// What the lid and the box's walls reflect, as the site's own shader paints them, for scripts/bake-light.py: node scripts/plate-ground.mjs <outDir> W_KITA [season] [texels a unit]
+// What the lid, the box's walls and the pieces are made of, as the site's own shader paints them, for scripts/bake-light.py: node scripts/plate-ground.mjs <outDir> W_KITA [season] [texels a unit]
 // Needs the dev server (DEV_ORIGIN) and Chrome. lid.png is the plate from straight above, walls.png the walls of BAKED_LIGHT.box; each value stored as its square root.
+// piece.png is the pieces' colour (square root) laid out as the atlas's first plane at half size, finish.png their metalness, roughness and clear lacquer's roughness (0: none).
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {SHARED_DEBUG_PORT, ensureSharedChrome, connectCdp, studyUrl, sleep, cabinetOrder, stepsTo} from './lib/plate-env.mjs';

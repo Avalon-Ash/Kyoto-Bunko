@@ -53,12 +53,12 @@ export const ROOM = {
    */
   lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3, front: {day: -1, night: 1.6}},
   /**
-   * The box's shadow on the paper (ground-shadow.js). What light there is from out of doors comes in three ways, by day and, the moon's, by night: window: its share
-   * through the open window, red, green and blue (the sky is blue); round: from all round, off the wood and the gold; the rest through the shoji, at keyDir. soft: half the shoji's
-   * size, as the tangent of the angle they are seen under. Read off the traced box on the traced sheet (tools/box-trace, autumn). night.sky: the moon's share by which
-   * the room's pictures were lit; what the paper has of it is worked out from them (room-probe.js).
+   * The box's shadow on the paper (ground-shadow.js). What light there is from out of doors comes in three ways, by day and, the moon's, by night: through the open
+   * window, from all round, and through the high shoji, at keyDir; how much each way at that hour is in box.json (bake-box-room.py comes_from). soft: half the shoji's size, as the
+   * tangent of the angle it is seen under.
+   * By night how much of what the paper has is the moon's is worked out from the room's pictures (room-probe.js).
    */
-  shadow: {day: {window: [.36, .42, .5], round: [.2, .11, .1], soft: .2}, night: {sky: .16}},
+  shadow: {day: {soft: .2}},
   /**
    * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
    * gives where it is nearest, linear, on the paper's own colour. tooth: how high the fibres stand for it; mark: how much more of it the
@@ -132,4 +132,4 @@ export const roomTime = night => night ? 'night' : 'day';
  * box: the walls that face the camera, in the walls' own uv (box.js band): `run` along them, right wall then front (from twice the body's
  * half width round to the lid's front left corner), `top` and `foot` their heights; texel: texels a plate unit (the lip's shade is some thirty units deep).
  */
-export const BAKED_LIGHT = {max: 1.5, lidTexel: 1, box: {run: [730, 1976], top: -3, foot: -95, texel: .5}};
+export const BAKED_LIGHT = {lidTexel: 1, box: {run: [730, 1976], top: -3, foot: -95, texel: .5}};

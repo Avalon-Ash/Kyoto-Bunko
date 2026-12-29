@@ -1,5 +1,5 @@
 {
- "site": "b0d59f5a86d0dd3d",
+ "site": "ca8adbd25dd6ca89",
  "encoding": "srgb",
  "planes": [
   [
@@ -454,12 +454,12 @@
    "along": 0.16,
    "across": 0.42,
    "gain": 2.45,
-   "alpha": 0.0658,
-   "share": 0.4059
+   "alpha": 0.0779,
+   "share": 0.3035
   },
   {
    "ior": 1.4357,
-   "alpha": 0.3067
+   "alpha": 0.3413
   }
  ],
  "relief": {

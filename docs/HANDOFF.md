@@ -1,9 +1,15 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-29 早上（主席第六棒）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-29 晚上（主席第七棒，第二關上線）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+
+## 剛做完：造形與材質先定、光一次烘完
+使用者 12-29 定的順序，[開案書](plans/2026-12-29-shape-material-then-one-bake.md)有原話、第一關他選的、第二關的結果與驗收。合併與 push 都是他 12-29 在卡片上同意的。
+- **造形與材質鎖住了**（12-29 下午卡片，以提交 `6b50135` 的樣子為準）：要改先停下來問他。
+- 光和光追還差多少寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
+- 下一件看 [`TODO.md`](TODO.md)。
 
 ## 現在的狀態
-- **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘與盤面部件的影子（ADR 0063）12-29 合併並 push。
+- **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘、盤面部件的影子（ADR 0063）與光的整套重烘（ADR 0064、0065）都是 12-29 合併並 push。
 - **首頁的樣子**：文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)），夜裡一支燭加手上的第二支燭（[0052](adr/0052-by-night-one-candle-lights-everything.md)、[0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md)）；東西到齊才開頁（[0061](adr/0061-the-page-opens-once-its-first-view-is-here.md)）。介面是江戶切子玻璃，標題「雅遊 手帖」配單色朱肉的「京」印。
 - **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 4 筆（EV-003、032、035、046）12-23 查過；伏見稻荷初午大祭官方只寫「2 月初午の日」；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 - 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機、實機輸入法、Safari、Firefox。
@@ -13,7 +19,6 @@
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
 - **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - **下午部件正面太亮已修**（12-29 合併、push，使用者卡片同意）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。備用的靜態圖與預覽圖沒有重拍：試拍兩區日夜，和現用的並排看不出差別。
-- 主資料夾還停在分支 `claude/room-rebake`（內容等於 `main`）：沒有別的工作階段在用時 `git switch main`，再刪這條分支。
 - 待清：空資料夾 `.claude/worktrees/room-materials`（Codex 的共用常駐程式佔用，PID 49748；它結束或重開機後刪）。這一輪其餘的工作樹與分支都拆了。
 
 ## 不能刪的

@@ -61,7 +61,7 @@ export function createCord({anchor, out, nodes = 9, seg = 11, floor = -92.5}) {
 }
 
 /**
- * A tube around the cord, as triangles: position 3, normal 3, uv 2 (angle, length along), then two caller floats.
+ * A tube around the cord, as triangles: position 3, normal 3, uv 2 (angle, length along), then the caller's floats, the rest of a box vertex 0.
  * The last links are the tassel: wider, tapering to its end.
  */
 /** The cord's entry in BOX_MATERIALS (three-pack.js); the renderer reads the cord's look from here. */
@@ -89,7 +89,7 @@ export function cordTube(points, out, extra = [CORD_MAT, 1], sides = 6) {
     for (const j of [0, 1, 2, 0, 2, 3]) {
       const at = data.length;
       for (let k = 0; k < BOX_VERTEX.mat; k++) data[at + k] = q[j][k];
-      for (let k = 0; k < extra.length; k++) data[at + BOX_VERTEX.mat + k] = extra[k];
+      for (let k = 0; k < BOX_VERTEX.stride - BOX_VERTEX.mat; k++) data[at + BOX_VERTEX.mat + k] = extra[k] ?? 0;
     }
   }
   return data;

@@ -133,3 +133,5 @@
 - [0061 首頁先放載入頁，第一個畫面到齊才開](0061-the-page-opens-once-its-first-view-is-here.md)：載入頁內嵌在 `index.html`；到齊只在 `src/lib/opening.ts` 判斷，失敗也算到了，最多等 20 秒；修訂 0018「期間顯示降級圖」。
 - [0062 院子只有一個、真尺寸，太陽與月亮照京都的時刻走](0062-one-garden-of-real-size-under-kyotos-own-sky.md)：看到的、映到的、擋光的是同一個院子，書房在二樓，窗景從坐在桌前的眼睛看；每季五個日格四種月，格名只在 `room-sky.js`；一天只有一個白（修訂 0053 的縮小院子與 0060 的固定太陽、一條邊界）。
 - [0063 浮雕件自己的影子，從銳利的高度逐像素算](0063-a-raised-piece-shades-itself-from-its-sharp-height.md)：光圖天空層的 G 存沒抹平的高度；太陽、月亮、燭火照不照得到，由像素沿視線與沿光各找一次決定，造形不動。
+- [0064 光圖只存份額，光的亮度與顏色由頁面自己的房間給](0064-the-light-picture-keeps-shares-not-light.md)：有東西時送回相機的光除以沒有時的，頁面拿當下的光去乘；蓋面在書院真正的光下算；烘的順序固定為房間圖 → `bake-box-room.py` → `bake-light.py`；修訂 0046、0050。
+- [0065 紙上盒影擋掉多少光，由每個時段自己的房間算](0065-each-hours-own-room-says-what-the-box-keeps-off-the-paper.md)：窗光、餘光與高障子的比例、紙面的落差、桌面的日光比例都在 `box.json`，從烘好的圖算，不必重追；修訂 0060 的那組常數。

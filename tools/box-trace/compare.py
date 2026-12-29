@@ -1,4 +1,4 @@
-"""The live box against the path-traced one, zone by zone on Kita's gold pavilion: python tools/box-trace/compare.py [day,night,day.afternoon,…]
+"""The live box against the path-traced one, zone by zone (on Kita's gold pavilion; elsewhere by what the pieces are of): python tools/box-trace/compare.py [day,night,day.afternoon,…] [ward: kita]
 Reads live/ (live.mjs) and out/ (trace.py). All figures are scene-linear luminance times the exposure, before the tone curve, the visitor's lamp out:
 a ratio read off the finished picture is squeezed towards 1 by the curve's shoulder. Writes out/board.png (live | traced, by day and by night) and out/zones.png."""
 import json, sys
@@ -23,8 +23,11 @@ def terms(name):
     return dict(zip(state['terms'], planes))
 
 
-def zones(t):
+def zones(t, ward):
     rest, there = t['rest'], t['rest'][..., 3] > .99
+    if ward != 'kita':
+        channel = np.round(rest[..., 2])
+        return {'金': there & (channel == GOLD), '銀': there & (channel == SILVER), '暗': there & (channel == DARK)}
     x, y, channel = (rest[..., 0] - (FOOT[0] - LEFT * WIDE)) / WIDE, (rest[..., 1] - (FOOT[1] - HIGH)) / HIGH, np.round(rest[..., 2])
     here = there & (x > 0) & (x < 1) & (y > 0) & (y < 1)
     band = lambda spans: np.any([(y >= a) & (y < b) for a, b in spans], 0)
@@ -34,9 +37,9 @@ def zones(t):
 
 
 def main():
-    facts, rows = json.loads((OUT / 'facts.json').read_text('utf8')), []
+    facts, rows, ward = json.loads((OUT / 'facts.json').read_text('utf8')), [], sys.argv[2] if len(sys.argv) > 2 else 'kita'
     for time in (sys.argv[1] if len(sys.argv) > 1 else 'day,night').split(','):
-        name = f'kita-{time}-near'; t = terms(name); where = zones(t); gain = facts['exposure'][time]
+        name = f'{ward}-{time}-near'; t = terms(name); where = zones(t, ward); gain = facts['exposure'][time]
         size = t['total'].shape[:2]
         assert np.load(OUT / f'{name}.npy').shape[:2] == size, 'trace.py --film 1 first'
         columns = {'光追': np.load(OUT / f'{name}.npy') * gain, '即時': t['total'][..., :3]}
@@ -49,8 +52,8 @@ def main():
         for z, m in where.items():
             line = z.ljust(6 - len(z)) + ''.join(f'{mean[k][z]:9.3f}' for k in columns)
             print(line, f'({m.sum()} px)')
-        front = {k: mean[k]['正面'] / mean[k]['屋面'] for k in columns if k[:2] in ('光追', '即時')}
-        print('正面／屋面  ' + '  '.join(f'{k} {v:.2f}' for k, v in front.items()), f"  即時差 {front['即時'] / front['光追'] - 1:+.0%}")
+        front = {k: mean[k]['正面'] / mean[k]['屋面'] for k in columns if k[:2] in ('光追', '即時')} if ward == 'kita' else {}
+        if front: print('正面／屋面  ' + '  '.join(f'{k} {v:.2f}' for k, v in front.items()), f"  即時差 {front['即時'] / front['光追'] - 1:+.0%}")
         rows.append([np.asarray(Image.open(LIVE / f'{name}.png').convert('RGB').resize(size[::-1])), np.asarray(Image.open(OUT / f'{name}.png').convert('RGB'))])
         if time.startswith('night'):
             tint = np.zeros((*size, 3)); [tint.__setitem__(m, c) for m, c in zip(where.values(), np.array([(1, 0, 0), (0, 1, 1), (1, 0, 1), (0, 1, 0), (1, 1, 0)]))]

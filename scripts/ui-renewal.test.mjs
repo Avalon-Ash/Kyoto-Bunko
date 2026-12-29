@@ -6,7 +6,7 @@ import {ortho, lookAt, multiply, project} from '../src/studies/toji/geometry.js'
 import {EYE, TARGET, NEAR, FAR} from '../src/studies/toji/plate/camera.js';
 import {viewBox} from '../src/studies/toji/view.js';
 import {SHOIN} from '../src/studies/toji/plate/room.js';
-import {buildBox, PAPER_Y} from '../src/studies/toji/plate/box.js';
+import {buildBox, BOX_VERTEX, PAPER_Y} from '../src/studies/toji/plate/box.js';
 import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
 
 /** Same camera as renderer.js cameraMatrix (which node cannot import without Vite), in its own words: three matrices of geometry.js. */
@@ -15,8 +15,8 @@ const STAGES = [[375, 640], [390, 700], [320, 420], [768, 900], [1280, 760], [14
 // The plate renderer (three.js and the still picture) draws the box and, standing on its lid, the pieces of each ward.
 // (Until 2026-12-25 this held the hull the backdrop's mist kept clear of; the mist is gone, and what is left to hold is that the box is in the frame.)
 test('the home view holds the whole box and every relief piece of all eleven plates, on every stage', () => {
-  const box = buildBox(), vertices = [];
-  for (let i = 0; i < box.total; i++) vertices.push(['box', i, box.data[i * 10], box.data[i * 10 + 1], box.data[i * 10 + 2]]);
+  const box = buildBox(), vertices = [], {stride, position} = BOX_VERTEX;
+  for (let i = 0; i < box.total; i++) vertices.push(['box', i, ...box.data.slice(i * stride + position, i * stride + position + 3)]);
   for (const ward of Object.keys(PLATES)) {
     for (const {relief} of preparePlate(PLATES[ward]()).parts) {
       if (!relief) continue;

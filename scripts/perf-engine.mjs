@@ -44,7 +44,7 @@ const EDITS = {
     {only: 'lid', find: String.raw`texture\((uFine0|uSoft0),mPuv\(transpose\(M_R2\)\*\(gcen\*M_GY_CELL\)\)\)`, put: 'textureLod($1,mPuv(transpose(M_R2)*(gcen*M_GY_CELL)),0.)'},
     {only: 'lid', find: String.raw`fwidth\(fine\.g\)`, put: 'mFwG'}, {only: 'lid', find: String.raw`vec4 fine=texture\(uFine0,mPuv\(kp\)\);`, put: '$& float mFwG=fwidth(fine.g);'},
     {only: 'lid', find: String.raw`float fw=fwidth\(ph\)`, put: 'float fw=uPx*.31'},
-    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+sky)\)`, put: 'textureLod(uLight,$1,0.)'},
+    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+vec2\(uLightMap\.z,0\.\))\)`, put: 'textureLod(uLight,$1,0.)'},
     {only: 'lid', find: String.raw`texture\( shadowMap, (vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \)) \)`, put: 'textureLod( shadowMap, $1, 0. )'},
   ],
   /** lidBranches with the same mip levels as now: the derivatives of the lid's coordinates are taken once, at the top, and handed to every sample inside a branch. */
@@ -55,8 +55,8 @@ const EDITS = {
     {only: 'lid', find: String.raw`texture\((uFine0|uSoft0),mPuv\(transpose\(M_R2\)\*\(gcen\*M_GY_CELL\)\)\)`, put: 'textureLod($1,mPuv(transpose(M_R2)*(gcen*M_GY_CELL)),0.)'},
     {only: 'lid', find: String.raw`fwidth\(fine\.g\)`, put: 'mFwG'}, {only: 'lid', find: String.raw`fwidth\(ph\)`, put: 'mFwPh'},
     {only: 'lid', find: String.raw`vec4 fine=texture\(uFine0,mPuv\(kp\)\);`, put: '$& float mFwG=fwidth(fine.g); vec2 mQ=kp+vec2(mVnoise(kp*.035),mVnoise(kp*.035+7.3))*14.; float mPh=(mQ.y+sin(mQ.x*.085+mQ.y*.02)*5.5+sin(mQ.x*.23+mQ.y*.05)*1.6)/3.4-uTime*.05,mFwPh=fwidth(mPh);'},
-    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+sky)\)`, put: 'textureGrad(uLight,$1,mLgx,mLgy)'},
-    {only: 'lid', find: String.raw`(vec4 kyotoBaked\(vec2 at,vec2 sky\))`, put: 'vec2 mLgx=vec2(0.),mLgy=vec2(0.);\n$1'},
+    {only: 'lid', find: String.raw`texture\(uLight,(at|at\+vec2\(uLightMap\.z,0\.\))\)`, put: 'textureGrad(uLight,$1,mLgx,mLgy)'},
+    {only: 'lid', find: String.raw`(vec3 kyotoBakedLid\(vec2 p,out vec3 open\))`, put: 'vec2 mLgx=vec2(0.),mLgy=vec2(0.);\n$1'},
     {only: 'lid', find: String.raw`texture\( shadowMap, (vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \)) \)`, put: 'textureLod( shadowMap, $1, 0. )'},
   ],
   /** The lid without its border's branch, which holds a whole second set of flakes: the main branch reads textures, so both are run. */

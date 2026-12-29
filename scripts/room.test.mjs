@@ -116,7 +116,8 @@ test('traced room: the physical shader uses projected specular, SH diffuse and a
   assert.match(shader.fragmentShader, /kyotoProbeBase = kyotoProbePolish = iblRadiance/);
   assert.match(shader.fragmentShader, /kyotoProbePolish = clearcoatRadiance/);
   assert.match(shader.fragmentShader, /#define KYOTO_BAKED_RELIEF/);
-  assert.match(shader.fragmentShader, /if \(uLightGain > 0\.0 && hitsDesk\) light \*= 1\.0 - vReliefStill/);
+  assert.match(shader.fragmentShader, /if \(uLightGain > 0\.0\) light = mix\(light, kyotoWhiteLid\(\) \* kyotoLidSends, .* \* vReliefStill\)/, 'below a still piece lies the lid, not the paper');
+  assert.match(shader.fragmentShader, /if \(!KYOTO_LACQUER\) kyotoLidSends = vec3\(.*\);\s*clearcoatRadiance \+= [^}]*?kyotoLidSends = vec3\(1\.0\);/, 'the thin coat over metal mirrors the lid as dark as it is; the metal under it does not');
   assert.throws(() => patchTracedRoom({uniforms: {}, fragmentShader: ShaderLib.physical.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '')}, options), /envmap_physical_pars_fragment/);
   const renderer = read('three-renderer.js');
   assert.equal((renderer.match(/bindRoom\(/g) ?? []).length, 2, 'bindGlow (relief pieces, box) and the cords');
@@ -153,7 +154,14 @@ test('traced room: the calibration and both background exposures are from this r
     const {exposure, white, curve: [bend, scale, shoulder, hue], sheet, sun} = cell, shown = x => { const low = Math.min(x, bend); return low / (1 + shoulder * low) + scale * Math.log1p((x - low) / scale) / (1 + shoulder * bend) ** 2; };
     assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0 && hue > 0 && hue < 1, name);
     assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, name);
-    assert.ok(sheet.every(v => v > 0), name);
+    assert.ok([...sheet, ...cell.desk].every(v => v > 0), name);
+    assert.ok(cell.matt.every(v => v > 0 && v <= 1), name);
+    // The three ways the light from out of doors comes: the third, the high shoji's, is what these two leave.
+    for (const c of [0, 1, 2]) assert.ok(cell.window[c] > 0 && cell.round[c] >= 0 && cell.window[c] + cell.round[c] < 1, `${name}: more light than there is`);
+    if (time === 'day') for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1]]) { // the fit is of the sheet out of the sun: at its corners it neither goes dark nor runs away
+      const [a, b, c, d, e] = cell.fall, there = 1 + a * u + b * v + c * u * u + d * u * v + e * v * v;
+      assert.ok(there > .3 && there < 2, `${name}: ${there.toFixed(2)} of the middle at ${u}, ${v}`);
+    }
     if (time === 'day') assert.ok(cell.shojiUp.every(v => v > 0), name);
     else assert.deepEqual(white, [1, 1, 1], `${name}: candlelight is not taken for white`);
     if (!skyOf(season, slot)) assert.equal(sun, null, `${name}: no moon, no light of it`);
@@ -163,7 +171,8 @@ test('traced room: the calibration and both background exposures are from this r
     assert.equal(sun.file, `${name}.sun.png`);
     assert.ok(bits === 8 && kind === 0 && file.length <= 8192, `${name}: 8-bit grey, within 8 KB (${file.length} B)`);
     assert.ok(x1 > x0 && z1 > z0 && Math.abs((x1 - x0) / width - (z1 - z0) / height) < 1e-3, `${name}: square texels`);
-    assert.ok([...sun.light, ...sun.over].every(v => v > 0), name);
+    assert.ok([...sun.light, ...sun.over, ...sun.desk].every(v => v > 0), name);
+    if (time === 'day') assert.ok(sun.over.every((v, c) => v > sun.desk[c]), `${name}: the desk mirrors the room, so the sun is less of what it sends than of what the paper does`);
   }
   // At noon the low sun comes to the box and the highest does not; spring's, between them, only the paper under the lid slid open.
   const lit = season => Boolean(probe.calibration[season].day[STEADY.day].sun);
@@ -216,32 +225,68 @@ test('room: the candle catches: from nothing, a flare that sinks back, then its 
   assert.ok(flare > .2 && Math.min(...at.slice(25, 60)) < flare / 2, 'it nearly goes out once');
 });
 
-// The light that does not move (docs/adr/0046): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
+// What the pieces do to the light (docs/adr/0064): scripts/bake-light.py lays its planes out from these numbers and three-pack.js finds them by the same.
+/** Every light picture, and the atlas it lies over: a season that only takes pieces off a ward's own atlas has a light and no atlas (season.js). */
+const bakedLights = (/** @type {URL} */ folder) => {
+  const files = readdirSync(folder);
+  return files.filter(name => name.endsWith('-light.avif')).map(name => {
+    const own = name.replace('-light.avif', '');
+    return {name, atlas: files.includes(`${own}.avif`) ? own : own.split('-')[0]};
+  });
+};
+
+test('baked light: a season that takes pieces off a ward\'s own atlas brings the light without them', async () => {
+  const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
+  for (const season of ['spring', 'summer', 'winter']) {
+    for (const [ward, {name, light, mats = {}}] of Object.entries((await import(new URL(`${season}.js`, folder).href)).default)) {
+      const gone = !name && Object.values(mats).includes(null);
+      assert.equal(Boolean(light), gone, `${season} ${ward}: ${gone ? 'what is gone still shades the lid' : 'its own light is there already'}`);
+      if (light) assert.ok(readdirSync(folder).includes(`${light}-light.avif`), `${light}: scripts/bake-light.py`);
+    }
+  }
+});
+
 test('baked light: the strip covers the two walls that face the camera, and every ward\'s picture carries it', async () => {
   const {buildBox, BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
   const {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
   const {PLATE} = await import('../src/studies/toji/plate/vocab.js');
-  const {run, top, foot, texel} = BAKED_LIGHT.box, {data, opaque} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
-  for (let i = 0; i < opaque * stride; i += stride) {
+  const {run, top, foot, texel} = BAKED_LIGHT.box, {data, total} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
+  for (let i = 0; i < total * stride; i += stride) {
     if (!BOX_MATERIALS[data[i + mat]]?.nashijiSide || Math.max(data[i + normal], data[i + normal + 2]) < .5) continue; // not a wall, or one that faces away
     assert.ok(data[i + uv] >= run[0] && data[i + uv] <= run[1], `along the wall: ${data[i + uv]}`);
     assert.ok(data[i + uv + 1] <= top && data[i + uv + 1] >= foot, `up the wall: ${data[i + uv + 1]}`);
   }
   const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
   const sizeOf = name => { const file = readFileSync(new URL(name, folder)), at = file.indexOf('ispe'); return [file.readUInt32BE(at + 8), file.readUInt32BE(at + 12)]; };
-  const pictures = readdirSync(folder).filter(name => name.endsWith('-light.avif'));
-  assert.ok(pictures.length > 0);
-  for (const name of pictures) {
-    const [w, h] = sizeOf(name.replace('-light', '')), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
+  const lights = bakedLights(folder);
+  assert.ok(lights.length > 0);
+  for (const {name, atlas} of lights) {
+    const [w, h] = sizeOf(`${atlas}.avif`), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
     assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
   }
+});
+
+// The traced shade and the drawn one are two pictures of the same: on the way from one to the other a point that is dark in both stays dark.
+test('baked light: a place in the shade of a piece stays in it while the piece is stirred', async () => {
+  const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
+  const [, sum] = MAKIE_GROUND_FRAG_GLSL.match(/if\(uLightGain>0\.\)\{(mThrown=kyotoBakedLid[^}]*)\}/) ?? [];
+  assert.ok(sum, 'the lid no longer reads its light picture there');
+  /** @param {any} a @param {any} b @param {number} t @returns {any} */
+  const mix = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Object.fromEntries(Object.keys(a).map(k => [k, mix(a[k], b[k], t)]));
+  const shade = new Function('still', 'drawn', 'traced', 'night', 'mix', `let mThrown, kp, sh = drawn, open = {r: 1, g: night ? 1 : traced, b: night ? traced : 1};
+    const uKeyAt = {w: night}, min = Math.min, vec3 = v => ({r: v, g: v, b: v}), kyotoBakedLid = () => 0; ${sum} return sh;`);
+  for (const night of [0, 1]) for (const still of [0, .25, .5, .75, 1]) {
+    assert.equal(shade(still, 0, 0, night, mix), 0, `night ${night}, still ${still}: lit half way`);
+    assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+  }
+  assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
 });
 
 // Toward the light a pixel's search stops where its piece's tile ends; along the line of sight it does not, and counts on the empty border instead.
 test('relief shade: the line of sight does not reach past the border round a piece of the atlas', async () => {
   const {RELIEF_SHADE} = await import('../src/studies/toji/plate/three-pack.js');
   const folder = new URL('../src/studies/toji/plate/reliefs/', import.meta.url);
-  const atlases = readdirSync(folder).filter(name => name.endsWith('-light.avif')).map(name => name.replace('-light.avif', ''));
+  const atlases = [...new Set(bakedLights(folder).map(({atlas}) => atlas))];
   for (const atlas of atlases) {
     const pieces = Object.entries((await import(new URL(`${atlas}.js`, folder).href)).default).filter(([, p]) => p && !p.powder);
     for (const [name, {tile: [u, v, du, dv], h, aspect}] of pieces) {
@@ -256,6 +301,28 @@ test('relief shade: the line of sight does not reach past the border round a pie
 test('box walls: their finish (mFinish) has done the tone curve and the encoding, so three.js does neither again', () => {
   const side = read('three-renderer.js').split('if (spec.nashijiSide)')[1].split('} else if (spec.nashijiInner')[0];
   for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);
+});
+
+// The sheet's light is measured as the picture is exposed, the panorama is not: mixed up, whatever mirrored sunlit paper was 3 to 17 times too bright.
+test('traced room: what mirrors the paper is exposed once, and what lies in the box sees the box and not the paper', async () => {
+  const {ShaderLib} = await import('three');
+  const {patchTracedRoom} = await import('../src/studies/toji/plate/room-env.js');
+  const {BOX_INSIDE, BOX_VERTEX, BOX_WALLS, buildBox} = await import('../src/studies/toji/plate/box.js'), {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
+  const program = (/** @type {object} */ more) => {
+    const shader = {uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader};
+    patchTracedRoom(shader, {probe: {}, tint: {value: [1, 1, 1]}, gain: {value: 1}, keyAt: {value: [0, 1, 0, 0]}, ...more});
+    return shader;
+  };
+  const {fragmentShader} = program({}), radiance = fragmentShader.split('vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {')[1].split('\n}')[0];
+  assert.match(radiance, /textureCubeUV\(uProbeMap, dir, roughness\)\.rgb \* uProbeExposure;/);
+  assert.equal(radiance.split('uProbeExposure').length, 2, 'kyotoOnPaper is given exposed light, as the walls give it, and returns it');
+  assert.doesNotMatch(fragmentShader, /#define KYOTO_IN_BOX/);
+  assert.match(program({inBox: true}).fragmentShader, /#define KYOTO_IN_BOX/);
+  assert.match(read('three-renderer.js'), /inBox: true/, 'the box pieces ask for it');
+  const {data} = buildBox(), {position, mat, part, stride} = BOX_VERTEX, inside = [];
+  for (let i = 0; i < data.length; i += stride) if (data[i + part] > 1) inside.push([data[i + position], data[i + position + 1], data[i + position + 2], BOX_MATERIALS[data[i + mat]]?.name]);
+  for (const [x, y, z, name] of inside) assert.ok(Math.abs(x) <= BOX_INSIDE.halfW && Math.abs(z) <= BOX_INSIDE.halfH && y <= BOX_INSIDE.top && y >= BOX_INSIDE.floor, `${name} at ${x}, ${y}, ${z}`);
+  assert.ok(BOX_INSIDE.halfW < BOX_WALLS.body.halfW && BOX_INSIDE.halfH < BOX_WALLS.body.halfH);
 });
 
 test('room: the box keeps from the paper what of the open window it stands before', async () => {

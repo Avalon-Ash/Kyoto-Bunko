@@ -42,12 +42,12 @@ const skies = Object.fromEntries(
 
 /** A digest of all that the pictures are traced from, and of nothing that leaves them as they are. */
 function digest() {
-  const {keyDir, facing, key, candle, direct, shadow} = ROOM;
+  const {keyDir, facing, key, candle, direct} = ROOM;
   const inputs = {
     ...made,
     skies,
     room: {keyDir, facing, key, candle: {at: candle.at, color: candle.color, flame: candle.flame, moon: candle.moon},
-      sun: direct.key.day.intensity, share: shadow.night.sky},
+      sun: direct.key.day.intensity},
   };
   const hash = createHash('sha256').update(JSON.stringify(inputs));
   hash.update(readFileSync(new URL(`../public/${paper.tile}`, import.meta.url)));

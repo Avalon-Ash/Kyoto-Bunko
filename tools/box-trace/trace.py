@@ -1,4 +1,4 @@
-"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA), as the page would show it: the room and its light
+"""Path-traced reference for the lacquer box in the closed shoin room (a ward in autumn), as the page would show it: the room and its light
 are scripts/bake-room.py's, and so are the exposure and the tone curve, for the box as for the room (box.json calibration). What the raised pieces are made of comes from the site's own
 shader, pixel by pixel through the same camera (live.mjs: albedo, finish), as ADR 0050 has it: what is left to differ is how light travels.
 Run:
@@ -23,7 +23,9 @@ TMP, LIVE, OUT = HERE / 'tmp', HERE / 'live', HERE / 'out'
 BR.TMP = TMP / 'room'
 for d in (TMP, OUT, BR.TMP): d.mkdir(parents=True, exist_ok=True)
 SOURCES = Path('C:/Git/_asset_staging/kyoto_reliefs')  # 只讀
-WARD, SEASON = 'kita', 'autumn'
+ONLY = argparse.ArgumentParser(add_help=False); ONLY.add_argument('--only', default='kita-day-near,kita-night-near')  # its names begin with the ward, all with the same one
+WARD, SEASON = ONLY.parse_known_args()[0].only.partition('-')[0], 'autumn'
+GROUND = TMP / f'{WARD}-{SEASON}'  # ground.mjs
 SITE = json.loads(subprocess.run(['node', str(HERE / 'places.mjs'), f'W_{WARD.upper()}', SEASON], capture_output=True, text=True, encoding='utf8', check=True, cwd=ROOT).stdout)
 ROOM, LID, two, rgb, diffuse, principled, picture = BR.ROOM, SITE['lid'], BR.two, BR.rgb, BR.diffuse, BR.principled, BR.picture
 half = np.array([LID['picture']['halfW'], LID['picture']['halfH']])
@@ -72,6 +74,10 @@ ALPHA = {'chip': .33,  # 網站金片本體的瓣寬：指數 16（M_CHIP_LOBE�
           'film': .05}
 
 
+# The one lacquer over every raised piece (three-pack.js COAT.shine .32 at roughness .1). A full coat of Mitsuba's principled material is a quarter of three's.
+SHINE = {'clearcoat': 1., 'clearcoat_gloss': .91}
+
+
 def under_film(b):
     return two({'type': 'blendbsdf', 'weight': FILM, 'a': b, 'b': metal((1., 1., 1.), ALPHA['film'])})
 
@@ -83,25 +89,15 @@ def live_terms(name, state):
     return dict(zip(state['terms'], planes))
 
 
-def spread_out(a, there, steps=24):
-    """a, with what lies beside the pieces filled from their edge, so that a ray that lands a pixel off still finds their material."""
-    a, there = a * there[..., None], there.astype(np.float32)
-    for _ in range(steps):
-        near = lambda x: sum(np.roll(x, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1))
-        n = near(there); grown = near(a) / np.maximum(n, 1)[..., None]
-        a, there = np.where(there[..., None] > 0, a, grown), np.where(there > 0, there, n > 0).astype(np.float32)
-    return a
-
-
 def site_looks(terms):
     """The pieces' materials as the site's shader has them, laid on along the camera's rays: three's physical material is Mitsuba's principled one."""
     there = terms['albedo'][..., 3] > .5
     raw = lambda a: {'type': 'bitmap', 'bitmap': mi.Bitmap(np.ascontiguousarray(a, np.float32)), 'raw': True, 'wrap_mode': 'clamp'}
-    albedo, finish = (spread_out(terms[k][..., :3], there) for k in ('albedo', 'finish'))
+    albedo, finish = (BL.spread_out(terms[k][..., :3], there) for k in ('albedo', 'finish'))
     lacquer = there & (terms['finish'][..., 2] > 0)
     under = np.median(terms['albedo'][lacquer][:, :3], 0) if lacquer.any() else BL.LACQUER
     gloss = float(np.median(terms['finish'][lacquer][:, 2])) if lacquer.any() else .0525
-    plain = two({'type': 'principled', 'base_color': raw(albedo.clip(0, .99)), 'metallic': raw(finish[..., :1].clip(0, 1)), 'roughness': raw(finish[..., 1:2].clip(.05, 1)), 'specular': .5})
+    plain = two({'type': 'principled', 'base_color': raw(albedo.clip(0, .99)), 'metallic': raw(finish[..., :1].clip(0, 1)), 'roughness': raw(finish[..., 1:2].clip(.05, 1)), 'specular': .5, **SHINE})
     return lambda kind: two(coat(under, gloss ** 2)) if kind == 'lacquer' else plain
 
 
@@ -178,7 +174,7 @@ def pieces(pose, ground, rough, slope, flake, looks, frame):
 
 def box(state, looks, frame):
     pose = Pose(state)
-    read = lambda n: np.asarray(Image.open(TMP / f'{n}.png').convert('RGB'), np.float32) / 255
+    read = lambda n: np.asarray(Image.open(GROUND / f'{n}.png').convert('RGB'), np.float32) / 255
     ground, sides, tilt, kinds = read('albedo') ** 2, read('walls') ** 2, read('tilt'), read('class')
     slope = tilt[..., :2] * 2.5 - 1.25
     wM, wS = kinds[..., 1], kinds[..., 2]
@@ -212,6 +208,18 @@ def box(state, looks, frame):
         BL.write_ply(TMP / f'box{i}.ply', P, np.arange(len(P)).reshape(-1, 3), (uv - [b['run'][0], b['foot']]) / [b['run'][1] - b['run'][0], b['top'] - b['foot']])
         look = under_film(metal(picture(sides[::-1]), .33)) if s['nashiji'] else two(metal(BL.linear(s['color']), s['roughness'] ** 2))
         parts[f'box{i}-{s["name"]}'] = {'type': 'ply', 'filename': str(TMP / f'box{i}.ply'), 'face_normals': True, 'b': look}
+    return parts
+
+
+def open_box(state):
+    """The box with the lid off (state None: and nowhere near): three.js's materials as the table has them, without the grain and the gold flecks the shader lays over them."""
+    assert state is None or state['opening'] > .999
+    parts = {}
+    for i, s in enumerate(s for s in SITE['inside'] if state or not s['lid']):
+        P = np.array(s['at']).reshape(-1, 3)
+        BL.write_ply(TMP / f'inside{i}.ply', P, np.arange(len(P)).reshape(-1, 3))
+        look = {'type': 'principled', 'base_color': rgb(BL.linear(s['color'])), 'metallic': s['metalness'], 'roughness': max(s['roughness'], .05), 'specular': .5, 'clearcoat': s['clearcoat'], 'clearcoat_gloss': 1 - s['clearcoatRoughness']}
+        parts[f'inside{i}-{s["name"]}'] = {'type': 'ply', 'filename': str(TMP / f'inside{i}.ply'), 'face_normals': True, 'b': two(look)}
     return parts
 
 
@@ -250,11 +258,10 @@ def sheet_light(time_of):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(parents=[ONLY])
     parser.add_argument('--draft', action='store_true', help='Fast draft (< 1 min): 64 spp, half resolution')
     parser.add_argument('--spp', type=int, default=None)
     parser.add_argument('--film', type=float, default=None)
-    parser.add_argument('--only', default='kita-day-near,kita-night-near')
     parser.add_argument('--tag', default='')
     args = parser.parse_args()
     spp = args.spp if args.spp is not None else (64 if args.draft else 512)
@@ -262,13 +269,14 @@ def main():
     t_all = time.time()
     facts = {'season': SEASON, 'ward': WARD, 'spp': spp, 'film': film, 'exposure': SITE['exposure'], 'sheets': {}, 'seconds': {}}
     for name in args.only.split(','):
+        assert name.startswith(WARD + '-'), 'one ward at a time'
         time_of = name.split('-')[1]; light = time_of.partition('.')[0]
         state_path = LIVE / f'{name}.json'
         if not state_path.exists():
             raise FileNotFoundError(f'Missing {state_path}; run node tools/box-trace/live.mjs first')
         state = json.loads(state_path.read_text('utf8'))
         cam, frame = camera(state, film)
-        solids = box(state, site_looks(live_terms(name, state)), frame)
+        solids = open_box(state) if name.endswith('-inside') else box(state, site_looks(live_terms(name, state)), frame)
         t = time.time()
         if time_of not in facts['sheets']:
             sh = sheet_light(time_of)

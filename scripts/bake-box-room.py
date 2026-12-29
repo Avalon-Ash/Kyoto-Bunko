@@ -620,11 +620,49 @@ def paper_under(layout):
     return cx + d[..., 0], cz + d[..., 1]
 
 
-def calibrate(season, time_of, slot, seen_up):
+def comes_from(kind, vis_key, vis_indoor):
+    """Of the light a level face at the box has with no sun or moon on it, the share through the open window and the share from all round (walls, ceiling, the low
+    shoji), colour by colour; the rest is the high shoji's."""
+    falls = (np.load(WORK / f'{kind}.npy') * (np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W))[..., None]).astype(np.float64)
+    window, high = ((falls * seen[..., None]).sum((0, 1)) / falls.sum((0, 1)) for seen in (1 - vis_indoor, vis_key))
+    return {'window': window, 'round': np.maximum(1 - window - high, 0)}
+
+
+def sheet_fall(rest, seen):
+    """How the sheet's light without the sun goes from 1 at its middle: a u + b v + c u^2 + d u v + e v^2, with u and v 1 at its edges. seen: the share of the sun's
+    disc at each pixel; only what sees all of it or none counts, and the candlestick with its shade is left out as the fit's strays."""
+    x, z = paper_under('wide')
+    (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
+    u, v = (x - cx) / hw, (z - cz) / hh
+    use = (np.abs(u) < .9) & (np.abs(v) < .9) & ((seen < .01) | (seen > .99))
+    u, v, y = u[use], v[use], (rest @ BR.LUMA)[use]
+    terms, counts = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1), np.ones(len(u))
+    for _ in range(4):
+        k = np.linalg.lstsq(terms * counts[:, None], y * counts, rcond=None)[0]
+        off = np.abs(y - terms @ k)
+        counts = (off < 3 * np.median(off) + 1e-9).astype(float)
+    return k[1:] / k[0]
+
+
+CLEAR_OF_SHEET = 25.  # plate units: past the paper's torn edge (bake-room.py PULL, 9) and the shade under it
+
+
+def desk_front(a, seen, direct):
+    """What the desk sends before the sheet, where the box's shadow leaves the paper, with no sun or moon on it. direct: what the whole disc adds there, by the wood's
+    own colour. Far more of it than of the paper's is the room and the garden mirrored, which the box does not take away with the sun."""
+    x, z = paper_under('wide')
+    (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
+    use = (z > cz + hh + CLEAR_OF_SHEET) & (np.abs(x - cx) < hw) & ((seen < .01) | (seen > .99))
+    return np.median(a[use] - seen[use][:, None] * direct, 0)
+
+
+def calibrate(season, time_of, slot, vis_key, vis_indoor):
     """One cell of box.json's calibration, and its sun picture: what room-probe.js shows the box by, so that the box and the room behind it are one
     picture. Developed as bake-room.py develops it (shown_as). sheet: what the middle of the sheet sends when no sun or moon falls on it, as exposed and
     for the day's white. over: how many times that the sun or the moon adds, where all of it is seen: sheet * over is what it adds, the paper being matt.
-    shojiUp (by day): the irradiance the high shoji's own light gives a level lid."""
+    desk: as sheet, of the desk before it, and under sun as over. matt: how much of that the wood itself sends; the rest it mirrors.
+    window, round: where that light comes from (comes_from); by night the moon's.
+    shojiUp (by day): the irradiance the high shoji's own light gives a level lid. fall (by day): sheet_fall."""
     light = 'day' if time_of == 'day' else 'moon'
     exposure, bend = BR.exposure_for(season, time_of, slot, check_script=False), BR.CURVE[time_of][0]
     balance = np.ones(3)
@@ -635,12 +673,15 @@ def calibrate(season, time_of, slot, seen_up):
     a = BR.traced(season, time_of, slot, 'wide', check_script=False)[..., :3]
     picture = sun_picture(season, light, slot)
     path = OUT / f'{season}.{light}.{slot}.sun.png'
-    sun, sheet = None, BR.sheet_middle(a, 'wide')
+    sun, sheet, rest, seen, on_desk = None, BR.sheet_middle(a, 'wide'), a, np.zeros(a.shape[:2]), np.zeros(3)
     if picture:
         u8, rect, data = picture
         _, irradiance, high, _ = BR.weather(season, light, slot)
         direct = paper_albedo(time_of) * irradiance * math.sin(high) / np.pi  # what the whole disc adds to what the paper sends
-        sheet = BR.sheet_middle(a - on_paper(*paper_under('wide'), u8, rect)[..., None] * direct, 'wide')
+        on_desk = np.array(BR.SHOIN['desk']) * irradiance * math.sin(high) / np.pi
+        seen = on_paper(*paper_under('wide'), u8, rect)
+        rest = a - seen[..., None] * direct
+        sheet = BR.sheet_middle(rest, 'wide')
         floor = .02 * BR.sheet_middle(a, 'wide')
         if (sheet < floor).any():
             print(f'WARNING {season} {light}.{slot}: the middle of the sheet sends less than the sun alone would give it ({sheet} + {direct})', flush=True)
@@ -651,11 +692,18 @@ def calibrate(season, time_of, slot, seen_up):
         print(f'sun {season} {light}.{slot}: {u8.shape[1]}x{u8.shape[0]} texels of {(rect[2] - rect[0]) / u8.shape[1]:.2f}, {len(data)} B, over={sun["over"]}', flush=True)
     else:
         path.unlink(missing_ok=True)  # left from an earlier bake
-    cell = {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet * exposure * balance], 'white': [round(float(v), 6) for v in balance],
-            'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)], 'sun': sun}
+    desk = desk_front(a, seen, on_desk)
+    matt = np.minimum(np.array(BR.SHOIN['desk']) / paper_albedo(time_of) * sheet / desk, 1)
+    if sun:
+        sun['desk'] = [round(float(v), 4) for v in on_desk / desk]
+    cell = {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet * exposure * balance], 'desk': [round(float(v), 6) for v in desk * exposure * balance], 'matt': [round(float(v), 4) for v in matt], 'white': [round(float(v), 6) for v in balance],
+            'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)], 'sun': sun,
+            **{k: [round(float(v), 4) for v in share] for k, share in comes_from(f'{season}.{light}.{slot}', vis_key, vis_indoor).items()}}
     if time_of == 'day':
         parts, _ = lit_for(f'{season}.day.{slot}')
-        cell['shojiUp'] = [round(float(v) * seen_up, 8) for v in key_glow_of(parts)]
+        up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
+        cell['shojiUp'] = [round(float(v) * float((vis_key * up).sum()), 8) for v in key_glow_of(parts)]
+        cell['fall'] = [round(float(v), 4) for v in sheet_fall(rest, seen)]
     return cell
 
 
@@ -671,13 +719,11 @@ def require_traced(keys):
             BR.traced(season, time_of, at, 'wide', check_script=False)
 
 
-def calibration(keys, vis_key, into):
+def calibration(keys, vis_key, vis_indoor, into):
     """calibration[season][day|night][slot] for these keys, into the one given."""
-    up = np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W)
-    seen_up = float((vis_key * up).sum())
     for season, time_of, slot in cells_of(keys):
         t = time.time()
-        into.setdefault(season, {}).setdefault(time_of, {})[slot] = calibrate(season, time_of, slot, seen_up)
+        into.setdefault(season, {}).setdefault(time_of, {})[slot] = calibrate(season, time_of, slot, vis_key, vis_indoor)
         print(f'calibrated {season} {time_of}.{slot} {time.time() - t:.1f}s', flush=True)
     return into
 
@@ -701,8 +747,8 @@ def recalibrate(keys):
     if meta is None:
         sys.exit(f'{OUT / "box.json"} is missing, or of another site or format: bake the panoramas first')
     require_traced(keys)
-    vis_key, _ = pano_masks(build_room_scene(f'winter.day.{BR.STEADY["day"]}')[1])
-    calibration(keys, vis_key, meta['calibration'])
+    vis_key, vis_indoor = pano_masks(build_room_scene(f'winter.day.{BR.STEADY["day"]}')[1])
+    calibration(keys, vis_key, vis_indoor, meta['calibration'])
     write_box(meta)
     print(json.dumps(meta['calibration'], indent=1))
 
@@ -800,7 +846,7 @@ def bake_all(keys, draft=False):
             'day': '<season>.day.<slot>',
             'night': '<season>.moon.<slot> + candleProgress * candle',
         },
-        'calibration': calibration(keys, vis_key, cells),
+        'calibration': calibration(keys, vis_key, vis_indoor, cells),
         'maps': {k: maps_meta[k] for k in MAPS if k in maps_meta},
     }
     write_box(meta)

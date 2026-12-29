@@ -10,7 +10,7 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
+import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y, ROLLS_SHOWN} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
 import {handLampPosition} from './room-hand.js';
 import {createRoomHand} from './room-hand-layer.js';
@@ -25,9 +25,9 @@ import {LID} from './lid.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
-  BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
+  BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, LEAF_GOLD, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
 import {currentSeason, currentSky} from './season.js';
@@ -36,7 +36,7 @@ import {EYE, TARGET, NEAR, FAR} from './camera.js';
 import {ROOM, roomTime, candleWaver, BAKED_LIGHT} from './room.js';
 import flame from './room/flame.json' with {type: 'json'};
 import {SHADOW_REF} from './static-layout.js';
-import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, LID_SUN_GLSL, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
+import {ROOM_ENV, buildRoomEnvironment, roomTint, patchTracedRoom, patchNashijiRoom, patchLidRoom, patchLidPars, patchLidFloors, LID_SUN_GLSL, LID_FOOT_GLSL, patchWallPars, patchWallRoom, roomShaderReplace} from './room-env.js';
 import {createRoomProbe, ROOM_PROBE_FACE_SIZE} from './room-probe.js';
 
 /** ?coat=0..1: the shared tinted-lacquer coat (three-pack COAT, docs/plans/2026-11-16-coat.md). 0 compiles none of it; the default is COAT_DEFAULT. */
@@ -53,25 +53,18 @@ const foilGlsl = (name, mat) => { const {r, g, b} = new THREE.Color(lookOf(mat).
 const GOLD_BARE_GLSL = 'const vec3 K_GOLD_BARE=vec3(.96,.70,.31);\n';
 const FOIL_GLSL = GOLD_BARE_GLSL + foilGlsl('K_FOIL_GOLD', MAT.kirikane) + foilGlsl('K_FOIL_SILVER', MAT.kirigin);
 /**
- * Baked sky visibility (`kyotoBakedPiece`) and Lagarde specular occlusion (`computeSpecularOcclusion`, three r186)
- * for relief pieces: recesses and eaves see less of the room hemisphere, and smooth mirror/clearcoat lobes lose
- * visibility faster than diffuse. For `stack` pieces, local inter-reflection (`kyotoLit.rgb`) is skipped under the
- * traced night candle because it was baked under the daytime window and tinted by legacy `uRoomTint`. Without the traced
- * room (uProbeExposure 0) a `stack` piece is shaded by its openness alone and the others not at all, as they were.
+ * What the room sends a relief piece, less what stands in the way and more what that throws back: the piece's baked share (`kyotoBakedPiece`),
+ * worked out towards the fixed camera in the piece's own material, so one figure serves its matt light, its mirror and its clear coat alike.
+ * A piece that is not lying still, or has no picture yet, goes by how deep a hollow it is in.
  */
 const reliefOcclusion = stack => `
 {
-  vec4 kyotoFallback = vec4(0., 0., 0., ${stack ? `1. - ${STACK.shut.toFixed(3)} * kyotoLay.y` : '1.'});
-  vec4 kyotoLit = uLightGain > 0. ? mix(kyotoFallback, kyotoBakedPiece(vReliefUv), vReliefStill) : kyotoFallback;
-  float kyotoOpen = ${stack ? 'kyotoLit.a' : 'uProbeExposure > 0. ? kyotoLit.a : 1.'};
-  float kyotoDotNV = saturate(dot(geometryNormal, geometryViewDir));
-  reflectedLight.indirectDiffuse *= kyotoOpen;
-  reflectedLight.indirectSpecular *= uProbeExposure > 0. ? computeSpecularOcclusion(kyotoDotNV, kyotoOpen, material.roughness) : kyotoOpen;
+  vec3 kyotoShare = vec3(${stack ? `1. - ${STACK.shut.toFixed(3)} * kyotoLay.y` : '1.'});
+  if (uLightGain > 0.) kyotoShare = mix(kyotoShare, kyotoBakedPiece(vReliefUv), vReliefStill);
+  reflectedLight.indirectDiffuse *= kyotoShare; reflectedLight.indirectSpecular *= kyotoShare;
   #if defined( USE_CLEARCOAT )
-    float kyotoDotNVcc = saturate(dot(geometryClearcoatNormal, geometryViewDir));
-    if (uProbeExposure > 0.) clearcoatSpecularIndirect *= computeSpecularOcclusion(kyotoDotNVcc, kyotoOpen, material.clearcoatRoughness);
+    clearcoatSpecularIndirect *= kyotoShare;
   #endif
-  ${stack ? 'if (uProbeExposure <= 0.0 || uKeyAt.w == 0.0) reflectedLight.indirectSpecular += kyotoLit.rgb * uRoomTint * uLightGain;' : ''}
 }`;
 /** The lacquer on a built-up piece (kyotoStack): what fixes the powder of takamaki-e, a pale coat; over a shishiai slope, the ground's own amber. */
 const STACK_COAT = `
@@ -232,9 +225,11 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   // Dev only: ?cold gives the ground shader a used uniform with a new name on every load, so the browser's shader cache misses and the
   // first visit's compile can be measured (docs/plans/2026-11-18-material-table.md §8.12). Without it the shader text is unchanged.
   const coldProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('cold') ? `uCold${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` : '';
-  // Dev only: ?ground has the lid and the box's walls paint their reflectance (what they send the camera over what a white thing would, square
-  // root); window.__kyotoGround hands over the lid from straight above and the two near walls laid flat, for the path tracer (scripts/bake-light.py).
-  const groundProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('ground'), wallsFlat = {value: 0};
+  // Dev only: ?ground has the lid and the box's walls paint their reflectance (what they send the camera over what a white thing would, square root), and the
+  // pieces what they are made of; window.__kyotoGround hands over the lid from straight above, the two near walls laid flat, and the pieces laid out
+  // as their atlas is, for the path tracer (scripts/bake-light.py).
+  const groundProbe = import.meta.env.DEV && new URLSearchParams(location.search).has('ground'), laidFlat = {value: 0};
+  const LAID = {walls: 1, piece: 2, finish: 3}; // piece: colour, square root; finish: metalness, roughness, whether under clear lacquer
   if (!groundProbe) roomProbe.select(currentSeason(), currentSky());
   // Dev only: ?matSwap=21:19,2:3 draws material 21 as 19 and 2 as 3 on the lid, so that ground-shader paths no ward uses can be exercised.
   const matSwap = new Map(/** @type {[number, number][]} */ (import.meta.env.DEV ? (new URLSearchParams(location.search).get('matSwap') ?? '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)) : []));
@@ -245,7 +240,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
-    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
+    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
@@ -284,7 +279,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const bindRoom = (shader, material, options) => patchTracedRoom(shader, {
     probe: roomProbe.uniforms, tint: shared.uRoomTint, gain: roomGainOf(material), keyAt: shared.uKeyAt, ...options,
   });
-  const bindGlow = (shader, spec, material, bakedRelief = false) => {
+  const bindGlow = (shader, spec, material, options) => {
     Object.assign(shader.uniforms, shared);
     if (spec.brushBend) {
       shader.uniforms.uBrushBend = {value: spec.brushBend};
@@ -293,7 +288,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
-    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, bakedRelief, ownFinish: spec.nashijiSide});
+    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, ownFinish: spec.nashijiSide, ...options});
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
@@ -303,16 +298,17 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isCoat = COAT_ON > 0 && spec.coat !== 'none', coatClass = MESH_COAT[spec.coat];
     material.customProgramCacheKey = () => `kyoto-kyotoBox-${spec.glow ? 1 : 0}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material);
+      bindGlow(shader, spec, material, spec.nashijiSide ? {} : {inBox: true});
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}`)
+        .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}\nattribute float aShut; varying float vShut;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoBox(position, normal, kyotoP, objectNormal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
+        .replace('#include <begin_vertex>', `vec3 transformed = kyotoP; vShut = uRolls==${ROLLS_SHOWN.alone}?0.:aShut;`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vShut; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (isCoat) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass)}`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
+        `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1. - vShut; reflectedLight.indirectSpecular *= 1. - vShut;${isCoat ? coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass) : ''}`);
     };
     return material;
   };
@@ -322,14 +318,14 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     tag(material, spec, MATERIAL_KIND.relief);
     material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material, !powder);
+      bindGlow(shader, spec, material, {bakedRelief: !powder});
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
@@ -351,7 +347,10 @@ float kyotoGold = mix(mix(mix(uStack.z, 1., kyotoCover), mix(uStack.z, 1., kyoto
 vec2 kyotoFoilTilt; vec4 kyotoCut = kyotoFoil(vRest, kyotoFoilTilt);
 vec3 kyotoFoilN = normalize(mix(kyotoFormN, normalize(vNormal), .5) + kyotoFoilTilt.x * vTreeTanX + kyotoFoilTilt.y * vTreeTanZ);
 kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (.25 + .75 * kyotoDull) * (1. - kyotoDrawn));
-${wood ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE * .82, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
+${wood ? `vec2 kyotoWear = kyotoSilverWear(kyotoLay, vRest);
+diffuseColor.rgb *= mix(vec3(1.), K_SILVER_FILM, kyotoWear.x);
+kyotoFormN = normalize(kyotoFormN + (vTreeTanX * K_CLOTH[0].y + vTreeTanZ * K_CLOTH[1].y) * kyotoWear.y * K_SILVER_CUT);
+` : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE * .82, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
 kyotoMetal = mix(kyotoMetal, ${wood ? 'vec3(.92, .92, .90)' : 'K_GOLD_BARE'}, kyotoDrawn);
 diffuseColor.rgb = mix(K_BODY, kyotoMetal, kyotoGold);
 kyotoGold *= 1. - .85 * kyotoCut.y;
@@ -360,7 +359,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, mix(K_FOIL_GOLD, K_FOIL_SILVER, kyotoCu
 kyotoFormN = normalize(mix(kyotoFormN, kyotoFoilN, kyotoCut.x));
 kyotoLay.z *= (1. - kyotoDrawn) * (1. - kyotoCut.x);` : 'diffuseColor.rgb *= 1. - kyotoGroove * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
+${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? `${stack ? `\nroughnessFactor = mix(roughnessFactor, mix(K_SILVER_ROUGH.x, K_SILVER_ROUGH.y, kyotoWear.x), uAge * kyotoGold);` : ''}\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);` : ''}`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor = mix(mix(metalnessFactor, 1., uStackFinish.y * max(1. - kyotoDull, kyotoDrawn)) * kyotoGold, 1., kyotoCut.x);\nroughnessFactor = mix(roughnessFactor, .24, kyotoCut.x);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')
@@ -369,6 +368,22 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
       const aoMod = `${COAT_ON > 0 ? (stack ? STACK_COAT : coatApply('vLift', 1)) : ''}${powder ? '' : reliefOcclusion(Boolean(stack))}`;
       if (aoMod) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${aoMod}`);
+      if (groundProbe) {
+        shader.uniforms.uLaidFlat = laidFlat;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform int uLaidFlat;')
+          .replace('#include <project_vertex>', `$&\nif(uLaidFlat>=${LAID.piece})gl_Position=${powder ? 'vec4(2.)' : 'vec4(vReliefUv.x*2.-1.,1.-vReliefUv.y*6.,0.,1.)'};`);
+        // The lacquer over a piece takes its share of the light that leaves it: read off a white light.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform int uLaidFlat;')
+          .replace('#include <aomap_fragment>', 'if(uLaidFlat>0)reflectedLight.directDiffuse=vec3(1.);\n$&')
+          .replace('#include <dithering_fragment>', `$&
+if(uLaidFlat>0){
+  float kyotoGlossy=0.;
+  #ifdef USE_CLEARCOAT
+    kyotoGlossy=KYOTO_LACQUER?material.clearcoatRoughness:0.;
+  #endif
+  gl_FragColor=vec4(uLaidFlat==${LAID.piece}?sqrt(clamp(diffuseColor.rgb*reflectedLight.directDiffuse,0.,1.)):vec3(metalnessFactor,roughnessFactor,kyotoGlossy),1.);
+}`);
+      }
     };
     return material;
   };
@@ -464,10 +479,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     };
     pieces.onAfterShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => geometry.setDrawRange(0, Infinity);
   };
-  const buffers = (position, normal, uv, part) => {
+  const buffers = (position, normal, uv, part, shut) => {
     const g = own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (part) g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
+    if (shut) g.setAttribute('aShut', new THREE.BufferAttribute(shut, 1));
     return g;
   };
 
@@ -479,7 +495,7 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
   windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uPaperFall: shared.uPaperFall, uDeskLight: shared.uDeskLight, uDeskMatt: shared.uDeskMatt, uSunDesk: shared.uSunDesk, uFromWindow: shared.uFromWindow, uFromRound: shared.uFromRound, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -2; // under what the hand's lamp adds to the room (room-hand-layer.js)
   paperShadow.frustumCulled = false; scene.add(paperShadow);
@@ -521,12 +537,10 @@ void main() {`)
     const take = (from, size) => { const out = new Float32Array(keep.length * size); keep.forEach((v, i) => out.set(from.subarray(v * size, (v + 1) * size), i * size)); return out; };
     return buffers(take(lidTop.position, 3), take(lidTop.normal, 3), take(lidTop.uv, 2), take(lidTop.part, 1));
   };
-  // What the pieces throw on the lid was traced under the window the lid was mixed in: it goes as the light by day, and by candlelight it would come from the wrong side.
-  // And a shadow is the whole of the light gone there: what fills it is counted by itself.
-  const lidField = roomShaderReplace(roomShaderReplace(roomShaderReplace(MAKIE_GROUND_FRAG_GLSL,
+  // A shadow is the whole of the light gone there: what fills it is counted by itself (mThrown).
+  const lidField = roomShaderReplace(roomShaderReplace(MAKIE_GROUND_FRAG_GLSL,
     'vec3 L=mLightOf(1.,1.);', 'vec3 L=mLightOf(1.,1.)+kyotoSun*mDs/PI;'), // coral is matt
-    'c+=baked.rgb*uRoomTint*uLightGain;', 'c+=baked.rgb*(uProbeExposure>0.?vec3(uKeyAt.w>0.?0.:kyotoFloor):uRoomTint)*uLightGain;'),
-    'mSh=mix(1.,sh,.86);', `mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);${LID_SUN_GLSL}`);
+    'mSh=mix(1.,sh,.86);', `mSh=uProbeExposure>0.?sh:mix(1.,sh,.86);${LID_SUN_GLSL}${LID_FOOT_GLSL}`);
   const lidBorder = roomShaderReplace(MAKIE_BORDER_FRAG_GLSL, 'mWake=0.;mSh=1.;', `$&${LID_SUN_GLSL}`);
   boxGroup.add(mesh(lidPart(false), lidMaterial('kyoto-ground', lidField), groundDepth), mesh(lidPart(true), lidMaterial('kyoto-ground-border', lidBorder), groundDepth));
   const boxNashijiPars = patchNashijiRoom(BOX_SIDE_PARS_GLSL);
@@ -555,20 +569,21 @@ void main() {`)
           .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''); // mFinish has done both, as on the lid
         if (groundProbe) {
           const {run, top, foot} = BAKED_LIGHT.box;
-          shader.uniforms.uWallsFlat = wallsFlat;
-          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWallsFlat;')
-            .replace('#include <project_vertex>', `#include <project_vertex>\nif(uWallsFlat>0.)gl_Position=vec4((uv.x-${run[0].toFixed(1)})/${(run[1] - run[0]).toFixed(1)}*2.-1.,(uv.y-(${foot.toFixed(1)}))/${(top - foot).toFixed(1)}*2.-1.,-.99,1.);`);
+          shader.uniforms.uLaidFlat = laidFlat;
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform int uLaidFlat;')
+            .replace('#include <project_vertex>', `#include <project_vertex>\nif(uLaidFlat==${LAID.walls})gl_Position=vec4((uv.x-${run[0].toFixed(1)})/${(run[1] - run[0]).toFixed(1)}*2.-1.,(uv.y-(${foot.toFixed(1)}))/${(top - foot).toFixed(1)}*2.-1.,-.99,1.);`);
           shader.fragmentShader = shader.fragmentShader.replace(/outgoingLight=mFinish\((c.*),1\.\)\.rgb;/, 'outgoingLight=sqrt(clamp(mCoated($1)/max(mLight(),vec3(1e-4)),0.,1.));');
         }
       };
-    } else if (spec.nashijiInner || spec.paperFleck) {
-      // The inside and the tray are plain nashiji, the paper is flecked with gold, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
-      const innerFrag = spec.paperFleck ? BOX_PAPER_FRAG_GLSL : boxInnerRoom;
-      const innerPars = spec.paperFleck ? BOX_SIDE_PARS_GLSL : boxNashijiPars;
+    } else if (spec.nashijiInner || spec.paper) {
+      // The inside and the tray are plain nashiji, the papers are flecked with gold or show their leaves, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
+      const innerFrag = spec.paper ? BOX_PAPER_FRAG_GLSL : boxInnerRoom;
+      const innerPars = spec.paper ? `${BOX_SIDE_PARS_GLSL}\nuniform vec2 uPaper; uniform vec3 uGoldOver;` : boxNashijiPars;
       const hinge = boxMaterial.onBeforeCompile;
-      boxMaterial.customProgramCacheKey = () => `kyoto-box-inner-${spec.name}`;
+      boxMaterial.customProgramCacheKey = () => `kyoto-box-inner-${spec.paper ? 'paper' : spec.name}`; // the papers are one program
       boxMaterial.onBeforeCompile = shader => {
         hinge(shader);
+        if (spec.paper) Object.assign(shader.uniforms, {uPaper: {value: new THREE.Vector2(spec.paper.gold, spec.paper.edges ? 1 : 0)}, uGoldOver: {value: new THREE.Vector3(...new THREE.Color(spec.color).toArray().map((paper, i) => LEAF_GOLD[i] / paper))}});
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', `#include <common>\n${BOX_SIDE_VERT_GLSL}`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
@@ -577,7 +592,7 @@ void main() {`)
           .replace('#include <opaque_fragment>', `${innerFrag}\n#include <opaque_fragment>`);
       };
     }
-    boxGroup.add(mesh(buffers(slice.position, slice.normal, slice.uv, slice.part), boxMaterial, boxDepth));
+    boxGroup.add(mesh(buffers(slice.position, slice.normal, slice.uv, slice.part, slice.shut), boxMaterial, boxDepth));
     boxVertices += slice.position.length / 3;
   }
 
@@ -921,10 +936,10 @@ void main() {`)
     wardGroup = null; plate = null; life = null; current = null;
   }
 
-  /** Where the baked light's planes lie in its picture, and how bright it is now; none while a ward has no such picture. @param {number} gain */
-  function placeBakedLight(gain) {
+  /** Where the baked light's planes lie in its picture; none while a ward has no such picture. */
+  function placeBakedLight() {
     const picture = shared.uLight.value.image, atlas = shared.uRelief.value.image, ready = shared.uLight.value !== dummyRgba && picture?.width && atlas?.width;
-    shared.uLightGain.value = ready ? gain : 0;
+    shared.uLightGain.value = ready ? 1 : 0;
     if (ready) shared.uLightMap.value.set(atlas.width / 2 / picture.width, Math.floor(atlas.height / 6) / picture.height, 2 * PLATE.halfW * BAKED_LIGHT.lidTexel / picture.width, 2 * PLATE.halfH * BAKED_LIGHT.lidTexel / picture.height);
   }
 
@@ -1173,7 +1188,7 @@ void main() {`)
     const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
     shared.uTilt.value.fromArray([cz, cx * sz, sx * sz, -sz, cx * cz, sx * cz, 0, -sx, cx]);
     shared.uCoatUp.value.set(-sz, cx * cz, sx * cz);
-    shared.uRollTaken.value = Boolean(f.rollTaken);
+    shared.uRolls.value = ROLLS_SHOWN[f.rolls ?? 'all'];
     shared.uOpening.value = f.opening * f.opening * (3 - 2 * f.opening);
 
     // The cords feel the box lean and feel it pulled along its track; reduced motion leaves them hanging still.
@@ -1224,8 +1239,7 @@ void main() {`)
       canvas.dataset.skySlot = traced ? set.slot : '';
     }
     shared.uRoomTint.value.fromArray(roomTint(night));
-    // The old light atlas and both lid programs still use the exposure they were baked against.
-    placeBakedLight(dayDim * roomLit * ROOM_ENV.gain[time] / ROOM_ENV.gain.day);
+    placeBakedLight();
     lamp.position.set(...hang(ROOM.lamp.front[time])); lamp.intensity = ROOM.lamp.glow[time] * (ROOM.lamp.rest + presence.x) * lampLit;
 
     lightPaper(f, projection, night ? presence.x * lampLit * (1 - shared.uOpening.value) : 0, dt);
@@ -1299,8 +1313,9 @@ void main() {`)
     // The lid by itself in plain daylight: no lamp, nothing standing on it, none of the light that is baked from this very picture.
     wardGroup.visible = false; shared.uContact.value = dummyRgba; shared.uTilt.value.identity();
     shared.uLightGain.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel; setKey(false, null);
-    /** @param {number} w @param {number} h */
-    const snap = (w, h) => {
+    /** @param {number} w @param {number} h @param {number} [as] one of LAID */
+    const snap = (w, h, as = 0) => {
+      laidFlat.value = as;
       const target = new THREE.WebGLRenderTarget(w, h), rows = new Uint8Array(w * h * 4), picture = doc.createElement('canvas'), pixels = new ImageData(w, h);
       renderer.setRenderTarget(target); renderer.render(scene, above); renderer.readRenderTargetPixels(target, 0, 0, w, h, rows); renderer.setRenderTarget(null);
       for (let y = 0; y < h; y++) pixels.data.set(rows.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
@@ -1308,10 +1323,11 @@ void main() {`)
       return picture.toDataURL('image/png');
     };
     const lid = snap(2 * halfW * texel, 2 * halfH * texel);
-    wallsFlat.value = 1; // over the lid: drawn at the very front
-    const walls = snap((run[1] - run[0]) * texel, (top - foot) * texel);
-    wallsFlat.value = 0; wardGroup.visible = true;
-    return {lid, walls};
+    const walls = snap((run[1] - run[0]) * texel, (top - foot) * texel, LAID.walls); // over the lid: drawn at the very front
+    boxGroup.visible = false; wardGroup.visible = true;
+    const atlas = shared.uRelief.value.image, [piece, finish] = [LAID.piece, LAID.finish].map(as => snap(atlas.width / 2, Math.floor(atlas.height / 6), as));
+    laidFlat.value = 0; boxGroup.visible = true;
+    return {lid, walls, piece, finish};
   };
 
   /** A tap on a part in close-up. Returns the part's id, or '' when the tap met bare ground. */

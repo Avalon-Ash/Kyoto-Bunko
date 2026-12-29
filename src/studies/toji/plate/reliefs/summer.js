@@ -5,10 +5,10 @@ const maple = {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'silver'};
 const tachibana = {gold: 'gold', silver: 'silver', red: 'gold'};
 
 export default {
-  W_HIGASHIYAMA: {mats: {'maple-a': maple, 'maple-c': maple, sakura: maple, 'momiji-west': null, 'sakura-fall': null}},
-  W_KAMIGYO: {mats: {'sakon-sakura': {gold: 'gold', silver: 'hyomonAokin', red: 'hyomonAokin'}, 'ukon-tachibana': tachibana, 'sakura-fall': null, 'tachibana-fall': null}},
+  W_HIGASHIYAMA: {light: 'higashiyama-summer', mats: {'maple-a': maple, 'maple-c': maple, sakura: maple, 'momiji-west': null, 'sakura-fall': null}},
+  W_KAMIGYO: {light: 'kamigyo-summer', mats: {'sakon-sakura': {gold: 'gold', silver: 'hyomonAokin', red: 'hyomonAokin'}, 'ukon-tachibana': tachibana, 'sakura-fall': null, 'tachibana-fall': null}},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
-  W_SHIMOGYO: {mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
-  W_UKYO: {mats: {'near-maple': maple, 'near-leaves': null}},
-  W_YAMASHINA: {mats: {'west-maple': maple, 'east-maple': maple, 'west-leaves': null, 'east-leaves': null}},
+  W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
+  W_UKYO: {light: 'ukyo-summer', mats: {'near-maple': maple, 'near-leaves': null}},
+  W_YAMASHINA: {light: 'yamashina-summer', mats: {'west-maple': maple, 'east-maple': maple, 'west-leaves': null, 'east-leaves': null}},
 };

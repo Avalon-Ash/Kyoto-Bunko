@@ -116,10 +116,10 @@ export const MAT_LOOK = Object.freeze({
     {name: 'gold', stack: {grain: .6, cover: .72, fill: .5, film: 0, bare: 1, polish: 1}, brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
   // T3: railings read dull grey under the grey room; a whiter, smoother silver with a thin coat keeps them silver.
   // Age: silver and sheet silver stand for white things (sand, a fox, blossom, an eave's edge), so they dull a little but stay
-  // pale and keep their polish (a rougher silver only mirrors the dim room and goes dark);
+  // pale (a much rougher silver only mirrors the dim room and goes dark). Raised silver is bare, uneven satin metal, no gloss over it: SILVER_WEAR (three-pack.js) lays its film and scratches;
   // roomGain makes up for the quieter day an aged box sits in, which would otherwise grey them. The dark, sulphided silver is the shade of rocks, trunks and banks, which the shaders lay themselves.
   [MAT.silver]: look({coat: 'half', tone: 'silver', recipe: 'hirame', refColour: '#a8a8a4'},
-    {name: 'silver', stack: {grain: .6, cover: 1, fill: 1, film: 0, bare: 0.25, polish: .35}, aged: {color: '#e4e1d8', roughness: .29, metalness: .6, clearcoat: .2, roomGain: 1.85}, roomGain: 1.4, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
+    {name: 'silver', stack: {grain: .6, cover: 1, fill: 1, film: 0, bare: 0.25, polish: .35}, aged: {color: '#e4e1d8', roughness: .29, metalness: .82, clearcoat: 0, roomGain: 1.85}, shine: false, roomGain: 1.4, color: '#e6e8e4', paint: '#d8dad6', metalness: 1, roughness: .2, clearcoat: .3, clearcoatRoughness: .08, flake: .3, wood: 'silver'}),
   [MAT.kirikane]: look({coat: 'inlayEdge', foil: true, recipe: 'foil', refColour: '#f0c860'},
     {name: 'kirikane', brushBend: GOLD_BRUSH_BEND, aged: {color: '#dcc892', roughness: agedGoldRoughness(.52)}, color: '#f2c65e', paint: '#e0b650', metalness: .88, roughness: .45, clearcoat: 0, clearcoatRoughness: 0, flake: .12}),
   [MAT.kirigin]: look({coat: 'inlayEdge', foil: true, tone: 'silver', recipe: 'foil', refColour: '#c8c8c4'},

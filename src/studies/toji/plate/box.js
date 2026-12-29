@@ -1,14 +1,15 @@
 // The box of a makie plate: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls,
-// ring fittings, as one vertex list (10 floats per vertex: position, normal, uv, material, part).
+// ring fittings, as one vertex list (BOX_VERTEX). What lies inside is drawn by contents.js.
 // three-renderer.js slices it by material id (three-pack.js sliceBox). Plate units; see docs/archive/2026-12-21-MAKIE_THREE_PLAN.md.
 import {normalize} from '../geometry.js';
+import {SCROLL, TRAY, drawPapers, drawScrolls, layScrolls} from './contents.js';
 import {LID} from './lid.js';
 import {VERTEX_FLOATS, VERTEX_OFFSET} from './mesh-geometry.js';
 
-/** The box and its cords add material and part ids to the unpacked geometry. */
+/** The box and its cords add material and part ids to the unpacked geometry, and how much of the light round about does not reach a point (0 outside). */
 export const BOX_VERTEX = Object.freeze({
   position: VERTEX_OFFSET.x, normal: VERTEX_OFFSET.nx, uv: VERTEX_OFFSET.u,
-  mat: VERTEX_FLOATS, part: VERTEX_FLOATS + 1, stride: VERTEX_FLOATS + 2,
+  mat: VERTEX_FLOATS, part: VERTEX_FLOATS + 1, shut: VERTEX_FLOATS + 2, stride: VERTEX_FLOATS + 3,
 });
 
 /** The box's two upright parts, half sizes and heights: the lid's skirt and the body (their walls below, and the shadow they lay: ground-shadow.js). */
@@ -17,6 +18,9 @@ export const BOX_WALLS = Object.freeze({
   body: Object.freeze({halfW: 365, halfH: 235, top: -37.5, foot: -94}),
 });
 
+/** The body's inside, from its mouth to its floor: half sizes and heights. */
+export const BOX_INSIDE = Object.freeze({halfW: 357, halfH: 227, top: -40, floor: -88});
+
 /** The paper the box stands on lies just under its foot. */
 export const PAPER_Y = BOX_WALLS.body.foot - .5;
 
@@ -24,19 +28,21 @@ export const PAPER_Y = BOX_WALLS.body.foot - .5;
 export const FITTINGS = [{anchor: [40, -72, 239], out: [0, 1]}, {anchor: [369, -72, -30], out: [1, 0]}];
 
 /**
- * The three handscrolls lying in the body (plate units, the box's own frame): their z, their axis height, the paper's x span
- * and radius, the rod with its end knobs, the gold bands at the paper's ends and the red cord. study.js reads the middle roll
- * (rolls[MIDDLE_ROLL]) to hand the volume the place on screen it unrolls from (docs/adr/0033).
+ * The handscrolls lying in the body (the box's own frame), back to front. study.js reads the middle one to hand the volume the place on screen
+ * it unrolls from (docs/adr/0033), and cuts its picture out of the box's (docs/adr/0036).
  */
-export const SCROLLS = Object.freeze({
-  rolls: Object.freeze([-135, 0, 135]), y: -70, paper: Object.freeze([-88, 300]), radius: 17,
-  rod: Object.freeze([-104, 318]), rodRadius: 4.5, band: 20, bandLift: .5, cord: Object.freeze([102, 107]), cordLift: .9,
-});
+export const ROLLS = layScrolls(BOX_INSIDE);
 /** The roll the volume is taken from: the middle one. */
-export const MIDDLE_ROLL = 1;
-// The part channel already distinguishes lid, body and contents. Only the
-// scroll handed to the reader must disappear from both colour and shadow.
-export const MIDDLE_ROLL_PART = 3;
+export const MIDDLE_ROLL = (ROLLS.length - 1) / 2;
+/** The middle one's outline, for its picture: its paper with all that stands off it, and the ends of its rod. */
+export const ROLL_OUTLINE = Object.freeze({
+  ...ROLLS[MIDDLE_ROLL], lift: SCROLL.lift, rodRadius: SCROLL.rod.flare,
+  rod: ROLLS[MIDDLE_ROLL].paper.map((x, i) => x + (i ? 1 : -1) * (SCROLL.rod.out + 1.4)),
+});
+/** The part channel tells lid, body and contents apart. The roll handed to the reader can be left out of the picture, or the others, by theirs. */
+export const PART = Object.freeze({lid: 0, body: 1, inside: 2, middleRoll: 3, otherRolls: 4});
+/** Which rolls a frame draws: all, all but the middle one, or of the rolls only that. */
+export const ROLLS_SHOWN = Object.freeze({all: 0, taken: 1, alone: 2});
 
 /**
  * Target cell size (plate units) for the lid top dome mesh; gives 40×26 cells over LID.rim (740×480),
@@ -53,13 +59,14 @@ export const LID_TOP_CELLS = Object.freeze({
 /** The box: lid top (a shallow dome), chamfer, sides, silver rim, body, interior with its tray and scrolls, and ring fittings. */
 export function buildBox() {
   const out = [];
-  const v = (p, n, uv, mat, part) => {
+  const v = (p, n, uv, mat, part, open = 1) => {
     const at = out.length;
     for (let i = 0; i < BOX_VERTEX.normal - BOX_VERTEX.position; i++) out[at + BOX_VERTEX.position + i] = p[i];
     for (let i = 0; i < BOX_VERTEX.uv - BOX_VERTEX.normal; i++) out[at + BOX_VERTEX.normal + i] = n[i];
     for (let i = 0; i < BOX_VERTEX.mat - BOX_VERTEX.uv; i++) out[at + BOX_VERTEX.uv + i] = uv[i];
     out[at + BOX_VERTEX.mat] = mat;
     out[at + BOX_VERTEX.part] = part;
+    out[at + BOX_VERTEX.shut] = 1 - open;
   };
   const {halfW: RX, halfH: RZ} = LID.rim, H = LID.dome;
   const dome = (x, z) => H * (1 - (x / RX) ** 2) * (1 - (z / RZ) ** 2);
@@ -91,53 +98,19 @@ export function buildBox() {
   band({...skirt, y: -33}, {hx: 373.5, hz: 243.5, y: -33}, 21, 0, 0, 0);
   band({hx: 373.5, hz: 243.5, y: lid.foot}, {...wall, y: body.top}, 21, 0, 0, 0);
   band({...wall, y: body.top}, {...wall, y: body.foot}, 20, 1, 1, 1);
-  band({...wall, y: -40}, {hx: 357, hz: 227, y: -40}, 21, 1, 0, 0);
-  band({hx: 357, hz: 227, y: -40}, {hx: 357, hz: 227, y: -88}, 22, 2, 1, 1, -1);
+  const inside = {hx: BOX_INSIDE.halfW, hz: BOX_INSIDE.halfH};
+  band({...wall, y: BOX_INSIDE.top}, {...inside, y: BOX_INSIDE.top}, 21, 1, 0, 0);
+  band({...inside, y: BOX_INSIDE.top}, {...inside, y: BOX_INSIDE.floor}, 22, 2, 1, 1, -1);
   const flat = (hx, hz, y, mat, part, ox = 0) => { const q = [[ox - hx, y, -hz], [ox + hx, y, -hz], [ox + hx, y, hz], [ox - hx, y, hz]]; for (const k of [0, 1, 2, 0, 2, 3]) v(q[k], [0, 1, 0], [q[k][0], q[k][2]], mat, part); };
-  flat(357, 227, -88, 22, 2);
+  flat(inside.hx, inside.hz, BOX_INSIDE.floor, 22, 2);
   // Kakego: a shallow tray resting in the left of the box, with its own silver rim.
-  const TX = -236;
-  band({hx: 118, hz: 224, y: -42}, {hx: 118, hz: 224, y: -62}, 22, 2, 1, 1, 1, TX);
-  band({hx: 118, hz: 224, y: -42}, {hx: 113, hz: 219, y: -42}, 21, 2, 0, 0, 1, TX);
-  band({hx: 113, hz: 219, y: -42}, {hx: 113, hz: 219, y: -57}, 28, 2, 1, 1, -1, TX);
-  flat(113, 219, -57, 28, 2, TX);
-  // Two small packets of ryoshi rest on the tray floor, below its rim.
-  const packet = (x0, x1, z0, z1, y0, y1, mat) => {
-    const p = [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],
-      [x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]];
-    const faces = [[[4,7,6,5],[0,1,0]],[[0,1,2,3],[0,-1,0]],
-      [[0,4,5,1],[0,0,-1]],[[3,2,6,7],[0,0,1]],
-      [[0,3,7,4],[-1,0,0]],[[1,5,6,2],[1,0,0]]];
-    for (const [ids,n] of faces) for (const k of [0,1,2,0,2,3]) {
-      const q = p[ids[k]]; v(q,n,[q[0],q[2]],mat,2);
-    }
-  };
-  for (const z of [-116,84]) {
-    for (let i = 0; i < 3; i++) {
-      const dx = (i - 1) * 2, dz = i * 1.5, y = -57 + i * 2.4;
-      packet(TX-82+dx,TX+82+dx,z-56+dz,z+56+dz,y,y+2.4,23);
-    }
-    // A narrow gold paper band wraps each packet, leaving the paper legible.
-    packet(TX-3,TX+3,z-56,z+59,-49.8,-49.1,24);
-    packet(TX-3,TX+3,z-56.5,z-56,-57,-49.1,24);
-    packet(TX-3,TX+3,z+59,z+59.5,-57,-49.1,24);
-  }
-  const cylinder = (x0, x1, y, z, r, mat, sides = 20) => {
-    const part = z === SCROLLS.rolls[MIDDLE_ROLL] ? MIDDLE_ROLL_PART : 2;
-    const at = (x, t) => [[x, y + Math.cos(t) * r, z + Math.sin(t) * r], [0, Math.cos(t), Math.sin(t)], [x, t * r]];
-    for (let i = 0; i < sides; i++) {
-      const t = i / sides * 6.2832, s = (i + 1) / sides * 6.2832, q = [at(x0, t), at(x1, t), at(x1, s), at(x0, s)];
-      for (const k of [0, 1, 2, 0, 2, 3]) v(q[k][0], q[k][1], q[k][2], mat, part);
-      for (const [x, nx] of [[x0, -1], [x1, 1]]) { v([x, y, z], [nx, 0, 0], [0, 0], mat, part); v(at(x, t)[0], [nx, 0, 0], [0, 0], mat, part); v(at(x, s)[0], [nx, 0, 0], [0, 0], mat, part); }
-    }
-  };
-  const {rolls, y: SY, paper: [P0, P1], radius: SR, rod: [R0, R1], rodRadius, band: BAND, bandLift, cord: [C0, C1], cordLift} = SCROLLS;
-  for (const z of rolls) {
-    cylinder(P0, P1, SY, z, SR, 23); cylinder(R0, R1, SY, z, rodRadius, 24, 12);
-    // Each roll is dressed as a handscroll is: a band of gold at either end of the paper, and a red cord tied round its middle.
-    cylinder(P0, P0 + BAND, SY, z, SR + bandLift, 24); cylinder(P1 - BAND, P1, SY, z, SR + bandLift, 24);
-    cylinder(C0, C1, SY, z, SR + cordLift, 27);
-  }
+  const {x: TX, inW, inH} = TRAY, rim = {hx: TRAY.halfW, hz: TRAY.halfH}, well = {hx: inW, hz: inH};
+  band({...rim, y: TRAY.top}, {...rim, y: TRAY.foot}, 22, 2, 1, 1, 1, TX);
+  band({...rim, y: TRAY.top}, {...well, y: TRAY.top}, 21, 2, 0, 0, 1, TX);
+  band({...well, y: TRAY.top}, {...well, y: TRAY.floor}, 28, 2, 1, 1, -1, TX);
+  flat(inW, inH, TRAY.floor, 28, 2, TX);
+  drawPapers(v, PART.inside);
+  drawScrolls(v, ROLLS, BOX_INSIDE, i => i === MIDDLE_ROLL ? PART.middleRoll : PART.otherRolls);
   // Himo-kanagu: a domed seat and a ring on each side that faces the viewer. Local axes: u along the wall, w outward.
   for (const {anchor: [ax, , az], out: [ox, oz]} of FITTINGS) {
     const at = (u, vy, w) => [ax - oz * u + ox * (w - 4), vy, az + ox * u + oz * (w - 4)], dir = (u, vy, w) => normalize([-oz * u + ox * w, vy, ox * u + oz * w]);
