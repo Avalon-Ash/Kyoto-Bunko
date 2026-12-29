@@ -1,4 +1,4 @@
-"""Path-traced reference for the lacquer box in the closed shoin room (autumn, W_KITA), as the page would show it: the room and its light
+"""Path-traced reference for the lacquer box in the closed shoin room (a ward in autumn), as the page would show it: the room and its light
 are scripts/bake-room.py's, and so are the exposure and the tone curve, for the box as for the room (box.json calibration). What the raised pieces are made of comes from the site's own
 shader, pixel by pixel through the same camera (live.mjs: albedo, finish), as ADR 0050 has it: what is left to differ is how light travels.
 Run:
@@ -23,7 +23,9 @@ TMP, LIVE, OUT = HERE / 'tmp', HERE / 'live', HERE / 'out'
 BR.TMP = TMP / 'room'
 for d in (TMP, OUT, BR.TMP): d.mkdir(parents=True, exist_ok=True)
 SOURCES = Path('C:/Git/_asset_staging/kyoto_reliefs')  # 只讀
-WARD, SEASON = 'kita', 'autumn'
+ONLY = argparse.ArgumentParser(add_help=False); ONLY.add_argument('--only', default='kita-day-near,kita-night-near')  # its names begin with the ward, all with the same one
+WARD, SEASON = ONLY.parse_known_args()[0].only.partition('-')[0], 'autumn'
+GROUND = TMP / f'{WARD}-{SEASON}'  # ground.mjs
 SITE = json.loads(subprocess.run(['node', str(HERE / 'places.mjs'), f'W_{WARD.upper()}', SEASON], capture_output=True, text=True, encoding='utf8', check=True, cwd=ROOT).stdout)
 ROOM, LID, two, rgb, diffuse, principled, picture = BR.ROOM, SITE['lid'], BR.two, BR.rgb, BR.diffuse, BR.principled, BR.picture
 half = np.array([LID['picture']['halfW'], LID['picture']['halfH']])
@@ -178,7 +180,7 @@ def pieces(pose, ground, rough, slope, flake, looks, frame):
 
 def box(state, looks, frame):
     pose = Pose(state)
-    read = lambda n: np.asarray(Image.open(TMP / f'{n}.png').convert('RGB'), np.float32) / 255
+    read = lambda n: np.asarray(Image.open(GROUND / f'{n}.png').convert('RGB'), np.float32) / 255
     ground, sides, tilt, kinds = read('albedo') ** 2, read('walls') ** 2, read('tilt'), read('class')
     slope = tilt[..., :2] * 2.5 - 1.25
     wM, wS = kinds[..., 1], kinds[..., 2]
@@ -250,11 +252,10 @@ def sheet_light(time_of):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(parents=[ONLY])
     parser.add_argument('--draft', action='store_true', help='Fast draft (< 1 min): 64 spp, half resolution')
     parser.add_argument('--spp', type=int, default=None)
     parser.add_argument('--film', type=float, default=None)
-    parser.add_argument('--only', default='kita-day-near,kita-night-near')
     parser.add_argument('--tag', default='')
     args = parser.parse_args()
     spp = args.spp if args.spp is not None else (64 if args.draft else 512)
@@ -262,6 +263,7 @@ def main():
     t_all = time.time()
     facts = {'season': SEASON, 'ward': WARD, 'spp': spp, 'film': film, 'exposure': SITE['exposure'], 'sheets': {}, 'seconds': {}}
     for name in args.only.split(','):
+        assert name.startswith(WARD + '-'), 'one ward at a time'
         time_of = name.split('-')[1]; light = time_of.partition('.')[0]
         state_path = LIVE / f'{name}.json'
         if not state_path.exists():

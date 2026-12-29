@@ -1,4 +1,4 @@
-// 盒上每件造形的位置與立起所需的欄位、盒身的三角形，給 sketch.py：node .shots/gold-sketch/places.mjs W_KITA winter
+// 盒上每件造形的位置與立起所需的欄位、盒身的三角形，給 trace.py：node tools/box-trace/places.mjs W_KITA autumn
 import {PLATES, preparePlate} from '../../src/studies/toji/plate/parts.js';
 import {LID} from '../../src/studies/toji/plate/lid.js';
 import {BASE_HALF, HOME_RISE, viewBox} from '../../src/studies/toji/view.js';
