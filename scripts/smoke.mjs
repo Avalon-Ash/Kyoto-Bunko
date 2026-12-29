@@ -1,13 +1,14 @@
-// Smoke test for the home entrance flow: home load -> cabinet switch -> open volume -> return home -> console check.
+// Smoke test for the home entrance flow: home load -> cabinet switch -> hand on the scene -> open volume -> return home -> console check.
 // Usage: node scripts/smoke.mjs [--allow-static] [--query=<a=b&c=d>]   (or: npm run smoke). Fails on the still picture unless
 // --allow-static. --query is added to the home URL, e.g. --query=plate=shaderfail (dev only: a shader fails on purpose).
 // Prerequisite: dev server running at http://127.0.0.1:3000 (npm run dev -- --host 127.0.0.1 --strictPort).
 // Reuses the shared headless Chrome on port 9377 via scripts/lib/plate-env.mjs; closes its own tab on exit, keeps Chrome alive.
-// Checks: #scene reaches 'three' or 'static', ArrowRight advances to the next ward in window.__kyotoCabinetIds,
-// Enter opens the matching ward volume (.detail-view .back-button, .spot-grid, heading title), .back-button returns to #scene
+// Checks: #scene reaches 'three' or 'static', ArrowRight and then a drag advance to the next ward in window.__kyotoCabinetIds,
+// a mouse that never left the scene holds the light again and keeps it while it rests, Enter opens the matching ward volume (.detail-view .back-button, .spot-grid, heading title), .back-button returns to #scene
 // on that same ward, and console has zero errors or uncaught exceptions (warnings are listed without failing).
-// Does not check: pixel rendering, mobile layout, drag/pinch gestures, map view, theme/language/motion toggles, or tag/area modes.
+// Does not check: pixel rendering, mobile layout, touch gestures, map view, theme/language/motion toggles, or tag/area modes.
 import {SHARED_DEBUG_PORT, DEV_HOME_URL, homeUrl, ensureSharedChrome, connectCdp, sleep, PAGE_OPEN} from './lib/plate-env.mjs';
+import {IDLE_RESUME_DELAY} from '../src/studies/toji/interaction.js';
 
 const QUERY = process.argv.find(a => a.startsWith('--query='))?.slice('--query='.length) ?? '';
 /** The page the run opens: the home page, with --query when given. */
@@ -17,6 +18,10 @@ const VIEWPORT_WIDTH = 1440;
 const VIEWPORT_HEIGHT = 900;
 const DEV_CHECK_TIMEOUT_MS = 3000;
 const POLL_INTERVAL_MS = 100;
+/** The mouse's drag to the next ward: from, to and how high on the page; it ends on the sheet, left of the box. */
+const DRAG = {from: 1000, to: 200, y: 500, steps: 16};
+/** Before the drag: the neighbours' pictures are made while nothing moves, and only a box that slides with them passes under the mouse without the mouse entering it anew. */
+const NEIGHBOURS_MS = 2500;
 const SCENE_READY_TIMEOUT_MS = 30_000;
 const SWITCH_TIMEOUT_MS = 10_000;
 const VOLUME_OPEN_TIMEOUT_MS = 10_000;
@@ -158,7 +163,28 @@ try {
     }
   }
 
-  // Step 3: Open the lid via Enter, wait for DetailView (.back-button, .spot-grid), and verify the ward title matches.
+  // Step 3: a drag of the mouse changes the ward once more, and the mouse never leaves the scene: once it moves it holds the light again, and still does when it
+  // has rested for longer than IDLE_RESUME_DELAY.
+  if (!failed && home?.renderer === 'three' && nextWard) {
+    const tHand = Date.now(), from = nextWard, mouse = (type, x, held) => send('Input.dispatchMouseEvent', {type, x, y: DRAG.y, ...(held && {button: 'left', buttons: 1, clickCount: 1})});
+    nextWard = home.ids[(home.ids.indexOf(from) + 1) % home.ids.length];
+    await mouse('mouseMoved', DRAG.from);
+    await sleep(NEIGHBOURS_MS);
+    await mouse('mousePressed', DRAG.from, true);
+    for (let i = 1; i <= DRAG.steps; i++) await mouse('mouseMoved', DRAG.from + (DRAG.to - DRAG.from) * i / DRAG.steps, true);
+    await mouse('mouseReleased', DRAG.to, true);
+    expectedWardName = await waitFor(() => evalJs(`document.querySelector('#scene')?.dataset.ward === ${JSON.stringify(nextWard)} && document.querySelector('#stage')?.dataset.bookState === 'closed'
+      && (document.querySelector('#cabinet-context')?.textContent ?? '').split(' · ')[0].trim()`), SWITCH_TIMEOUT_MS) || '';
+    await mouse('mouseMoved', DRAG.to + 8);
+    await sleep(IDLE_RESUME_DELAY + 700);
+    const seen = await evalJs(`(({ward, hand, autoplay}) => ({ward, hand, autoplay}))(document.querySelector('#scene').dataset)`);
+    const ok = Boolean(expectedWardName) && seen.hand === 'true' && seen.autoplay === 'false';
+    steps++;
+    if (!ok) failed = 'hand';
+    emit({step: 'hand', ok, ms: Date.now() - tHand, from, ...seen});
+  }
+
+  // Step 4: Open the lid via Enter, wait for DetailView (.back-button, .spot-grid), and verify the ward title matches.
   if (!failed && nextWard) {
     const tOpen = Date.now();
     await evalJs(`document.querySelector('#scene')?.focus({preventScroll: true})`);
@@ -185,7 +211,7 @@ try {
     }
   }
 
-  // Step 4: Click .back-button and wait for #scene to return with dataset.ward still on the switched ward.
+  // Step 5: Click .back-button and wait for #scene to return with dataset.ward still on the switched ward.
   if (!failed && nextWard) {
     const tReturn = Date.now();
     await evalJs(`document.querySelector('.detail-view .back-button')?.click()`);
@@ -208,7 +234,7 @@ try {
     }
   }
 
-  // Step 5: Verify no console errors or uncaught exceptions occurred (from connectCdp's logs array).
+  // Step 6: Verify no console errors or uncaught exceptions occurred (from connectCdp's logs array).
   steps++;
   const consoleOk = consoleErrors().length === 0;
   if (!consoleOk && !failed) failed = 'console';
