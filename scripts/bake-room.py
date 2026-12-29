@@ -263,7 +263,7 @@ def timber(parts, name, items, look, edge):
 def noise(x, z, seed, octaves=4):
     r, total, amp = np.random.default_rng(seed), 0, 1.
     for o in range(octaves):
-        g = r.random((64, 64)); u, v = (x * 2 ** o) % 64, (z * 2 ** o) % 64
+        g = r.random((64, 64)); u, v = (np.asarray(p, float) * 2 ** o % 64 % 64 for p in (x, z))  # twice: a hair under nought comes out of the first as 64
         i, j = u.astype(int), v.astype(int); f, k = u - i, v - j; f, k = f * f * (3 - 2 * f), k * k * (3 - 2 * k)
         total = total + amp * ((g[i, j] * (1 - f) + g[(i + 1) % 64, j] * f) * (1 - k) + (g[i, (j + 1) % 64] * (1 - f) + g[(i + 1) % 64, (j + 1) % 64] * f) * k)
         amp *= .5
@@ -1047,14 +1047,13 @@ def shrub(parts, name, x, z, wide, high, seed, leaf, snow=None):
 
 BUSH_SEED = 100
 WOOD_STEP_NEAR, WOOD_STEP_FAR = 2050., 2850.  # mm spacing between individual trees in near and far rows
+WOOD_FOOT, WOOD_RISE = -3300., .30            # mm: the ground under the wood where it begins, so far down that from the study it is the tops of the trees that show, in
+                                              # the sun; its rise a mm away, gentler than the sun is high, so that they are lit over one another
+WOOD_STEEP = 8500., .36                       # mm beyond its beginning the hill gets steeper, by so much: past the end of what is built there is nothing to see
 WOOD_CEDAR_SHARE = .36                        # share of Japanese cedars (sugi) among hillside trees
+GOLDEN = .618034
 WOOD_LIGHTER = (.68, 1., 1.32)                # brightness variation from one tree crown to another
 WOOD_CLUSTER_MM = (68., 128.)                 # mm across one foliage sprig card (small enough never to read as flat polygons)
-
-
-def _noise(x, z, seed, octaves=4):
-    """Positive-domain wrapper for noise() avoiding IEEE-754 (-eps % 64 == 64.0) indexing past the 64x64 grid."""
-    return noise((np.asarray(x, float) % 64.) % 64., (np.asarray(z, float) % 64.) % 64., seed, octaves)
 
 
 def wood_spray_shapes(seed, conifer=False, kinds=6):
@@ -1110,15 +1109,14 @@ def wood_behind(parts, leaf, others=(), snow=None):
     R = np.random.default_rng(71)
 
     def hill_y(x, z):
-        # Gentle rising slope behind the fence; shadowed forest floor sits under the trees
-        return .27 * (near - z) - 920. + 650. * (_noise(x / 3400., z / 3400., 71, 3) - .5)
+        return WOOD_RISE * (near - z) + WOOD_STEEP[1] * np.maximum(near - WOOD_STEEP[0] - z, 0) + WOOD_FOOT + 650. * (noise(x / 3400., z / 3400., 71, 3) - .5)
 
     # Shaded mottled forest floor underneath the trees (never a flat grey ramp)
     gx, gz = np.meshgrid(np.linspace(*GARDEN_ENDS, 120), np.linspace(near, -24500., 80), indexing='ij')
     P_g = place(gx, hill_y(gx, gz), gz)
     if snow:
         fl_u, fl_v = np.meshgrid((np.arange(256) + .5) / 256, (np.arange(256) + .5) / 256)
-        fl_m = BL.smooth(.35, .72, _noise(fl_u * 12., fl_v * 12., 76, 4))
+        fl_m = BL.smooth(.35, .72, noise(fl_u * 12., fl_v * 12., 76, 4))
         fl_col = np.array((.042, .052, .058)) * (1. - fl_m[..., None]) + np.array((.16, .18, .21)) * fl_m[..., None]
         ground_look = two({'type': 'diffuse', 'reflectance': picture(fl_col, 'repeat')})
     else:
@@ -1142,7 +1140,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
             tz = z_cursor + R.uniform(-.30, .30) * step_z
             if tz > near - 1500.:
                 continue
-            in_view = (-6600. <= tx <= 8200.) and (tz >= -18500.)
+            in_view = (-6600. <= tx <= 8200.) and (tz >= -24000.)
             if not in_view and R.random() < .38:
                 continue
             kind = 'cedar' if R.random() < WOOD_CEDAR_SHARE else 'broad'
@@ -1188,12 +1186,16 @@ def wood_behind(parts, leaf, others=(), snow=None):
             cols = np.full(n_u, (n_groups - 1) * len(WOOD_LIGHTER) + shade_u, int)
             cols[u[:, 1] < -.1] = (n_groups - 1) * len(WOOD_LIGHTER)
             if snow:
-                cap_u = u[:, 1] + .18 * (_noise(pts[:, 0] / 380., pts[:, 2] / 380., 78, 2) - .5)
+                cap_u = u[:, 1] + .18 * (noise(pts[:, 0] / 380., pts[:, 2] / 380., 78, 2) - .5)
                 cols[cap_u > .44] = snow_idx
             b_at.append(pts); b_norm.append(u + np.array([0., .38, 0.]))
             b_size.append(R.uniform(WOOD_CLUSTER_MM[0] * .95, WOOD_CLUSTER_MM[1] * 1.05, n_u)); b_col.append(cols)
 
-    for tx, tz, kind, u_size, u_h, u_col, u_lit, in_view in trees:
+    turn = 0.
+    for tx, tz, kind, u_size, u_h, _, u_lit, in_view in trees:
+        if kind == 'broad':
+            turn = (turn + GOLDEN) % 1.  # trees of one colour stand apart, and each colour has its share of any stretch of the wood
+        u_col = turn
         gy = float(hill_y(np.array(tx), np.array(tz)))
         dist_fac = 1.35 if (in_view and tz > -13500.) else (.85 if in_view else .30)
         if kind == 'cedar':
@@ -1288,7 +1290,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
                         if bare_winter:
                             cols[:] = np.where(u[:, 1] > .48, snow_idx, col_group * len(WOOD_LIGHTER))
                         else:
-                            snow_top = u[:, 1] + .16 * (_noise(pts[:, 0] / 420., pts[:, 2] / 420., 79, 2) - .5)
+                            snow_top = u[:, 1] + .16 * (noise(pts[:, 0] / 420., pts[:, 2] / 420., 79, 2) - .5)
                             cols[snow_top > .36] = snow_idx
                     b_at.append(pts); b_norm.append(nrm); b_size.append(sz); b_col.append(cols)
 
@@ -1378,7 +1380,7 @@ def weather_stone_mesh(P, F, seed, round_iters=3, round_step=.26, chip_mm=4.5, c
     for it in range(round_iters):
         VN, L = _vertex_normals_laplacian(P, F)
         conv = np.clip(-(L * VN).sum(1), 0., None)
-        w = BL.smooth(.08, 2.2, conv) * (.7 + .6 * _noise(P[:, 0] / 48. + it * 3, P[:, 2] / 48. + P[:, 1] / 60., seed + 1 + it, 2))
+        w = BL.smooth(.08, 2.2, conv) * (.7 + .6 * noise(P[:, 0] / 48. + it * 3, P[:, 2] / 48. + P[:, 1] / 60., seed + 1 + it, 2))
         P += L * (round_step * w * pin)[:, None]
 
     # Sparse localized chips (kake) along exposed convex corners
@@ -1401,7 +1403,7 @@ def weather_stone_mesh(P, F, seed, round_iters=3, round_step=.26, chip_mm=4.5, c
             mask = d < rad * 1.4
             if not mask.any():
                 continue
-            irregular = .75 + .55 * _noise(P[mask, 0] / 16. + k * 7, P[mask, 1] / 16. + P[mask, 2] / 16., seed + 30 + k, 2)
+            irregular = .75 + .55 * noise(P[mask, 0] / 16. + k * 7, P[mask, 1] / 16. + P[mask, 2] / 16., seed + 30 + k, 2)
             fall = np.clip(1. - (d[mask] / (rad * irregular)) ** 2, 0., 1.) ** 1.6
             # Indent inward along chip normal so the corner looks spalled off
             P[mask] -= c_nrm * (depth * fall * pin[mask])[:, None]
@@ -1409,8 +1411,8 @@ def weather_stone_mesh(P, F, seed, round_iters=3, round_step=.26, chip_mm=4.5, c
     # Broad chisel/weathering relief over the stone surface
     if rough_mm > 0.:
         VN, _ = _vertex_normals_laplacian(P, F)
-        n1 = _noise(P[:, 0] / 42. + P[:, 1] / 55., P[:, 2] / 42. - P[:, 1] / 48., seed + 50, 3) - .5
-        n2 = _noise(P[:, 0] / 15. - P[:, 2] / 18., P[:, 1] / 15. + P[:, 0] / 19., seed + 51, 2) - .5
+        n1 = noise(P[:, 0] / 42. + P[:, 1] / 55., P[:, 2] / 42. - P[:, 1] / 48., seed + 50, 3) - .5
+        n2 = noise(P[:, 0] / 15. - P[:, 2] / 18., P[:, 1] / 15. + P[:, 0] / 19., seed + 51, 2) - .5
         P += VN * (rough_mm * (.75 * n1 + .45 * n2) * pin)[:, None]
     return P, F
 
@@ -1537,12 +1539,12 @@ def weathered_stone_part(P, F, world_at, seed, base_rgb, res=512, crease=LANTERN
 
         y_ground = y + y_world_offset  # mm above the garden ground
         # Multi-scale Kyoto granite (Shirakawa-ishi / Kurama-ishi): salt-and-pepper feldspar, quartz, dark biotite mica
-        grain_f = _noise((x + .35 * y) / 3.8, (z - .45 * y) / 3.8, seed + 101 + c_id, 2)
-        grain_m = _noise((x - .5 * z) / 14., (y + .6 * z) / 14., seed + 105 + c_id, 3)
-        mica = BL.smooth(.68, .86, _noise((x + .7 * z) / 4.5 + 11, (y - .6 * x) / 4.5 + 5, seed + 109 + c_id, 2))
-        quartz = BL.smooth(.70, .88, _noise((x - .4 * y) / 5.5 + 23, (z + .5 * x) / 5.5 + 9, seed + 113 + c_id, 2))
-        iron = BL.smooth(.52, .78, _noise((x + .4 * z) / 85., (y - .3 * z) / 85., seed + 117 + c_id, 3))
-        chisel = _noise((x + .25 * y) / 19., (z - .25 * y) / 19., seed + 121 + c_id, 2) - .5
+        grain_f = noise((x + .35 * y) / 3.8, (z - .45 * y) / 3.8, seed + 101 + c_id, 2)
+        grain_m = noise((x - .5 * z) / 14., (y + .6 * z) / 14., seed + 105 + c_id, 3)
+        mica = BL.smooth(.68, .86, noise((x + .7 * z) / 4.5 + 11, (y - .6 * x) / 4.5 + 5, seed + 109 + c_id, 2))
+        quartz = BL.smooth(.70, .88, noise((x - .4 * y) / 5.5 + 23, (z + .5 * x) / 5.5 + 9, seed + 113 + c_id, 2))
+        iron = BL.smooth(.52, .78, noise((x + .4 * z) / 85., (y - .3 * z) / 85., seed + 117 + c_id, 3))
+        chisel = noise((x + .25 * y) / 19., (z - .25 * y) / 19., seed + 121 + c_id, 2) - .5
 
         base = np.array(base_rgb, float)[None, None, :]
         stone = base * (.84 + .32 * grain_m + .24 * (grain_f - .5))[..., None]
@@ -1556,10 +1558,10 @@ def weathered_stone_part(P, F, world_at, seed, base_rgb, res=512, crease=LANTERN
         shady = BL.smooth(-.5, .75, (x * .65 - z * .75) / np.maximum(rx, 1.))  # +x/-z is shaded north-right side
         if c_id == 0 and not is_basin:
             r_norm = np.clip(np.hypot(x, z) / rx, 0., 1.)
-            streak_n = _noise(ang_m * 8.5 + 4., r_norm * 1.5 + 2., seed + 130, 3)
+            streak_n = noise(ang_m * 8.5 + 4., r_norm * 1.5 + 2., seed + 130, 3)
             streak = BL.smooth(.42, .74, streak_n) * BL.smooth(.10, .75, r_norm) * (.55 + .55 * shady)
         else:
-            streak_n = _noise(ang_m * 7.5 + 2., y / 240. + 3., seed + 131 + c_id, 3)
+            streak_n = noise(ang_m * 7.5 + 2., y / 240. + 3., seed + 131 + c_id, 3)
             streak = BL.smooth(.44, .76, streak_n) * (.48 + .65 * shady)
         if c_id == 1:
             streak = .52 * np.ones_like(x) + .25 * (grain_m - .5)  # weathered dark underside
@@ -1571,8 +1573,8 @@ def weathered_stone_part(P, F, world_at, seed, base_rgb, res=512, crease=LANTERN
         r_map -= .18 * damp
 
         # Moss (koke): deep velvety Kyoto dark-olive moss clinging to damp low base, shady ledges, and roof crevices
-        moss_n = _noise((x + .3 * z) / 52. + 7, (y - .4 * z) / 52. + 3, seed + 140 + c_id, 4)
-        moss_f = _noise((x - .5 * z) / 10. + 2, (y + .4 * x) / 10. + 9, seed + 144 + c_id, 3)
+        moss_n = noise((x + .3 * z) / 52. + 7, (y - .4 * z) / 52. + 3, seed + 140 + c_id, 4)
+        moss_f = noise((x - .5 * z) / 10. + 2, (y + .4 * x) / 10. + 9, seed + 144 + c_id, 3)
         moss_low = (1. - BL.smooth(damp_h * .12, damp_h * .95, y_ground + 48. * (moss_n - .5))) * (.55 + .55 * shady)
         moss_top = (ny > .5) * BL.smooth(.48, .74, moss_n + .24 * shady - .10 * (c_id == 1))
         if c_id == 0 and not is_basin:
@@ -1588,8 +1590,8 @@ def weathered_stone_part(P, F, world_at, seed, base_rgb, res=512, crease=LANTERN
         h_mm += 1.8 * moss_mask * (.5 + .5 * moss_f)
 
         # Crustose lichen (chii): crisp small pale sage-grey ringed colonies on sun-exposed upper stone
-        lic_c = _noise((x - .2 * z) / 36. + 17, (z + .3 * y) / 36. + 11, seed + 150 + c_id, 4)
-        lic_d = _noise((x + .5 * y) / 8.5 + 3, (z - .5 * y) / 8.5 + 19, seed + 154 + c_id, 2)
+        lic_c = noise((x - .2 * z) / 36. + 17, (z + .3 * y) / 36. + 11, seed + 150 + c_id, 4)
+        lic_d = noise((x + .5 * y) / 8.5 + 3, (z - .5 * y) / 8.5 + 19, seed + 154 + c_id, 2)
         sun_side = BL.smooth(-.25, .75, (-x * .65 + z * .55) / np.maximum(rx, 1.) + .35 * (ny > .5))
         lic_ok = (ny > .15) * BL.smooth(damp_h * .65, damp_h * 1.45, y_ground) * (1. - .88 * moss_mask)
         lic_mask = np.clip(lichen_amt * lic_ok * (.45 + .55 * sun_side) * BL.smooth(.61, .72, lic_c + .14 * (lic_d - .5)), 0., .82)
@@ -1704,10 +1706,10 @@ def _bamboo_cane_atlas(seed=701):
         warm = R.uniform(-.04, .04)
         base = palette[c % len(palette)] * R.uniform(.86, 1.14) * np.array((1. + warm, 1., 1. - warm))
         # Fine longitudinal bamboo vascular fibres
-        fibres = _noise(U * 26. + c * 7.3, V * 3.5 + c * 1.9, seed + 10 + c, 3) - .5
-        fine_f = _noise(U * 58. + c * 3.1, V * 7.0 + c * 4.7, seed + 40 + c, 2) - .5
-        mottle = _noise(U * 3.5 + c * 5.1, V * 9.5 + c * 2.3, seed + 70 + c, 4) - .5
-        mildew = BL.smooth(.61, .80, _noise(U * 14. + c * 11., V * 28. + c * 6., seed + 100 + c, 3))
+        fibres = noise(U * 26. + c * 7.3, V * 3.5 + c * 1.9, seed + 10 + c, 3) - .5
+        fine_f = noise(U * 58. + c * 3.1, V * 7.0 + c * 4.7, seed + 40 + c, 2) - .5
+        mottle = noise(U * 3.5 + c * 5.1, V * 9.5 + c * 2.3, seed + 70 + c, 4) - .5
+        mildew = BL.smooth(.61, .80, noise(U * 14. + c * 11., V * 28. + c * 6., seed + 100 + c, 3))
 
         # Sun bleaching (sarashi-dake): warm silvery-parchment desaturation stronger on upper/mid sun-exposed cane
         bleach = BL.smooth(.15, .82, V + .25 * mottle) * R.uniform(.20, .55)
@@ -1734,7 +1736,7 @@ def _bamboo_cane_atlas(seed=701):
             cx_split = R.uniform(.24, .76)
             v0_s = R.uniform(.08, .55)
             v1_s = min(.96, v0_s + R.uniform(.20, .44))
-            wand = cx_split + .032 * (_noise(V * 9. + c, V * 2. + 3., seed + 130 + c, 2) - .5)
+            wand = cx_split + .032 * (noise(V * 9. + c, V * 2. + 3., seed + 130 + c, 2) - .5)
             width_s = .022 + .020 * np.sin(np.clip((V - v0_s) / max(v1_s - v0_s, .05), 0., 1.) * np.pi)
             in_v = BL.smooth(v0_s, v0_s + .02, V) * (1. - BL.smooth(v1_s - .02, v1_s, V))
             split = np.exp(-((U - wand) / width_s) ** 2) * in_v
@@ -1744,7 +1746,7 @@ def _bamboo_cane_atlas(seed=701):
 
         # Dampness and subtle mossy stain near ground (0..260 mm) and trapped water just below rails & cap
         damp_g = 1. - BL.smooth(.03, .20, V + .05 * mottle)
-        moss_g = damp_g * BL.smooth(.48, .76, _noise(U * 6. + c * 9., V * 12. + 4., seed + 160 + c, 3))
+        moss_g = damp_g * BL.smooth(.48, .76, noise(U * 6. + c * 9., V * 12. + 4., seed + 160 + c, 3))
         col *= (1. - .42 * damp_g[..., None])
         col = col * (1. - .45 * moss_g[..., None]) + np.array((.024, .042, .016)) * (.45 * moss_g[..., None])
         r_m += .20 * damp_g
@@ -1889,7 +1891,7 @@ def fence(parts, snow=None):
         q_1d = np.linspace(-.5 * np.pi, 1.5 * np.pi, 17)  # seam at -z far side; q=0 is top (+y)
         xs, q = np.meshgrid(xs_1d, q_1d, indexing='ij')
         # Gentle organic sag/wave and raised bamboo node rings (~360 mm spacing matching pole texture)
-        sag = 4.5 * (_noise(xs / 1400. + seed_p, np.zeros_like(xs) + seed_p, seed_p, 2) - .5)
+        sag = 4.5 * (noise(xs / 1400. + seed_p, np.zeros_like(xs) + seed_p, seed_p, 2) - .5)
         u_pole = (xs - GARDEN_ENDS[0]) / 1800.
         node_r = np.zeros_like(xs)
         for nu in (.09, .29, .50, .70, .90):
@@ -2124,17 +2126,17 @@ def _maple_bark_look(seed, res=1024, trunk=False, young=False):
     va = 5.2 if trunk else 2.0  # matches vertical mm-per-UV against horizontal mm-per-UV
 
     # Periodic warp so U wraps seamlessly around the trunk/branch
-    warp = .040 * (_noise(U * 8., V * (4. * va), seed, 3) - .5)
+    warp = .040 * (noise(U * 8., V * (4. * va), seed, 3) - .5)
     # Fine shallow weaving vertical fissures (tate no asai sakeme) — short overlapping cracks like maple-bark.jpg
-    fiss_a = np.abs(_noise(((U + warp) * 48.) % 64., V * (6. * va), seed + 1, 3) - .5)
-    fiss_b = np.abs(_noise(((U - .65 * warp + .27) * 24.) % 64., V * (4. * va) + 7., seed + 2, 3) - .5)
-    fiss_break = BL.smooth(.24, .66, _noise(U * 16. + 5., V * (10. * va) + 3., seed + 6, 3))
+    fiss_a = np.abs(noise(((U + warp) * 48.) % 64., V * (6. * va), seed + 1, 3) - .5)
+    fiss_b = np.abs(noise(((U - .65 * warp + .27) * 24.) % 64., V * (4. * va) + 7., seed + 2, 3) - .5)
+    fiss_break = BL.smooth(.24, .66, noise(U * 16. + 5., V * (10. * va) + 3., seed + 6, 3))
     fissure = ((1. - BL.smooth(.016, .085, fiss_a)) * .82 + (1. - BL.smooth(.014, .065, fiss_b)) * .65) * (.40 + .60 * fiss_break)
     fissure = np.clip(fissure, 0., 1.) * (.20 if young else 1.0)
     # Fine horizontal lenticels and flaky bark plate micro-texture
-    lenticel = _noise(U * 16., V * (56. * va), seed + 3, 2) - .5
-    broad = _noise(U * 6., V * (6. * va), seed + 4, 4) - .5
-    grain = _noise(U * 32., V * (32. * va), seed + 5, 3) - .5
+    lenticel = noise(U * 16., V * (56. * va), seed + 3, 2) - .5
+    broad = noise(U * 6., V * (6. * va), seed + 4, 4) - .5
+    grain = noise(U * 32., V * (32. * va), seed + 5, 3) - .5
 
     # Grey-brown outer plates and warm cinnamon-ochre inner bark peeking inside shallow cracks
     outer = np.array((.084, .074, .063) if not young else (.072, .060, .046))[None, None, :]
@@ -2154,8 +2156,8 @@ def _maple_bark_look(seed, res=1024, trunk=False, young=False):
         # Height- and compass-dependent weathering on the main trunk: moss on lower & shady +x/-z side, round lichen flecks
         ang = U * 2. * np.pi - np.pi
         shady = BL.smooth(-.35, .75, np.sin(ang) * .78 - np.cos(ang) * .62)
-        moss_n = _noise(U * 8. + 3, V * (8. * va) + 5, seed + 10, 4)
-        moss_f = _noise(U * 32., V * (32. * va), seed + 11, 2)
+        moss_n = noise(U * 8. + 3, V * (8. * va) + 5, seed + 10, 4)
+        moss_f = noise(U * 32., V * (32. * va), seed + 11, 2)
         low_damp = 1. - BL.smooth(.02, .22, V + .05 * (moss_n - .5))
         streak_moss = (1. - BL.smooth(.14, .68, V)) * shady * BL.smooth(.46, .76, moss_n)
         moss_mask = np.clip(np.maximum(low_damp * (.55 + .45 * shady), .76 * streak_moss) * BL.smooth(.32, .72, moss_f + .22), 0., .86)
@@ -2165,16 +2167,16 @@ def _maple_bark_look(seed, res=1024, trunk=False, young=False):
         h_mm += 1.6 * moss_mask
 
         # Subtle irregular pale crustose lichen flecks on weathered mid-trunk bark
-        lic_n = _noise(U * 14. + 11, V * (14. * va) + 7, seed + 12, 3)
-        lic_d = _noise(U * 40. + 3, V * (40. * va) + 19, seed + 13, 2)
+        lic_n = noise(U * 14. + 11, V * (14. * va) + 7, seed + 12, 3)
+        lic_d = noise(U * 40. + 3, V * (40. * va) + 19, seed + 13, 2)
         lic_mask = BL.smooth(.08, .22, V) * (1. - .88 * moss_mask) * BL.smooth(.71, .80, lic_n + .14 * (lic_d - .5)) * .48
         col = col * (1. - lic_mask[..., None]) + np.array((.158, .165, .148)) * lic_mask[..., None]
         h_mm += .45 * lic_mask
     elif not young:
-        moss_n = _noise(U * 8. + 5, V * (8. * va) + 9, seed + 15, 3)
+        moss_n = noise(U * 8. + 5, V * (8. * va) + 9, seed + 15, 3)
         moss_m = BL.smooth(.64, .82, moss_n) * .45
         col = col * (1. - moss_m[..., None]) + np.array((.024, .046, .016)) * moss_m[..., None]
-        lic_n = _noise(U * 16. + 13, V * (16. * va) + 2, seed + 16, 3)
+        lic_n = noise(U * 16. + 13, V * (16. * va) + 2, seed + 16, 3)
         lic_m = BL.smooth(.74, .86, lic_n) * .40
         col = col * (1. - lic_m[..., None]) + np.array((.18, .19, .17)) * lic_m[..., None]
 
@@ -2348,10 +2350,10 @@ PAD_LEAF = 230.  # mm² of a pad's radius squared for each leaf
 
 
 def maple(parts, looks=(), density=1., size=1., snow=None, hang=1.):
-    """The tree, the same every season: old iroha-momiji bark, root flare (nebari), and fine dichotomous twigs
-    with winter buds; existing limb/branch/twig centerlines and R/R_leaf draws are kept invariant."""
-    R, R_leaf = np.random.default_rng(91), np.random.default_rng(92)  # untouched RNG order for invariant skeleton and leaves
-    R_fine = np.random.default_rng(191)  # independent RNG for root flare, fine dichotomous shoots, spurs, and winter buds
+    """The tree, the same every season: its wood, and on it leaves of `looks` (which a leaf takes goes by where it is, so colours run in
+    patches) or, on bare boughs, winter buds and a line of `snow`."""
+    R, R_leaf = np.random.default_rng(91), np.random.default_rng(92)  # the wood's own, or a season's leaves would bend its boughs
+    R_fine = np.random.default_rng(191)  # roots, spurs, shoots and buds: apart from both, so the tree the user accepted (2026-12-29) stands as it did
     bark_trunk = _maple_bark_look(801, res=1024, trunk=True)
     bark_limb = _maple_bark_look(821, res=512, trunk=False, young=False)
     bark_twig = _maple_bark_look(841, res=256, trunk=False, young=True)
@@ -2657,17 +2659,57 @@ def foliage(parts, colors, seed=41, snowed=False):
     leaves.add(parts, 'satsuki', looks)
 
 
+def flower_shapes(seed, kinds=5):
+    """A cherry's flower seen whole, one unit across: five petals round a cup, two triangles each."""
+    R = np.random.default_rng(seed); out = []
+    for _ in range(kinds):
+        a = np.arange(10) / 10 * 2 * np.pi
+        r = np.where(np.arange(10) % 2, .27, .5) * R.uniform(.88, 1.1, 10)
+        V = np.concatenate([[[0, 0, 0]], np.stack([r * np.sin(a), R.uniform(.5, .9) * r ** 2, r * np.cos(a)], -1)])
+        out.append((V, np.array([[0, i, i % 10 + 1] for i in range(1, 11)])))
+    return out
+
+
+CHERRY = np.array((1100., 2700., -6900.))  # mm: the middle of its crown
+CHERRY_SPREAD = np.array((1750., 900., 900.))  # mm from there to the ends of its limbs
+FLOWER, BUNCH, BUNCHES = (34., 48.), (9, 46.), 62.  # mm across one; how many in a bunch and how far they hang about it, mm; mm of twig from one bunch to the next
+
+
 def cherry_beyond(parts):
-    """A neighbour's cherry in full flower among the trees behind the fence, where its petals come from (out of focus: air())."""
+    """A neighbour's cherry in full flower among the trees behind the fence, where its petals come from: limbs, their branches and twigs, and bunches of flowers strung
+    along what is young of it. The old wood shows dark between."""
     R = np.random.default_rng(67)
-    leaves = Leaves(petal_shapes(4))
-    looks = [leaf_look(c, .8) for c in ((.62, .47, .48), (.72, .62, .62), (.50, .34, .36))]
-    for k in range(70):
-        middle = R.normal((1100, 2700, -6900), (900, 500, 450))
-        at = middle + R.normal(0, (260, 170, 220), (420, 3))
-        normal = R.normal(0, 1, (420, 3)) + (0, 1, .5)
-        leaves.put(R, np.full(420, int(R.integers(0, 3))), place(at[:, 0], at[:, 1], at[:, 2]), normal, mm(R.uniform(90, 150, 420)))
-    leaves.add(parts, 'sakura', looks)
+    Vs, Fs, strung = [], [], []
+    fork = CHERRY + (0., -1.5 * CHERRY_SPREAD[1], 0.)
+    _tube_append(Vs, Fs, np.linspace(fork + (120., WOOD_FOOT - fork[1], 60.), fork, 4), np.array([190., 160., 140., 125.]), sides=8)
+
+    def grow(start, end, thick, level):
+        """A bent piece of wood from start to end, thinner as it goes, and what springs from it."""
+        way = end - start; long = np.linalg.norm(way); t = np.linspace(0, 1, 7)[:, None]
+        bow = np.array((0., .16, 0.)) * long + R.normal(0, .07 * long, 3)
+        points = start + way * t + bow * 4 * t * (1 - t) + R.normal(0, .012 * long, (7, 3)) * (t > 0)
+        _tube_append(Vs, Fs, points, np.linspace(thick, .35 * thick, 7), sides=5 if level < 2 else 3)
+        if level:
+            strung.append(np.stack([np.interp(np.arange(.2 * long if level == 1 else 0., long, BUNCHES) / long, t[:, 0], points[:, i]) for i in range(3)], -1))
+        if level == 2:
+            return
+        for s in np.linspace(.3 if level else .38, 1., 7) + R.uniform(-.05, .0, 7):
+            at = np.array([np.interp(s, t[:, 0], points[:, i]) for i in range(3)])
+            off = way / long + R.normal(0, .75, 3) * (1., .7, 1.)
+            grow(at, at + off / np.linalg.norm(off) * long * R.uniform(.34, .52), .42 * thick, level + 1)
+
+    limbs = 11
+    for k in range(limbs):
+        a = 2 * np.pi * k * GOLDEN; out = np.sqrt((k + .6) / limbs)
+        grow(fork, CHERRY + CHERRY_SPREAD * (out * np.cos(a), 1.1 * (1 - out ** 2) - .25 + R.normal(0, .15), out * np.sin(a)), 85., 0)
+    add(parts, 'sakura-wood', np.concatenate(Vs), np.concatenate(Fs), diffuse((.050, .038, .034)), None, True)
+    many, about = BUNCH
+    bunches = np.concatenate(strung)
+    at = np.repeat(bunches, many, 0) + R.normal(0, about / 2, (len(bunches) * many, 3))
+    flowers = Leaves(flower_shapes(4))
+    flowers.put(R, np.repeat(R.integers(0, 3, len(bunches)), many), place(*at.T), at - np.repeat(bunches, many, 0) + R.normal(0, .5 * about, at.shape) + (0, .4 * about, 0), mm(R.uniform(*FLOWER, len(at))))
+    flowers.add(parts, 'sakura', [leaf_look(c, .8) for c in ((.62, .47, .48), (.72, .62, .62), (.50, .34, .36))])
+    print('cherry', len(at), 'flowers')
 
 
 MOSS_TILE = 2600.  # real mm one tile of the moss picture covers
