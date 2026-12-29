@@ -10,7 +10,7 @@ import {paintLayer, identMaps, bakeDensityField, bakeContactField, bakeSoftField
 import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-build.js';
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
-import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y} from './box.js';
+import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y, ROLLS_SHOWN} from './box.js';
 import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
 import {handLampPosition} from './room-hand.js';
 import {createRoomHand} from './room-hand-layer.js';
@@ -27,7 +27,7 @@ import {
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
   RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
-  BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, ageFromYears,
+  BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, LEAF_GOLD, ageFromYears,
 } from './three-pack.js';
 import {reliefsByMaterial, reliefAtlasUrl, reliefLightUrl} from './reliefs.js';
 import {currentSeason, currentSky} from './season.js';
@@ -245,7 +245,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
-    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRollTaken: {value: false},
+    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
@@ -305,14 +305,15 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material, spec.nashijiSide ? {} : {inBox: true});
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}`)
+        .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}\nattribute float aShut; varying float vShut;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoBox(position, normal, kyotoP, objectNormal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP;');
+        .replace('#include <begin_vertex>', `vec3 transformed = kyotoP; vShut = uRolls==${ROLLS_SHOWN.alone}?0.:aShut;`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vShut; uniform float uGlowBase, uGlowGain;${isCoat ? `\n${COAT_GLSL}` : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uGlowBase + vGlow * uGlowGain;');
-      if (isCoat) shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>${coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass)}`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
+        `#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1. - vShut; reflectedLight.indirectSpecular *= 1. - vShut;${isCoat ? coatApply(coatClass === MESH_COAT.sunk ? '8.' : '16.', coatClass) : ''}`);
     };
     return material;
   };
@@ -464,10 +465,11 @@ ${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.du
     };
     pieces.onAfterShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => geometry.setDrawRange(0, Infinity);
   };
-  const buffers = (position, normal, uv, part) => {
+  const buffers = (position, normal, uv, part, shut) => {
     const g = own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); if (part) g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
+    if (shut) g.setAttribute('aShut', new THREE.BufferAttribute(shut, 1));
     return g;
   };
 
@@ -561,14 +563,15 @@ void main() {`)
           shader.fragmentShader = shader.fragmentShader.replace(/outgoingLight=mFinish\((c.*),1\.\)\.rgb;/, 'outgoingLight=sqrt(clamp(mCoated($1)/max(mLight(),vec3(1e-4)),0.,1.));');
         }
       };
-    } else if (spec.nashijiInner || spec.paperFleck) {
-      // The inside and the tray are plain nashiji, the paper is flecked with gold, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
-      const innerFrag = spec.paperFleck ? BOX_PAPER_FRAG_GLSL : boxInnerRoom;
-      const innerPars = spec.paperFleck ? BOX_SIDE_PARS_GLSL : boxNashijiPars;
+    } else if (spec.nashijiInner || spec.paper) {
+      // The inside and the tray are plain nashiji, the papers are flecked with gold or show their leaves, both over three.js's own lighting (three-pack BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL).
+      const innerFrag = spec.paper ? BOX_PAPER_FRAG_GLSL : boxInnerRoom;
+      const innerPars = spec.paper ? `${BOX_SIDE_PARS_GLSL}\nuniform vec2 uPaper; uniform vec3 uGoldOver;` : boxNashijiPars;
       const hinge = boxMaterial.onBeforeCompile;
-      boxMaterial.customProgramCacheKey = () => `kyoto-box-inner-${spec.name}`;
+      boxMaterial.customProgramCacheKey = () => `kyoto-box-inner-${spec.paper ? 'paper' : spec.name}`; // the papers are one program
       boxMaterial.onBeforeCompile = shader => {
         hinge(shader);
+        if (spec.paper) Object.assign(shader.uniforms, {uPaper: {value: new THREE.Vector2(spec.paper.gold, spec.paper.edges ? 1 : 0)}, uGoldOver: {value: new THREE.Vector3(...new THREE.Color(spec.color).toArray().map((paper, i) => LEAF_GOLD[i] / paper))}});
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', `#include <common>\n${BOX_SIDE_VERT_GLSL}`)
           .replace('vec3 transformed = kyotoP;', 'vec3 transformed = kyotoP; vKyotoSide = uv; vKyotoSideW = kyotoP; vKyotoSideN = objectNormal;');
@@ -577,7 +580,7 @@ void main() {`)
           .replace('#include <opaque_fragment>', `${innerFrag}\n#include <opaque_fragment>`);
       };
     }
-    boxGroup.add(mesh(buffers(slice.position, slice.normal, slice.uv, slice.part), boxMaterial, boxDepth));
+    boxGroup.add(mesh(buffers(slice.position, slice.normal, slice.uv, slice.part, slice.shut), boxMaterial, boxDepth));
     boxVertices += slice.position.length / 3;
   }
 
@@ -1173,7 +1176,7 @@ void main() {`)
     const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
     shared.uTilt.value.fromArray([cz, cx * sz, sx * sz, -sz, cx * cz, sx * cz, 0, -sx, cx]);
     shared.uCoatUp.value.set(-sz, cx * cz, sx * cz);
-    shared.uRollTaken.value = Boolean(f.rollTaken);
+    shared.uRolls.value = ROLLS_SHOWN[f.rolls ?? 'all'];
     shared.uOpening.value = f.opening * f.opening * (3 - 2 * f.opening);
 
     // The cords feel the box lean and feel it pulled along its track; reduced motion leaves them hanging still.

@@ -7,7 +7,7 @@ import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
 import {PLATE} from './vocab.js';
-import {BOX_VERTEX, BOX_WALLS, MIDDLE_ROLL_PART, PAPER_Y} from './box.js';
+import {BOX_VERTEX, BOX_WALLS, PAPER_Y, PART, ROLLS_SHOWN} from './box.js';
 
 /** Luminance weights shared by the box surfaces and the picture on the lid. */
 export const M_LUMA = [.3, .55, .15];
@@ -53,34 +53,51 @@ export const BOX_INNER_FRAG_GLSL = `
 }`;
 /** How much of the light on it that nashiji sends on, all of it together (linear; read off the shader above over the floor, by day and by candle): what lies in the box is lit by it. */
 export const BOX_INNER_SENDS = [.17, .07, .02];
+/** How thick a leaf reads on the edge of a pile or the end of a scroll, in plate units: several of real paper together, which part where they were turned. */
+const LEAF_EDGE = 1.15;
+/** Matt leaf gold as it lies on paper, linear. It is lit by the light the paper has, so the shader takes it as a share of the paper's own colour (uGoldOver). */
+export const LEAF_GOLD = [.56, .35, .1];
 /**
- * The paper in the box (box id 23: the sheets in the tray, the rolls): decorated writing paper (ryoshi), as a box of this rank holds. On
- * the faces that look up: small squares of cut gold leaf (kirihaku) and a dust of gold (sunago), gathered in a drifting cloud band, over a
- * faint dye under the cloud. three.js's own lighting is kept as the light on it.
+ * The papers in the box (contents.js: the scrolls' covers, the ryoshi in the tray), decorated as a box of this rank has them: small squares of
+ * cut gold leaf (kirihaku) and a dust of gold (sunago), gathered in a drifting cloud band, over a faint dye under the cloud. Laid by uv, so it
+ * goes round a scroll. three.js's own lighting is kept as the light on it.
  */
 export const BOX_PAPER_FRAG_GLSL = `
 {
-  vec3 nn=abs(normalize(vKyotoSideN));
-  if(nn.y>.55){
-    vec2 sp=vKyotoSideW.xz;
+  vec2 sp=vKyotoSide;
+  if(uPaper.y>.5){
+    // The edges of the leaves, uv.x across them. Where a leaf is thinner than a pixel only the wider gaps are left to see.
+    float across=max(fwidth(sp.x),1e-4),seen=1.-smoothstep(.3,.9,across/${glslFloat(LEAF_EDGE)});
+    float leaf=.5+.5*cos(6.2832*sp.x/${glslFloat(LEAF_EDGE)}+3.*mVnoise(vec2(sp.x*.4,sp.y*.05)));
+    float gap=smoothstep(.55,.85,mVnoise(vec2(sp.x*.8,sp.y*.03+9.)));
+    outgoingLight*=(1.-.3*seen*(1.-leaf))*(1.-.22*gap);
+  } else {
     float cloud=smoothstep(.42,.68,mVnoise(sp*.017+3.)*.7+mVnoise(sp*.06)*.3);
-    vec2 g=floor(sp/7.),f=fract(sp/7.)-.5,o=(mHash2(g)-.5)*.4;float h=mHash(g+7.);
-    float sq=step(max(abs(f.x-o.x),abs(f.y-o.y)),.2+.14*h)*step(.8-.55*cloud,h);
-    float dust=step(.9-.34*cloud,mHash(floor(sp/1.5)+3.));
-    float lit=dot(outgoingLight,${lumaGlsl});
     outgoingLight*=mix(vec3(1.),vec3(.90,.80,.62),cloud*.8);
-    outgoingLight=mix(outgoingLight,vec3(.80,.50,.13)*(.5+.7*lit),max(sq,dust*.8));
+    float bare=.42*(1.-uPaper.x),soft=clamp(fwidth(sp.x)+fwidth(sp.y),.05,2.);
+    vec2 g=floor(sp/7.),f=(fract(sp/7.)-.5-(mHash2(g)-.5)*.4)*7.;float h=mHash(g+7.),turn=6.2832*mHash(g+11.); // each square fell as it would
+    f=abs(mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*f);
+    float sq=(1.-smoothstep(-.5*soft,.5*soft,max(f.x,f.y)-(.9+1.3*mHash(g+5.))))*step(.88-.5*cloud+bare,h);
+    vec2 dg=floor(sp/1.7),df=(fract(sp/1.7)-.3-.4*mHash2(dg+1.))*1.7;
+    float dust=(1.-smoothstep(-.5*soft,.5*soft,length(df)-.45))*step(.93-.4*cloud+bare,mHash(dg+3.));
+    // Leaf gold lying on paper is matt and lit by what lights the paper: it takes the light for its own colour in place of the paper's.
+    outgoingLight*=mix(vec3(1.),uGoldOver,max(sq,dust*.8));
   }
 }`;
 // The lid's age in years and uAge: age.js (shared with the page's age slider).
 export {AGE_TAU_YEARS, CALIBRATION_YEARS, ageFromYears} from './age.js';
+const paperLook = (name, color, {gold = 0, edges = false}) => meshLook({name, coat: 'none', shine: false, color, metalness: 0, roughness: .9, clearcoat: 0, clearcoatRoughness: 0, flake: 0, paper: Object.freeze({gold, edges})});
 export const BOX_MATERIALS = {
   // Hatsune: the whole body is nashiji (amber lacquer over gold powder), not black lacquer (user decision, handoff §3).
   20: meshLook({name: 'side', color: '#a8722e', metalness: .72, roughness: .45, clearcoat: 1, clearcoatRoughness: .06, flake: 0, nashijiSide: true}),
   // The lid's lip: gold, as on the Hatsune boxes (museum photos show no silver rim).
   21: meshLook({name: 'rim', aged: {color: '#ad9668', roughness: .46}, color: '#c39345', metalness: 1, roughness: .3, clearcoat: .2, clearcoatRoughness: .1, flake: .2}),
   22: meshLook({name: 'inner', coat: 'sunk', color: '#8c6a2d', metalness: .8, roughness: .5, clearcoat: .5, clearcoatRoughness: .1, flake: .5, nashijiInner: true}),
-  23: meshLook({name: 'paper', coat: 'none', shine: false, color: '#cdbd98', metalness: 0, roughness: .9, clearcoat: 0, clearcoatRoughness: 0, flake: 0, paperFleck: true}),
+  // Papers (contents.js CONTENT): undyed with gold dust, the edges of a pile, clove-dyed, dark indigo. paper: how much gold lies on it; whether it shows its leaves.
+  23: paperLook('paper', '#cdbd98', {gold: 1}),
+  25: paperLook('edges', '#d9c8a2', {edges: true}),
+  29: paperLook('clove', '#8f6c45', {gold: .45}),
+  30: paperLook('indigo', '#2b3040', {gold: .3}),
   24: meshLook({name: 'gold', aged: {color: '#c2aa76', roughness: .46}, color: '#d7a64a', metalness: 1, roughness: .3, clearcoat: .2, clearcoatRoughness: .1, flake: .3}),
   26: meshLook({name: 'edge', aged: {color: '#b39c6c', roughness: .46}, color: '#c99a42', metalness: 1, roughness: .3, clearcoat: .2, clearcoatRoughness: .1, flake: .3}),
   27: meshLook({name: 'cord', shine: false, color: '#85100a', metalness: 0, roughness: .6, clearcoat: 0, clearcoatRoughness: 0, flake: 0}),
@@ -103,18 +120,18 @@ export function packLifeState(a, b, out = new Float32Array(STATE_WIDTH * STATE_H
 
 /** Splits buildBox's vertices [from, to) by box material id: Map(id → {position, normal, uv, part}) of Float32Arrays. */
 export function sliceBox(data, from, to) {
-  const {position, normal, uv, mat: matOffset, part, stride} = BOX_VERTEX;
+  const {position, normal, uv, mat: matOffset, part, shut, stride} = BOX_VERTEX;
   const lists = new Map();
   for (let v = from; v < to; v++) {
     const i = v * stride, mat = data[i + matOffset];
-    if (!lists.has(mat)) lists.set(mat, {position: [], normal: [], uv: [], part: []});
+    if (!lists.has(mat)) lists.set(mat, {position: [], normal: [], uv: [], part: [], shut: []});
     const l = lists.get(mat);
     for (let k = position; k < normal; k++) l.position.push(data[i + k]);
     for (let k = normal; k < uv; k++) l.normal.push(data[i + k]);
     for (let k = uv; k < matOffset; k++) l.uv.push(data[i + k]);
-    l.part.push(data[i + part]);
+    l.part.push(data[i + part]); l.shut.push(data[i + shut]);
   }
-  return new Map([...lists].map(([mat, l]) => [mat, {position: new Float32Array(l.position), normal: new Float32Array(l.normal), uv: new Float32Array(l.uv), part: new Float32Array(l.part)}]));
+  return new Map([...lists].map(([mat, l]) => [mat, {position: new Float32Array(l.position), normal: new Float32Array(l.normal), uv: new Float32Array(l.uv), part: new Float32Array(l.part), shut: new Float32Array(l.shut)}]));
 }
 
 /**
@@ -578,14 +595,14 @@ void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outN
 
 /** The box and its lid: only the lid (part 0) opens, everything leans with the hand. */
 export const BOX_MOTION_GLSL = `
-uniform mat3 uTilt; uniform float uOpening; uniform bool uRollTaken;
+uniform mat3 uTilt; uniform float uOpening; uniform int uRolls;
 attribute float aPart;
 varying float vGlow;
 ${LID_GLSL}
 void kyotoBox(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
-  // During handoff the reader draws this scroll. Collapse only its triangles
-  // in the shared colour/depth vertex path, keeping the tray and other rolls.
-  vec3 p=uRollTaken&&aPart==${glslFloat(MIDDLE_ROLL_PART)}?vec3(0.):aPos;
+  // The reader draws the middle roll while it is out, and its picture is cut from a frame that has none of the others before it (ROLLS_SHOWN).
+  // What a frame leaves out is collapsed here, for the colour and the shadow alike.
+  vec3 p=(uRolls==${ROLLS_SHOWN.taken}&&aPart==${glslFloat(PART.middleRoll)})||(uRolls==${ROLLS_SHOWN.alone}&&aPart==${glslFloat(PART.otherRolls)})?vec3(0.):aPos;
   ${lidPoseGlsl('if(aPart<.5)')}
   outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
 }`;

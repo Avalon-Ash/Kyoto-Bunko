@@ -7,7 +7,8 @@ import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
 import {KIND, MAT, PLATE, stream, shell, steppingStones} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
-import {buildBox, BOX_VERTEX, MIDDLE_ROLL, MIDDLE_ROLL_PART, SCROLLS} from '../src/studies/toji/plate/box.js';
+import {buildBox, BOX_VERTEX, MIDDLE_ROLL, PART, ROLLS, ROLL_OUTLINE} from '../src/studies/toji/plate/box.js';
+import {CONTENT} from '../src/studies/toji/plate/contents.js';
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
@@ -234,20 +235,24 @@ test('the box mesh is closed into the ranges the renderer draws', () => {
   assert.ok(box.data.every(Number.isFinite));
 });
 
-test('only the complete middle scroll follows the paper out of the box', () => {
-  const {data, total} = buildBox();
-  const {stride, part, mat, position} = BOX_VERTEX;
-  const {rolls, rod, cordLift, radius} = SCROLLS;
-  const materials = rolls.map(() => []);
-  for (let i = 0; i < total * stride; i += stride) {
-    const x = data[i + position], z = data[i + position + 2];
-    const roll = rolls.findIndex(c => Math.abs(z - c) <= radius + cordLift + 1e-5 && x >= rod[0] && x <= rod[1] &&
-      Math.abs(data[i + position + 1] - SCROLLS.y) <= radius + cordLift + 1e-5);
-    assert.equal(data[i + part] === MIDDLE_ROLL_PART, roll === MIDDLE_ROLL);
-    if (roll >= 0) materials[roll].push(data[i + mat]);
+test('the scrolls fill their side of the box, and only the whole of the middle one follows the paper out of it', () => {
+  const {data, total} = buildBox(), {stride, part, mat, position} = BOX_VERTEX;
+  const {lift, rod} = ROLL_OUTLINE, reach = rod.map((x, i) => Math.abs(x - ROLLS[MIDDLE_ROLL].paper[i]));
+  const corners = ROLLS.map(() => 0), looks = ROLLS.map(() => new Set());
+  assert.equal(MIDDLE_ROLL * 2 + 1, ROLLS.length, 'there is a middle one');
+  for (let i = 1; i < ROLLS.length; i++) {
+    const gap = ROLLS[i].z - ROLLS[i].radius - ROLLS[i - 1].z - ROLLS[i - 1].radius;
+    assert.ok(gap > 0 && gap < ROLLS[i].radius / 2, `scrolls ${i - 1} and ${i} lie side by side, ${gap} apart`);
   }
-  assert.ok(materials[MIDDLE_ROLL].length);
-  for (const list of materials) assert.deepEqual(list, materials[MIDDLE_ROLL]);
+  for (let i = 0; i < total * stride; i += stride) {
+    const [x, y, z] = data.subarray(i + position, i + position + 3), id = data[i + part];
+    const roll = ROLLS.findIndex(r => Math.hypot(y - r.y, z - r.z) <= r.radius + lift && x >= r.paper[0] - reach[0] - 1e-3 && x <= r.paper[1] + reach[1] + 1e-3 && (id === PART.middleRoll || id === PART.otherRolls));
+    assert.equal(id === PART.middleRoll, roll === MIDDLE_ROLL, 'the outline its picture is cut by holds all of the middle one');
+    assert.equal(id === PART.otherRolls, roll >= 0 && roll !== MIDDLE_ROLL);
+    if (roll >= 0) { corners[roll]++; looks[roll].add(data[i + mat]); }
+  }
+  assert.ok(corners[MIDDLE_ROLL] && corners.every(n => n === corners[MIDDLE_ROLL]), 'every one is made alike');
+  for (const [i, {cover}] of ROLLS.entries()) assert.ok(looks[i].has(CONTENT[cover]) && looks[i].has(CONTENT.cord) && looks[i].has(CONTENT.gold));
 });
 
 test('a cord keeps its length, stays on the floor and out of the box, and comes to rest', async () => {
