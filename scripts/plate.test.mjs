@@ -316,6 +316,45 @@ test('a relief piece stays on the lid and in its atlas, and packs its channel, h
   assert.ok(seen > 0);
 });
 
+test('a solid piece raises only the cells its materials lie in, and leaves no hole in its outline', async () => {
+  const {reliefsByMaterial} = await import('../src/studies/toji/plate/reliefs.js'), {stride, position, owner} = PART_VERTEX, corners = 6;
+  let kept = 0, whole = 0;
+  for await (const [ward, build] of seasonalPlates()) {
+    const {parts} = preparePlate(build()), solid = parts.filter(p => p.relief && !p.relief.powder), cells = new Map(solid.map(p => [p.index, []]));
+    for (const data of reliefsByMaterial(solid).values()) for (let i = 0; i < data.length; i += stride * corners) {
+      const far = i + stride * 2; // the second corner of the cell's first triangle is across from the first
+      cells.get(data[i + owner]).push([data[i + position], data[i + position + 2], data[far + position], data[far + position + 2]]);
+    }
+    for (const p of solid) {
+      const own = cells.get(p.index), {rect: [left, top, w, h], layers} = p.relief, [[x0, z0, x1, z1]] = own, area = (x1 - x0) * (z1 - z0);
+      kept += own.length; whole += Math.round(w * h / area) * layers.length;
+      // The outlines come from the piece's cover as it was drawn, not from its cells. A storey's may run over its own edge by their coarser grid.
+      for (const {d} of p.fills) for (const [px, pz] of d) {
+        const x = Math.min(left + w, Math.max(left, px)), z = Math.min(top + h, Math.max(top, pz)), hair = 1e-4; // the grid is in 32-bit floats
+        assert.ok(own.some(([l, t, r, b]) => x >= l - hair && x <= r + hair && z >= t - hair && z <= b + hair), `${ward}: ${p.id} has no cell at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+  }
+  assert.ok(kept < whole * .6, `${kept} of ${whole} cells are raised`);
+});
+
+test('the cells of a piece are read right at another scale and for each storey of a tower, and missing ones are a mistake', async () => {
+  const {reliefsByMaterial} = await import('../src/studies/toji/plate/reliefs.js'), {stride, uv} = PART_VERTEX;
+  /** A piece of 2 x 4 blocks with material in the third row's right one alone, its rows a0 to b0 of the whole. */
+  const piece = (w, h, [a0, b0], cells = {grid: [2, 4], gold: btoa(String.fromCharCode(0b00000100))}) => ({index: 1, foot: 0, anchor: [0, 0], hinge: 0, kind: KIND.pine,
+    relief: {rect: [0, 0, w, h], tile: [0, a0, 1, b0 - a0], band: [a0, b0], cells, rise: 1, layers: [[MAT.gold, 0, 0]], powder: false, kiri: 0}});
+  const reach = p => {
+    const data = reliefsByMaterial([p]).get(MAT.gold), at = k => Array.from({length: data.length / stride}, (_, i) => data[i * stride + uv + k]);
+    return data.length ? [Math.min(...at(0)), Math.min(...at(1)), Math.max(...at(0)), Math.max(...at(1))].map(v => +v.toFixed(4)) : null;
+  };
+  assert.deepEqual(reach(piece(24, 48, [0, 1])), [.5, .5, 1, .75], 'whole blocks: the block and no more');
+  const [l, t, r, b] = reach(piece(21, 42, [0, 1]));
+  assert.ok(l <= .5 && l > .5 - 1 / 7 && t <= .5 && t > .5 - 1 / 14 && r === 1 && b >= .75 && b < .75 + 1 / 14, 'cells that straddle an edge are kept');
+  assert.equal(reach(piece(24, 24, [0, .5])), null, 'the upper storey has none of it');
+  assert.deepEqual(reach(piece(24, 24, [.5, 1])), [.5, .5, 1, .75], 'the lower storey has all of it');
+  assert.throws(() => reach(piece(24, 48, [0, 1], {grid: [2, 4]})), /without the cells of gold/);
+});
+
 test('a season swaps the pictures and may leave a piece out, but a name no season has is an error', async () => {
   const parts = async season => { setSeason(season); await loadSeason(); return PLATES.W_HIGASHIYAMA().filter(p => p.relief); };
   const own = await parts(null), ids = list => list.map(p => p.id), leafless = ids(own).filter(id => !/^momiji|fall/.test(id));
