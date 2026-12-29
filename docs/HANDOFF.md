@@ -1,18 +1,18 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-29 凌晨（主席第六棒）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-29 早上（主席第六棒）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
 ## 現在的狀態
-- **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。線上還是舊的書房圖：素的桌子、黑燭台、固定角度的太陽。
+- **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘 12-29 早上合併並 push。
 - **首頁的樣子**：文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)），夜裡一支燭加手上的第二支燭（[0052](adr/0052-by-night-one-candle-lights-everything.md)、[0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md)）；東西到齊才開頁（[0061](adr/0061-the-page-opens-once-its-first-view-is-here.md)）。介面是江戶切子玻璃，標題「雅遊 手帖」配單色朱肉的「京」印。
 - **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 4 筆（EV-003、032、035、046）12-23 查過；伏見稻荷初午大祭官方只寫「2 月初午の日」；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 - 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機、實機輸入法、Safari、Firefox。
 
-## 書房重烘：做好了，等使用者決定合併（分支 `claude/room-rebake`）
+## 書房重烘（12-29 合併、push，使用者卡片同意）
 桌子與障子作舊、燭台換成黃銅，院子是一個真尺寸的院子，日月照京都當下的時刻走。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標與結果；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
-- **使用者已同意**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
-- **做完的**：房間圖 104 張、盒子映的房間 37 張、桌面凹凸、靜態圖與影子圖、og、README 截圖；真頁面 36 格 × 桌機與手機都看過，字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段都過，console 錯誤 0；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
-- push 會一起帶上合約總管在 `main` 的一筆（`ba5db4c`，只多 `AGENTS.md` 一行），部署流程也會第一次用新版的 action（待辦第 8 條）。
+- **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
+- **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」，最大的一件是下午部件正面太亮（待辦第 14 條）。
+- 主資料夾還停在分支 `claude/room-rebake`（內容等於 `main`）：沒有別的工作階段在用時 `git switch main`，再刪這條分支。
 
 ## 不能刪的
 - 分支 `claude/box-room`、`claude/webgpu-lid`（`b201248`，只有驗證腳本；WebGPU「先不換，金做完再議」時要用）。
@@ -28,7 +28,6 @@
 - 「出處」這個詞，使用者會讀成收錄數量；講來源時寫「資料來源」。
 
 ## 要使用者回答的
-- 書房重烘：合併進 `main`、push 各要一個同意（12-29 開卡片問）。
 - 等他在 iPhone 試線上的載入頁：是不是一點開就出現、是不是每次都卡滿約 20 秒（是的話，是「字」那一項沒回報）。久沒回報就算通過。
 
 ## 怎麼開工
