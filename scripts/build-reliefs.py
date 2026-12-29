@@ -51,7 +51,7 @@ LINE_GAIN = 5.        # contrast with its surroundings at which a line is fully 
 SLOPE_SIGMA = 1.6     # texels of smoothing before the 8-bit height is differentiated
 CELL_BLOCK = 3        # plate units to a block of `cells`: a cell of the mesh at full size (CELL in reliefs.js), so none is kept for its neighbour's sake
 CELL_COVER = 8 / 255  # cover below this is the picture's compression, not material
-CELL_REACH = 8        # texels round a block that count as its own: a far view reads the cover from smaller mipmaps, which spread it. No more than PAD
+CELL_REACH = 12       # texels round a block that count as its own: at a phone's width the cover is read from the mipmap of an eighth, whose texel spreads it this far
 
 
 def blur(a, sigma):
