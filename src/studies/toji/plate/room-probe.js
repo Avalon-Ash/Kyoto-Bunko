@@ -148,7 +148,7 @@ export function createRoomProbe(renderer, doc, onReady) {
     uSun: {value: new THREE.Vector3()}, uSunAt: {value: new THREE.Vector3(0, 1, 0)}, uSunPaper: {value: new THREE.Vector3()},
     uSunMap: {value: dark}, uSunRect: {value: new THREE.Vector4(0, 0, 1, 1)},
     uPaperLight: {value: new THREE.Vector3(.5, .5, .5)}, uPaperSky: {value: new THREE.Vector3(1, 1, 1)}, uPaperRest: {value: new THREE.Vector3(1, 1, 1)},
-    uDeskLight: {value: new THREE.Vector3(.05, .05, .05)}, uSunDesk: {value: new THREE.Vector3()},
+    uDeskLight: {value: new THREE.Vector3(.05, .05, .05)}, uDeskMatt: {value: new THREE.Vector3(.3, .3, .3)}, uSunDesk: {value: new THREE.Vector3()},
     uFromWindow: {value: new THREE.Vector3(.5, .5, .5)}, uFromRound: {value: new THREE.Vector3(.2, .2, .2)}, uPaperFall: {value: [0, 0, 0, 0, 0]},
   };
   /** By each light: the set on show, and the one on its way (kept when it failed, so it is not asked for again every frame). @type {Record<'day' | 'night', {shown: any, coming: any}>} */
@@ -251,7 +251,7 @@ export function createRoomProbe(renderer, doc, onReady) {
         uniforms.uProbeMap.value = null;
         return false;
       }
-      const {exposure, sheet, desk, white, curve, shojiUp, sun, window, round, fall} = set.measured, amount = night ? burn : 0;
+      const {exposure, sheet, desk, matt, white, curve, shojiUp, sun, window, round, fall} = set.measured, amount = night ? burn : 0;
       uniforms.uProbeMap.value = night ? lit.texture(set.target, candleMap, amount) : set.target.texture;
       uniforms.uProbeExposure.value = exposure;
       for (let i = 0; i < sh.length; i++) {
@@ -262,7 +262,7 @@ export function createRoomProbe(renderer, doc, onReady) {
       const direct = night ? candleColor : shojiUp.map(value => value / keyUp);
       uniforms.uProbeDirect.value.fromArray(direct).multiplyScalar(exposure * (night ? burn * BAKED_FLAME_INTENSITY / (x * x + y * y + z * z) : 1));
       uniforms.uProbeWhite.value.fromArray(white); uniforms.uProbeCurve.value.fromArray(curve);
-      uniforms.uPaperLight.value.fromArray(sheet); uniforms.uDeskLight.value.fromArray(desk);
+      uniforms.uPaperLight.value.fromArray(sheet); uniforms.uDeskLight.value.fromArray(desk); uniforms.uDeskMatt.value.fromArray(matt);
       uniforms.uFromWindow.value.fromArray(window); uniforms.uFromRound.value.fromArray(round);
       uniforms.uPaperFall.value = fall ?? [0, 0, 0, 0, 0]; // by night the candle's own fall is worked out where its shade is (ground-shadow.js)
       // What the paper has from out of doors, by night the moon's share of what falls on it under the box's middle (`sheet` is lit by both, the candle full).

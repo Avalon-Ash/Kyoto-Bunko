@@ -23,7 +23,7 @@ function manifest() {
     for (const light of LIGHTS) for (const slot of SKY_SLOTS[light]) {
       const name = roomSetName(season, light, slot);
       maps[name] = {file: `${name}.avif`, ...code};
-      calibration[season][light][slot] = {exposure: 2, sheet: [.5, .5, .5], desk: [.1, .1, .1], window: [.5, .5, .5], round: [.2, .2, .2], white: [1, 1, 1], curve: [1, 1, 1, 0], ...(light === 'day' ? {shojiUp: [.1, .1, .1], fall: [.1, 0, 0, 0, 0]} : {}),
+      calibration[season][light][slot] = {exposure: 2, sheet: [.5, .5, .5], desk: [.1, .1, .1], matt: [.3, .3, .3], window: [.5, .5, .5], round: [.2, .2, .2], white: [1, 1, 1], curve: [1, 1, 1, 0], ...(light === 'day' ? {shojiUp: [.1, .1, .1], fall: [.1, 0, 0, 0, 0]} : {}),
         sun: skyOf(season, slot) ? {file: `${name}.sun.png`, rect: SUN_RECT, light: [3, 2, 1], over: [6, 5, 4], desk: [3, 2, 1]} : null};
     }
   }

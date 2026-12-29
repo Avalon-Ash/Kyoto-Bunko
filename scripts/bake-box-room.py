@@ -644,12 +644,15 @@ def sheet_fall(rest, seen):
     return k[1:] / k[0]
 
 
+CLEAR_OF_SHEET = 25.  # plate units: past the paper's torn edge (bake-room.py PULL, 9) and the shade under it
+
+
 def desk_front(a, seen, direct):
     """What the desk sends before the sheet, where the box's shadow leaves the paper, with no sun or moon on it. direct: what the whole disc adds there, by the wood's
     own colour. Far more of it than of the paper's is the room and the garden mirrored, which the box does not take away with the sun."""
     x, z = paper_under('wide')
     (cx, cz), (hw, hh) = BR.SHOIN['sheet']['at'], BR.SHOIN['sheet']['half']
-    use = (z > cz + hh + 25) & (np.abs(x - cx) < hw) & ((seen < .01) | (seen > .99))
+    use = (z > cz + hh + CLEAR_OF_SHEET) & (np.abs(x - cx) < hw) & ((seen < .01) | (seen > .99))
     return np.median(a[use] - seen[use][:, None] * direct, 0)
 
 
@@ -657,7 +660,7 @@ def calibrate(season, time_of, slot, vis_key, vis_indoor):
     """One cell of box.json's calibration, and its sun picture: what room-probe.js shows the box by, so that the box and the room behind it are one
     picture. Developed as bake-room.py develops it (shown_as). sheet: what the middle of the sheet sends when no sun or moon falls on it, as exposed and
     for the day's white. over: how many times that the sun or the moon adds, where all of it is seen: sheet * over is what it adds, the paper being matt.
-    desk: as sheet, of the desk before it, and under sun as over.
+    desk: as sheet, of the desk before it, and under sun as over. matt: how much of that the wood itself sends; the rest it mirrors.
     window, round: where that light comes from (comes_from); by night the moon's.
     shojiUp (by day): the irradiance the high shoji's own light gives a level lid. fall (by day): sheet_fall."""
     light = 'day' if time_of == 'day' else 'moon'
@@ -690,9 +693,10 @@ def calibrate(season, time_of, slot, vis_key, vis_indoor):
     else:
         path.unlink(missing_ok=True)  # left from an earlier bake
     desk = desk_front(a, seen, on_desk)
+    matt = np.minimum(np.array(BR.SHOIN['desk']) / paper_albedo(time_of) * sheet / desk, 1)
     if sun:
         sun['desk'] = [round(float(v), 4) for v in on_desk / desk]
-    cell = {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet * exposure * balance], 'desk': [round(float(v), 6) for v in desk * exposure * balance], 'white': [round(float(v), 6) for v in balance],
+    cell = {'exposure': round(exposure, 6), 'sheet': [round(float(v), 6) for v in sheet * exposure * balance], 'desk': [round(float(v), 6) for v in desk * exposure * balance], 'matt': [round(float(v), 4) for v in matt], 'white': [round(float(v), 6) for v in balance],
             'curve': [round(float(v), 6) for v in (bend, BR.logarithm(*BR.CURVE[time_of]), BR.SHOULDER, BR.KEEP_HUE)], 'sun': sun,
             **{k: [round(float(v), 4) for v in share] for k, share in comes_from(f'{season}.{light}.{slot}', vis_key, vis_indoor).items()}}
     if time_of == 'day':

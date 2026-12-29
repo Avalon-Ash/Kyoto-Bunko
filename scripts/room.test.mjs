@@ -155,6 +155,7 @@ test('traced room: the calibration and both background exposures are from this r
     assert.ok(exposure > 0 && white.every(v => v > 0) && bend > 0 && scale > 0 && hue > 0 && hue < 1, name);
     assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, name);
     assert.ok([...sheet, ...cell.desk].every(v => v > 0), name);
+    assert.ok(cell.matt.every(v => v > 0 && v <= 1), name);
     // The three ways the light from out of doors comes: the third, the high shoji's, is what these two leave.
     for (const c of [0, 1, 2]) assert.ok(cell.window[c] > 0 && cell.round[c] >= 0 && cell.window[c] + cell.round[c] < 1, `${name}: more light than there is`);
     if (time === 'day') for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1]]) { // the fit is of the sheet out of the sun: at its corners it neither goes dark nor runs away

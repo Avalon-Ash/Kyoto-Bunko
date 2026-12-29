@@ -104,7 +104,9 @@ const vec2 SHEET_AT=${vec2Glsl(SHOIN.sheet.at)},SHEET_HALF=${vec2Glsl(SHOIN.shee
 const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
 ${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
 uniform vec3 uPaperLight, uDeskLight; // what the sheet, and the desk before it, send on out of the sun, as the picture is exposed
-uniform vec3 uSunDesk; // how much more of it the sun adds on the desk (uSunPaper: on the sheet)
+uniform vec3 uSunDesk, uDeskMatt; // how much more of it the sun adds on the desk (uSunPaper: on the sheet); how much of it the wood itself sends: the rest it mirrors, past the box
+const float TORN=9.; // how far the sheet's torn edge lies either side of the straight line, at most (bake-room.py PULL, 5 mm); the desk's shadow begins short of that, so that no paper takes it
+const float FALL_LEAST=.3; // the fit of the sheet's light is not followed further down than this
 uniform vec3 uFromWindow, uFromRound; // of the light from out of doors, the share through the open window and from all round; the rest is the high shoji's
 uniform float uPaperFall[5]; // how that light goes over the sheet, 1 at its middle (bake-box-room.py sheet_fall)
 const vec3 SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
@@ -170,13 +172,15 @@ void main(){
   float clear=min(length(max(abs(vPaper)-${LID_HALF},0.)),length(max(abs(vPaper-back)-${LID_HALF},0.))); // of the body and of the lid, wherever that has slid to
   if(clear<ROUND_REACH*(${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}+up))round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
   vec2 q=clamp((vPaper-SHEET_AT)/SHEET_HALF,-1.,1.);
-  vec3 sky=uShadeSky*max(1.+uPaperFall[0]*q.x+uPaperFall[1]*q.y+uPaperFall[2]*q.x*q.x+uPaperFall[3]*q.x*q.y+uPaperFall[4]*q.y*q.y,.3);
-  vec3 left=sky*(1.-uFromWindow*window-(1.-uFromWindow-uFromRound)*shoji-uFromRound*min(2.*round*round,1.)),bare=sky;
+  vec3 sky=uShadeSky*max(1.+uPaperFall[0]*q.x+uPaperFall[1]*q.y+uPaperFall[2]*q.x*q.x+uPaperFall[3]*q.x*q.y+uPaperFall[4]*q.y*q.y,FALL_LEAST);
+  float sheet=smoothstep(-.8*TORN,-.2*TORN,inSheet(vPaper));
+  vec3 hidden=uFromWindow*window+(1.-uFromWindow-uFromRound)*shoji+uFromRound*min(2.*round*round,1.);
+  vec3 left=sky*(1.-hidden*mix(uDeskMatt,vec3(1.),sheet)),bare=sky;
   if(uShadeKey.r>0.){
     float soft=${glslFloat(ROOM.candle.flame)}/to.y;
     left+=key*(1.-max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft)));bare+=key;
   }
-  float sheet=smoothstep(-7.,-2.,inSheet(vPaper)),beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
+  float beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
   if(beam>0.){ // a pixel's width at least, or the edge is a stair
     vec3 sun=mix(uSunDesk,uSunPaper,sheet)*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
     left+=sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));bare+=sun;
