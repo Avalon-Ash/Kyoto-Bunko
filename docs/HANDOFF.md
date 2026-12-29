@@ -2,10 +2,10 @@
 
 更新：2026-12-30 凌晨（第八棒）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
-## 等使用者同意合併：電腦上手燭的光被斜線切掉一半（12-30）
+## 剛做完：電腦上手燭的光被斜線切掉一半（12-30 合併、push，使用者卡片同意）
 - 使用者的電腦截圖：「電腦還是一樣耶左半個圈 滑鼠放那邊。光還是錯的」。紙上的光被一條斜線切掉，桌面沒有光。原因是他的螢幕是廣色域，Chrome 換算顏色時會丟掉「有顏色但透明度是 0」的點，而手燭加上去的光大多是這種點（ADR [0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md) 補記）。
-- 修好了：加上去的光至少蓋住 1/255（`ground-shadow.js` 的 `ontoPage`）。在他的 Chrome 上看過，斜線消失，紙和桌面都有光；`npm run smoke` 的手燭那步會抓。分支 `claude/hand-light-alpha`。
-- 還沒驗的：Safari 與真的 iPhone。上線後請使用者用 iPhone 看一眼夜裡的手燭。
+- 修好了：加上去的光至少蓋住 1/255（`ground-shadow.js` 的 `ontoPage`）。在他的 Chrome 上看過，斜線消失，紙和桌面都有光；`npm run smoke` 的手燭那步會抓。
+- 還沒驗的：Safari 與真的 iPhone。已請使用者上線後用 iPhone 看一眼夜裡的手燭。
 - 量具在本機 `.shots/hand-grid/p3.mjs`（一般與廣色域螢幕各拍一次）。
 
 ## 剛做完：手燭的網格、主畫面全畫面（12-30 合併、push，使用者卡片同意）
