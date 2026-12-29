@@ -44,7 +44,7 @@
 ## 補記（2026-12-29）：編號圖不經瀏覽器讀圖
 
 - 使用者的 iPhone 上，桌面的燭光是一格一格的網格。`bare.plane` 的每一點是「屬於哪一個平面」的編號，相鄰的編號毫不相干，差 1 就照錯：桌面變成不亮，紙上變成亮點。
-- WebKit 的 `createImageBitmap` 會轉換圖的色彩空間與格式（原始碼 `ImageBitmap.cpp` 自己標了 FIXME），`colorSpaceConversion: 'none'` 擋不住。截圖上的格子每 34 點重複一次，正好是編號圖的 32 格；在 Chrome 裡把讀進來的圖加上同樣大小的抖動，得到一樣的網格。沒有在 iPhone 上直接讀出數字。
+- WebKit 的 `createImageBitmap` 會轉換圖的色彩空間與格式（原始碼 `ImageBitmap.cpp` 自己標了 FIXME），`colorSpaceConversion: 'none'` 擋不住。截圖上的格子每 34 點重複一次，正好是編號圖的 32 格；在 Chrome 裡把讀進來的圖加上同樣大小的抖動，得到一樣的網格。沒有在 iPhone 上直接讀出數字；改了讀法上線後，使用者的 iPhone 上網格消失（12-30）。
 - 所以這張圖由 `plate/png.js` 自己解（`DecompressionStream`，Safari 16.4 起），直接當資料貼圖送進顯示卡；檔案與大小不變，多花約 12～20 ms，只在夜裡第一次用手燭時。
 - 不採用：把編號的間隔拉開。會轉多少沒有文件，也量不到，拉多開才夠是猜的。
 - 反射率圖與凹凸圖照舊由瀏覽器讀，差 1 看不出來。
