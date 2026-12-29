@@ -1,6 +1,11 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-29 深夜（第七棒交第八棒；使用者說「換班吧」）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-29 深夜（第八棒接手後）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+
+## 進行中：手燭的網格、主畫面全畫面（分支 `claude/home-screen-app`，還沒合併、沒 push）
+- **手燭在桌面照出網格**（使用者 12-29 的兩張 iPhone 截圖：「手燭的光在桌面有奇怪的網格」）：記著「這一點是桌面還是紙」的編號圖，經過 iPhone 的瀏覽器讀圖時被加了細點，差 1 就認錯。改成自己解檔，不經瀏覽器讀圖（ADR [0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md) 補記）。在電腦上模仿那種細點，線上版重現同樣的網格，修好版乾淨；一般 Chrome 修前修後一樣。**真的 iPhone 要上線後才看得到**。
+- **從主畫面圖示點開像 App 全畫面**（使用者 12-29 卡片）：`public/manifest.webmanifest` 改 `standalone`。沒有網址列就沒有重新整理，所以兩處資料讀不到的訊息旁邊加了「重新整理」按鈕，每一頁都回得去。退回：把 `display` 改回 `browser`。
+- 量具在本機 `.shots/hand-grid/`：`hand.mjs`（手機手燭，`safari` 模仿 iPhone 的細點）、`desk.mjs`（電腦）、`app.mjs`（全畫面走查）；使用者的截圖是 `user-1.jpg`、`user-2.jpg`。
 
 ## 剛做完（都已合併、push、在線上版看過）：造形與材質先定、光一次烘完
 使用者 12-29 定的順序，[開案書](plans/2026-12-29-shape-material-then-one-bake.md)有原話、第一關他選的、第二關的結果與驗收。合併與 push 都是他 12-29 在卡片上同意的。
@@ -26,7 +31,7 @@
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
 - **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - **下午部件正面太亮已修**（12-29 合併、push，使用者卡片同意）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。備用的靜態圖與預覽圖沒有重拍：試拍兩區日夜，和現用的並排看不出差別。
-- 待清：`.claude/worktrees/` 的 `gracious-hugle-ba8e8c`、`magical-goldstine-8180e5`（不是第七棒開的；12-29 查過提交都在 `main`、沒有未提交的改動，拆之前先跑 `worktree-cleanup` 的 `wt-check`）；空資料夾 `.claude/worktrees/gate1-study`（Codex 的共用常駐程式佔用，PID 56996；它結束或重開機後刪）。第一關的兩個試做資料夾與分支 12-29 使用者同意後刪了。
+- 待清：`.claude/worktrees/` 的 `gracious-hugle-ba8e8c`、`magical-goldstine-8180e5`（12-29 `wt-check` 判 `TRACE`：提交都在 `main`，但有沒進 git 的圖。前者 `.shots/engine` 4.6 GB、後者 `.shots/gold-sketch` 1.5 GB 只在那裡，後者 `.shots/shoin` 2.1 GB 主資料夾有同名的；先查清楚是什麼，再問使用者能不能刪）；空資料夾 `.claude/worktrees/gate1-study`（Codex 的共用常駐程式佔用，PID 56996；它結束或重開機後刪）。第一關的兩個試做資料夾與分支 12-29 使用者同意後刪了。
 
 ## 不能刪的
 - 分支 `claude/box-room`、`claude/webgpu-lid`（`b201248`，只有驗證腳本；WebGPU「先不換，金做完再議」時要用）。
@@ -42,8 +47,8 @@
 - 「出處」這個詞，使用者會讀成收錄數量；講來源時寫「資料來源」。
 
 ## 要使用者回答的
-- 等他在 iPhone 試線上的載入頁：是不是一點開就出現、是不是每次都卡滿約 20 秒（是的話，是「字」那一項沒回報）。久沒回報就算通過。
-- 從手機主畫面點開要不要像 App 那樣沒有網址列：現在是一般分頁（`public/manifest.webmanifest` 的 `display: browser`），第七棒 12-29 在回覆裡提過一次，他還沒回答。他開口要才改，不預設。
+- `claude/home-screen-app` 要不要合併進 `main`、要不要 push（分開問）。交接的提交 `a8ecbc4` 他 12-29 選「先不推」、下次有東西要推時再一起問，所以問的時候要講明會一起上去。
+- 上線後請他在 iPhone 上看：夜裡手燭照桌面還有沒有網格。
 
 ## 怎麼開工
 ```powershell

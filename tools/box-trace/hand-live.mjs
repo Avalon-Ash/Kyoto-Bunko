@@ -3,9 +3,7 @@
 //   <out>/away.png    the hand off the page          <out>/<place>.png   the hand over that place, the interface hidden
 //   <out>/live.json   where the picture of the room lies on the page, and the words on the stage, px; what the console said
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {decodePng} from '../../scripts/plate-diff.mjs';
 import {launchTempChrome, waitForChrome, connectCdp, sleep} from '../../scripts/lib/plate-env.mjs';
 import {cliArg as arg} from '../../scripts/lib/perf-common.mjs';
 import {EYE, TARGET} from '../../src/studies/toji/plate/camera.js';
@@ -42,17 +40,6 @@ for (const [name, [x, z]] of Object.entries(HANDS)) {
   await move(at[0] - 30, at[1] + 20); await sleep(150); await move(...at); await sleep(arg('settle') ? Number(arg('settle')) : 1500);
   await shot(name); await full(name);
 }
-// The numbers of the planes have to reach the graphics card as they are in the file: taken up as room-hand-layer.js does it, read back, and counted together.
-const sent = await evalJs(`(async()=>{
-  const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>/bare\\.plane.*\\.png/.test(n)); if(!url) return null;
-  const image=await createImageBitmap(await (await fetch(url)).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),{width,height}=image;
-  const gl=document.createElement('canvas').getContext('webgl2'),out=new Uint8Array(width*height*4);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1); gl.bindTexture(gl.TEXTURE_2D,gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,gl.RED,gl.UNSIGNED_BYTE,image);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,gl.createFramebuffer()); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0);
-  gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,out);
-  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',out.filter((v,i)=>i%4===0)))].map(v=>v.toString(16).padStart(2,'0')).join('');
-})()`);
-const planes = sent && ['wide', 'tall'].some(shape => createHash('sha256').update(decodePng(readFileSync(new URL(`../../src/studies/toji/plate/room/bare.plane.${shape}.png`, import.meta.url))).data).digest('hex') === sent) ? 'as in the file' : sent ? 'NOT as in the file' : 'not asked for';
-writeFileSync(`${OUT}/live.json`, JSON.stringify({size: [W, H], stage, picture, read, hands, data: await evalJs(`({...document.querySelector('#scene').dataset})`), planes, logs}, null, 1));
-console.log(JSON.stringify({planes, hands, errors: logs.filter(l => l.level === 'error')}));
+writeFileSync(`${OUT}/live.json`, JSON.stringify({size: [W, H], stage, picture, read, hands, data: await evalJs(`({...document.querySelector('#scene').dataset})`), logs}, null, 1));
+console.log(JSON.stringify({hands, errors: logs.filter(l => l.level === 'error')}));
 process.exit(0);

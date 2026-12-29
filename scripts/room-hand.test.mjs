@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import {BOX_WALLS, PAPER_Y} from '../src/studies/toji/plate/box.js';
@@ -15,6 +16,7 @@ import {
   buildRoomHandFragment, deskColorFor, handLampPosition,
 } from '../src/studies/toji/plate/room-hand.js';
 import {normalize, subtract} from '../src/studies/toji/geometry.js';
+import {decodePng} from './plate-diff.mjs';
 
 /** A small room in the shape of plate/room/bare.json: the desk, a leaf's frame whose grain runs up, and the paper in it. @type {import('../src/studies/toji/plate/room-hand.js').BareRoom} */
 const bare = {
@@ -180,28 +182,32 @@ test('room-hand textures: stay under the 20 MB GPU memory budget for both wide a
 });
 
 test('room-hand layer: asks for its pictures once, keeps them through a picture taken without the page, lets go of them by day', async t => {
-  const own = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap'), fetched = [], warned = [], closed = [];
-  t.mock.method(globalThis, 'fetch', async url => { fetched.push(url); return {ok: !url.includes('bare.plane.tall'), status: 404, blob: async () => url}; });
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap'), fetched = [], warned = [], closed = [], drawn = [];
+  const planes = readFileSync(new URL('../src/studies/toji/plate/room/bare.plane.wide.png', import.meta.url));
+  t.mock.method(globalThis, 'fetch', async url => { fetched.push(url); return {ok: !url.includes('bare.plane.tall'), status: 404, blob: async () => url, arrayBuffer: async () => Uint8Array.from(planes).buffer}; });
   t.mock.method(console, 'warn', (...said) => warned.push(said));
-  globalThis.createImageBitmap = /** @type {any} */ (async () => ({width: 1, height: 1, close() { closed.push(1); }}));
+  globalThis.createImageBitmap = /** @type {any} */ (async from => { drawn.push(from); return {width: 1, height: 1, close() { closed.push(1); }}; });
   // The room's data by name only: what is baked is for scripts/room-pictures.test.mjs to look at.
   const data = {name: 'room-data', enforce: /** @type {const} */ ('pre'), load: id => id.endsWith('/plate/room-picture.js') ? `export const roomBare = async shape => ({bare: ${JSON.stringify(bare)}, ...Object.fromEntries(['plane', 'albedo', 'relief'].map(of => [of, \`bare.\${of}.\${shape}\`]))});` : undefined};
   const server = await createServer({plugins: [data], server: {middlewareMode: true, hmr: false}, appType: 'custom', logLevel: 'silent'});
   t.after(async () => { await server.close(); if (own) Object.defineProperty(globalThis, 'createImageBitmap', own); else Reflect.deleteProperty(globalThis, 'createImageBitmap'); });
   const {createRoomHand} = await server.ssrLoadModule('/src/studies/toji/plate/room-hand-layer.js'), THREE = await server.ssrLoadModule('three');
   let ready = 0;
-  const scene = new THREE.Scene(), paper = {uHand: {}, uSheet: {}, uRead: {}, uDeskColor: {value: new THREE.Vector3()}};
-  const layer = createRoomHand({renderer: {compileAsync: async () => {}, initTexture() {}}, scene, camera: null, paper, curve: {value: new THREE.Vector4(1, 1, 1, 1)}, onReady: () => { ready++; }});
+  const sent = [], scene = new THREE.Scene(), paper = {uHand: {}, uSheet: {}, uRead: {}, uDeskColor: {value: new THREE.Vector3()}};
+  const layer = createRoomHand({renderer: {compileAsync: async () => {}, initTexture: texture => sent.push(texture)}, scene, camera: null, paper, curve: {value: new THREE.Vector4(1, 1, 1, 1)}, onReady: () => { ready++; }});
   const room = {shape: 'wide', picture: {}}, frame = {night: true, room, bright: 1, still: true, dt: .016, aspect: 1.6, zoom: 1, panX: 0, panY: 0};
   const settle = async () => { for (let i = 0; i < 400 && !ready && !warned.length; i++) await new Promise(done => setTimeout(done, 10)); };
   const shown = () => scene.children.some(mesh => mesh.visible);
 
   layer.update({...frame, bright: 0}); assert.equal(fetched.length, 0, 'nothing is asked for before the lamp is lit');
   layer.update(frame); assert.ok(!shown()); await settle();
+  assert.deepEqual(drawn.filter(from => typeof from !== 'string' || from.includes('plane')), [room.picture], 'the planes\' numbers do not go through the browser\'s pictures: Safari changes them (png.js)');
+  const map = sent.find(texture => texture.userData.source === 'bare.plane.wide').image;
+  assert.ok(Buffer.from(map.data).equals(Buffer.from(decodePng(planes).data)), 'they are the file\'s own');
   assert.equal(fetched.length, 3); layer.update(frame); assert.ok(shown()); assert.deepEqual(paper.uDeskColor.value.toArray(), [0, 0, 0]);
   for (let i = 0; i < 3; i++) { layer.update({...frame, room: null, bright: 0}); assert.ok(!shown()); layer.update(frame); assert.ok(shown()); }
   assert.equal(fetched.length, 3, 'a picture taken without the page is no reason to ask again');
-  layer.update({...frame, night: false}); assert.equal(scene.children.length, 0); assert.equal(closed.length, 4, 'its four pictures are let go of');
+  layer.update({...frame, night: false}); assert.equal(scene.children.length, 0); assert.equal(closed.length, 3, 'its three pictures are let go of');
 
   ready = 0; const tall = {shape: 'tall', picture: {}};
   layer.update({...frame, room: tall}); await settle();

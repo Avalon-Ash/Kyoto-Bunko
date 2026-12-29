@@ -2,27 +2,34 @@
 // Its pictures are asked for and its program compiled when the lamp is first lit by night; by day nothing of it is kept.
 import * as THREE from 'three';
 import {viewBox} from '../view.js';
+import {readPng} from './png.js';
 import {ROOM_REF} from './static-layout.js';
 import {ROOM_HAND_FADE_SEC, ROOM_HAND_VERT_GLSL, buildRoomHandFragment, deskColorFor} from './room-hand.js';
 
 /** Numbers as well, but such as can be mixed: bare.relief, which has the size the other two are taken down to. */
 const RELIEF = {minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter};
 const PICTURE = {...RELIEF, colorSpace: THREE.SRGBColorSpace};
-/** Numbers of planes, not light: never scaled, mixed or colour-managed on the way. */
-export const INDEX = {format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, unpackAlignment: 1};
 
+/** @param {string} address @param {AbortSignal} signal */
+async function fetched(address, signal) {
+  const response = await fetch(address, {signal});
+  if (!response.ok) throw new Error(`${address}: HTTP ${response.status}`);
+  return response;
+}
+/** The number of the plane each pixel shows. Neighbours in number are nothing alike, so it is never scaled, mixed or read as a picture (png.js). @param {string} source @param {AbortSignal} signal */
+async function planeTexture(source, signal) {
+  const {width, height, data} = await readPng(await (await fetched(source, signal)).arrayBuffer());
+  const texture = new THREE.DataTexture(data, width, height, THREE.RedFormat); // three's own defaults for one: nearest, no mipmaps, rows as they come
+  texture.userData.source = source; texture.needsUpdate = true;
+  return texture;
+}
 /**
  * @param {string | HTMLImageElement} source an address, or a picture that is here already
  * @param {Partial<THREE.Texture>} look @param {AbortSignal} signal @param {ImageBitmapOptions} [size]
  */
 export async function roomTexture(source, look, signal, size) {
-  let from = source;
-  if (typeof from === 'string') {
-    const response = await fetch(from, {signal});
-    if (!response.ok) throw new Error(`${from}: HTTP ${response.status}`);
-    from = /** @type {any} */ (await response.blob());
-  }
-  const image = await createImageBitmap(/** @type {ImageBitmapSource} */ (from), {colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...size});
+  const from = typeof source === 'string' ? await (await fetched(source, signal)).blob() : source;
+  const image = await createImageBitmap(from, {colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...size});
   const texture = Object.assign(new THREE.Texture(image), {generateMipmaps: false, flipY: false, ...look});
   texture.userData.source = source; texture.needsUpdate = true;
   texture.addEventListener('dispose', () => image.close());
@@ -61,8 +68,9 @@ export function createRoomHand({renderer, scene, camera, paper, curve, onReady})
       const {bare, plane, albedo, relief} = await (await import('./room-picture.js')).roomBare(room.shape);
       signal.throwIfAborted();
       if (!mesh) build(bare);
-      const take = async (slot, source, look, size) => { if (uniforms[slot].value.userData.source !== source) made.push([slot, await roomTexture(source, look, signal, size)]); };
-      await Promise.all([compiled, take('uPlane', plane, INDEX), take('uRelief', relief, RELIEF), take('uAlbedo', albedo, PICTURE, half), take('uUnder', room.picture, PICTURE, half)]);
+      const take = async (slot, source, make) => { if (uniforms[slot].value.userData.source !== source) made.push([slot, await make(source, signal)]); };
+      const picture = (look, size) => source => roomTexture(source, look, signal, size);
+      await Promise.all([compiled, take('uPlane', plane, planeTexture), take('uRelief', relief, picture(RELIEF)), take('uAlbedo', albedo, picture(PICTURE, half)), take('uUnder', room.picture, picture(PICTURE, half))]);
       signal.throwIfAborted();
       for (const [slot, texture] of made.splice(0)) { uniforms[slot].value.dispose(); uniforms[slot].value = texture; renderer.initTexture(texture); }
       uniforms.uRoomRef.value.set(ref.w, ref.h, ref.y);

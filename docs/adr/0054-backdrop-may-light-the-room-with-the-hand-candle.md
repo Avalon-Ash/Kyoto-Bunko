@@ -41,8 +41,16 @@
 - 每一種材質怎麼反光改成查表（`finishes`），著色器裡不再有按編號分支的地方。
 - 和光追比（手在桌子左邊與前面）：桌上加的光總量差 2% 以內；倒影裡細條的方向差 2 度以內、對比少 15～18%。低於八成而看得到的剩兩處：手機版手在障子前的桌面（.77）、手機版手在右邊的木框（.78）。
 
+## 補記（2026-12-29）：編號圖不經瀏覽器讀圖
+
+- 使用者的 iPhone 上，桌面的燭光是一格一格的網格。`bare.plane` 的每一點是「屬於哪一個平面」的編號，相鄰的編號毫不相干，差 1 就照錯：桌面變成不亮，紙上變成亮點。
+- WebKit 的 `createImageBitmap` 會轉換圖的色彩空間與格式（原始碼 `ImageBitmap.cpp` 自己標了 FIXME），`colorSpaceConversion: 'none'` 擋不住。截圖上的格子每 34 點重複一次，正好是編號圖的 32 格；在 Chrome 裡把讀進來的圖加上同樣大小的抖動，得到一樣的網格。沒有在 iPhone 上直接讀出數字。
+- 所以這張圖由 `plate/png.js` 自己解（`DecompressionStream`，Safari 16.4 起），直接當資料貼圖送進顯示卡；檔案與大小不變，多花約 12～20 ms，只在夜裡第一次用手燭時。
+- 不採用：把編號的間隔拉開。會轉多少沒有文件，也量不到，拉多開才夠是猜的。
+- 反射率圖與凹凸圖照舊由瀏覽器讀，差 1 看不出來。
+
 ## 證據
 
-- `tools/box-trace/hand.py`、`tools/box-trace/hand_model.py`、`tools/box-trace/hand-live.mjs`、`scripts/room-hand.test.mjs`、`scripts/bake-room.py`、`scripts/room-pictures.test.mjs`、`scripts/room.test.mjs`
-- `src/studies/toji/backdrop.js`、`src/studies/toji/plate/room-hand.js`、`src/studies/toji/plate/room-hand-layer.js`、`src/studies/toji/plate/ground-shadow.js`、`src/studies/toji/plate/room.js`
+- `tools/box-trace/hand.py`、`tools/box-trace/hand_model.py`、`tools/box-trace/hand-live.mjs`、`scripts/room-hand.test.mjs`、`scripts/png.test.mjs`、`scripts/bake-room.py`、`scripts/room-pictures.test.mjs`、`scripts/room.test.mjs`
+- `src/studies/toji/backdrop.js`、`src/studies/toji/plate/room-hand.js`、`src/studies/toji/plate/room-hand-layer.js`、`src/studies/toji/plate/png.js`、`src/studies/toji/plate/ground-shadow.js`、`src/studies/toji/plate/room.js`
 - `docs/plans/2026-12-28-hand-candle-on-the-room.md`、`docs/adr/0053-the-room-behind-the-box-is-traced-ahead.md`、`docs/adr/0055-the-rooms-light-is-physical-and-shown-as-an-eye-adapts.md`
