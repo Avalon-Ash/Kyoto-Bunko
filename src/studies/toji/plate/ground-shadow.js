@@ -103,8 +103,11 @@ const vec3 HAND_COLOR=${vec3Glsl(HAND_COLOR)};
 const vec2 SHEET_AT=${vec2Glsl(SHOIN.sheet.at)},SHEET_HALF=${vec2Glsl(SHOIN.sheet.half)};
 const float PAPER_DIM=.012; // about what the sheet sends back where no light but the moon and the candle's far side falls, linear
 ${LID_GLSL}${SUN_GLSL}${DEVELOP_GLSL}
-uniform vec3 uPaperLight; // what the sheet sends on out of the sun, as the picture is exposed
-const vec3 WINDOW=${vec3Glsl(ROOM.shadow.day.window)},ROUND=${vec3Glsl(ROOM.shadow.day.round)},SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
+uniform vec3 uPaperLight, uDeskLight; // what the sheet, and the desk before it, send on out of the sun, as the picture is exposed
+uniform vec3 uSunDesk; // how much more of it the sun adds on the desk (uSunPaper: on the sheet)
+uniform vec3 uFromWindow, uFromRound; // of the light from out of doors, the share through the open window and from all round; the rest is the high shoji's
+uniform float uPaperFall[5]; // how that light goes over the sheet, 1 at its middle (bake-box-room.py sheet_fall)
+const vec3 SHOJI=${vec3Glsl(normalize(ROOM.keyDir))};
 const float ROUND_REACH=3.1; // in heights of the box: from there it hides under half of (1/(1+3.1*3.1))^2 of all round
 const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
 ${SHUT_OUT_GLSL}
@@ -128,14 +131,13 @@ float under(vec2 g,vec2 c,vec2 hs,float h){
   vec4 r=vec4(c-g-hs,c-g+hs);vec3 a=vec3(r.x,h,r.y),b=vec3(r.z,h,r.y),e=vec3(r.z,h,r.w),f=vec3(r.x,h,r.w);
   return abs(edgeOf(a,b)+edgeOf(b,e)+edgeOf(e,f)+edgeOf(f,a))/6.2832;
 }
+float inSheet(vec2 p){vec2 inside=SHEET_HALF-abs(p-SHEET_AT);return min(inside.x,inside.y);} // how far from its edge, which is torn a few units either side of the straight line
 float toStroke(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
 // Relief from a height picture (Codrops 2026-08-19, Relighting Images with Depth Maps): the slope from four taps, a normal, Lambert's law.
 vec3 handLight(vec3 at){
   // What the page shows past the window's plane stands up (the sill, the shoji) or is the garden: the lamp does not reach it.
   vec2 markAt=(at.xz-SHEET_AT+SHEET_HALF)/uSheet.zw,markX=dFdx(markAt),markY=dFdy(markAt);float across=length(dFdx(at.xz)); // before any way out: a derivative taken after one has every pixel run it all
-  float reach=smoothstep(${glslFloat(SHOIN.window.z)},${glslFloat(SHOIN.window.z + 6)},at.z);
-  vec2 inside=SHEET_HALF-abs(at.xz-SHEET_AT);
-  float sheet=smoothstep(0.,6.,min(inside.x,inside.y)); // its torn edge
+  float reach=smoothstep(${glslFloat(SHOIN.window.z)},${glslFloat(SHOIN.window.z + 6)},at.z),sheet=smoothstep(0.,6.,inSheet(at.xz));
   if(reach<=0.||(sheet<=0.&&uDeskColor.r<=0.))return vec3(0.); // the room's own layer lights what lies there (room-hand.js)
   float off=1e4;${CANDLESTICK}
   reach*=smoothstep(-.5,1.5,off); // the candlestick stands before it, and is in the picture
@@ -167,19 +169,21 @@ void main(){
     round=0.;
   float clear=min(length(max(abs(vPaper)-${LID_HALF},0.)),length(max(abs(vPaper-back)-${LID_HALF},0.))); // of the body and of the lid, wherever that has slid to
   if(clear<ROUND_REACH*(${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}+up))round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
-  vec3 left=uShadeSky*(1.-WINDOW*window-(1.-WINDOW-ROUND)*shoji-ROUND*min(2.*round*round,1.)),bare=uShadeSky;
+  vec2 q=clamp((vPaper-SHEET_AT)/SHEET_HALF,-1.,1.);
+  vec3 sky=uShadeSky*max(1.+uPaperFall[0]*q.x+uPaperFall[1]*q.y+uPaperFall[2]*q.x*q.x+uPaperFall[3]*q.x*q.y+uPaperFall[4]*q.y*q.y,.3);
+  vec3 left=sky*(1.-uFromWindow*window-(1.-uFromWindow-uFromRound)*shoji-uFromRound*min(2.*round*round,1.)),bare=sky;
   if(uShadeKey.r>0.){
     float soft=${glslFloat(ROOM.candle.flame)}/to.y;
     left+=key*(1.-max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft)));bare+=key;
   }
-  float beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
+  float sheet=smoothstep(-7.,-2.,inSheet(vPaper)),beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
   if(beam>0.){ // a pixel's width at least, or the edge is a stair
-    vec3 sun=uSunPaper*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
+    vec3 sun=mix(uSunDesk,uSunPaper,sheet)*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
     left+=sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));bare+=sun;
   }
   // The page lays this over its paper in encoded colour and the picture bends where it is bright (kyotoDeveloped), so the shares are taken of what is shown, colour by
   // colour: the colour that keeps least is what is covered, and the others' more (keeps) is added.
-  vec3 open=pow(kyotoDeveloped(uPaperLight*bare),vec3(.4545)),shade=pow(kyotoDeveloped(uPaperLight*left),vec3(.4545)),share=shade/open;
+  vec3 sends=mix(uDeskLight,uPaperLight,sheet),open=pow(kyotoDeveloped(sends*bare),vec3(.4545)),shade=pow(kyotoDeveloped(sends*left),vec3(.4545)),share=shade/open;
   float least=min(share.r,min(share.g,share.b));vec3 keeps=shade-least*open;
   // The hand's lamp is added to the paper, encoded over the dim paper it falls on.
   vec3 hand=uHand.w>0.?pow(handLight(at)+PAPER_DIM,vec3(.4545))-pow(vec3(PAPER_DIM),vec3(.4545)):vec3(0.);

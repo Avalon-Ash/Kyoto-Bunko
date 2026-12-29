@@ -23,8 +23,8 @@ function manifest() {
     for (const light of LIGHTS) for (const slot of SKY_SLOTS[light]) {
       const name = roomSetName(season, light, slot);
       maps[name] = {file: `${name}.avif`, ...code};
-      calibration[season][light][slot] = {exposure: 2, sheet: [.5, .5, .5], white: [1, 1, 1], curve: [1, 1, 1, 0], ...(light === 'day' ? {shojiUp: [.1, .1, .1]} : {}),
-        sun: skyOf(season, slot) ? {file: `${name}.sun.png`, rect: SUN_RECT, light: [3, 2, 1], over: [6, 5, 4]} : null};
+      calibration[season][light][slot] = {exposure: 2, sheet: [.5, .5, .5], desk: [.1, .1, .1], window: [.5, .5, .5], round: [.2, .2, .2], white: [1, 1, 1], curve: [1, 1, 1, 0], ...(light === 'day' ? {shojiUp: [.1, .1, .1], fall: [.1, 0, 0, 0, 0]} : {}),
+        sun: skyOf(season, slot) ? {file: `${name}.sun.png`, rect: SUN_RECT, light: [3, 2, 1], over: [6, 5, 4], desk: [3, 2, 1]} : null};
     }
   }
   return {coords: {size: [4 * ROOM_PROBE_FACE_SIZE, 2 * ROOM_PROBE_FACE_SIZE]}, box: {min: [-1, -1, -1], max: [1, 1, 1]}, origin: [0, 0, 0], maps, calibration};
@@ -93,7 +93,7 @@ test('by night the Moon goes the same way as the Sun, and a night without one ha
   await arrive();
   assert.equal(draw(true), true);
   assert.deepEqual(room.uniforms.uSunAt.value.toArray(), skyOf('winter', 'south').toward);
-  assert.deepEqual(room.uniforms.uSunPaper.value.toArray(), [6, 5, 4]);
+  assert.deepEqual([room.uniforms.uSunPaper, room.uniforms.uSunDesk].map(u => u.value.toArray()), [[6, 5, 4], [3, 2, 1]]);
   assert.ok(room.uniforms.uPaperRest.value.x <= 1);
   const moonless = SKY_SLOTS.night.at(-1);
   room.select('winter', {day: 'noon', night: moonless});
