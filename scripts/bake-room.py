@@ -22,7 +22,7 @@ linear light of each (npy), measures.json, <season>-sheet.png and crops. --reton
 night has the candle burning; moon is the same slot without flame or its light (the page cross-fades the two), so it takes that slot's
 night exposure and garden, and asking for night.<slot> (or night) bakes both.
 """
-import argparse, functools, hashlib, importlib.util, json, math, os, subprocess, sys, time, zlib
+import argparse, functools, hashlib, importlib.util, inspect, json, math, os, subprocess, sys, time, zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -32,6 +32,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location('bake_light', ROOT / 'scripts/bake-light.py')  # its helpers only; also picks the CUDA variant
 BL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(BL)
+BORROWED = (BL.smooth, BL.write_ply)  # all that is used of it, so that the rest of it may change without the pictures going stale
 import drjit as dr
 import mitsuba as mi
 
@@ -1114,7 +1115,7 @@ def wood_behind(parts, leaf, others=(), snow=None):
         return WOOD_RISE * (near - z) + WOOD_STEEP[1] * np.maximum(near - WOOD_STEEP[0] - z, 0) + WOOD_FOOT + 650. * (noise(x / 3400., z / 3400., 71, 3) - .5)
 
     # Shaded mottled forest floor underneath the trees (never a flat grey ramp)
-    gx, gz = np.meshgrid(np.linspace(*GARDEN_ENDS, 120), np.linspace(near, near - WOOD_CREST[1] - 400., 80), indexing='ij')
+    gx, gz = np.meshgrid(np.linspace(*GARDEN_ENDS, 120), np.linspace(near - WOOD_CREST[1] - 400., near, 80), indexing='ij')
     P_g = place(gx, hill_y(gx, gz), gz)
     if snow:
         fl_u, fl_v = np.meshgrid((np.arange(256) + .5) / 256, (np.arange(256) + .5) / 256)
@@ -1842,7 +1843,7 @@ def fence(parts, snow=None):
     rope_look = _palm_rope_look()
 
     # Traditional dark inner backing (ura-ita) behind the split canes so no light leaks between warped canes
-    bx, by = np.meshgrid(np.linspace(*GARDEN_ENDS, 4), np.array([-60., FENCE_HIGH + 10.]), indexing='ij')
+    bx, by = np.meshgrid(np.linspace(*GARDEN_ENDS, 4), np.array([FENCE_HIGH + 10., -60.]), indexing='ij')
     P_back = place(bx, by, np.full_like(bx, FENCE_Z - 2.))
     surface(parts, 'fence-back', P_back[..., 0], P_back[..., 2], P_back[..., 1], diffuse((.026, .021, .015)))
 
@@ -1887,7 +1888,7 @@ def fence(parts, snow=None):
 
         idx = np.arange(n_seg * len(t)).reshape(n_seg, len(t)) + v_off
         a, b, c_i, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()
-        F_c = np.concatenate([np.stack([a, b, c_i], 1), np.stack([a, c_i, d], 1)], 0)
+        F_c = np.concatenate([np.stack([a, c_i, b], 1), np.stack([a, d, c_i], 1)], 0)
         V_list.append(P_c); F_list.append(F_c); UV_list.append(uv_c)
         v_off += len(P_c)
     add(parts, 'canes', np.concatenate(V_list), np.concatenate(F_list), cane_look, np.concatenate(UV_list), True)
@@ -1965,7 +1966,7 @@ def fence(parts, snow=None):
         add(parts, 'fence-ties', V_t, np.concatenate(tie_Fs), rope_look, uv_t, True)
 
     if snow:
-        xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1800), np.linspace(0, np.pi, 10), indexing='ij')
+        xs, q = np.meshgrid(np.linspace(*GARDEN_ENDS, 1800), np.linspace(np.pi, 0, 10), indexing='ij')
         lie = 15 + 190 * np.clip(noise(xs / 420, q * .3 + 2, 31) - .2, 0, 1)
         P = place(xs, cap_at + .67 * CAP_THICK + lie * np.sin(q), FENCE_Z + 20 + 1.3 * CAP_THICK * np.cos(q))  # sits on the cap and hangs over its sides
         surface(parts, 'fence-snow', P[..., 0], P[..., 2], P[..., 1], snow)
@@ -3163,8 +3164,9 @@ def paper_target(time_of):
     return paper_srgb(time_of, paper_tile().reshape(-1, 3).mean(0)) * 255
 
 
+@functools.lru_cache(maxsize=None)  # first called before anything is traced (main): the files may change while it runs
 def script_hash():
-    return hashlib.sha256(b''.join(p.read_bytes() for p in (Path(__file__), Path(BL.__file__), ROOT / 'scripts/candle-flame.py'))).hexdigest()
+    return hashlib.sha256(b''.join([Path(__file__).read_bytes(), *(inspect.getsource(f).encode() for f in BORROWED), (ROOT / 'scripts/candle-flame.py').read_bytes()])).hexdigest()
 
 
 def traced(season, light, slot, layout, check_script=True):
@@ -3771,6 +3773,7 @@ def main():
         return
     if args.season is None:
         parser.error('season is required unless --bare is set')
+    script_hash()
     shots = parse_shots(args.lights)
     shot_set = set(shots)
     season = args.season
