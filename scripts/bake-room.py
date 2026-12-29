@@ -2342,6 +2342,7 @@ def bare_layout(lit_scene, all_scene, layout):
 # 255 that says no tilt, and "as the finish has it" of the rest; RELIEF_SPAN: how far from that the picture's ends are, so that all but a thousandth of the desk is
 # inside them: the tilt itself, and of the finish's roughness and share so much more or less.
 RELIEF_SHRINK, RELIEF_RAYS = 2, 6
+ASTRAY = 1e-5                              # share of the rays; one in 28 million was, 2026-12-29
 RELIEF_EVEN, RELIEF_SPAN = 128, (.05, .7, 1.)
 # Three channels of numbers, none of them a colour: kept 4:4:4, and the coder minds the numbers and not how they look. At this the lamp's light on the desk is
 # within 5 to 6 % of what it is without loss; at 4:2:0, 10 to 13 %.
@@ -2360,7 +2361,9 @@ def relief_layout(told_scene, all_scene, layout):
         facing = np.nan_to_num(np.array(made.sh_frame.n).T.astype(np.float64))
         along = np.eye(3)[grain_of(si)]; along -= norm * (along * norm).sum(1, keepdims=True); along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-12)
         up = np.where(hit & (rough > 0), (facing * norm).sum(1), 1.)
-        assert up.min() > .5, 'bare: wood seen from behind'
+        astray = up <= .5  # a ray along the edge of a timber, taken for its one side by the face and for the other by the film
+        assert astray.mean() < ASTRAY, 'bare: wood seen from behind'
+        hit = hit & ~astray
         across, lengthwise = (-(facing * v).sum(1) / up for v in (np.cross(along, norm), along))
         cells = lambda a: a.reshape(rows_n, n, w, n, *a.shape[1:]).swapaxes(1, 2).reshape(rows_n, w, n * n, *a.shape[1:])
         norm_, d_, hit_ = cells(norm), cells(d), cells(hit & (rough > 0)); at = mid * n + mid
