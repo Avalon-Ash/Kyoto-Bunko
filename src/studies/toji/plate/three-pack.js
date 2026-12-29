@@ -586,7 +586,7 @@ float kyotoStackCover(vec3 lay,vec2 p){
  *   film     what the film leaves of the silver's light where it is thickest (it stays pale: makie-painting R8)
  *   rough    roughness where the silver is rubbed bare and where the film lies; cut: how steep a scratch is
  */
-export const SILVER_WEAR = {patch: [.06, .19], stroke: [.07, .62], hair: [.16, 2.1], film: [.50, .455, .39], rough: [.38, .66], cut: .3};
+export const SILVER_WEAR = {patch: [.06, .19], stroke: [.07, .62], hair: [.16, 2.1], film: [.36, .325, .275], rough: [.4, .7], cut: .3};
 export const SILVER_WEAR_GLSL = `
 const mat2 K_CLOTH=mat2(.906,.423,-.423,.906); const float K_SILVER_CUT=${glslFloat(SILVER_WEAR.cut)};
 const vec3 K_SILVER_FILM=${glslVec3(SILVER_WEAR.film)}; const vec2 K_SILVER_ROUGH=vec2(${SILVER_WEAR.rough.map(glslFloat).join(',')});
