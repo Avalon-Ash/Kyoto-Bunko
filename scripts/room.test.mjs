@@ -221,8 +221,8 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   const {buildBox, BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
   const {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
   const {PLATE} = await import('../src/studies/toji/plate/vocab.js');
-  const {run, top, foot, texel} = BAKED_LIGHT.box, {data, opaque} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
-  for (let i = 0; i < opaque * stride; i += stride) {
+  const {run, top, foot, texel} = BAKED_LIGHT.box, {data, total} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
+  for (let i = 0; i < total * stride; i += stride) {
     if (!BOX_MATERIALS[data[i + mat]]?.nashijiSide || Math.max(data[i + normal], data[i + normal + 2]) < .5) continue; // not a wall, or one that faces away
     assert.ok(data[i + uv] >= run[0] && data[i + uv] <= run[1], `along the wall: ${data[i + uv]}`);
     assert.ok(data[i + uv + 1] <= top && data[i + uv + 1] >= foot, `up the wall: ${data[i + uv + 1]}`);
@@ -256,6 +256,28 @@ test('relief shade: the line of sight does not reach past the border round a pie
 test('box walls: their finish (mFinish) has done the tone curve and the encoding, so three.js does neither again', () => {
   const side = read('three-renderer.js').split('if (spec.nashijiSide)')[1].split('} else if (spec.nashijiInner')[0];
   for (const chunk of ['tonemapping_fragment', 'colorspace_fragment']) assert.ok(side.includes(`.replace('#include <${chunk}>', '')`), chunk);
+});
+
+// The sheet's light is measured as the picture is exposed, the panorama is not: mixed up, whatever mirrored sunlit paper was 3 to 17 times too bright.
+test('traced room: what mirrors the paper is exposed once, and what lies in the box sees the box and not the paper', async () => {
+  const {ShaderLib} = await import('three');
+  const {patchTracedRoom} = await import('../src/studies/toji/plate/room-env.js');
+  const {BOX_INSIDE, BOX_VERTEX, BOX_WALLS, buildBox} = await import('../src/studies/toji/plate/box.js'), {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
+  const program = (/** @type {object} */ more) => {
+    const shader = {uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader};
+    patchTracedRoom(shader, {probe: {}, tint: {value: [1, 1, 1]}, gain: {value: 1}, keyAt: {value: [0, 1, 0, 0]}, ...more});
+    return shader;
+  };
+  const {fragmentShader} = program({}), radiance = fragmentShader.split('vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {')[1].split('\n}')[0];
+  assert.match(radiance, /textureCubeUV\(uProbeMap, dir, roughness\)\.rgb \* uProbeExposure;/);
+  assert.equal(radiance.split('uProbeExposure').length, 2, 'kyotoOnPaper is given exposed light, as the walls give it, and returns it');
+  assert.doesNotMatch(fragmentShader, /#define KYOTO_IN_BOX/);
+  assert.match(program({inBox: true}).fragmentShader, /#define KYOTO_IN_BOX/);
+  assert.match(read('three-renderer.js'), /inBox: true/, 'the box pieces ask for it');
+  const {data} = buildBox(), {position, mat, part, stride} = BOX_VERTEX, inside = [];
+  for (let i = 0; i < data.length; i += stride) if (data[i + part] > 1) inside.push([data[i + position], data[i + position + 1], data[i + position + 2], BOX_MATERIALS[data[i + mat]]?.name]);
+  for (const [x, y, z, name] of inside) assert.ok(Math.abs(x) <= BOX_INSIDE.halfW && Math.abs(z) <= BOX_INSIDE.halfH && y <= BOX_INSIDE.top && y >= BOX_INSIDE.floor, `${name} at ${x}, ${y}, ${z}`);
+  assert.ok(BOX_INSIDE.halfW < BOX_WALLS.body.halfW && BOX_INSIDE.halfH < BOX_WALLS.body.halfH);
 });
 
 test('room: the box keeps from the paper what of the open window it stands before', async () => {

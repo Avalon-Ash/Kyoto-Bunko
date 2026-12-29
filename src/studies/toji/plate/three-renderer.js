@@ -284,7 +284,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const bindRoom = (shader, material, options) => patchTracedRoom(shader, {
     probe: roomProbe.uniforms, tint: shared.uRoomTint, gain: roomGainOf(material), keyAt: shared.uKeyAt, ...options,
   });
-  const bindGlow = (shader, spec, material, bakedRelief = false) => {
+  const bindGlow = (shader, spec, material, options) => {
     Object.assign(shader.uniforms, shared);
     if (spec.brushBend) {
       shader.uniforms.uBrushBend = {value: spec.brushBend};
@@ -293,7 +293,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     }
     shader.uniforms.uGlowBase = {value: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain};
     shader.uniforms.uGlowGain = {value: spec.glow ? 1.8 : 0};
-    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, bakedRelief, ownFinish: spec.nashijiSide});
+    bindRoom(shader, material, {brush: Boolean(spec.brushBend), shareReflections: spec.nashijiSide || spec.nashijiInner, ownFinish: spec.nashijiSide, ...options});
   };
   /** Marks a material with what it is, for the dev mask (window.__kyotoPlateMask): the table's name and the kind of thing it paints. */
   const tag = (material, spec, kind) => { material.userData.kyoto = {name: spec.name, kind, glowBase: spec.glow ? GLOW_BASE.glow : GLOW_BASE.plain}; };
@@ -303,7 +303,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     const isCoat = COAT_ON > 0 && spec.coat !== 'none', coatClass = MESH_COAT[spec.coat];
     material.customProgramCacheKey = () => `kyoto-kyotoBox-${spec.glow ? 1 : 0}${isCoat ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material);
+      bindGlow(shader, spec, material, spec.nashijiSide ? {} : {inBox: true});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${BOX_MOTION_GLSL}`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP; vec3 objectNormal; kyotoBox(position, normal, kyotoP, objectNormal);')
@@ -322,7 +322,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     tag(material, spec, MATERIAL_KIND.relief);
     material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
-      bindGlow(shader, spec, material, !powder);
+      bindGlow(shader, spec, material, {bakedRelief: !powder});
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)

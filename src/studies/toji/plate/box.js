@@ -17,6 +17,9 @@ export const BOX_WALLS = Object.freeze({
   body: Object.freeze({halfW: 365, halfH: 235, top: -37.5, foot: -94}),
 });
 
+/** The body's inside, from its mouth to its floor: half sizes and heights. */
+export const BOX_INSIDE = Object.freeze({halfW: 357, halfH: 227, top: -40, floor: -88});
+
 /** The paper the box stands on lies just under its foot. */
 export const PAPER_Y = BOX_WALLS.body.foot - .5;
 
@@ -91,10 +94,11 @@ export function buildBox() {
   band({...skirt, y: -33}, {hx: 373.5, hz: 243.5, y: -33}, 21, 0, 0, 0);
   band({hx: 373.5, hz: 243.5, y: lid.foot}, {...wall, y: body.top}, 21, 0, 0, 0);
   band({...wall, y: body.top}, {...wall, y: body.foot}, 20, 1, 1, 1);
-  band({...wall, y: -40}, {hx: 357, hz: 227, y: -40}, 21, 1, 0, 0);
-  band({hx: 357, hz: 227, y: -40}, {hx: 357, hz: 227, y: -88}, 22, 2, 1, 1, -1);
+  const inside = {hx: BOX_INSIDE.halfW, hz: BOX_INSIDE.halfH};
+  band({...wall, y: BOX_INSIDE.top}, {...inside, y: BOX_INSIDE.top}, 21, 1, 0, 0);
+  band({...inside, y: BOX_INSIDE.top}, {...inside, y: BOX_INSIDE.floor}, 22, 2, 1, 1, -1);
   const flat = (hx, hz, y, mat, part, ox = 0) => { const q = [[ox - hx, y, -hz], [ox + hx, y, -hz], [ox + hx, y, hz], [ox - hx, y, hz]]; for (const k of [0, 1, 2, 0, 2, 3]) v(q[k], [0, 1, 0], [q[k][0], q[k][2]], mat, part); };
-  flat(357, 227, -88, 22, 2);
+  flat(inside.hx, inside.hz, BOX_INSIDE.floor, 22, 2);
   // Kakego: a shallow tray resting in the left of the box, with its own silver rim.
   const TX = -236;
   band({hx: 118, hz: 224, y: -42}, {hx: 118, hz: 224, y: -62}, 22, 2, 1, 1, 1, TX);

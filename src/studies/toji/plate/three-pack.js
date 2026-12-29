@@ -51,6 +51,8 @@ export const BOX_INNER_FRAG_GLSL = `
   lit/=1.+uKeyAt.w*4.*lit;
   outgoingLight=mix(outgoingLight*mix(.55,.3,uKeyAt.w),nj*(.5+2.3*lit),.8);
 }`;
+/** How much of the light on it that nashiji sends on, all of it together (linear; read off the shader above over the floor, by day and by candle): what lies in the box is lit by it. */
+export const BOX_INNER_SENDS = [.17, .07, .02];
 /**
  * The paper in the box (box id 23: the sheets in the tray, the rolls): decorated writing paper (ryoshi), as a box of this rank holds. On
  * the faces that look up: small squares of cut gold leaf (kirihaku) and a dust of gold (sunago), gathered in a drifting cloud band, over a

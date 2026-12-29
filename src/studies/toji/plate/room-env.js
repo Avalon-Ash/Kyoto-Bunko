@@ -2,8 +2,8 @@
 // The room's lighting seam for three.js materials. The sphere from ADR 0028 stays available while the traced room loads.
 import * as THREE from 'three';
 import {ROOM} from './room.js';
-import {BOX_WALLS, PAPER_Y} from './box.js';
-import {ROOM_GLSL, SUN_GLSL, DEVELOP_GLSL, roomLightGlsl, glslFloat} from './three-pack.js';
+import {BOX_INSIDE, BOX_WALLS, PAPER_Y} from './box.js';
+import {BOX_INNER_SENDS, ROOM_GLSL, SUN_GLSL, DEVELOP_GLSL, roomLightGlsl, glslFloat} from './three-pack.js';
 import {normalize} from '../geometry.js';
 
 /**
@@ -176,7 +176,7 @@ float kyotoThroughBox(vec3 at, vec3 k) {
   vec2 enters = (-side * HALF - at.xz) / flat_, leaves = (side * HALF - at.xz) / flat_;
   return min(min(leaves.x, leaves.y), ${glslFloat(BOX_WALLS.lid.top - PAPER_Y)} / k.y) - max(max(enters.x, enters.y), 0.0);
 }
-/** light: what the panorama, taken with no box there, shows that way. */
+/** light: what the panorama, taken with no box there, shows that way, exposed. */
 vec3 kyotoOnPaper(vec3 light, vec3 from, vec3 ray, float roughness) {
   if (ray.y > -.01 || from.y > ${glslFloat(BOX_WALLS.lid.top - 1)}) return light; // what is on the lid sees the lid, not the paper
   vec3 at = from - ray * ((from.y - ${glslFloat(PAPER_Y)}) / ray.y);
@@ -193,22 +193,47 @@ vec3 kyotoOnPaper(vec3 light, vec3 from, vec3 ray, float roughness) {
   return uPaperLight / uProbeWhite * (left * uPaperRest + uSunPaper * past);
 }
 
+#ifdef KYOTO_IN_BOX
+// What the box's floor sends on. The floor is taken as evenly lit, and as reaching all the way round below the mouth.
+vec3 kyotoBoxFloor() {
+  vec3 toKey = ${KEY_UNIFORM}.xyz - kyotoWorldPosition() * ${KEY_UNIFORM}.w;
+  float fall = ${KEY_UNIFORM}.w > 0.0 ? dot(${KEY_UNIFORM}.xyz, ${KEY_UNIFORM}.xyz) / dot(toKey, toKey) : 1.0;
+  vec3 on = max(shGetIrradianceAt(vec3(0.0, 1.0, 0.0), uProbeSH), vec3(0.0)) * uProbeExposure + uProbeDirect * fall * max(normalize(toKey).y, 0.0);
+  return vec3(${BOX_INNER_SENDS.map(v => glslFloat(v)).join(', ')}) * on / PI;
+}
+// How much of a lobe leaves by the mouth: the ray has to climb to it before it meets the wall on its way.
+float kyotoOutOfBox(vec3 ray, float roughness) {
+  const vec2 HALF = vec2(${glslFloat(BOX_INSIDE.halfW)}, ${glslFloat(BOX_INSIDE.halfH)});
+  vec2 side = mix(vec2(-1.0), vec2(1.0), greaterThan(ray.xz, vec2(0.0))), wall = (side * HALF - vKyotoInBox.xz) / (side * max(abs(ray.xz), vec2(1e-4)));
+  float climb = (${glslFloat(BOX_INSIDE.top)} - vKyotoInBox.y) / max(min(wall.x, wall.y), 1e-2), spread = max(2.0 * roughness * roughness, .02);
+  return smoothstep(-spread, spread, ray.y - climb);
+}
+#endif
+
 vec3 kyotoProbeDiffuse(vec3 worldNormal) {
-  return max(shGetIrradianceAt(worldNormal, uProbeSH), vec3(0.0)) * uProbeExposure;
+  vec3 light = max(shGetIrradianceAt(worldNormal, uProbeSH), vec3(0.0)) * uProbeExposure;
+  #ifdef KYOTO_IN_BOX
+    // A face turned down has all its light from the paper: that much of it is the floor's instead, as far as this one looks down.
+    if (vKyotoInBox.w > .5) light = max(light + (PI * kyotoBoxFloor() - max(shGetIrradianceAt(vec3(0.0, -1.0, 0.0), uProbeSH), vec3(0.0)) * uProbeExposure) * (.5 - .5 * worldNormal.y), vec3(0.0));
+  #endif
+  return light;
 }
 
 vec3 kyotoProbeRadiance(vec3 worldPos, vec3 ray, float roughness) {
   #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
     vec3 dir = kyotoProbeDirection(worldPos, ray);
-    vec3 light = textureCubeUV(uProbeMap, dir, roughness).rgb;
+    vec3 light = textureCubeUV(uProbeMap, dir, roughness).rgb * uProbeExposure;
     #ifdef KYOTO_BAKED_RELIEF
       // The old still-piece bake already traces the paper below the box. As the piece rises, its baked share goes away.
       bool hitsDesk = dir.y <= uProbeMin.y - uProbeOrigin.y + 1e-3;
       if (uLightGain > 0.0 && hitsDesk) light *= 1.0 - vReliefStill;
     #else
+      #ifdef KYOTO_IN_BOX
+        if (vKyotoInBox.w > .5) return mix(kyotoBoxFloor(), light, kyotoOutOfBox(ray, roughness));
+      #endif
       light = kyotoOnPaper(light, worldPos, ray, roughness);
     #endif
-    return light * uProbeExposure;
+    return light;
   #else
     return vec3(0.0);
   #endif
@@ -230,8 +255,9 @@ vec3 kyotoShown(vec3 c) { return kyotoDeveloped(max(c * uProbeWhite, vec3(0.0)))
 /**
  * Keeps three's BRDFs and roughness filtering. The old PMREM also declares the identically sized CubeUV layout.
  * ownFinish: the program ends in mFinish instead of three's tone curve, and is developed there (patchNashijiRoom).
+ * inBox: some of its faces are inside the box (box.js part over 1) and see that instead of the paper, which the panorama was taken over.
  */
-export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false, shareReflections = false, bakedRelief = false, ownFinish = false}) {
+export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false, shareReflections = false, bakedRelief = false, ownFinish = false, inBox = false}) {
   const replace = roomShaderReplace;
   const envChunk = '#include <envmap_physical_pars_fragment>';
   const physicalChunk = '#include <lights_physical_pars_fragment>';
@@ -254,8 +280,10 @@ export function patchTracedRoom(shader, {probe, tint, gain, keyAt, brush = false
   shader.fragmentShader = replace(shader.fragmentShader, envChunk, PROBE_GLSL + env);
   shader.fragmentShader = replace(shader.fragmentShader, physicalChunk, physical);
   const sharedLobes = shareReflections ? 'vec3 kyotoProbeBase = vec3(0.0), kyotoProbePolish = vec3(0.0);\n' : '';
-  const bakeDefine = bakedRelief ? '#define KYOTO_BAKED_RELIEF\n' : '';
-  shader.fragmentShader = replace(shader.fragmentShader, '#include <common>', bakeDefine + PROBE_DECLARATIONS + sharedLobes + '$&');
+  const defines = (bakedRelief ? '#define KYOTO_BAKED_RELIEF\n' : '') + (inBox ? '#define KYOTO_IN_BOX\nvarying vec4 vKyotoInBox; // where in the box at rest; whether it is in it\n' : '');
+  if (inBox) shader.vertexShader = replace(replace(shader.vertexShader, '#include <common>', 'varying vec4 vKyotoInBox;\n$&'),
+    '#include <project_vertex>', '$&\nvKyotoInBox = vec4(position, step(1.5, aPart));');
+  shader.fragmentShader = replace(shader.fragmentShader, '#include <common>', defines + PROBE_DECLARATIONS + sharedLobes + '$&');
   let maps = THREE.ShaderChunk.lights_fragment_maps;
   const sample = 'getIBLRadiance( geometryViewDir, geometryNormal, material.roughness )';
   if (brush) maps = replace(maps, sample, 'getIBLRadiance( geometryViewDir, kyotoBrushNormal(geometryNormal, geometryViewDir), material.roughness )');
