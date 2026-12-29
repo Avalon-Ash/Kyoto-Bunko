@@ -12,7 +12,7 @@
 桌子與障子作舊、燭台換成黃銅，院子是一個真尺寸的院子，日月照京都當下的時刻走。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標與結果；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
 - **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
-- **下午部件正面太亮已修**（分支 `claude/low-sun`，使用者卡片選「接著修」；合併與 push 要另外問）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。
+- **下午部件正面太亮已修**（分支 `claude/low-sun`，使用者卡片選「接著修」；合併與 push 要另外問）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。備用的靜態圖與預覽圖沒有重拍：試拍兩區日夜，和現用的並排看不出差別。
 - 主資料夾還停在分支 `claude/room-rebake`（內容等於 `main`）：沒有別的工作階段在用時 `git switch main`，再刪這條分支。
 - 待清：空資料夾 `.claude/worktrees/room-materials`（Codex 的共用常駐程式佔用，PID 49748；它結束或重開機後刪）。這一輪其餘的工作樹與分支都拆了。
 
