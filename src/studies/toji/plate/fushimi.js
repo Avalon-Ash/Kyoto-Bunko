@@ -60,5 +60,5 @@ export const fushimi = composition([
   () => relief('W_FUSHIMI', 'pine-a', -77, 214),
   () => relief('W_FUSHIMI', 'pine-b', 273, 206),
   // The bird's two perches; preparePlate sets it on each tree's bare branch.
-  () => reliefBird('W_FUSHIMI', 'uguisu', [[-80, 192, 1, 'pine-a'], [300, 165, -1, 'pine-b']]),
+  () => reliefBird('W_FUSHIMI', 'uguisu', [[-80, 192, 1, 'pine-a'], [300, 165, -1, 'pine-b', 1.9]]),
 ]);

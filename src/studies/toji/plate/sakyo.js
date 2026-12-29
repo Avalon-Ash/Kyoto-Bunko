@@ -42,5 +42,5 @@ export const sakyo = composition([
   () => relief('W_SAKYO', 'near-pine', -305, 178),
   () => relief('W_SAKYO', 'east-pine', 297, -54),
   // The bird's two perches; preparePlate sets it on each tree's bare branch.
-  () => reliefBird('W_SAKYO', 'uguisu', [[-269, 119, 1, 'near-pine'], [264, -118, -1, 'east-pine']]),
+  () => reliefBird('W_SAKYO', 'uguisu', [[-269, 119, 1, 'near-pine'], [264, -118, -1, 'east-pine', 2.6]]),
 ]);

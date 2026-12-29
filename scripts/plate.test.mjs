@@ -12,7 +12,7 @@ import {CONTENT} from '../src/studies/toji/plate/contents.js';
 import {similar} from './plate-doha-similar.mjs';
 import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
-import {relief} from '../src/studies/toji/plate/reliefs.js';
+import {relief, reliefBird} from '../src/studies/toji/plate/reliefs.js';
 import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
 import {SEASONS} from '../src/data/events/seasons.ts';
 
@@ -341,7 +341,7 @@ test('a solid piece raises only the cells its materials lie in, and leaves no ho
 test('the cells of a piece are read right at another scale and for each storey of a tower, and missing ones are a mistake', async () => {
   const {reliefsByMaterial} = await import('../src/studies/toji/plate/reliefs.js'), {stride, uv} = PART_VERTEX;
   /** A piece of 2 x 4 blocks with material in the third row's right one alone, its rows a0 to b0 of the whole. */
-  const piece = (w, h, [a0, b0], cells = {grid: [2, 4], gold: btoa(String.fromCharCode(0b00000100))}) => ({index: 1, foot: 0, anchor: [0, 0], hinge: 0, kind: KIND.pine,
+  const piece = (w, h, [a0, b0], /** @type {{grid: number[], gold?: string}} */ cells = {grid: [2, 4], gold: btoa(String.fromCharCode(0b00000100))}) => ({index: 1, foot: 0, anchor: [0, 0], hinge: 0, kind: KIND.pine,
     relief: {rect: [0, 0, w, h], tile: [0, a0, 1, b0 - a0], band: [a0, b0], cells, rise: 1, layers: [[MAT.gold, 0, 0]], powder: false, kiri: 0}});
   const reach = p => {
     const data = reliefsByMaterial([p]).get(MAT.gold), at = k => Array.from({length: data.length / stride}, (_, i) => data[i * stride + uv + k]);
@@ -385,6 +385,13 @@ test('a tree keeps its trunk through the year: the same foot and, class for clas
       }
     }
   } finally { setSeason(null); }
+});
+
+test('a bird laid clear of the needles is that much above its branch, and nowhere else', () => {
+  const lay = clear => preparePlate([...relief('W_UKYO', 'west-pine', -299, -61), ...reliefBird('W_UKYO', 'uguisu', [[-267, -100, 1, 'west-pine', clear]])]).parts.find(p => p.kind === KIND.bird).relief;
+  const [on, over] = [lay(undefined), lay(2)];
+  assert.deepEqual(over.layers.map(([, , lift], i) => +(lift - on.layers[i][2]).toFixed(6)), on.layers.map(() => 2));
+  assert.deepEqual([over.rect, over.tile, over.rise], [on.rect, on.tile, on.rise]);
 });
 
 test('each bird sits on its tree: its foot at the bare branch the picture names, swaying and standing with the tree', async () => {
