@@ -24,8 +24,9 @@ const HTML_LANG: Record<Lang, string> = { zh: 'zh-Hant', ja: 'ja' };
 /** Tags whose places a page names on their own lines (ids in TAG_REGISTRY). */
 const HONOUR_TAGS = ['世界遺產', '國寶'];
 
-/** The site's name and font links are index.html's own. */
+/** The site's name, icons and font links are index.html's own. */
 const SITE_NAME = indexHtml.match(/<title>(.*?)<\/title>/)![1];
+const iconLinks = (up: string) => indexHtml.match(/<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>|<meta name="apple-mobile-web-app-title"[^>]*>/g)!.join('\n').replaceAll('href="/', `href="${up}`);
 // index.html's own waits behind its loading page; these pages have none.
 const FONT_LINKS = indexHtml.match(/<link [^>]*fonts\.g[^>]*>/g)!.join('\n').replace(/ media="print"(?: on\w+="[^"]*")+/, '');
 
@@ -106,7 +107,7 @@ ${meta('description', description, 'name')}
 <link rel="canonical" href="${url}">
 ${LANGS.map(l => `<link rel="alternate" hreflang="${HTML_LANG[l]}" href="${SITE_URL}${pagePath(ward, l)}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${SITE_URL}${pagePath(ward, 'zh')}">
-<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
+${iconLinks(up)}
 ${meta('og:type', 'website')}
 ${meta('og:site_name', SITE_NAME)}
 ${meta('og:title', title)}
