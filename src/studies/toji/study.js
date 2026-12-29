@@ -2,7 +2,7 @@ import {groundPoint, trailIntensity, project} from './geometry.js';
 import {ROLL_OUTLINE} from './plate/box.js';
 import {createRenderer, cameraMatrix} from './renderer.js';
 import {translate} from '../../data/i18n';
-import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,kanjiNumber} from './interaction.js';
+import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,sceneLeftAlone,kanjiNumber} from './interaction.js';
 import {CABINETS,DEFAULT_CABINET,cabinetFor,adjacentCabinet} from './collection';
 import {LANDMARK_STUDIES} from './landmarks.js';
 import {viewBox,boxDrop,boxFraction,handOnScreen,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
@@ -84,6 +84,7 @@ function cancelTap(){
   clearTimeout(lidTimer);lidTimer=0;lastTap=null;
 }
 let lastActivity=-Infinity,idlePhase=0,autoPlaying=false;
+let handHere=false,lastHand=-Infinity; // a mouse or pen rests on the scene; when a hand last placed the light
 // The lid's age in years while it is shown (null: the age it was made with). Two ways to set it, one switch in the era panel
 // (template.ts, bottom right, folded in its word until it is wanted):
 //   auto    the original: the demonstration runs it once from a lid fresh from the workshop to the Hatsune set's age (plate/age.js
@@ -313,7 +314,7 @@ async function changeCabinet(direction,focusTarget=/** @type {HTMLElement} */(do
   goal=null;endSeasonPass();
   resetZoom(true);
   dragAnimation?.cancel();placeTrack(0);dragOffset=0;canvas.dataset.dragging='false';syncTrack(0);
-  bookState='switching';demoStart=0;trails=[];gesture=null;hover=false;tx=ty=px=py=0;syncBook();
+  bookState='switching';demoStart=0;trails=[];gesture=null;hover=handHere=false;lastHand=-Infinity;tx=ty=px=py=0;syncBook();
   const animate=async frames=>{
     if(still())return;
     switchAnimation=canvas.animate(frames,{duration:FEEL.switchFadeMs,easing:'ease-in-out',fill:'forwards'});
@@ -364,9 +365,9 @@ if(options.embedded)for(const type of ['pointerdown','pointermove','keydown','wh
 function tick(time){
   frame=0;
   if(!visible||document.hidden)return;
-  autoPlaying=idlePlaybackAllowed({embedded:options.embedded,reduced:still(),visible,hidden:document.hidden,failed,bookState,dragging:Boolean(gesture),idleFor:time-lastActivity});
-  // An unattended scene need not draw at a high-refresh monitor's full rate.
-  if(autoPlaying&&time-last<1000/FEEL.idleFps){schedule();return;}
+  const scene={embedded:options.embedded,reduced:still(),visible,hidden:document.hidden,failed,bookState,dragging:Boolean(gesture),idleFor:time-lastActivity};
+  autoPlaying=idlePlaybackAllowed({...scene,handHere,handGoneFor:time-lastHand});
+  if(sceneLeftAlone(scene)&&time-last<1000/FEEL.idleFps){schedule();return;}
   const dt=Math.min(FEEL.dtMaxMs,time-last||FEEL.dtDefaultMs);last=time;
   if(autoPlaying){
     idlePhase+=dt/1000;
@@ -401,7 +402,7 @@ function tick(time){
   syncZoomUi();
   trails=trails.filter(p=>trailIntensity(p.time,time)>0);
   render(time,Boolean(autoPlaying||demoStart||trails.length));sayArrived();
-  canvas.dataset.autoplay=String(autoPlaying);canvas.dataset.idlePhase=idlePhase.toFixed(3);
+  canvas.dataset.autoplay=String(autoPlaying);canvas.dataset.hand=String(hover);canvas.dataset.idlePhase=idlePhase.toFixed(3);
   canvas.dataset.bookState=bookState;canvas.dataset.opening=bookProgress.toFixed(3);
   canvas.dataset.mode=flat?'flat':'relief';canvas.dataset.lift=lift.toFixed(3);canvas.dataset.trails=String(trails.length);canvas.dataset.still=String(still());canvas.dataset.zoom=zoom.toFixed(3);canvas.dataset.pan=`${panX.toFixed(1)},${panY.toFixed(1)}`;
   // Under a volume the box is only glimpsed around the unrolling clip: the light's ease stops where it is (at FEEL.lightEaseMs
@@ -427,7 +428,8 @@ function point(e){
     gesture.moved=true;endSeasonPass();
     if(ghostsStale)snapshotNeighbours(); // a drag shows them; a tap must not wait for them
   }
-  canvas.dataset.pointerType=e.pointerType;
+  canvas.dataset.pointerType=e.pointerType;handHere=e.pointerType!=='touch'; // a finger that lifts is gone
+  if(handHere){lastHand=performance.now();hover=true;} // not only as it enters: a change of ward or of focus lets go of a hand that never left
   if(options.embedded&&gesture?.moved){
     sampleDrag(gesture.samples,e.clientX,e.timeStamp);
     // The box trails the finger along its unseen track; the light below still follows the finger itself.
@@ -628,7 +630,7 @@ listen(canvas,'pointerdown',e=>{
   hover=true;demoStart=0;notify();point(e);
 });
 // On the home the light rests where the hand left it until the idle sweep picks it up.
-const release=()=>{hover=false;if(!options.embedded)tx=ty=0;schedule();};
+const release=()=>{if(handHere)lastHand=performance.now();hover=handHere=false;if(!options.embedded)tx=ty=0;schedule();};
 function endDrag(){
   const id=gesture?.id;gesture=null;canvas.dataset.dragging='false';
   if(id!==undefined&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -706,11 +708,15 @@ listen(canvas,'keydown',e=>{
   if(options.embedded&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();void changeCabinet(e.key==='ArrowLeft'?-1:1,canvas);return;}
   if(e.key===' '){e.preventDefault();if(options.embedded)openBook(canvas);else demo();return;}
   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
-  e.preventDefault();hover=true;
+  e.preventDefault();hover=true;lastHand=performance.now();
   tx=Math.max(-1,Math.min(1,tx+(e.key==='ArrowLeft'?-FEEL.keyLightStep:e.key==='ArrowRight'?FEEL.keyLightStep:0)));
   ty=Math.max(-1,Math.min(1,ty+(e.key==='ArrowUp'?-FEEL.keyLightStep:e.key==='ArrowDown'?FEEL.keyLightStep:0)));
   addTrail(tx,ty);schedule();
 });
+// A browser rings a scene that was clicked as soon as any key goes down, Shift alone too, and never takes the ring back; it travels with a dragged box.
+// It is for who steers by keys: Tab, or a key something here answered to. A pointer that moves puts it out.
+for(const type of ['pointerdown','pointermove'])listen(document,type,()=>{if(!root.dataset.pointing)root.dataset.pointing='true';},{capture:true,passive:true});
+listen(document,'keydown',e=>{if(e.key==='Tab'||e.defaultPrevented)delete root.dataset.pointing;});
 function syncSky(){
   const next=skyNow();
   if(next.day===sky.day&&next.night===sky.night)return;

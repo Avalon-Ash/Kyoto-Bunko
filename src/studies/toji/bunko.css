@@ -7,6 +7,7 @@
 .bunko button:focus-visible, .bunko canvas:focus-visible, .bunko a:focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
 /* The stage clips what lies outside it, so the cabinet's own ring is drawn inside its edge. */
 .bunko canvas:focus-visible { outline-offset:-6px; }
+.bunko[data-pointing] canvas:focus-visible { outline:none; } /* study.js: a pointer is steering, not the keys */
 .bunko button[aria-pressed=true] { border-color:var(--gold); background:var(--entry-selected); }
 .bunko button:disabled { opacity:.5; cursor:default; }
 

@@ -31,7 +31,7 @@ export const FEEL = Object.freeze({
   handOverAt: .9, // Share of the opening (OPEN_DURATION in interaction.js) at which the lid has left the picture and the roll may leave the box
 
   // Frame loop, relief lift & easing
-  idleFps: 30, // Frame rate cap (fps) while idle autoplay is running
+  idleFps: 30, // Frame rate cap (fps) while nobody does anything with the scene (interaction.js sceneLeftAlone)
   dtMaxMs: 50, // Upper clamp (ms) on per-frame elapsed time
   dtDefaultMs: 16, // Fallback per-frame delta (ms, ~60 fps) on the first tick
   liftFlat: .025, // Minimal relief lift in flat comparison mode

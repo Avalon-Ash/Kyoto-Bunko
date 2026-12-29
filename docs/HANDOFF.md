@@ -1,12 +1,18 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-29 晚上（主席第七棒，第二關上線）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-29 深夜（主席第七棒，第二關上線後又修了三件小事）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
 ## 剛做完：造形與材質先定、光一次烘完
 使用者 12-29 定的順序，[開案書](plans/2026-12-29-shape-material-then-one-bake.md)有原話、第一關他選的、第二關的結果與驗收。合併與 push 都是他 12-29 在卡片上同意的。
 - **造形與材質鎖住了**（12-29 下午卡片，以提交 `6b50135` 的樣子為準）：要改先停下來問他。
 - 光和光追還差多少寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - 下一件看 [`TODO.md`](TODO.md)。
+
+## 手燭、金框、入口圖示（12-29 深夜合併、push，使用者卡片同意）
+- **手燭照不到紙**（他的錄影）：換區、拖動或視窗失焦後，手其實還在場景上，程式卻當它離開了，紙和桌子的燭光就全關。修好了，`npm run smoke` 有一步會抓。
+- **手停著時燭不自己走開**（主席提的，使用者 12-29 卡片「留著」）：滑鼠停在場景上就不自走，離開 12 秒後才走，盒子的微動與自動漆齡跟著停；觸控照舊約 2 秒。不要的話：`interaction.js` 的 `idlePlaybackAllowed` 只回傳 `sceneLeftAlone(scene)`，改測試就好。
+- **拖動時多出一圈金框**（他的截圖）：那是鍵盤焦點框，點過文箱後按任何鍵（連 Shift）瀏覽器就亮起來、不會熄。現在只有用鍵盤操作時才亮。
+- **入口圖示**（「入口ICON作一張~網頁的 APP的這種」）：黑漆五重塔配金月（12-29 卡片選的）。原圖 `scripts/icon/app-icon.webp`，各尺寸由 `scripts/make-icons.py` 產生；無損原圖、另外的候選（金閣 `f`、京印 `stamp`）與提示詞在本機 `C:\Git\_asset_staging\kyoto_icon\`。加到主畫面後照一般分頁開（manifest 的 `display: browser`），要改成沒有網址列的全螢幕是改這一個字，還沒問他。
 
 ## 現在的狀態
 - **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘、盤面部件的影子（ADR 0063）與光的整套重烘（ADR 0064、0065）都是 12-29 合併並 push。
