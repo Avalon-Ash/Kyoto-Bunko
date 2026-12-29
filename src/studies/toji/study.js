@@ -123,18 +123,35 @@ const ghosts=options.embedded?[-1,1].map(side=>{
   const ghost=document.createElement('canvas');ghost.className='neighbour';ghost.setAttribute('aria-hidden','true');ghost.dataset.side=String(side);
   canvas.before(ghost);return ghost;
 }):[];
-let ghostAnimations=[],ghostsStale=true,/** @type {ReturnType<typeof setTimeout>|number} */ghostTimer=0,drawNeighbour=null;
+let ghostAnimations=[],/** @type {Animation[]} */fadeAnimations=[],ghostsStale=true,/** @type {ReturnType<typeof setTimeout>|number} */ghostTimer=0,drawNeighbour=null;
 const spacing=()=>canvas.clientWidth*FEEL.trackSpacingRatio;
 const neighbourOpacity=(ghost,x)=>ghost.dataset.ward?Math.min(FEEL.neighbourOpacity,Math.abs(x)/FEEL.neighbourFadePx):0;
+/**
+ * How much of a picture's right edge fades out (px) when it stands `x` px along from the stage. The box's shadow by candlelight runs on past its picture, and
+ * where the picture ends shows as soon as it stands left of the stage's edge. The fade grows out of that edge, so nothing jumps as a box comes to rest, and stops at the box.
+ */
+function edgeFade(x){
+  if(x>=0||!projection)return 0;
+  const boxRight=Math.max(...[-1,1].flatMap(sx=>[-1,1].map(sz=>project(projection,[sx*LID_HALF_X,0,sz*LID_HALF_Z])[0])));
+  return Math.min(-x,Math.max(0,(1-boxRight)/2*canvas.clientWidth));
+}
+/** @param {HTMLElement} picture @param {number} x */
+function fadeEdge(picture,x){
+  const width=edgeFade(x);
+  picture.toggleAttribute('data-edge-fades',width>0);
+  if(width)picture.style.setProperty('--edge-fade',`${width}px`);else picture.style.removeProperty('--edge-fade');
+}
 /** Puts the box and its neighbours at `offset` px along the track. */
 function placeTrack(offset){
-  ghostAnimations.forEach(a=>a.cancel());ghostAnimations=[];
-  canvas.style.transform=offset?`translateX(${offset}px)`:'';
+  for(const a of [...ghostAnimations,...fadeAnimations])a.cancel();ghostAnimations=[];fadeAnimations=[];
+  canvas.style.transform=offset?`translateX(${offset}px)`:'';fadeEdge(canvas,offset);
   for(const ghost of ghosts){
     ghost.style.transform=`translateX(${Number(ghost.dataset.side)*spacing()+offset}px)`;
-    ghost.style.opacity=String(neighbourOpacity(ghost,offset));
+    ghost.style.opacity=String(neighbourOpacity(ghost,offset));fadeEdge(ghost,Number(ghost.dataset.side)*spacing()+offset);
   }
 }
+/** Points along a slide at which the fade of the edges is worked out. */
+const FADE_SAMPLES=16;
 /** Moves the whole track from one offset to another; resolves with the box's own animation. */
 function slide(from,to,duration,rebound=false){
   // Sample one spring for the whole track. Seven radians leave <1% amplitude.
@@ -145,8 +162,19 @@ function slide(from,to,duration,rebound=false){
     for(let i=1;i<steps;i++)travel.push(stepDamped(s,to,omega,FEEL.returnDamping,seconds/steps).x);
   }
   travel.push(to);
+  // The fade follows the distance only so far: a straight slide is sampled for it.
+  const path=rebound?travel:Array.from({length:FADE_SAMPLES+1},(_,i)=>from+(to-from)*i/FADE_SAMPLES);
   const gap=spacing(),/** @type {KeyframeAnimationOptions} */timing={duration,easing:rebound?'linear':'cubic-bezier(.3,.7,.2,1)',fill:'forwards'};
-  ghostAnimations.forEach(a=>a.cancel());
+  for(const a of [...ghostAnimations,...fadeAnimations])a.cancel();
+  // Apart from the movement: a browser moves a picture by the graphics card alone only while nothing else is in the same animation.
+  fadeAnimations=[canvas,...ghosts].flatMap(picture=>{
+    const at=Number(picture.dataset.side??0)*gap,widths=path.map(x=>edgeFade(at+x));
+    if(typeof picture.animate!=='function'||!widths.some(Boolean))return [];
+    picture.toggleAttribute('data-edge-fades',true);
+    const fade=picture.animate(widths.map(width=>({'--edge-fade':`${width}px`})),timing);
+    fade.finished.then(()=>{if(fadeAnimations.includes(fade)){fade.cancel();fadeEdge(picture,at+to);}},()=>{});
+    return [fade];
+  });
   ghostAnimations=ghosts.filter(ghost=>typeof ghost.animate==='function').map(ghost=>{
     const at=Number(ghost.dataset.side)*gap;
     return ghost.animate(travel.map(x=>({transform:'translateX('+(at+x)+'px)',opacity:neighbourOpacity(ghost,x)})),timing);

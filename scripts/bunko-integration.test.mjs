@@ -330,6 +330,22 @@ test('the ring of the scene is for who steers by keys: a pointer puts it out, an
   controller.destroy();
 });
 
+test('a picture that stands left of the stage\'s edge fades out towards its own, no wider than it has moved, and a box in its place does not',async t=>{
+  const env=environment(t,false,{layout:true,image:true,search:'?plate=static'}),{root}=env,controller=mountBunko(root,{embedded:true,season:'autumn'}),scene=root.querySelector('#scene');
+  await until(()=>{env.frames();return scene.style.backgroundImage.includes('.');});
+  const width=picture=>picture.hasAttribute('data-edge-fades')?parseFloat(picture.style.getPropertyValue('--edge-fade')):0;
+  assert.equal(width(scene),0);
+  pointer(env,'pointerdown',200,100);pointer(env,'pointermove',140,100);
+  const moved=-parseFloat(scene.style.transform.match(/-?[\d.]+/)[0]);
+  assert.ok(moved>0&&width(scene)>0&&width(scene)<=moved,`${width(scene)} of ${moved} px`);
+  pointer(env,'pointermove',260,100);
+  assert.equal(width(scene),0,'to the right its edge is off the stage');
+  assert.ok(width(root.querySelector('.neighbour[data-side="-1"]'))>0,'the one that follows it in');
+  pointer(env,'pointermove',200,100);pointer(env,'pointercancel',200,100);
+  assert.equal(width(scene),0);
+  controller.destroy();
+});
+
 test('home cabinet drag respects reduced motion, selects one ward and supports keyboard return',async t=>{
   const env=environment(t,true),{root}=env,wards=[],opened=[];
   const controller=mountBunko(root,{embedded:true,onWardChange:id=>wards.push(id),onOpenVolume:id=>opened.push(id)});
