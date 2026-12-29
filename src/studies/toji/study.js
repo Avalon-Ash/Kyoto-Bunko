@@ -428,8 +428,8 @@ function point(e){
     gesture.moved=true;endSeasonPass();
     if(ghostsStale)snapshotNeighbours(); // a drag shows them; a tap must not wait for them
   }
-  canvas.dataset.pointerType=e.pointerType;lastHand=performance.now();handHere=e.pointerType!=='touch';
-  if(handHere)hover=true; // not only as it enters: a change of ward or of focus lets go of a hand that never left
+  canvas.dataset.pointerType=e.pointerType;handHere=e.pointerType!=='touch'; // a finger that lifts is gone
+  if(handHere){lastHand=performance.now();hover=true;} // not only as it enters: a change of ward or of focus lets go of a hand that never left
   if(options.embedded&&gesture?.moved){
     sampleDrag(gesture.samples,e.clientX,e.timeStamp);
     // The box trails the finger along its unseen track; the light below still follows the finger itself.
