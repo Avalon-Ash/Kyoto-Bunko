@@ -74,6 +74,10 @@ ALPHA = {'chip': .33,  # 網站金片本體的瓣寬：指數 16（M_CHIP_LOBE�
           'film': .05}
 
 
+# The one lacquer over every raised piece (three-pack.js COAT.shine .32 at roughness .1). A full coat of Mitsuba's principled material is a quarter of three's.
+SHINE = {'clearcoat': 1., 'clearcoat_gloss': .91}
+
+
 def under_film(b):
     return two({'type': 'blendbsdf', 'weight': FILM, 'a': b, 'b': metal((1., 1., 1.), ALPHA['film'])})
 
@@ -85,25 +89,15 @@ def live_terms(name, state):
     return dict(zip(state['terms'], planes))
 
 
-def spread_out(a, there, steps=24):
-    """a, with what lies beside the pieces filled from their edge, so that a ray that lands a pixel off still finds their material."""
-    a, there = a * there[..., None], there.astype(np.float32)
-    for _ in range(steps):
-        near = lambda x: sum(np.roll(x, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1))
-        n = near(there); grown = near(a) / np.maximum(n, 1)[..., None]
-        a, there = np.where(there[..., None] > 0, a, grown), np.where(there > 0, there, n > 0).astype(np.float32)
-    return a
-
-
 def site_looks(terms):
     """The pieces' materials as the site's shader has them, laid on along the camera's rays: three's physical material is Mitsuba's principled one."""
     there = terms['albedo'][..., 3] > .5
     raw = lambda a: {'type': 'bitmap', 'bitmap': mi.Bitmap(np.ascontiguousarray(a, np.float32)), 'raw': True, 'wrap_mode': 'clamp'}
-    albedo, finish = (spread_out(terms[k][..., :3], there) for k in ('albedo', 'finish'))
+    albedo, finish = (BL.spread_out(terms[k][..., :3], there) for k in ('albedo', 'finish'))
     lacquer = there & (terms['finish'][..., 2] > 0)
     under = np.median(terms['albedo'][lacquer][:, :3], 0) if lacquer.any() else BL.LACQUER
     gloss = float(np.median(terms['finish'][lacquer][:, 2])) if lacquer.any() else .0525
-    plain = two({'type': 'principled', 'base_color': raw(albedo.clip(0, .99)), 'metallic': raw(finish[..., :1].clip(0, 1)), 'roughness': raw(finish[..., 1:2].clip(.05, 1)), 'specular': .5})
+    plain = two({'type': 'principled', 'base_color': raw(albedo.clip(0, .99)), 'metallic': raw(finish[..., :1].clip(0, 1)), 'roughness': raw(finish[..., 1:2].clip(.05, 1)), 'specular': .5, **SHINE})
     return lambda kind: two(coat(under, gloss ** 2)) if kind == 'lacquer' else plain
 
 
@@ -217,6 +211,18 @@ def box(state, looks, frame):
     return parts
 
 
+def open_box(state):
+    """The box with the lid off (state None: and nowhere near): three.js's materials as the table has them, without the grain and the gold flecks the shader lays over them."""
+    assert state is None or state['opening'] > .999
+    parts = {}
+    for i, s in enumerate(s for s in SITE['inside'] if state or not s['lid']):
+        P = np.array(s['at']).reshape(-1, 3)
+        BL.write_ply(TMP / f'inside{i}.ply', P, np.arange(len(P)).reshape(-1, 3))
+        look = {'type': 'principled', 'base_color': rgb(BL.linear(s['color'])), 'metallic': s['metalness'], 'roughness': max(s['roughness'], .05), 'specular': .5, 'clearcoat': s['clearcoat'], 'clearcoat_gloss': 1 - s['clearcoatRoughness']}
+        parts[f'inside{i}-{s["name"]}'] = {'type': 'ply', 'filename': str(TMP / f'inside{i}.ply'), 'face_normals': True, 'b': two(look)}
+    return parts
+
+
 # ---- 相機：和 view.js viewBox 與 plate-shot.mjs 同一個取景
 def camera(state, film):
     w, h = state['rect'][2:]
@@ -270,7 +276,7 @@ def main():
             raise FileNotFoundError(f'Missing {state_path}; run node tools/box-trace/live.mjs first')
         state = json.loads(state_path.read_text('utf8'))
         cam, frame = camera(state, film)
-        solids = box(state, site_looks(live_terms(name, state)), frame)
+        solids = open_box(state) if name.endswith('-inside') else box(state, site_looks(live_terms(name, state)), frame)
         t = time.time()
         if time_of not in facts['sheets']:
             sh = sheet_light(time_of)
