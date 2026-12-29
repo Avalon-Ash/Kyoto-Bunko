@@ -579,6 +579,24 @@ float kyotoStackCover(vec3 lay,vec2 p){
   float gaps=(1.-uStack.y)*(1.+${glslFloat(STACK.thin)}*lay.y)*(1.-${glslFloat(STACK.bare)}*lay.x);
   return 1.-min(gaps*(1.+${glslFloat(STACK.mottle)}*(kyotoMottle(p*.45)+kyotoMottle(p*.19+7.))),.75);
 }`;
+/**
+ * What the years and the polishing cloth leave on a silver piece: a film of sulphide that stays in the hollows and in patches, and is rubbed thin on
+ * what stands proud and along the strokes of the cloth. Old silver is satin and uneven; one even polish reads as plastic.
+ *   patch    cells per plate unit of the film's patches, wide and small; stroke, hair: a stroke's and a scratch's cells along and across the cloth's way
+ *   film     what the film leaves of the silver's light where it is thickest (it stays pale: makie-painting R8)
+ *   rough    roughness where the silver is rubbed bare and where the film lies; cut: how steep a scratch is
+ */
+export const SILVER_WEAR = {patch: [.06, .19], stroke: [.07, .62], hair: [.16, 2.1], film: [.50, .455, .39], rough: [.38, .66], cut: .3};
+export const SILVER_WEAR_GLSL = `
+const mat2 K_CLOTH=mat2(.906,.423,-.423,.906); const float K_SILVER_CUT=${glslFloat(SILVER_WEAR.cut)};
+const vec3 K_SILVER_FILM=${glslVec3(SILVER_WEAR.film)}; const vec2 K_SILVER_ROUGH=vec2(${SILVER_WEAR.rough.map(glslFloat).join(',')});
+// x: the film (0..1), y: the slope across the scratches
+vec2 kyotoSilverWear(vec3 lay,vec2 p){
+  vec2 q=K_CLOTH*p; float seen=smoothstep(1.4,.5,uPx*${glslFloat(SILVER_WEAR.hair[1])});
+  float cloud=kyotoMottle(p*${glslFloat(SILVER_WEAR.patch[0])}+3.)+.6*kyotoMottle(p*${glslFloat(SILVER_WEAR.patch[1])}+11.),stroke=kyotoMottle(q*vec2(${glslFloat(SILVER_WEAR.stroke[0])},${glslFloat(SILVER_WEAR.stroke[1])})+5.);
+  float hair=kyotoMottle(q*vec2(${glslFloat(SILVER_WEAR.hair[0])},${glslFloat(SILVER_WEAR.hair[1])})+17.)*seen;
+  return vec2(clamp(.56+1.7*cloud+1.1*stroke+.7*hair+.6*lay.y-.55*lay.x,0.,1.)*uAge,(stroke*.5+hair)*uAge);
+}`;
 export const RELIEF_MOTION_GLSL = `
 attribute vec4 aOwner; attribute vec4 aStyle;
 ${RELIEF_PLANE_GLSL}
@@ -1388,8 +1406,11 @@ mSetKey(lidW);
     for(int k=0;k<8;k++){float a=float(k)*.7854;vec2 dv=vec2(cos(a),sin(a));inn+=float(mIdent0(kp+dv*5.).x==id)+float(mIdent0(kp+dv*10.).x==id)+float(mIdent0(kp+dv*16.).x==id);}
     float dS=smoothstep(.45,.9,inn/25.+(mVnoise(kp*.25)-.5)*.16);
     c=mHirame(c,kp,dS,rise);
-    // It stands for white sand: where the flakes lie close it is lifted toward a pale, cool silver (it read as a dull taupe mat).
+    // It stands for white sand: where the flakes lie close it is lifted toward a pale, cool silver (it read as a dull taupe mat),
+    // and stops short of paper white, so that the grains and the furrows have somewhere to go.
     c=mix(c,c*vec3(1.3,1.33,1.36)+M_SILVER*(.05+.14*L),dS);
+    float furrow=smoothstep(.05,.75,line),grain=clamp((mVnoise(kp*.8+3.)-.5)*.6+(mVnoise(kp*1.9+9.)-.5)*.45,-.17,.3),drift=mVnoise(kp*.055+21.)-.5;
+    c*=1.-dS*(.33-1.05*grain-.2*drift+.2*furrow);
   }
   if(rc==RECIPE_AOGAI){
     vec2 r=mHash2(floor(kp/2.3));

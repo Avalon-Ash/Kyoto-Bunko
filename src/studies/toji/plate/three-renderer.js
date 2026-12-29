@@ -25,7 +25,7 @@ import {LID} from './lid.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, LEAF_GOLD, ageFromYears,
 } from './three-pack.js';
@@ -330,7 +330,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
         .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
@@ -352,7 +352,10 @@ float kyotoGold = mix(mix(mix(uStack.z, 1., kyotoCover), mix(uStack.z, 1., kyoto
 vec2 kyotoFoilTilt; vec4 kyotoCut = kyotoFoil(vRest, kyotoFoilTilt);
 vec3 kyotoFoilN = normalize(mix(kyotoFormN, normalize(vNormal), .5) + kyotoFoilTilt.x * vTreeTanX + kyotoFoilTilt.y * vTreeTanZ);
 kyotoFormN = normalize(kyotoFormN + (kyotoGrain.x * vTreeTanX + kyotoGrain.y * vTreeTanZ) * ${STACK.dome.toFixed(3)} * kyotoGrain.z * kyotoSeen * (.25 + .75 * kyotoDull) * (1. - kyotoDrawn));
-${wood ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE * .82, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
+${wood ? `vec2 kyotoWear = kyotoSilverWear(kyotoLay, vRest);
+diffuseColor.rgb *= mix(vec3(1.), K_SILVER_FILM, kyotoWear.x);
+kyotoFormN = normalize(kyotoFormN + (vTreeTanX * K_CLOTH[0].y + vTreeTanZ * K_CLOTH[1].y) * kyotoWear.y * K_SILVER_CUT);
+` : 'diffuseColor.rgb = mix(diffuseColor.rgb, K_GOLD_BARE * .82, (1. - kyotoDull) * (1. - uStack.w));\n'}vec3 kyotoMetal = diffuseColor.rgb * mix(1., .86 + .28 * kyotoGrain.w, kyotoSeen * (1. - kyotoDrawn));
 kyotoMetal = mix(kyotoMetal, ${wood ? 'vec3(.92, .92, .90)' : 'K_GOLD_BARE'}, kyotoDrawn);
 diffuseColor.rgb = mix(K_BODY, kyotoMetal, kyotoGold);
 kyotoGold *= 1. - .85 * kyotoCut.y;
@@ -361,7 +364,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, mix(K_FOIL_GOLD, K_FOIL_SILVER, kyotoCu
 kyotoFormN = normalize(mix(kyotoFormN, kyotoFoilN, kyotoCut.x));
 kyotoLay.z *= (1. - kyotoDrawn) * (1. - kyotoCut.x);` : 'diffuseColor.rgb *= 1. - kyotoGroove * .42;'}${powder ? '\ndiffuseColor.rgb = kyotoPowderPale(diffuseColor.rgb);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? '\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);' : ''}`)
+${stack ? `roughnessFactor = mix(mix(mix(${STACK.burnish.toFixed(3)}, ${STACK.dull.toFixed(3)}, kyotoDull), .24, kyotoDrawn), .12, 1. - kyotoGold);` : 'roughnessFactor = mix(roughnessFactor, .85, kyotoGroove * .5);'}${wood ? `${stack ? `\nroughnessFactor = mix(roughnessFactor, mix(K_SILVER_ROUGH.x, K_SILVER_ROUGH.y, kyotoWear.x), uAge * kyotoGold);` : ''}\nroughnessFactor = mix(roughnessFactor, K_OXID_ROUGH, 1. - kyotoTrunkLit);` : ''}`)
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>${stack ? '\nmetalnessFactor = mix(mix(metalnessFactor, 1., uStackFinish.y * max(1. - kyotoDull, kyotoDrawn)) * kyotoGold, 1., kyotoCut.x);\nroughnessFactor = mix(roughnessFactor, .24, kyotoCut.x);' : ''}`)
         .replace('#include <normal_fragment_begin>', NORMAL_FIX)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = kyotoFormN;')

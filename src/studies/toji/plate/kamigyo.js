@@ -2,7 +2,7 @@
 // Blossom and citrus face across the court; the bare outer rim and open entrance keep the enclosure breathing.
 // There is no ground laid outside the galleries (no shore, no bank, no mountain): the court is already a floor of silver, and the Gosho is
 // meant to be flat and still. Outside the galleries is bare lacquer and nashiji, and three bands of mist (behind the hall, left and right).
-import {KIND, MAT, sandGarden} from './vocab.js';
+import {KIND, sandGarden} from './vocab.js';
 import {relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
@@ -11,7 +11,7 @@ const PIECES = {};
 export {PIECES};
 
 export const kamigyo = composition([
-  () => sandGarden('nantei', -154, 154, -37, 142, {raked: false, mat: MAT.silver}),
+  () => sandGarden('nantei', -154, 154, -37, 142, {rake: {teeth: 1, pitch: 6.4, rest: 0, sag: 0, amp: .6}}),
   // The pieces whose form is a picture's (reliefs/kamigyo.json), far to near: mountains and mist, then what stands.
   () => reliefMist('W_KAMIGYO', 'mist-west', -279, -188),
   () => reliefMist('W_KAMIGYO', 'mist-back', 0, -192),

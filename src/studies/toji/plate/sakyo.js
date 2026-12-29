@@ -27,7 +27,7 @@ export {PIECES};
 export const sakyo = composition([
   () => tongues('shore', SHORES, {toward: [[-230, 36], [-182, 36], [-130, 36]]}),
   () => pond('kinkyo', -182, 36, 112, 67, 5),
-  () => sandGarden('ginshadan', 14, 249, 0, 102),
+  () => sandGarden('ginshadan', 14, 249, 0, 102, {rake: {teeth: 4, pitch: 4.4, rest: 11, sag: 5, amp: .8}}),
   // The pieces whose form is a picture's (reliefs/sakyo.json), far to near: mountains and mist, then what stands.
   () => reliefHill('W_SAKYO', 'higashiyama', -76, -98),
   () => relief('W_SAKYO', 'daimonji', -2, -150, {kind: KIND.still, layer: 1, lift: 3}),

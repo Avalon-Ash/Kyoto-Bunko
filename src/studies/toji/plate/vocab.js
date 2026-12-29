@@ -170,12 +170,18 @@ export function steppingStones(id, points) {
   return [p];
 }
 
-/** White sand is a ground field; raking is engraved line work, never a row of raised bars. */
-export function sandGarden(id, x0, x1, zBack, zFront, {raked = true, mat = MAT.silver} = {}) {
+/**
+ * White sand is a ground field; raking is engraved line work, never a row of raised bars. The rake goes over it `teeth` furrows at a time,
+ * `pitch` apart, leaves `rest` of it smooth, and bows by `sag` toward the back; `amp`: how deep it went (all but the counts in plate units).
+ */
+export function sandGarden(id, x0, x1, zBack, zFront, {rake: {teeth, pitch, rest, sag, amp}, mat = MAT.silver}) {
   const p = part(id, KIND.still, 0, mat, [(x0 + x1) / 2, (zBack + zFront) / 2]);
   p.fills.push({d: [[x0 + 12, zBack], [x1 - 12, zBack], [x1, zFront], [x0, zFront]], soft: .08, crisp: .12});
-  if (raked) for (let z = zBack + 8; z < zFront - 5; z += 9) {
-    p.lines.push({d: quad([x0 + 15, z], [(x0 + x1) / 2, z - 7], [x1 - 15, z], 24), w: .75, amp: .8});
+  const pass = teeth * pitch + rest;
+  for (let i = 0, z = zBack + 6; z < zFront - 4; z = zBack + 6 + Math.floor(++i / teeth) * pass + i % teeth * pitch) {
+    if (z - sag < zBack + 3) continue;
+    const inset = 15 - 12 * (z - zBack) / (zFront - zBack);
+    p.lines.push({d: quad([x0 + inset, z], [(x0 + x1) / 2, z - 2 * sag], [x1 - inset, z], 24), w: pitch * .42, amp});
   }
   return [p];
 }
