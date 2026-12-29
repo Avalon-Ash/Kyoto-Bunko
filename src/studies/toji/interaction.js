@@ -56,9 +56,14 @@ export function cabinetDragDirection(start,end,width,samples=[]){
 
 /** How long nothing has to be done on the page before the scene is left to itself, and how long after a hand held the light (ms): it may only have gone to the edge of the page. */
 export const IDLE_RESUME_DELAY=1800,HAND_RESUME_DELAY=12000;
-/** Whether the light may wander by itself. handHere: a pointer rests on the scene, and the light is where it is; handGoneFor: ms since a hand last placed it. */
-export function idlePlaybackAllowed({embedded,reduced,visible,hidden,failed,bookState,dragging,idleFor,handHere,handGoneFor}){
-  return Boolean(embedded&&!reduced&&visible&&!hidden&&!failed&&bookState==='closed'&&!dragging&&idleFor>=IDLE_RESUME_DELAY&&!handHere&&handGoneFor>=HAND_RESUME_DELAY);
+/** Whether nobody does anything with a scene that moves: it need not be drawn at a monitor's full rate. */
+export function sceneLeftAlone({embedded,reduced,visible,hidden,failed,bookState,dragging,idleFor}){
+  return Boolean(embedded&&!reduced&&visible&&!hidden&&!failed&&bookState==='closed'&&!dragging&&idleFor>=IDLE_RESUME_DELAY);
+}
+/** Whether the light may wander by itself. handHere: a pointer rests on the scene, and the light is where it is; handGoneFor: ms since a hand last placed it.
+ * @param {Parameters<typeof sceneLeftAlone>[0] & {handHere: boolean, handGoneFor: number}} scene */
+export function idlePlaybackAllowed(scene){
+  return sceneLeftAlone(scene)&&!scene.handHere&&scene.handGoneFor>=HAND_RESUME_DELAY;
 }
 
 /**

@@ -2,7 +2,7 @@ import {groundPoint, trailIntensity, project} from './geometry.js';
 import {ROLL_OUTLINE} from './plate/box.js';
 import {createRenderer, cameraMatrix} from './renderer.js';
 import {translate} from '../../data/i18n';
-import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,IDLE_RESUME_DELAY,kanjiNumber} from './interaction.js';
+import {progressToward,isTap,onLid,TAP_SLOP_PX,LID_HALF_X,LID_HALF_Z,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,idlePlaybackAllowed,sceneLeftAlone,kanjiNumber} from './interaction.js';
 import {CABINETS,DEFAULT_CABINET,cabinetFor,adjacentCabinet} from './collection';
 import {LANDMARK_STUDIES} from './landmarks.js';
 import {viewBox,boxDrop,boxFraction,handOnScreen,clampPan,clampZoom,isZoomed,rubberBand,panLimit,planePoint,anchorPan,dragPan,isDoubleTap,DOUBLE_TAP_MS,ZOOM_STEP} from './view.js';
@@ -365,10 +365,9 @@ if(options.embedded)for(const type of ['pointerdown','pointermove','keydown','wh
 function tick(time){
   frame=0;
   if(!visible||document.hidden)return;
-  autoPlaying=idlePlaybackAllowed({embedded:options.embedded,reduced:still(),visible,hidden:document.hidden,failed,bookState,dragging:Boolean(gesture),idleFor:time-lastActivity,handHere,handGoneFor:time-lastHand});
-  // A scene nobody moves need not draw at a high-refresh monitor's full rate.
-  const resting=options.embedded&&bookState==='closed'&&!gesture&&time-lastActivity>=IDLE_RESUME_DELAY;
-  if(resting&&time-last<1000/FEEL.idleFps){schedule();return;}
+  const scene={embedded:options.embedded,reduced:still(),visible,hidden:document.hidden,failed,bookState,dragging:Boolean(gesture),idleFor:time-lastActivity};
+  autoPlaying=idlePlaybackAllowed({...scene,handHere,handGoneFor:time-lastHand});
+  if(sceneLeftAlone(scene)&&time-last<1000/FEEL.idleFps){schedule();return;}
   const dt=Math.min(FEEL.dtMaxMs,time-last||FEEL.dtDefaultMs);last=time;
   if(autoPlaying){
     idlePhase+=dt/1000;

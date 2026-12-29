@@ -1,7 +1,7 @@
 import test, {before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
-import {isTap,onLid,progressToward,OPEN_DURATION,swipeDirection,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,DRAG_DEAD,DRAG_FOLLOW,SWITCH_MAX,idlePlaybackAllowed,IDLE_RESUME_DELAY,HAND_RESUME_DELAY} from '../src/studies/toji/interaction.js';
+import {isTap,onLid,progressToward,OPEN_DURATION,swipeDirection,cabinetDragDirection,sampleDrag,cabinetOffset,switchDistance,DRAG_DEAD,DRAG_FOLLOW,SWITCH_MAX,idlePlaybackAllowed,sceneLeftAlone,IDLE_RESUME_DELAY,HAND_RESUME_DELAY} from '../src/studies/toji/interaction.js';
 let server,loader,buildUrl,collection;
 before(async()=>{
   server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
@@ -100,6 +100,9 @@ test('idle playback yields to activity, reading, dragging, reduced motion and ba
   assert.equal(idlePlaybackAllowed(idle),true);
   for(const override of [{embedded:false},{reduced:true},{visible:false},{hidden:true},{failed:true},{bookState:'reading'},{bookState:'switching'},{dragging:true},{idleFor:IDLE_RESUME_DELAY-1},{handHere:true},{handGoneFor:HAND_RESUME_DELAY-1}])assert.equal(idlePlaybackAllowed({...idle,...override}),false);
   assert.equal(idlePlaybackAllowed({...idle,idleFor:IDLE_RESUME_DELAY,handGoneFor:HAND_RESUME_DELAY}),true);
+  const underHand={...idle,handHere:true};
+  assert.deepEqual([sceneLeftAlone(underHand),idlePlaybackAllowed(underHand)],[true,false],'under a hand that rests: drawn less often, but the light stays');
+  assert.equal(sceneLeftAlone({...idle,reduced:true}),false,'what does not move by itself waits for nothing');
 });
 
 test('kanjiNumber: vertical text carries Chinese numerals, not digits', async () => {
