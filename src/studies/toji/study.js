@@ -713,6 +713,10 @@ listen(canvas,'keydown',e=>{
   ty=Math.max(-1,Math.min(1,ty+(e.key==='ArrowUp'?-FEEL.keyLightStep:e.key==='ArrowDown'?FEEL.keyLightStep:0)));
   addTrail(tx,ty);schedule();
 });
+// A browser rings a scene that was clicked as soon as any key goes down, Shift alone too, and never takes the ring back; it travels with a dragged box.
+// It is for who steers by keys: Tab, or a key something here answered to. A pointer that moves puts it out.
+for(const type of ['pointerdown','pointermove'])listen(document,type,()=>{if(!root.dataset.pointing)root.dataset.pointing='true';},{capture:true,passive:true});
+listen(document,'keydown',e=>{if(e.key==='Tab'||e.defaultPrevented)delete root.dataset.pointing;});
 function syncSky(){
   const next=skyNow();
   if(next.day===sky.day&&next.night===sky.night)return;

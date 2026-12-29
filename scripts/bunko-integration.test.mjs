@@ -317,6 +317,19 @@ test('unmount during a cabinet animation cannot change the next mount or notify 
   assert.ok(env.observers.every(observer=>!observer.connected));
 });
 
+test('the ring of the scene is for who steers by keys: a pointer puts it out, and a key that steers nothing does not bring it back',t=>{
+  const env=environment(t,true),{root}=env;
+  const controller=mountBunko(root,{embedded:true}),scene=root.querySelector('#scene');
+  const key=name=>scene.dispatchEvent(new env.window.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true})),pointing=()=>root.dataset.pointing==='true';
+  assert.equal(pointing(),false,'nothing used yet: as the browser sees fit');
+  pointer(env,'pointermove',200,100);assert.equal(pointing(),true);
+  key('Shift');key('F9');assert.equal(pointing(),true);
+  key('ArrowUp');assert.equal(pointing(),false,'the light moved by key');
+  pointer(env,'pointermove',210,100);assert.equal(pointing(),true);
+  key('Tab');assert.equal(pointing(),false);
+  controller.destroy();
+});
+
 test('home cabinet drag respects reduced motion, selects one ward and supports keyboard return',async t=>{
   const env=environment(t,true),{root}=env,wards=[],opened=[];
   const controller=mountBunko(root,{embedded:true,onWardChange:id=>wards.push(id),onOpenVolume:id=>opened.push(id)});
