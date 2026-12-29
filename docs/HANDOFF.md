@@ -1,32 +1,32 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-29 深夜（主席第七棒，第二關上線後又修了三件小事）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-29 深夜（第七棒交第八棒；使用者說「換班吧」）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
-## 剛做完：造形與材質先定、光一次烘完
+## 剛做完（都已合併、push、在線上版看過）：造形與材質先定、光一次烘完
 使用者 12-29 定的順序，[開案書](plans/2026-12-29-shape-material-then-one-bake.md)有原話、第一關他選的、第二關的結果與驗收。合併與 push 都是他 12-29 在卡片上同意的。
 - **造形與材質鎖住了**（12-29 下午卡片，以提交 `6b50135` 的樣子為準）：要改先停下來問他。
 - 光和光追還差多少寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - 下一件看 [`TODO.md`](TODO.md)。
 
-## 手燭、金框、入口圖示（12-29 深夜合併、push，使用者卡片同意）
+## 剛做完：手燭、金框、入口圖示、影子切邊（12-29 深夜合併、push，使用者卡片同意）
 - **手燭照不到紙**（他的錄影）：換區、拖動或視窗失焦後，手其實還在場景上，程式卻當它離開了，紙和桌子的燭光就全關。修好了，`npm run smoke` 有一步會抓。
 - **手停著時燭不自己走開**（主席提的，使用者 12-29 卡片「留著」）：滑鼠停在場景上就不自走，離開 12 秒後才走，盒子的微動與自動漆齡跟著停；觸控照舊約 2 秒。不要的話：`interaction.js` 的 `idlePlaybackAllowed` 只回傳 `sceneLeftAlone(scene)`，改測試就好。
 - **拖動時多出一圈金框**（他的截圖）：那是鍵盤焦點框，點過文箱後按任何鍵（連 Shift）瀏覽器就亮起來、不會熄。現在只有用鍵盤操作時才亮。
-- **入口圖示**（「入口ICON作一張~網頁的 APP的這種」）：黑漆五重塔配金月（12-29 卡片選的）。原圖 `scripts/icon/app-icon.webp`，各尺寸由 `scripts/make-icons.py` 產生；無損原圖、另外的候選（金閣 `f`、京印 `stamp`）與提示詞在本機 `C:\Git\_asset_staging\kyoto_icon\`。加到主畫面後照一般分頁開（manifest 的 `display: browser`），要改成沒有網址列的全螢幕是改這一個字，還沒問他。
+- **入口圖示**（「入口ICON作一張~網頁的 APP的這種」）：黑漆五重塔配金月（12-29 卡片選的）。原圖 `scripts/icon/app-icon.webp`，各尺寸由 `scripts/make-icons.py` 產生；無損原圖、另外的候選（金閣 `f`、京印 `stamp`）與提示詞在本機 `C:\Git\_asset_staging\kyoto_icon\`。
 - **夜裡拖動時影子的直切邊**（同一張截圖裡的另一件，12-29 卡片「接著修」，合併與 push 也是卡片同意）：盒子離開原位時，圖的右緣到盒角之間淡出，寬度跟著離開的距離長（`study.js` 的 `edgeFade`）。電腦與模擬手機的順暢度和改前一樣；真手機的顯示卡沒量過。
 
 ## 現在的狀態
 - **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘、盤面部件的影子（ADR 0063）與光的整套重烘（ADR 0064、0065）都是 12-29 合併並 push。
 - **首頁的樣子**：文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)），夜裡一支燭加手上的第二支燭（[0052](adr/0052-by-night-one-candle-lights-everything.md)、[0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md)）；東西到齊才開頁（[0061](adr/0061-the-page-opens-once-its-first-view-is-here.md)）。介面是江戶切子玻璃，標題「雅遊 手帖」配單色朱肉的「京」印。
 - **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 4 筆（EV-003、032、035、046）12-23 查過；伏見稻荷初午大祭官方只寫「2 月初午の日」；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
-- 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機、實機輸入法、Safari、Firefox。
+- 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機（含 12-29 新加的主畫面圖示、夜裡拖動文箱順不順）、實機輸入法、Safari、Firefox。
 
 ## 書房重烘（12-29 合併、push，使用者卡片同意）
 桌子與障子作舊、燭台換成黃銅，院子是一個真尺寸的院子，日月照京都當下的時刻走。[開案書](plans/2026-12-28-room-rebake.md)有使用者的原話、定標與結果；院子與日月的決定在 ADR [0062](adr/0062-one-garden-of-real-size-under-kyotos-own-sky.md)。
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
 - **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - **下午部件正面太亮已修**（12-29 合併、push，使用者卡片同意）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。備用的靜態圖與預覽圖沒有重拍：試拍兩區日夜，和現用的並排看不出差別。
-- 待清：空資料夾 `.claude/worktrees/gate1-study`（Codex 的共用常駐程式佔用，PID 56996；它結束或重開機後刪）。第一關的兩個試做資料夾與分支 12-29 使用者同意後刪了。
+- 待清：`.claude/worktrees/` 的 `gracious-hugle-ba8e8c`、`magical-goldstine-8180e5`（不是第七棒開的；12-29 查過提交都在 `main`、沒有未提交的改動，拆之前先跑 `worktree-cleanup` 的 `wt-check`）；空資料夾 `.claude/worktrees/gate1-study`（Codex 的共用常駐程式佔用，PID 56996；它結束或重開機後刪）。第一關的兩個試做資料夾與分支 12-29 使用者同意後刪了。
 
 ## 不能刪的
 - 分支 `claude/box-room`、`claude/webgpu-lid`（`b201248`，只有驗證腳本；WebGPU「先不換，金做完再議」時要用）。
@@ -43,6 +43,7 @@
 
 ## 要使用者回答的
 - 等他在 iPhone 試線上的載入頁：是不是一點開就出現、是不是每次都卡滿約 20 秒（是的話，是「字」那一項沒回報）。久沒回報就算通過。
+- 從手機主畫面點開要不要像 App 那樣沒有網址列：現在是一般分頁（`public/manifest.webmanifest` 的 `display: browser`），第七棒 12-29 在回覆裡提過一次，他還沒回答。他開口要才改，不預設。
 
 ## 怎麼開工
 ```powershell
@@ -57,6 +58,7 @@ npm run dev -- --host 127.0.0.1 --strictPort
 - 動結構先查 [`adr/`](adr/README.md)；動盤面先讀 skill `makie-painting`；派工前讀 `dispatch` 與 `quota`。`.claude/`、`.shots/`、`dist/` 不提交。
 - 首頁照京都當下的日夜與日月選圖。截圖與測試要釘住：`?at=<ISO 時間或 ms>`、`?at=steady`（正午與月在南）、`?night=1|0`、`?season=`；腳本用 `scripts/lib/plate-env.mjs` 的 `homeUrl()`、`studyUrl()`。
 - 同時開多條線：每條線自己的埠，腳本吃 `DEV_ORIGIN`。工作樹的 `node_modules` 是連到主資料夾的，vite 快取共用，兩個 dev server 會互相清快取，`npm test` 也會（開著的 dev server 之後讀 three.js 得到 504，重開就好；拍圖時不要跑測試）；各線用自己的 `cacheDir`，或改看 `vite preview`。
+- 首頁手感的本機量具在 `.shots/icon/`（腳本自己連共用 Chrome，`DEV_ORIGIN` 選本機或線上）：拖動後紙有沒有亮 `drag.mjs`、金框 `ring.mjs`、閒置 `idle.mjs`、觸控 `touch.mjs`、影子切邊 `seam.mjs`、拖動順暢度 `glide.mjs`。整套測試可分兩組平行跑，約 20 秒；測試紅了行程不會自己結束，加逾時。
 - 本機量具在 `.shots/`：走查與開卷計時 `uiux/`、地圖 `issue2/repro.mjs`、金粉 `chip-light/`、第一次展卷 `first-unroll/`、卷的美術 `volume-art/`。十一區比對用 `scripts/plate-matrix.sh`，拍圖時不可改 `src/`。地圖的計數、截圖、鍵盤用 `scripts/map-landmarks.mjs`。
 - 盒子和光追比：`tools/box-trace/live.mjs [day,night,day.afternoon…] [near,whole]` → `trace.py` → `compare.py`。手燭和光追比：`hand.py` → `hand-live.mjs`（對 `vite preview`，對 dev server 會讀圖失敗）→ `hand_model.py --live`。
 - 重烘盤面的光要 Mitsuba 3，而且要先開 dev server 與 Chrome（反射率從網站自己的著色器取，ADR 0050）；指令在盤面報告「怎麼重烘」。烘的時候不要用同一個 dev server 拍圖：每烘完一張頁面就重新整理，取蓋面那一步會失敗，或取到錯的蓋面卻不報錯（12-29 遇過）；烘完和舊圖比一次，蓋與牆那半的差應該只有約 1／255。Python 用 `.shots/wt-1224/plate/venv/Scripts/python.exe`。
