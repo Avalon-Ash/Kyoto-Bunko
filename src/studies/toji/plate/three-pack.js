@@ -432,22 +432,25 @@ float kyotoReliefCover(){
  *   look   how far along the sight line, in plate units, toward the eye and away from it, and in how many steps
  *   reach  how far toward the light, in plate units, and steps: how many heights are read on the way
  *   edge   how far under what stands before it, in plate units, a point is wholly in the dark
+ *   blur   how many mips coarser than a texel to a pixel the heights are read. At that one a roof's tiles come out as specks once the light skims them; a
+ *          whole level loses the railings' shadows by a low sun. A flame is no point and skims the lid as it rises, so it takes the whole level.
  */
-export const RELIEF_SHADE = {look: {toward: 2, away: 1.5, steps: 5}, reach: 6, steps: 16, edge: .12};
+export const RELIEF_SHADE = {look: {toward: 2, away: 1.5, steps: 5}, reach: 6, steps: 16, edge: .12, blur: {sky: .5, flame: 1}};
 const LOOK_STEP = (RELIEF_SHADE.look.toward + RELIEF_SHADE.look.away) / RELIEF_SHADE.look.steps;
 export const RELIEF_SHADE_GLSL = `
 #define KYOTO_RELIEF_SHADE
-vec3 kyotoPlaneN; vec2 kyotoPerUnit; float kyotoShadeMip; // of the atlas: how far a plate unit goes, and the mip whose texel is a pixel
+vec3 kyotoPlaneN; vec2 kyotoPerUnit; float kyotoPixelMip,kyotoShadeMip; // of the atlas: how far a plate unit goes, the mip whose texel is a pixel, and the one read
 void kyotoShadeSetup(vec2 rest,vec3 plane){ // derivatives, so not under a branch
   vec2 rx=dFdx(rest),ry=dFdy(rest),ux=dFdx(vReliefUv),uy=dFdy(vReliefUv),size=vec2(textureSize(uLight,0))*uLightMap.xy*vec2(1.,3.);
   kyotoPlaneN=normalize(plane);
   kyotoPerUnit=vec2(ux.x*rx.x+uy.x*ry.x,ux.y*rx.y+uy.y*ry.y)/max(vec2(rx.x*rx.x+ry.x*ry.x,rx.y*rx.y+ry.y*ry.y),1e-8);
-  kyotoShadeMip=max(log2(max(length(ux*size),length(uy*size))),0.);
+  kyotoPixelMip=max(log2(max(length(ux*size),length(uy*size))),0.);
 }
 // x: the sharp height, y: whether this is still the same piece (none between the atlas's tiles).
 vec2 kyotoSharp(vec2 uv){ vec2 t=textureLod(uLight,vec2(uv.x,uv.y*3.+1.)*uLightMap.xy,kyotoShadeMip).gb; return vec2(t.x*vReliefRise,step(.5,t.y)); }
 vec3 kyotoOnPiece(vec3 v){ return vec3(dot(v,vTreeTanX),dot(v,vTreeTanZ),dot(v,kyotoPlaneN)); }
-float kyotoReliefShade(vec3 toLight){
+float kyotoReliefShade(vec3 toLight,bool flame){
+  kyotoShadeMip=kyotoPixelMip+(flame?${glslFloat(RELIEF_SHADE.blur.flame)}:${glslFloat(RELIEF_SHADE.blur.sky)});
   vec3 l=kyotoOnPiece(toLight),eye=kyotoOnPiece(vec3(0.,0.,1.)); float run=length(l.xy),lean=length(eye.xy);
   if(uLightGain<=0.||vReliefRise<=0.||l.z<=0.||run<.02)return 1.;
   vec2 uv=vReliefUv; float from=vReliefHeight;

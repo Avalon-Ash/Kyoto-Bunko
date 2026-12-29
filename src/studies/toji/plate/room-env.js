@@ -94,7 +94,7 @@ function patchLocalLights(shader, keyAt, traced) {
 		}${traced ? `
 		if ( UNROLLED_LOOP_INDEX == 1 && uSunPaper.g > 0. ) directLight.color *= kyotoSunBeam( kyotoWorldPosition() );
 #ifdef KYOTO_RELIEF_SHADE
-		if ( ( UNROLLED_LOOP_INDEX == 1 || ${KEY_UNIFORM}.w > 0. ) && directLight.color.g > 0. ) directLight.color *= kyotoReliefShade( directLight.direction ); // not the shoji's: it is as wide as the wall and throws no such edge
+		if ( ( UNROLLED_LOOP_INDEX == 1 || ${KEY_UNIFORM}.w > 0. ) && directLight.color.g > 0. ) directLight.color *= kyotoReliefShade( directLight.direction, UNROLLED_LOOP_INDEX == 0 ); // not the shoji's: it is as wide as the wall and throws no such edge
 #endif
 		directLight.visible = UNROLLED_LOOP_INDEX == 0 || directLight.color.g > 0.;` : ''}`);
   if (traced) {
