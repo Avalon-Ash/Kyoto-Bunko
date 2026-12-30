@@ -44,7 +44,6 @@
 - **使用者選的**（12-28、12-29 卡片）：書房在二樓、材質「可以，照這樣」、網頁一打開照京都現在的日夜、「照這樣重烘」四季。
 - **驗過的**：真頁面 36 格 × 桌機與手機、字的對比、鍵盤、中日文、減少動態、日夜鈕、換季、跨時段、開蓋；盒子與手燭都和光追比過。還差的寫在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)「書院台」。
 - **下午部件正面太亮已修**（12-29 合併、push，使用者卡片同意）：屋簷的影子改由每個像素自己查，太陽、月亮、燭火都用。做法與放棄的做法在 ADR [0063](adr/0063-a-raised-piece-shades-itself-from-its-sharp-height.md)，25 張光圖全部重烘。備用的靜態圖與預覽圖沒有重拍：試拍兩區日夜，和現用的並排看不出差別。
-- 待清：工作樹 `.claude/worktrees/relief-cells` 與分支 `claude/relief-cells`（內容 12-30 已在 `main`；當晚值班的界線是不刪，所以留著。先拆 `node_modules` 連結再移除）。
 - 待清：空資料夾 `.claude/worktrees/gate1-study`（Codex 的共用常駐程式佔用，PID 56996，12-30 還在跑；它結束或重開機後刪）。兩個 12-26 的舊工作樹 `gracious-hugle-ba8e8c`、`magical-goldstine-8180e5` 裡沒進 git 的 8.6 GB，12-30 使用者同意後刪了（只有一份的數字與對照圖先抄到 `.shots/engine-1226/from-worktree/`、`.shots/gold-1226/from-worktree/`）；剩下的空殼是桌面 App 留著給新工作階段重用的，由它自己收，不手動拆。
 
 ## 不能刪的
