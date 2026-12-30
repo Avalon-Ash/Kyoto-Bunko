@@ -11,18 +11,10 @@ const SILVER_MATS = new Set(Object.values(DOHA_TONE).flatMap(tones => 'silver' i
 const PIECE_MATS = new Set(Object.values(DOHA_TONE).flatMap(tones => Object.values(tones).map(({mat}) => mat)));
 /**
  * What of a bank can be seen: the crest and the wedge down to where its height is 15% (0.62 of its depth); below that it is ground.
- * fine: the part material's `fine` column (mat.js), which says whether the fill is a far mountain's head.
  */
-export const visible = (f, fine) => {
+export const visible = f => {
   // A shore that runs in under the water is measured by its outline as written (f.drawn): the stretch under the water is not seen.
   if (!f.wedge) return f.drawn ?? f.d;
-  // A far head is measured as the band its powder shows in: 0.62 of its depth below the ridge, and no lower than its dome's closing
-  // line (the chord of the ridge's two ends, set down by wedge.drop), below which it has no powder at all.
-  if (fine === FINE.ridge) {
-    const {ridge, depth, drop = 0} = f.wedge, a = ridge[0], b = ridge[ridge.length - 1];
-    const chord = x => a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0])) + drop;
-    return [...ridge.map(p => [p[0], p[1]]), ...ridge.map(p => [p[0], Math.max(p[1], Math.min(p[1] + depth * .62, chord(p[0])))]).reverse()];
-  }
   const {ridge, depth, rear = 0} = f.wedge;
   return [...ridge.map(p => [p[0], p[1] - rear * Math.min(1, p[2] * 3)]), ...ridge.map(p => [p[0], p[1] + depth * (p[5] ?? 1) * .62]).reverse()];
 };
@@ -67,7 +59,7 @@ export function measureDoha(ward) {
   const pieces = [], rocks = [];
   for (const p of parts) {
     const fine = lookOf(p.mat).fine;
-    if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f, fine)), d: visible(f, fine), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
+    if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f)), d: visible(f), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
     else if (p.kind === KIND.rock && /^rock-/.test(p.id)) rocks.push({id: p.id, area: p.fills.reduce((s, f) => s + area(f.d), 0), d: p.fills[0].d, centre: p.centre});
   }
   const clusters = [...new Set(pieces.map(p => p.cluster))];

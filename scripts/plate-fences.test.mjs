@@ -118,7 +118,7 @@ test('material table: the renderer shader choices read the mesh columns and give
   const was = {
     lacq: n => n === 'lacquer', coat: n => !papers.includes(n), shine: n => ![...papers, 'cord', 'silver'].includes(n), // silver since 2026-12-29: raised powder is ground bare, with no lacquer over it (docs/adr/0045)
     cls: n => n === 'inner' || n === 'tray' ? 0 : ['aogai', 'coral', 'rankaku', 'sakuragai'].includes(n) ? 2 : 1, // the last two came later, as inlays of the same class
-    powder: n => n === 'roofPowder', leaf: n => n === 'gold', woodSilver: n => n === 'silver',
+    woodSilver: n => n === 'silver',
   };
   const all = [...Object.values(MATERIALS).map(s => [s, true]), ...Object.values(BOX_MATERIALS).map(s => [s, false]), [GROUND_LID, false]];
   for (const [s, isPart] of all) {
@@ -128,11 +128,9 @@ test('material table: the renderer shader choices read the mesh columns and give
     assert.equal(s.shine, was.shine(n), `${n}: takes the coat's shine`);
     if (!isPart) continue; // the rest only apply to what stands on the lid
     assert.equal(s.shinnuri, was.lacq(n), `${n}: shin-nuri`);
-    assert.equal(s.grain === 'powder', was.powder(n), `${n}: roof powder`);
-    assert.equal(s.grain === 'leaf', was.leaf(n), `${n}: gold leaf`);
     assert.equal(s.wood === 'silver', was.woodSilver(n), `${n}: silver wood`);
   }
-  for (const [s] of all) for (const [k, kinds] of /** @type {['coat' | 'grain' | 'wood' | 'rock', (string | null)[]][]} */ ([['coat', [...Object.keys(MESH_COAT), 'none']], ['grain', [null, 'powder', 'leaf']], ['wood', ['gold', 'silver']], ['rock', [null, 'gold']]]))
+  for (const [s] of all) for (const [k, kinds] of /** @type {['coat' | 'wood', string[]][]} */ ([['coat', [...Object.keys(MESH_COAT), 'none']], ['wood', ['gold', 'silver']]]))
     assert.ok(kinds.includes(s[k]), `${s.name}.${k} is one of ${kinds}`);
   const src = readFileSync(new URL('../src/studies/toji/plate/three-renderer.js', import.meta.url), 'utf8');
   assert.deepEqual(src.match(/spec\.name\s*(===?|!==?)|\.test\(spec\.name\)/g) ?? [], [], 'the renderer does not branch on a material name');

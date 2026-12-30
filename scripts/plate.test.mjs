@@ -10,7 +10,7 @@ import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js'
 import {buildBox, BOX_VERTEX, MIDDLE_ROLL, PART, ROLLS, ROLL_OUTLINE} from '../src/studies/toji/plate/box.js';
 import {CONTENT} from '../src/studies/toji/plate/contents.js';
 import {similar} from './plate-doha-similar.mjs';
-import {bankGeom, tongueGeom, mountain, JITTER} from '../src/studies/toji/plate/doha.js';
+import {bankGeom, tongueGeom, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
 import {relief, reliefBird} from '../src/studies/toji/plate/reliefs.js';
 import {setSeason, loadSeason, wardSeason} from '../src/studies/toji/plate/season.js';
@@ -515,7 +515,6 @@ test('no part above layer 0 is left to be painted on the lid: each is a relief p
 test('material ids are unique; id 16 (muraSilver, retired 2026-11-24) is not reused', () => {
   assert.equal(new Set(Object.values(MAT)).size, Object.keys(MAT).length, 'material ids are unique');
   assert.ok(!Object.values(MAT).includes(16), 'retired ids stay retired');
-  assert.equal(MATERIALS[MAT.mura].rock, 'gold', 'the stone wall keeps its gold-foil body');
 });
 
 test('D3 density field falls from 1 on a part to 0 beyond the falloff, smoothly and in range', () => {
@@ -579,7 +578,6 @@ test('doha: a hand-drawn outline is only shaken by the jitter; a ridge sinks at 
   assert.ok(g.ridge[0][2] < .02 && g.ridge[g.ridge.length - 1][2] < .02, 'crest strength is 0 at both ends');
   assert.ok(g.ridge.some(q => q[2] > .8), 'and strong in the middle');
   assert.ok(g.ridge.every(q => q[4] >= 0), 'normals point down the plate');
-  assert.equal(lookOf(mountain('m', [{ridge: [[0, 0], [40, -20], [80, -26], [120, -10], [150, 0]], depth: 50}])[0].mat).fine, FINE.ridge, 'a far mountain is painted as a ridge');
 });
 
 test('age in years: a new lid is 0, the curve only rises, and the Hatsune set (1639) sits near the top', async () => {
@@ -624,15 +622,16 @@ test('material table: the GLSL arrays hold the table exactly, and kinds are comp
 test('material table: every fill is painted as its part material says (fine), in every ward', async () => {
   const {readFileSync} = await import('node:fs');
   /** @typedef {import('../src/studies/toji/plate/mat.js').FineKind} FineKind */
-  const shaped = /** @type {Set<FineKind>} */ (new Set([FINE.wedge, FINE.ridge, FINE.powder])), wedged = /** @type {Set<FineKind>} */ (new Set([FINE.wedge, FINE.ridge]));
+  const shaped = /** @type {Set<FineKind>} */ (new Set([FINE.wedge, FINE.powder]));
   for (const ward of Object.keys(PLATES)) {
     for (const p of preparePlate(PLATES[ward]()).parts) {
       const fine = lookOf(p.mat).fine;
       assert.ok(Object.values(FINE).includes(fine), `${ward} ${p.id}: fine is a FINE kind`);
       if (p.relief) continue; // its form is the picture's (reliefs.js), not painted from its fill
+      assert.notEqual(fine, FINE.ridge, `${ward} ${p.id}: a far mountain is a relief piece; nothing paints one`);
       if (shaped.has(fine)) assert.ok(p.layer === 0, `${ward} ${p.id}: a shaped powder is ground (layer 0)`);
       for (const f of p.fills) {
-        assert.equal(Boolean(f.wedge), wedged.has(fine), `${ward} ${p.id}: a fill has a wedge exactly when its material is a bank or a far head`);
+        assert.equal(Boolean(f.wedge), fine === FINE.wedge, `${ward} ${p.id}: a fill has a wedge exactly when its material is a bank`);
         assert.ok(!('tongue' in f) && !('far' in (f.wedge ?? {})), `${ward} ${p.id}: no kind flags on the fill (the material says it)`);
         if (f.fade) assert.equal(fine, FINE.powder, `${ward} ${p.id}: only a powder material fades from its edge`);
       }

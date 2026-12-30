@@ -1,9 +1,9 @@
 // Doha: the ground of a Hatsune lid is not one raised block but pieces, laid one on another, each drawn by hand.
 // Two forms (docs/plans/2026-11-16-doha.md §3.0, §4.2, §10):
 //   tongues  Suhama. A flat tongue of gold or silver, a little raised at its edge, with a string of cut gold on a few of them.
-//   banks    A bank or a mountain's head. Its upper edge (the ridge) is firm and crisp; from there the powder is ground down in a
-//            wedge that ends in the lacquer with no lower edge. The ridge's height dies out toward its two ends, so a head
-//            ends by sinking into the ground (or into the head in front of it), not by a wall.
+//   banks    A bank. Its upper edge (the ridge) is firm and crisp; from there the powder is ground down in a
+//            wedge that ends in the lacquer with no lower edge. The ridge's height dies out toward its two ends, so a bank
+//            ends by sinking into the ground, not by a wall.
 // There are no templates here. A ward's file writes every piece as control points: the outline of a tongue, the ridge of a
 // bank (x, z, and optionally how strong the crest is there and how far the wedge runs down). This file only draws a smooth
 // curve through them and lets a seed shake it by at most JITTER units, so that no run of an edge is ruled.
@@ -19,10 +19,6 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 
 /** The shape of a bank's wedge: [distance from the ridge / depth, height], read by bake.js (painted) and the shader. */
 export const WEDGE_PROFILE = [[0, 1], [.06, .82], [.2, .55], [.45, .24], [.75, .06], [1, 0]];
-/** The fade of a far mountain's powder down from its ridge: [distance from the ridge / depth, density]. Long and even; it ends in the ground. */
-/** How far below the chord of its two ends a far head's dome is closed, as a share of its depth (mountain(); bake.js paintFar). */
-export const FAR_DROP = .26;
-export const TOYAMA_PROFILE = [[0, 1], [.025, .74], [.07, .62], [.24, .49], [.5, .3], [.78, .12], [1, 0]];
 /** How tall a bank's crest stands in the soft (geometry) channel, as a share of the soft swell (three-pack.js K_SWELL). */
 export const BANK_SOFT = .3;
 
@@ -209,7 +205,7 @@ export function tongueFade(outline, q = {}) {
 }
 
 /**
- * A cluster of banks (or the heads of a mountain). pieces: {ridge, depth, at?, taper?, tone, seed, kiri?: [from, to]} listed far
+ * A cluster of banks. pieces: {ridge, depth, at?, taper?, tone, seed, kiri?: [from, to]} listed far
  * to near. A bank's ridge is its upper edge; kiri puts a string of cut gold along the ridge between two fractions of its length.
  */
 export function banks(id, pieces) {
@@ -221,31 +217,6 @@ export function banks(id, pieces) {
     const f = {d: s.outline, soft: 0, crisp: 0, wedge: {ridge: s.ridge, depth: s.depth, rear: s.rear, amp: q.amp ?? BANK_SOFT}};
     if (q.kiri) { const [from, to] = q.kiri; f.kiri = [{path: pathOf(s.ridge, from, to), pitch: 4, half: 1.1}]; }
     p.fills.push(f);
-  });
-  return Object.values(out);
-}
-
-/**
- * A far mountain (toyama, niku-ai togidashi): heads laid one over another, each one full, round, smooth arc, a little lopsided. The
- * ridge is raised (a thin step, with a fine shadow under it where it lies over the head behind) and the face is ground down to the
- * ground's own level; the powder is densest and brightest on the ridge and thins evenly down to nothing. No flake, no cut gold.
- * heads: {ridge: [[x, z]...], depth, tone: 'gold' | 'blue' (a paler, cooler gold), seed, taper?} listed far to near.
- */
-export function mountain(id, heads) {
-  if (!heads.length) throw new Error(`mountain(${id}): no heads`);
-  const out = {}, geoms = heads.map(q => bankGeom({taper: .1, jitter: 0, step: 4, ...q})), centre = centreOf(geoms);
-  // A head is the dome under its ridge: the arc, closed by the chord between its two ends (set a little lower, where the powder has
-  // already thinned to nothing). The powder lies thick along the whole arc, flanks included, and thins inward and toward the foot.
-  const domes = geoms.map(s => {
-    const r = s.ridge, a = r[0], b = r[r.length - 1], drop = s.depth * FAR_DROP;
-    return [...r.map(p => [p[0], p[1]]), [b[0], b[1] + drop], [a[0], a[1] + drop]];
-  });
-  heads.forEach((q, i) => {
-    const s = geoms[i], tone = q.tone ?? 'gold', look = DOHA_TONE.toyama[tone] ?? DOHA_TONE.toyama.gold;
-    const p = out[tone] ??= part(`${id}-${tone}`, id, look.mat, centre, {order: look.order});
-    // A nearer head hides the one behind it; hiddenBy lists the nearer heads of the other metal (their part is painted apart from this one).
-    const hiddenBy = domes.filter((_, j) => j > i && (heads[j].tone ?? 'gold') !== tone);
-    p.fills.push({d: domes[i], soft: 0, crisp: 0, hiddenBy, wedge: {ridge: s.ridge, depth: s.depth, amp: q.amp ?? 0, profile: TOYAMA_PROFILE, cluster: id, seq: i, drop: s.depth * FAR_DROP}});
   });
   return Object.values(out);
 }

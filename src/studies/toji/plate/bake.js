@@ -31,7 +31,7 @@ function paintWedge(ctx, f) {
   ctx.save();
   trace(ctx, f.d, true); ctx.clip();
   ctx.globalCompositeOperation = 'lighten';
-  const SUB = 3; // strips per ridge segment (a far mountain's head is paintFar's, not this)
+  const SUB = 3; // strips per ridge segment
   for (let i = 0; i < ridge.length - 1; i++) {
     const [ax, az, ae, , , ad = 1] = ridge[i], [bx, bz, be, , , bd = 1] = ridge[i + 1];
     if (Math.max(ae, be) < .015) continue;
@@ -53,55 +53,6 @@ function paintWedge(ctx, f) {
       }
     }
   }
-  ctx.restore();
-}
-
-/** A profile's height at t (0..1), between its stops. */
-const profileAt = (profile, t) => {
-  for (let i = 1; i < profile.length; i++) if (t <= profile[i][0]) { const [t0, h0] = profile[i - 1], [t1, h1] = profile[i]; return h0 + (h1 - h0) * (t - t0) / Math.max(t1 - t0, 1e-6); }
-  return profile[profile.length - 1][1];
-};
-// Where a far head's ridge is stroked for its powder, as shares of its depth: close together by the ridge (its hard edge), wider apart below.
-const FAR_STEPS = [.012, .025, .045, .07, .1, .135, .175, .22, .27, .32, .38, .44, .5, .57, .64, .71, .78, .85, .92, 1];
-const grey = v => 'rgb(' + v + ',' + v + ',' + v + ')';
-
-/**
- * A far mountain's head (doha.js mountain; niku-ai togidashi). Its dome is cleared first, so it hides whatever head lies behind it.
- * Then G is how thick its powder lies: 1 on the ridge and thinning with the distance from it, measured from the arc itself (so the
- * powder follows the ridge down both flanks) by stroking the ridge again and again, each time narrower and higher. Last it is
- * thinned to nothing toward the foot (the chord between the ridge's two ends) and toward either end, so the dome has no lower
- * edge and no side: the ridge itself fades out as it comes down to the ground.
- */
-function paintFar(ctx, f) {
-  const {ridge, depth, profile, drop} = f.wedge, a = ridge[0], b = ridge[ridge.length - 1];
-  ctx.save();
-  trace(ctx, f.d, true); ctx.clip();
-  ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000'; ctx.fill();
-  // Each stroke is narrower and higher than the one before and the dome was cleared to black, so 'lighten' would only ever keep the newer one: plain source-over, the cheaper blend.
-  ctx.globalCompositeOperation = 'source-over';
-  for (let i = FAR_STEPS.length - 1; i >= 0; i--) {
-    const h = profileAt(profile, FAR_STEPS[i]);
-    if (h < .004) continue;
-    ctx.strokeStyle = 'rgb(0,' + Math.round(255 * h) + ',0)'; ctx.lineWidth = 2 * depth * FAR_STEPS[i];
-    ctx.beginPath();
-    ridge.forEach(([x, z], k) => { if (k % 2 && k < ridge.length - 1) return; if (k) ctx.lineTo(x, z); else ctx.moveTo(x, z); });
-    ctx.stroke();
-  }
-  // Toward the foot: nothing at the dome's closing line, whole at `rise` above it (measured square to the chord).
-  const cx = b[0] - a[0], cz = b[1] - a[1], cl = Math.hypot(cx, cz) || 1;
-  let nx = cz / cl, nz = -cx / cl; if (nz > 0) { nx = -nx; nz = -nz; }
-  // (A low head would lose most of itself to that, so the fade takes no more than the lower half of the dome.)
-  const arch = Math.max(...ridge.map(p => (p[0] - a[0]) * nx + (p[1] - a[1]) * nz)) + drop;
-  const rise = Math.min(depth * .55, arch * .5), fx = a[0], fz = a[1] + drop;
-  const x0 = Math.min(...f.d.map(p => p[0])) - 2, x1 = Math.max(...f.d.map(p => p[0])) + 2, z0 = Math.min(...f.d.map(p => p[1])) - 2, z1 = Math.max(...f.d.map(p => p[1])) + 2;
-  ctx.globalCompositeOperation = 'multiply';
-  const foot = ctx.createLinearGradient(fx, fz, fx + nx * rise, fz + nz * rise);
-  for (const [t, v] of [[0, 0], [.2, 26], [.5, 128], [.8, 230], [1, 255]]) foot.addColorStop(t, grey(v));
-  ctx.fillStyle = foot; ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
-  // Toward either end: nothing at the ridge's two ends, whole a seventh of the way in.
-  const ends = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-  for (const [t, v] of [[0, 0], [.05, 40], [.14, 255], [.86, 255], [.95, 40], [1, 0]]) ends.addColorStop(t, grey(v));
-  ctx.fillStyle = ends; ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
   ctx.restore();
 }
 
@@ -162,11 +113,6 @@ export function* paintLayer(ctx, w, h, parts, layer) {
   if (layer === 0) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); }
   toUnits(ctx, w, h);
   ctx.lineCap = ctx.lineJoin = 'round';
-  // Far mountains are painted together, far to near, whichever part (gold or blue-gold) each head belongs to: a nearer head hides the one behind.
-  const fars = layer === 0 ? parts.filter(p => p.layer === 0 && fineOf(p) === FINE.ridge).flatMap(p => p.fills) : [];
-  const clusters = [...new Set(fars.map(f => f.wedge.cluster))];
-  fars.sort((a, b) => clusters.indexOf(a.wedge.cluster) - clusters.indexOf(b.wedge.cluster) || a.wedge.seq - b.wedge.seq);
-  let farDone = false;
   for (const p of parts) {
     if (p.layer !== layer) continue;
     ctx.globalCompositeOperation = 'source-over';
@@ -175,16 +121,6 @@ export function* paintLayer(ctx, w, h, parts, layer) {
     if (fine === FINE.powder && p.fills.some(f => f.fade)) { ctx.fillStyle = '#000'; for (const f of p.fills) if (f.fade) { trace(ctx, f.d, true); ctx.fill(); } }
     for (const f of p.fills) {
       if (slice.due()) { yield 'paint-layer'; slice.restart(); }
-      if (fine === FINE.ridge) {
-        if (!farDone) {
-          for (const g of fars) {
-            if (slice.due()) { yield 'paint-far-heads'; slice.restart(); }
-            paintFar(ctx, g);
-          }
-          farDone = true; ctx.globalCompositeOperation = 'source-over';
-        }
-        continue;
-      }
       if (fine === FINE.wedge) { paintWedge(ctx, f); if (f.kiri) paintKiriString(ctx, f.kiri); continue; }
       if (fine === FINE.powder && f.fade) { paintTongue(ctx, f); ctx.globalCompositeOperation = 'source-over'; if (f.kiri) paintKiriString(ctx, f.kiri); continue; }
       // A standing part is a pillow: its whole silhouette feeds the blurred channel, which becomes its dome.
@@ -280,8 +216,6 @@ export function* identMaps(doc, parts, w, h, layers, groundMat) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(x0, z0, x1 - x0, z1 - z0); toUnits(ctx, w, h);
       for (const f of p.fills) {
         trace(ctx, f.d, true); ctx.fill(); if (reach > 0) { ctx.lineWidth = reach * 2; ctx.stroke(); }
-        // A far head belongs to the nearer head of the other metal wherever that one lies over it.
-        if (f.hiddenBy?.length) { ctx.globalCompositeOperation = 'destination-out'; for (const d of f.hiddenBy) { trace(ctx, d, true); ctx.fill(); } ctx.globalCompositeOperation = 'source-over'; }
       }
       for (const l of p.lines) { ctx.lineWidth = l.w + reach * 2; trace(ctx, l.d, false); ctx.stroke(); }
       // One 32-bit read per texel instead of four byte reads: the alpha is the top byte on a little-endian machine.
@@ -323,8 +257,8 @@ export function bakeDensityField(doc, parts, w, h, falloff) {
     ctx.fillStyle = ctx.strokeStyle = grey;
     const fine = fineOf(p);
     for (const f of p.fills) {
-      if (fine === FINE.wedge || fine === FINE.ridge) {
-        // A bank or a far mountain gathers the sprinkle under its powder (a band below the ridge), not over its whole outline.
+      if (fine === FINE.wedge) {
+        // A bank gathers the sprinkle under its powder (a band below the ridge), not over its whole outline.
         ctx.save(); trace(ctx, f.d, true); ctx.clip(); ctx.lineWidth = f.wedge.depth * .7;
         ctx.beginPath(); f.wedge.ridge.forEach(([x, z], i) => i ? ctx.lineTo(x, z + f.wedge.depth * .3) : ctx.moveTo(x, z + f.wedge.depth * .3)); ctx.stroke();
         ctx.restore();
@@ -368,17 +302,15 @@ export function bakeContactField(doc, parts, w, h, falloff) {
       // Doha pieces: where one lies over another it shades the one under it. A tongue's whole edge; a bank's ridge, laid a little
       // back up the slope behind it (so it is the head behind that darkens, not the crest). Half strength: a crease, not a hole.
       ctx.save(); ctx.strokeStyle = 'rgb(150,150,150)'; ctx.lineWidth = 3.4; ctx.globalCompositeOperation = 'lighten';
-      const fine = fineOf(p), far = fine === FINE.ridge;
+      const fine = fineOf(p);
       for (const f of p.fills) {
-        // A mountain head's step: the head behind it lies in the step's shadow, so that near and far read without a drawn edge.
-        ctx.strokeStyle = far ? 'rgb(235,235,235)' : 'rgb(150,150,150)'; ctx.lineWidth = far ? 6.5 : 3.4;
         // A suhama tongue is ground flush with the lid (togidashi): it has no step, so it shades nothing.
         if (fine === FINE.powder) continue;
-        if (fine === FINE.wedge || far) {
+        if (fine === FINE.wedge) {
           ctx.beginPath(); let pen = false;
           for (const [x, z, e] of f.wedge.ridge) {
             if (e < .3) { pen = false; continue; }
-            const X = x, Z = z - (far ? 3.6 : 2.6);
+            const X = x, Z = z - 2.6;
             if (pen) ctx.lineTo(X, Z); else ctx.moveTo(X, Z);
             pen = true;
           }

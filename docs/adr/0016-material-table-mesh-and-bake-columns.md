@@ -35,3 +35,5 @@
 - `src/studies/toji/plate/mat.js`、`src/studies/toji/plate/three-pack.js`、`src/studies/toji/plate/three-renderer.js`、`src/studies/toji/plate/bake.js`、`src/studies/toji/plate/export-glb.js`
 - `scripts/plate.test.mjs`
 - 基準 commit `0b44c2c`
+
+- 補記（2026-12-30）：網格欄的 `rock`、`grain` 與後來加的 `lobe`、`bare` 刪了，`bake.js` 不再畫遠山；造形改由圖來之後（ADR 0035）沒有程式讀它們，`rockPowder` 更早就不在了。`shinnuri` 仍由 `three-renderer.js` 讀。`fine: 'ridge'` 留著：量測工具靠它認山。

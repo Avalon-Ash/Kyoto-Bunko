@@ -44,8 +44,8 @@ export const MAT = {ground: 1, nashijiLight: 2, mura: 3, gyobu: 4, gold: 5, silv
  *   recipe     how it is painted (RECIPE): which branches of the ground shader draw it. Gold and silver of one technique share a
  *              recipe and differ by `tone`.
  *   fine       what the baked fine.g channel holds for it, and so how bake.js paints its fills (FINE): 'mask' its coverage; 'wedge' a
- *              bank's height, falling from the ridge (each fill carries f.wedge); 'ridge' a far mountain's head, painted with the
- *              other heads far to near (f.wedge); 'powder' a suhama's powder thinning from its drawn edge (f.fade, when it has one;
+ *              bank's height, falling from the ridge (each fill carries f.wedge); 'ridge' a far mountain, always a
+ *              relief piece (reliefs.js), so never painted here: the measuring tools know a mountain by it; 'powder' a suhama's powder thinning from its drawn edge (f.fade, when it has one;
  *              flush with the lid, so it shades nothing below it).
  *   refColour  its one flat colour on the lid in the path-traced reference (export-glb.js); null: the plain ground's.
  *   mesh       its MeshPhysicalMaterial parameters as a raised part (meshLook below); three-pack.js MATERIALS is this column.
@@ -71,21 +71,13 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *              and a faint one as raised pieces (docs/plans/2026-11-18-material-table.md §6 item 3; to unify is the user's decision).
  *   shine      its clearcoat is raised to the shared coat's shine (three-pack.js COAT.shine). Not the paper or the cords.
  *   shinnuri   black lacquer polished to a dark mirror (walls, plinths): under the traced room only its clearcoat mirrors (three-renderer.js setPolished).
- *   rock, lobe, bare, grain: how the drawn meshes of walls, rocks and roofs were shaded. Nothing reads them since the
- *              pieces come from pictures (docs/adr/0035); the rows keep them as the record of the material studies.
- *   rock       'gold': the body of a cut-foil mound (the stone wall), with gold foil; null otherwise. The silver kind went
- *              with rock() (2026-11-24); a fence test keeps the column gold or null.
- *   lobe       a lobed rock (its uv carried the distance to the outline and the share of cut gold): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
- *              granular gold of an inlay's floor, 'crisp' a traced rock's body; null otherwise.
- *   bare       a crisp body's colour where it carries no powder (its share of cut gold is 0): the bare lacquer; null otherwise.
- *   grain     'powder' gold powder on a roof face, 'leaf' gold leaf laid on wood; null none.
  *   scatter    a powder's grains face every way: the share of its light that does not mirror the room (it lowers metalness).
  *   stack      powder on raised lacquer: {grain, cover, fill, film, bare, polish}, read by three-pack.js STACK, which says what each is. film 0 is takamaki-e (nothing
  *              laid over the powder), 1 shishiai togidashi (rocks: the slope stays under the ground's lacquer). null: sheet, cast metal, shell, bare lacquer.
  *   wood       what is drawn as wood in this material is 'silver' (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {stack: null, coat: 'top', shine: true, shinnuri: false, rock: null, lobe: null, bare: null, grain: null, wood: 'gold', scatter: 0};
+const MESH_DEFAULT = {stack: null, coat: 'top', shine: true, shinnuri: false, wood: 'gold', scatter: 0};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
 const LOOK_DEFAULT = {sheetSilver: 0, sheetLipSlope: 0, edgeRoughScale: 1, ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
@@ -109,11 +101,11 @@ export const MAT_LOOK = Object.freeze({
   [MAT.nashijiLight]: look({...HILL, recipe: 'hill', refColour: '#d4a656'},
     {name: 'nashijiLight', aged: {color: '#b7a276', roughness: .6}, color: '#b88a3c', paint: '#a8823a', metalness: .85, roughness: .5, clearcoat: .6, clearcoatRoughness: .1, flake: .5}),
   [MAT.mura]: look({...HILL, cloud: true, recipe: 'hill', refColour: '#d0a252'},
-    {name: 'mura', rock: 'gold', color: '#9c7430', paint: '#6e5222', metalness: .8, roughness: .55, clearcoat: .6, clearcoatRoughness: .1, flake: .45}),
+    {name: 'mura', color: '#9c7430', paint: '#6e5222', metalness: .8, roughness: .55, clearcoat: .6, clearcoatRoughness: .1, flake: .45}),
   [MAT.gyobu]: look({...HILL, recipe: 'gyobu', refColour: '#c99a48'},
     {name: 'gyobu', aged: {color: '#bfa468', roughness: .55}, color: '#c29a46', paint: '#8a6a2c', metalness: .85, roughness: .45, clearcoat: .5, clearcoatRoughness: .1, flake: .7}),
   [MAT.gold]: look({coat: 'inlayEdge', recipe: 'gold', refColour: '#e0b050'},
-    {name: 'gold', stack: {grain: .6, cover: .72, fill: .5, film: 0, bare: 1, polish: 1}, brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22, grain: 'leaf'}),
+    {name: 'gold', stack: {grain: .6, cover: .72, fill: .5, film: 0, bare: 1, polish: 1}, brushBend: GOLD_BRUSH_BEND, aged: {color: '#cdb98e', roughness: agedGoldRoughness(.55), clearcoat: .1}, color: '#cf9e48', paint: '#d6a640', metalness: 1, roughness: .38, clearcoat: .3, clearcoatRoughness: .1, flake: .22}),
   // T3: railings read dull grey under the grey room; a whiter, smoother silver with a thin coat keeps them silver.
   // Age: silver and sheet silver stand for white things (sand, a fox, blossom, an eave's edge), so they dull a little but stay
   // pale (a much rougher silver only mirrors the dim room and goes dark). Raised silver is bare, uneven satin metal, no gloss over it: SILVER_WEAR (three-pack.js) lays its film and scratches;
@@ -154,7 +146,7 @@ export const MAT_LOOK = Object.freeze({
   // Roof faces: gold powder under clear lacquer (takamakie). Broad, soft sheen rather than a mirror; the grain and the
   // unevenness come from the shader (PART_POWDER_GLSL), not from a normal map.
   [MAT.roofPowder]: look({},
-    {name: 'roofPowder', stack: {grain: .6, cover: .84, fill: .8, film: 0, bare: 1, polish: 0.45}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0, grain: 'powder'}),
+    {name: 'roofPowder', stack: {grain: .6, cover: .84, fill: .8, film: 0, bare: 1, polish: 0.45}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
   [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
@@ -170,23 +162,23 @@ export const MAT_LOOK = Object.freeze({
   [MAT.toyamaBlue]: look({ch: 5, chRidge: true, coat: 'powder30', density: true, tone: 'blue', tier: 'dense', recipe: 'toyama', fine: 'ridge', refColour: '#cdbf86'},
     {name: 'toyamaBlue', scatter: .6, color: '#cdbf86', paint: '#c0b374', metalness: .85, roughness: .5, clearcoat: .3, clearcoatRoughness: .1, flake: .1}),
   // Lobed rocks: powder polished down in lacquer (togidashi), a satin olive-brown, not a metal; the measured piece's body is #8b754c
-  // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10). The cut gold and the lip are the shader's (lobe).
+  // under its photo's light and its flecks #bda86e (rock-front.jpg, 2026-12-10).
   [MAT.rockLobeOlive]: look({tone: 'blue', refColour: '#8b754c'},
-    {name: 'rockLobeOlive', stack: {grain: .85, cover: .7, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.olive, lobe: 'body'}),
+    {name: 'rockLobeOlive', stack: {grain: .85, cover: .7, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.olive}),
   [MAT.rockLobeGold]: look({refColour: '#9a7a44'},
-    {name: 'rockLobeGold', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.gold, lobe: 'body'}),
+    {name: 'rockLobeGold', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.gold}),
   [MAT.rockLobeSilver]: look({tone: 'silver', refColour: '#8e8a7e'},
-    {name: 'rockLobeSilver', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.silver, lobe: 'body'}),
+    {name: 'rockLobeSilver', stack: {grain: .85, cover: .74, fill: .22, film: 1, bare: 1, polish: 0.6}, ...rockPowder.silver}),
   [MAT.rockLobeFloor]: look({refColour: '#a07c3c'},
-    {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0, lobe: 'floor'}),
+    {name: 'rockLobeFloor', color: '#5e4520', paint: '#6e5226', metalness: .75, roughness: .55, clearcoat: .3, clearcoatRoughness: .2, flake: 0}),
   // On traced rocks the olive powder fades into the warm bare lacquer of the original.
   // A dark ring surrounds each pale flush inlay.
   [MAT.rockCrispOlive]: look({tone: 'blue', refColour: '#857a4e'},
-    {name: 'rockCrispOlive', ...rockPowder.olive, lobe: 'crisp', bare: '#6a5848'}),
+    {name: 'rockCrispOlive', ...rockPowder.olive}),
   [MAT.rockCrispGold]: look({refColour: '#c79a3e'},
-    {name: 'rockCrispGold', ...rockPowder.gold, lobe: 'crisp', bare: rockPowder.gold.color}),
+    {name: 'rockCrispGold', ...rockPowder.gold}),
   [MAT.rockCrispSilver]: look({tone: 'silver', refColour: '#a8a288'},
-    {name: 'rockCrispSilver', ...rockPowder.silver, lobe: 'crisp', bare: rockPowder.silver.color}),
+    {name: 'rockCrispSilver', ...rockPowder.silver}),
   [MAT.rockCrispRing]: look({refColour: '#3a2a1c'},
     {name: 'rockCrispRing', color: '#3a2a1c', paint: '#3a2a1c', metalness: .1, roughness: .6, clearcoat: .4, clearcoatRoughness: .2, flake: 0}),
   [MAT.rockCrispCore]: look({tone: 'silver', refColour: '#e9dfc4'},
