@@ -51,7 +51,7 @@ const EDITS = {
   lidGrad: [
     {only: 'lid', find: String.raw`(float mEdgeOut\()`, put: 'vec2 mGx=vec2(0.),mGy=vec2(0.);\n$1'},
     {only: 'lid', find: String.raw`vec4 t=texture\(tex,mPuv\(p\+d\*r\)\),u=texture\(tex,mPuv\(p\+vec2\(-d\.y,d\.x\)\*r\*\.5\)\);`, put: 'vec4 t=textureGrad(tex,mPuv(p+d*r),mGx,mGy),u=textureGrad(tex,mPuv(p+vec2(-d.y,d.x)*r*.5),mGx,mGy);'},
-    {only: 'lid', find: String.raw`vec2 kp=vKyotoPlate;`, put: '$& mGx=dFdx(kp)/(2.*LID_PICTURE);mGy=dFdy(kp)/(2.*LID_PICTURE);mLgx=mGx*uLightMap.zw;mLgy=mGy*uLightMap.zw;'},
+    {only: 'lid', find: String.raw`(?<!vec2 )kp=vKyotoPlate\+\(ly-yMesh\)\*rayStep;`, put: '$& mGx=dFdx(kp)/(2.*LID_PICTURE);mGy=dFdy(kp)/(2.*LID_PICTURE);mLgx=mGx*uLightMap.zw;mLgy=mGy*uLightMap.zw;'},
     {only: 'lid', find: String.raw`texture\((uFine0|uSoft0),mPuv\(transpose\(M_R2\)\*\(gcen\*M_GY_CELL\)\)\)`, put: 'textureLod($1,mPuv(transpose(M_R2)*(gcen*M_GY_CELL)),0.)'},
     {only: 'lid', find: String.raw`fwidth\(fine\.g\)`, put: 'mFwG'}, {only: 'lid', find: String.raw`fwidth\(ph\)`, put: 'mFwPh'},
     {only: 'lid', find: String.raw`vec4 fine=texture\(uFine0,mPuv\(kp\)\);`, put: '$& float mFwG=fwidth(fine.g); vec2 mQ=kp+vec2(mVnoise(kp*.035),mVnoise(kp*.035+7.3))*14.; float mPh=(mQ.y+sin(mQ.x*.085+mQ.y*.02)*5.5+sin(mQ.x*.23+mQ.y*.05)*1.6)/3.4-uTime*.05,mFwPh=fwidth(mPh);'},
@@ -59,8 +59,6 @@ const EDITS = {
     {only: 'lid', find: String.raw`(vec3 kyotoBakedLid\(vec2 p,out vec3 open\))`, put: 'vec2 mLgx=vec2(0.),mLgy=vec2(0.);\n$1'},
     {only: 'lid', find: String.raw`texture\( shadowMap, (vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \)) \)`, put: 'textureLod( shadowMap, $1, 0. )'},
   ],
-  /** The lid without its border's branch, which holds a whole second set of flakes: the main branch reads textures, so both are run. */
-  lidNoBorder: [{only: 'lid', find: String.raw`if\(abs\(kp\.x\)>LID_PICTURE\.x\|\|abs\(kp\.y\)>LID_PICTURE\.y\)\{`, put: 'if(false){'}],
   /** The lid and the box's walls without three.js's own lighting, whose result they overwrite. */
   noPbr: [{only: 'lid', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=// The translated lid)`, put: 'vec3 outgoingLight=vec3(0.);\n'}, {only: 'box-side', find: String.raw`PhysicalMaterial material;[\s\S]*?(?=\{\s*vec2 sp=vKyotoSide;)`, put: 'vec3 outgoingLight=vec3(0.);\n'}],
   flatLid: [{find: String.raw`outgoingLight=mFinish\(c,1\.\)\.rgb;`, put: 'outgoingLight=vec3(.2);'}],
@@ -69,13 +67,13 @@ const EDITS = {
 const MORE = arg('more', '') ? JSON.parse(readFileSync(arg('more', ''), 'utf8')) : {};
 const editsOf = names => names.flatMap(name => {
   const edits = {...EDITS, ...MORE}[name]; if (!edits) throw new Error(`no such edit: ${name}`);
-  return edits.map(e => ({name, ...e}));
+  return edits.map((e, i) => ({name: edits.length > 1 ? `${name}.${i}` : name, ...e})); // counted one by one: a miss among several is a miss
 });
 const context = Object.fromEntries(list('context').map(pair => pair.split('=')).map(([k, v]) => [k, v === 'true' ? true : v === 'false' ? false : v]));
 
 /** The parts a frame is measured without: program labels and passes of engine-probe.mjs. */
 const SETS = {
-  base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBoxSide: {skip: ['box-side']},
+  base: {}, quarter: {dpr: DPR / 2}, noShadowPass: {skip: ['fbo']}, noA2C: {noA2C: true}, noLid: {skip: ['lid']}, noBorder: {skip: ['lid-border']}, noBoxSide: {skip: ['box-side']},
   noRelief: {skip: ['relief-stack', 'relief-stack-wood', 'relief', 'relief-wood', 'relief-powder', 'relief-stack-brush', 'relief-brush', 'relief-powder-brush']},
   noBox: {skip: ['box', 'box-coat', 'box-inner', 'MeshPhysicalMaterial']}, noPaper: {skip: ['paper-shadow']}, noRoomHand: {skip: ['room-hand']}, nothing: {skip: ['all']}, dpr15: {dpr: DPR * 1.5}, byProgram: {mode: 'draw'}, byProgramQuarter: {mode: 'draw', dpr: DPR / 2}, byProgram15: {mode: 'draw', dpr: DPR * 1.5},
 };
@@ -135,7 +133,7 @@ async function open({bust = true, url = URL_} = {}) {
   while (Date.now() < until && !await evalJs(`${PAGE_OPEN} && Boolean(window.__engine?.marks['renderer:three'] || window.__engine?.marks['renderer:static'])`)) await sleep(100);
   Object.assign(hits, await evalJs('__engine.edits'));
   if (!await evalJs(`Object.keys(window.__engine?.marks ?? {}).some(k => /three|static/.test(k))`)) throw new Error(`no plate on ${url} after ${READY_TIMEOUT_MS / 1000} s`);
-  const never = [...new Set(edits.map(e => e.name))].filter(name => !hits[name]); if (never.length) throw new Error(`edits that matched nothing: ${never}`);
+  const never = edits.map(e => e.name).filter(name => !hits[name]); if (never.length) throw new Error(`edits that matched nothing: ${never}`);
 }
 
 if (MODE === 'power') {

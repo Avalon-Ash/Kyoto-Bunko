@@ -23,7 +23,7 @@ function engineProbe(cfg) {
     if (fs.includes('uShadeSky')) return 'paper-shadow';
     if (fs.includes('uAlbedo')) return 'room-hand';
     if (vs.includes('kyotoRelief(position')) return depth ? 'depth-relief' : fs.includes('kyotoReliefPowder(vRest)') ? 'relief-powder' : (fs.includes('kyotoLay = kyotoStack(') ? 'relief-stack' : 'relief') + (fs.includes('float kyotoTrunkLit') ? '-wood' : '') + (fs.includes('kyotoBrushNormal(geometryNormal') ? '-brush' : '');
-    if (vs.includes('kyotoGround(position')) return 'depth-lid';
+    if (vs.includes('kyotoGround(position')) return depth ? 'depth-lid' : 'lid-border';
     if (vs.includes('kyotoBox(position')) return depth ? 'depth-box' : vs.includes('vKyotoSide = uv') ? 'box-inner' : 'box' + (fs.includes('KYOTO_COAT_ON') || fs.includes('kyotoCoatPart(kyotoCoatNW') ? '-coat' : '');
     return depth ? 'depth-other' : named || 'other';
   };
