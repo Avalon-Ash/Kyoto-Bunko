@@ -1,6 +1,7 @@
 // Writes one page to listen to the garden with (docs/adr/0067): the site's own lines (ambience.js), each layer on a switch of its own, over the window it is heard
 // from. Takes the pictures from a built page. Usage: node scripts/ambience-audition.mjs <out.html> [url]
-import {writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
+import {CUES} from '../src/studies/toji/sound.js';
 import {gardenCode} from './lib/garden-code.mjs';
 import {PAGE_OPEN, connectCdp, launchTempChrome, sleep, waitForChrome} from './lib/plate-env.mjs';
 
@@ -26,6 +27,8 @@ for (const [season, day] of Object.entries(DAYS)) {
 await send('Browser.close').catch(() => {});
 
 const engine = await gardenCode('iife');
+/** The lid's sound, as loud as on the site: something to say "louder" or "softer" against. */
+const lid = readFileSync(new URL(`../src/studies/toji/sfx/${CUES.open.id}.ogg`, import.meta.url)).toString('base64');
 /** What each layer is, for the reader. */
 const LAYERS = {
   wind: ['風與葉', '先吹過竹垣後的樹林，不到一秒後才到窗前的楓。冬天沒有葉聲，只剩悶低的風。'],
@@ -54,9 +57,9 @@ ul { list-style:none; margin:0; padding:0; } li { display:grid; grid-template-co
 @media (max-width:600px) { li { grid-template-columns:1fr auto; } li span { grid-column:1/-1; grid-row:2; } }
 </style></head><body><main>
 <h1>京都書房的環境音：試聽</h1>
-<p>選季節與時刻，按「播放」。每種聲音都能單獨關掉，或只聽那一種。音量和放在網站上時一樣，刻意很小聲，建議在安靜的地方聽。</p>
+<p>選季節與時刻，按「播放」。每種聲音都能單獨關掉，或只聽那一種。音量和放在網站上時一樣，刻意很小聲。覺得太大或太小時，跟網站現有的開蓋聲比，告訴我差多少就好。</p>
 <div class="window"><img id="picture" alt=""></div>
-<div class="rows"><div class="row" id="seasons"></div><div class="row" id="hours"></div><div class="row"><button id="play" aria-pressed="false">播放</button></div></div>
+<div class="rows"><div class="row" id="seasons"></div><div class="row" id="hours"></div><div class="row"><button id="play" aria-pressed="false">播放</button><button id="lid">開蓋聲（對照用）</button></div></div>
 <ul id="layers"></ul>
 </main>
 <script>${engine}</script>
@@ -93,6 +96,8 @@ function draw() {
   }));
 }
 function change() { draw(); void play(); }
+const lid = Uint8Array.from(atob('${lid}'), c => c.charCodeAt(0)).buffer;
+$('lid').onclick = async () => { ctx ??= new AudioContext(); await ctx.resume(); const s = ctx.createBufferSource(); s.buffer = await ctx.decodeAudioData(lid.slice(0)); s.connect(ctx.destination); s.start(); };
 $('play').onclick = () => { state.on = !state.on; change(); };
 draw();
 </script></body></html>

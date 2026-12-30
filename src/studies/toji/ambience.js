@@ -95,7 +95,7 @@ export const VOICES = Object.freeze({
     return t;
   }},
   /** 青葉木菟, ホッホウ・ホッホウ: two hollow notes at a time, slowly, far in the wood. */
-  aobazuku: {rest: [25, 60], db: -25, far: .9, lay({tone, between}, at) {
+  aobazuku: {rest: [25, 60], db: -27, far: .9, lay({tone, between}, at) {
     const f = between([800, 880]);
     let t = at;
     for (let left = Math.round(between([5, 10])); left; left--) {

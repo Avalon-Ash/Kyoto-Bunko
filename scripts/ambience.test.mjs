@@ -27,11 +27,14 @@ test('garden: a box that leaves does not silence the one that came after it', as
   Object.assign(globalThis, {AudioContext: Context, OfflineAudioContext: class {}, fetch: () => Promise.reject(new Error('no files here'))});
   const {createSound} = await import('../src/studies/toji/sound.js');
   const scene = /** @type {const} */ ({season: 'summer', slot: 'south'}), first = createSound(), second = createSound();
-  first.prepare(); first.garden(scene); second.garden(scene); first.destroy();
+  first.prepare(); first.heed(true, scene); second.heed(true, scene); first.destroy();
   t.mock.timers.tick(60_000);
   assert.equal(made.length, 1, 'one context for the page');
   assert.equal(made[0].let_go, 0, 'the second is still heard');
-  second.garden(null);
+  second.heed(true, null);
   t.mock.timers.tick(60_000);
-  assert.equal(made[0].let_go, 1, 'let go once nobody listens');
+  assert.equal(made[0].let_go, 0, 'the garden is off, but the hand may still sound');
+  second.heed(false, null);
+  t.mock.timers.tick(60_000);
+  assert.equal(made[0].let_go, 1, 'let go once no box is in view');
 });

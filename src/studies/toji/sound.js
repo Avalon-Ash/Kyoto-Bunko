@@ -22,15 +22,19 @@ export const cueDelay = cue => Math.max(0, cue.meetMs / 1000 - cue.sync);
  * @type {AudioContext|null}
  */
 let context = null;
-/** The box whose garden is to be heard, and the wait before the device is let go: the page's too, so a box that leaves cannot silence the next. @type {object|null} */
-let heard = null;
+/**
+ * The box in view, whose sounds may come at any moment (a drag held for long arms without a new press), and the wait before the device is let go: the page's too,
+ * so a box that leaves cannot silence the next.
+ * @type {object|null}
+ */
+let near = null;
 let /** @type {ReturnType<typeof setTimeout>|number} */ resting = 0;
-/** The garden comes up and goes over this long, s; and once nothing is wanted, the audio device is let go after this many ms (past the longest cue). */
+/** The garden comes up and goes over this long, s; and once no box is in view, the audio device is let go after this many ms (past the longest cue). */
 const GARDEN_FADE = {in: 3, out: .6}, REST_MS = 2500;
-/** Lets the audio device go when nothing is wanted of it. */
+/** Lets the audio device go once no box is in view. */
 function rest() {
   clearTimeout(resting);
-  if (!heard) resting = setTimeout(() => context?.suspend().catch(() => {}), REST_MS);
+  if (!near) resting = setTimeout(() => context?.suspend().catch(() => {}), REST_MS);
 }
 
 /**
@@ -98,10 +102,13 @@ export function createSound() {
   return {
     /** Call on every press (pointerdown, pointerup, keydown): makes the context once, and resumes it. */
     prepare,
-    /** What is to be heard of the garden: what the window shows, or null for silence. @param {import('./ambience.js').Scene|null} next */
-    garden(next) {
+    /**
+     * Whether the box is in view, and what is to be heard of the garden then: what the window shows, or null for silence.
+     * @param {boolean} inView @param {import('./ambience.js').Scene|null} next
+     */
+    heed(inView, next) {
       scene = next;
-      if (scene) heard = self; else if (heard === self) heard = null;
+      if (inView) near = self; else if (near === self) near = null;
       // A page that has been pressed may go on being heard without another press.
       if (scene && (context || navigator.userActivation?.isActive)) prepare(); else { rest(); follow(); }
     },
@@ -114,7 +121,6 @@ export function createSound() {
         if (navigator.userActivation && !navigator.userActivation.isActive) return;
         context.resume().catch(() => {});
       }
-      rest();
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(context.destination);
@@ -126,7 +132,7 @@ export function createSound() {
     /** The box goes; the context stays for the next one. */
     destroy() {
       const going = garden;
-      this.garden(null);
+      this.heed(false, null);
       destroyed = true;
       if (going) setTimeout(() => { going.ambience.end(); going.level.disconnect(); }, GARDEN_FADE.out * 1000 + 100);
     },

@@ -66,8 +66,8 @@ const cue=(/** @type {keyof typeof import('./sound.js').CUES} */ name)=>{if(!sti
 let garden=options.garden??false;
 /** The garden is heard while its window is in sight and what is in it may move. */
 function syncGarden(){
-  const heard=garden&&!still()&&visible&&!document.hidden&&bookState!=='reading';
-  sound.garden(heard?{season:seasonNow()??'winter',slot:sky[night?'night':'day']}:null);
+  const inView=visible&&!document.hidden,heard=garden&&inView&&!still()&&bookState!=='reading';
+  sound.heed(inView,heard?{season:seasonNow()??'winter',slot:sky[night?'night':'day']}:null);
 }
 let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,demoStart=0;
 let trails=[];
@@ -643,8 +643,8 @@ listen(canvas,'wheel',e=>{
   const [fx,fy]=frac(e);setZoom(zoomTarget*Math.exp(-e.deltaY*(e.ctrlKey?FEEL.wheelPinchZoomRate:FEEL.wheelZoomRate)),fx,fy);
 },{passive:false});
 listen($('zoom-reset'),'click',()=>{resetZoom();canvas.focus({preventScroll:true});});
-// Each press on the page readies the sounds and lets the browser start them (touch allows it on pointerup).
-for(const type of ['pointerdown','pointerup','keydown'])listen(document,type,()=>{if(visible)sound.prepare();},{capture:true,passive:true});
+// Each press on the page readies the sounds and lets the browser start them (touch allows it on pointerup): the garden's switch is on the page, not on the box.
+for(const type of ['pointerdown','pointerup','keydown'])listen(document,type,()=>{if(visible&&!still())sound.prepare();},{capture:true,passive:true});
 listen(canvas,'pointerdown',e=>{
   clearTimeout(lidTimer);lidTimer=0;
   if(e.pointerType==='touch'){

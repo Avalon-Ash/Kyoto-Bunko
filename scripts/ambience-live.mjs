@@ -47,13 +47,19 @@ await press(720, 870);
 await level('pressed anywhere', true, 6000);
 say('one context', await evalJs('__heard.contexts') === 1, await evalJs(STATE));
 await pressOn(SWITCH); await level('switched off', false, 3000); await shoot('off');
-await sleep(2600); say('the device is let go', await evalJs('__heard.context.state') === 'suspended', await evalJs(STATE));
+await sleep(2600); say('the device stays for the hand', await evalJs('__heard.context.state') === 'running', await evalJs(STATE));
 await pressOn(SWITCH); await level('switched on', true, 5000);
+for (const what of ['by day', 'by night again']) { await pressOn('[data-tool=theme]'); await sleep(2500); await level(what, true, 0); }
+for (const season of ['winter', 'autumn', 'spring', 'summer']) {
+  await evalJs(`(s => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${season}'); s.dispatchEvent(new Event('change', {bubbles: true})); })(document.querySelector('.season-picker select'))`);
+  await sleep(2000); await level(`${season}, while it plays`, true, 0); say(`${season} is on show`, await evalJs(`document.querySelector('.season-picker select').value`) === season, await evalJs(`document.querySelector('.season-picker').textContent.trim().slice(0, 12)`));
+}
 await pressOn(PAUSE); await level('motion paused', false, 3000); await shoot('paused');
 await pressOn(PAUSE); await level('motion again', true, 5000);
 await hide(true); await level('the page is hidden', false, 3000);
 await hide(false); await level('the page is back', true, 5000);
 await evalJs(`document.querySelectorAll('.mode-tabs button')[1].click()`); await level('another tab of the site', false, 3000);
+await sleep(3000); say('the device is let go', await evalJs('__heard.context.state') === 'suspended', await evalJs(STATE));
 await evalJs(`document.querySelectorAll('.mode-tabs button')[0].click()`); await level('the box again, no press', true, 15000);
 const loops = await evalJs('__heard.loops');
 await evalJs(`document.querySelector('.open-box').click()`); await until(`Boolean(document.querySelector('.kyoto-home') === null)`); await level('a volume is read', false, 4000);
