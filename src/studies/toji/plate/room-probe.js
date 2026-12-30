@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {skyOf} from './room-sky.js';
 import {sunPlanes} from './mesh-geometry.js';
+import {readPng} from './png.js';
 
 // The flame normalisation used by this bake (bake-room.py CANDELA and flame_scale), in plate units.
 export const BAKED_FLAME_INTENSITY = 1e6;
@@ -70,25 +71,15 @@ export function roomSet(box, season, light, slot) {
 /**
  * How much of the Sun or the Moon each point of the paper's level sees (bake-box-room.py), row 0 at the rect's z0, with its mipmaps for a blurred mirror,
  * and the half planes of the paper it reaches (mesh-geometry.js sunPlanes).
- * @param {Document} doc @param {{file: string, rect: number[]}} sun @param {number[]} toward @param {AbortSignal} [signal]
+ * @param {{file: string, rect: number[]}} sun @param {number[]} toward @param {AbortSignal} [signal]
  */
-export async function loadSunMap(doc, sun, toward, signal) {
+export async function loadSunMap(sun, toward, signal) {
   const stem = sun.file.slice(0, -'.sun.png'.length);
   const url = new URL(`./room/box/${stem}.sun.png`, import.meta.url);
   const response = await fetch(url, {signal});
   if (!response.ok) throw new Error(`Sun picture ${sun.file}: HTTP ${response.status}`);
-  const bitmap = await createImageBitmap(await response.blob(), {colorSpaceConversion: 'none'});
-  const {width, height} = bitmap;
-  let pixels;
-  try {
-    signal?.throwIfAborted();
-    const canvas = doc.createElement('canvas');
-    canvas.width = width; canvas.height = height;
-    const ctx = canvas.getContext('2d', {willReadFrequently: true});
-    ctx.drawImage(bitmap, 0, 0);
-    pixels = ctx.getImageData(0, 0, width, height).data;
-  } finally { bitmap.close(); }
-  const data = Uint8Array.from({length: width * height}, (_, i) => pixels[i * 4]);
+  const {width, height, data} = await readPng(await response.arrayBuffer()); // sunPlanes tells a 0 from a 1, which a browser's reading may not (png.js)
+  signal?.throwIfAborted();
   const texture = new THREE.DataTexture(data, width, height, THREE.RedFormat, THREE.UnsignedByteType);
   texture.unpackAlignment = 1;
   texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.generateMipmaps = true;
@@ -182,7 +173,7 @@ export function createRoomProbe(renderer, doc, onReady) {
       const set = roomSet(box, season, light, slot);
       if (!set) throw new Error('not in box.json');
       const {sun} = set.measured;
-      const [target, map] = await Promise.allSettled([loadPanorama(set.name, signal), sun ? loadSunMap(doc, sun, skyOf(season, slot).toward, signal) : null]);
+      const [target, map] = await Promise.allSettled([loadPanorama(set.name, signal), sun ? loadSunMap(sun, skyOf(season, slot).toward, signal) : null]);
       if (target.status !== 'fulfilled' || map.status !== 'fulfilled' || signal.aborted) {
         if (target.status === 'fulfilled') target.value.dispose();
         if (map.status === 'fulfilled') map.value?.texture.dispose();

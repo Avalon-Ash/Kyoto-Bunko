@@ -9,9 +9,12 @@ import {SKY_SLOTS, STEADY, skyAt, skyMoment, skyOf, opensAtNight} from '../src/s
 import {createRoomProbe, roomSet, roomSetName, ROOM_PROBE_FACE_SIZE} from '../src/studies/toji/plate/room-probe.js';
 import {PART_VERTEX, sunPlanes, stretchWithin} from '../src/studies/toji/plate/mesh-geometry.js';
 import {mountBackdrop} from '../src/studies/toji/backdrop.js';
+import {writePng} from './lib/write-png.mjs';
 
 const SEASONS = /** @type {import('../src/studies/toji/plate/kyoto-sky.js').Season[]} */ (Object.keys(DAYS)), LIGHTS = /** @type {const} */ (['day', 'night']);
 const SUN_RECT = [-800, -600, 800, 600];
+/** A sun picture's numbers: one lit place, and the rest in shade. */
+const SUN = {width: 4, height: 4, data: Uint8Array.from({length: 16}, (_, i) => i === 6 ? 200 : 0)};
 const turn = () => new Promise(resolve => setTimeout(resolve, 5));
 
 /** box.json as the baker writes it: a map and a calibration for every slot, a sun picture for every slot with a Sun or a Moon. */
@@ -41,9 +44,9 @@ function probe(t, box, {held = /** @type {(file: string) => boolean} */ (() => f
     asked.push(file);
     if (file === 'box.json') return {ok: true, json: async () => box};
     if (held(file)) await new Promise(resolve => waiting.push({file, resolve}));
-    return {ok: !missing(file), status: 404, blob: async () => file};
+    return {ok: !missing(file), status: 404, blob: async () => file, arrayBuffer: async () => Uint8Array.from(writePng(SUN.width, SUN.height, 1, SUN.data)).buffer};
   });
-  globalThis.createImageBitmap = async file => ({width: file.endsWith('.sun.png') ? 4 : box.coords.size[0], height: file.endsWith('.sun.png') ? 4 : box.coords.size[1], close() {}});
+  globalThis.createImageBitmap = async file => file.endsWith('.sun.png') ? {width: SUN.width, height: SUN.height, close() {}} : {width: box.coords.size[0], height: box.coords.size[1], close() {}};
   t.after(() => { for (const [key, value] of originals) globalThis[key] = value; });
   const doc = {createElement: () => ({getContext: () => ({drawImage() {}, getImageData: (x, y, w, h) => ({data: new Uint8ClampedArray(w * h * 4).fill(255)})})})};
   const renderer = {getContext: () => ({isContextLost: () => false}), getRenderTarget: () => null, setRenderTarget() {}, render() {}};
@@ -103,6 +106,15 @@ test('by night the Moon goes the same way as the Sun, and a night without one ha
   assert.deepEqual(room.uniforms.uSunPaper.value.toArray(), [0, 0, 0]);
   assert.equal(room.sunPlanes(), null);
   assert.ok(!asked.includes(`winter.moon.${moonless}.sun.png`));
+});
+
+test('where the sun does not come is told by the file\'s own numbers, whatever the browser makes of a picture', async t => {
+  const {room, draw} = probe(t, manifest()); // its canvas gives every texel as lit, as Safari\'s may give a 0 as a 1 (png.js)
+  room.select('winter', STEADY);
+  await arrive();
+  assert.equal(draw(false), true);
+  assert.deepEqual(Array.from(room.uniforms.uSunMap.value.image.data), Array.from(SUN.data));
+  assert.deepEqual(room.sunPlanes(), sunPlanes(SUN.data, SUN.width, SUN.height, SUN_RECT, skyOf('winter', STEADY.day).toward));
 });
 
 test('a slot that does not come leaves the one on show, and is not asked for again', async t => {
