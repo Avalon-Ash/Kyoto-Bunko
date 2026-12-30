@@ -10,12 +10,15 @@ import { arrived, opened } from '../lib/opening';
 import { rollQuad, setUnrollOrigin } from '../lib/unroll';
 import type { Season } from '../data/events/seasons';
 import { SeasonPicker, type SeasonStatus } from './SeasonPicker';
+import { GardenSwitch } from './GardenSwitch';
 
-export interface BunkoPreferences { night: boolean; paused: boolean }
+/** garden: the garden outside the window may be heard. */
+export interface BunkoPreferences { night: boolean; paused: boolean; garden: boolean }
 interface Props {
   lang: Lang;
   wardId: string;
   preferences: BunkoPreferences;
+  onPreferencesChange: (value: BunkoPreferences) => void;
   /** null: the season Kyoto is in today. */
   season: Season | null;
   onSeasonChange: (season: Season | null) => void;
@@ -79,5 +82,6 @@ export function BunkoEntrance(props: Props) {
     </button>
     <div ref={root} className={className} data-embedded="true" />
     <SeasonPicker lang={props.lang} season={props.season} status={seasonStatus} onChange={props.onSeasonChange} />
+    <GardenSwitch lang={props.lang} preferences={props.preferences} onChange={props.onPreferencesChange} />
   </div>;
 }

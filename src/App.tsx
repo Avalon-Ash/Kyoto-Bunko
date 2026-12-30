@@ -5,6 +5,7 @@ import { HomeView } from './components/HomeView';
 import { DetailView, VolumePaintWarmup, volumeTitle } from './components/DetailView';
 import type { BunkoPreferences } from './components/BunkoEntrance';
 import { openWith, typeArrived } from './lib/opening';
+import { keepGardenSound, readGardenSound } from './lib/garden-sound';
 import { opensAtNight } from './studies/toji/plate/room-sky.js';
 
 /** Matches --entry-paper in theme.css so the browser chrome blends with the page. */
@@ -14,7 +15,7 @@ export default function App() {
   const engine = useKyotoEngine();
   const [preferences, setPreferences] = useState<BunkoPreferences>(
     // As Kyoto is when the visit opens; from then on the button decides, and an open page does not turn by itself.
-    () => ({ night: opensAtNight(window.location.search), paused: false }));
+    () => ({ night: opensAtNight(window.location.search), paused: false, garden: readGardenSound() }));
   const theme = preferences.night ? 'dark' : 'light';
   const lang = engine.lang === 'zh' ? 'zh-Hant' : 'ja';
   const reading = engine.scope !== null;
@@ -36,6 +37,8 @@ export default function App() {
   useEffect(() => { openWith(!reading && engine.mode === 'ward' ? ['words', 'room', 'engine', 'box'] : ['words']); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the first view only
   const written = !reading || !engine.isLoading;
   useEffect(() => { if (written) void typeArrived(); }, [written]);
+
+  useEffect(() => { keepGardenSound(preferences.garden); }, [preferences.garden]);
 
   // The root carries theme and language too, so overscroll, scrollbars and the browser chrome follow the app.
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);

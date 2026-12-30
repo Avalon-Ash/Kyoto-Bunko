@@ -199,7 +199,7 @@
 .cabinet-actions button { pointer-events:auto; display:grid; place-items:center; width:var(--row); height:var(--row); }
 .cabinet-actions svg { stroke-width:1.4; }
 .cabinet-actions button:hover { color:var(--hira-gold); }
-.cabinet-frame:has(.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.ward-select,.open-box) { visibility:hidden; }
+.cabinet-frame:has(.stage:not([data-book-state=closed],[data-book-state=switching])) :is(.cabinet-actions,.stage-caption,.season-picker,.garden-switch,.ward-select,.open-box) { visibility:hidden; }
 .cabinet-frame:has(#scene[data-zoomed=true]) :is(.season-picker,.open-box,.cabinet-verse) { visibility:hidden; } /* the way back stands there (bunko.css), and the lid may lie under the verse */
 .cabinet-frame .era-panel { right:var(--side); bottom:var(--foot); }
 
@@ -212,6 +212,14 @@
 @keyframes season-changing { 50% { opacity:.55; } }
 @media (prefers-reduced-motion:reduce) { .season-picker[data-status=changing]>span { animation:none; } }
 .kyoto-app[data-reduced-motion=true] .season-picker[data-status=changing]>span { animation:none; }
+/* Over the season: that is whose garden is heard, and a phone's foot row has no room for it. It stays in the close-up, over the way back. */
+.garden-switch { position:absolute; z-index:1; left:var(--side); bottom:calc(var(--foot) + 48px); display:grid; place-items:center; width:40px; height:40px; cursor:pointer; }
+.garden-switch::after { content:""; position:absolute; inset:-2px; } /* the finger's 44px */
+.garden-switch svg { stroke-width:1.5; }
+.garden-switch[aria-pressed=false] { color:var(--entry-muted); }
+.garden-switch:hover:not(:disabled) { color:var(--hira-gold); }
+.garden-switch:disabled { opacity:.55; cursor:default; }
+.garden-switch:focus-visible { outline:2px solid var(--glass-gold); outline-offset:-4px; }
 @media (max-width:700px) {
   /* The way in stands in the foot's row, under the thumb. */
   .cabinet-frame { --strip-top:8px; --side:8px; }

@@ -32,7 +32,7 @@
 - `App` 保留執行期間的選區與日夜；語言共用 `useKyotoEngine`，重新整理預設月光。首頁閒置播放、主動操作讓出控制、1.8 秒後恢復；背景、讀卷、拖動及系統減少動態時停播。
 - 首頁不顯示測試工具；保留左右換函箭頭按鈕；獨立展示（`/toji-study/index.html`）由 `study-chrome.js` 提供外殼（`mountStudy`）與對照控制，展示頁沒有書卷，開蓋後再按一次合蓋。字體由既有 Google Fonts 方式載入，無新 npm 依賴。
 - 文箱核心與展示頁拆開：`study.js` 的 `mountBunko(root, options)` 僅管文箱核心（畫布、移光、縮放、換函、開蓋）；舞台 markup 僅由 `template.ts`（`BUNKO_STAGE`）匯出；舞台樣式由 `bunko.css`（主站與展示頁共用），展示頁專用樣式在 `study.css`；原本的書卷對話框 `library.ts` 已刪除。卸載必須釋放事件、觀察器、RAF 及 GPU 資源。
-- 首頁文箱的蓋面是蒔繪浮雕盤（WebGL2，2026-11-13 起十一區），是寫意的蒔繪構圖，不是精確建築復原／導航圖；蓋面以 three.js 繪製（`plate/three-renderer.js`，動態載入）；站立造形為由生成圖高度與法線圖集烘成的浮雕件（`plate/reliefs.js`＋`scripts/build-reliefs.py`，ADR 0035）；文箱音效常開、減少動態時靜音（`sound.js`＋`sfx/`，ADR 0034）；沒有 WebGL2、three.js 載入或啟動失敗、WebGL 內容遺失的裝置顯示該區預渲染的靜態圖（`plate/static/<區>.<day|night>.webp`，由 `scripts/plate-fallback-shots.mjs` 從 three 畫面擷取；盤面改了要重跑），盒面不動、不能移光，換函、開蓋與鍵盤照常；網址加 `?plate=static` 可手動看降級畫面。使用者已選定一區一函方向；早期 GPU 蒔繪原型（`MapCanvas.tsx`、`makie-renderer.ts` 與兩張原型圖）已於 2026-11-09 刪除，需要時從 Git 歷史取回。不恢復蒔繪／區界切換。
+- 首頁文箱的蓋面是蒔繪浮雕盤（WebGL2，2026-11-13 起十一區），是寫意的蒔繪構圖，不是精確建築復原／導航圖；蓋面以 three.js 繪製（`plate/three-renderer.js`，動態載入）；站立造形為由生成圖高度與法線圖集烘成的浮雕件（`plate/reliefs.js`＋`scripts/build-reliefs.py`，ADR 0035）；文箱音效常開、減少動態時靜音（`sound.js`＋`sfx/`，ADR 0034）；院子的環境音有開關、即時合成（`ambience.js`，ADR 0067）；沒有 WebGL2、three.js 載入或啟動失敗、WebGL 內容遺失的裝置顯示該區預渲染的靜態圖（`plate/static/<區>.<day|night>.webp`，由 `scripts/plate-fallback-shots.mjs` 從 three 畫面擷取；盤面改了要重跑），盒面不動、不能移光，換函、開蓋與鍵盤照常；網址加 `?plate=static` 可手動看降級畫面。使用者已選定一區一函方向；早期 GPU 蒔繪原型（`MapCanvas.tsx`、`makie-renderer.ts` 與兩張原型圖）已於 2026-11-09 刪除，需要時從 Git 歷史取回。不恢復蒔繪／區界切換。
 - 實際行政區邊界及鄰近區域仍由詳細地圖呈現。景點統計動態計算，修改資料後自動反映。
 
 ---
@@ -252,6 +252,7 @@ src/
 │   └── TagSelector.tsx  # 水平可拖曳的 Tag 篩選條
 ├── studies/toji/       # 【文庫核心與展示頁】
 │   ├── backdrop.js      # すやり霞背景與金箔微粒
+│   ├── ambience.js      # 院子的環境音：誰在什麼時候叫 GARDEN、即時合成（ADR 0067）
 │   ├── bunko.css        # 舞台樣式（主站與獨立展示頁共用）
 │   ├── collection.ts    # 十一區文箱定義與換函邏輯
 │   ├── geometry.js      # 相機矩陣、地面拾取與光跡的純函式
@@ -260,7 +261,7 @@ src/
 │   ├── plate/           # 蒔繪盤：three-renderer.js／three-pack.js、static-plate.js 與 static/、reliefs.js 與 reliefs/（浮雕圖集，ADR 0035；舊造形網格模組已刪）、doha.js／vocab.js／mat.js／parts.js／bake.js／box.js／lid.js／room.js／compose.js／mesh-geometry.js
 │   ├── renderer.js      # 選繪製路徑（three.js 或靜態圖）、相機矩陣；`?plate=static` 強制靜態圖
 │   ├── sfx/             # 文箱音效 OGG 與素材帳（ADR 0034）
-│   ├── sound.js         # 文箱音效對位表 CUES 與 Web Audio 播放（ADR 0034）
+│   ├── sound.js         # 整頁唯一的 AudioContext：文箱音效對位表 CUES 與院子的播放（ADR 0034、0067）
 │   ├── standalone.ts    # 獨立展示頁入口
 │   ├── study.css        # 獨立展示頁專用外殼樣式
 │   ├── study.js         # 文箱核心控制器 (mountBunko)
@@ -280,6 +281,7 @@ src/
     ├── map-merge.ts    # 擁擠群聚螢幕空間合併（ADR 0037）
     ├── spot-scope.ts   # 卷範圍判斷（ward／tag／saved，ADR 0032、0038）
     ├── saved-spots.ts  # 收藏行程「栞」本機儲存與排序純邏輯（ADR 0038）
+    ├── garden-sound.ts # 環境音開關記在這個瀏覽器（ADR 0067）
     ├── google-maps.ts  # Google Maps 單點搜尋與多站路線查詢組裝（ADR 0005、0038）
     ├── header-collapse.ts # 卷清單往下捲收起頁首與篩選列的純狀態機
     ├── page-address.ts # 網址參數的讀寫（ADR 0043）
@@ -290,6 +292,10 @@ src/
     ├── card-fx.ts      # 卡片傾斜與進場動畫規則
     └── volume-foil.ts  # 卷面金箔邊緣配置
 scripts/
+├── ambience-audition.mjs   # 做一頁試聽頁，每種聲音一顆開關
+├── ambience-live.mjs       # 真頁面何時有聲、何時安靜（改接線後跑）
+├── ambience-render.mjs     # 環境音算成 wav 並量響度
+├── ambience.test.mjs       # 環境音的表與共用 AudioContext
 ├── audit-events.ts         # 歲時記稽核報告（npm run audit:events）
 ├── bird-cover.py           # 鶯的頭有沒有陷進松葉（改構圖或圖集後跑）
 ├── build-reliefs.py        # 烘製各區浮雕圖集（ADR 0035）

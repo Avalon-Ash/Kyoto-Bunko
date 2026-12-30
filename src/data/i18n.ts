@@ -92,6 +92,7 @@ export const UI_DICT: Record<string, I18nText> = {
   bunko_loading: { zh: "正在鋪設金地…", ja: "金地を準備しています…" },
   bunko_failed: { zh: "無法啟用 WebGL。請使用支援硬體加速的瀏覽器。", ja: "WebGL を使用できません。ハードウェアアクセラレーション対応のブラウザーでご覧ください。" },
   bunko_zoom_reset: { zh: "回到全景", ja: "全体に戻す" },
+  garden_sound: { zh: "庭院的聲音", ja: "庭の音" },
   season_label: { zh: "盒上的季節", ja: "箱の季節" },
   season_today: { zh: "今日", ja: "今日" },
   season_now: { zh: "季節・{s}", ja: "季節・{s}" },

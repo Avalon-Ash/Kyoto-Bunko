@@ -41,8 +41,9 @@ const SKY_CHECK_MS=60_000;
  */
 /**
  * @param {HTMLElement} root element that already holds BUNKO_STAGE
- * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
+ * @param {{language?: import('../../types').Lang, wardId?: string, night?: boolean, paused?: boolean, garden?: boolean, embedded?: boolean, season?: import('../../data/events/seasons').Season|null,
  * controls?: ()=>Iterable<Element>, onArrive?: (part: 'room'|'engine'|'box')=>void, seen?: Promise<void>, onWardChange?: (ward: string)=>void, onOpenVolume?: (ward: string, roll: RollOnScreen|null)=>void, onState?: (state: BunkoState)=>void}} options
+ * garden: the garden outside the window may be heard, from the first press on the page.
  * controls: the page's own controls standing over the stage beside the ward caption; the hand's lamp holds back from them (readOverMist).
  * onArrive: a part of the first view has come, or will not: the room, what draws the box, the box as it will stay. Each is said once.
  * seen: resolves when the visitor can see the stage; the candle is lit then. Without it, at once.
@@ -62,6 +63,12 @@ const still=()=>paused||media.matches;
 // Sounds follow the motion: reduced motion skips the moves they meet, so it is silent too.
 const sound=createSound();
 const cue=(/** @type {keyof typeof import('./sound.js').CUES} */ name)=>{if(!still())sound.play(name);};
+let garden=options.garden??false;
+/** The garden is heard while its window is in sight and what is in it may move. */
+function syncGarden(){
+  const heard=garden&&!still()&&visible&&!document.hidden&&bookState!=='reading';
+  sound.garden(heard?{season:seasonNow()??'winter',slot:sky[night?'night':'day']}:null);
+}
 let frame=0,last=0,/** @type {number} */lift=FEEL.liftRest,px=0,py=0,tx=0,ty=0,demoStart=0;
 let trails=[];
 let bookState='closed',bookProgress=0,bookTarget=0,gesture=null,returnFocus=null;
@@ -278,7 +285,7 @@ async function makeReady(){
   catch(error){
     if(destroyed)return;
     console.warn('The plate could not be made ready:',error);
-    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';backdrop.setSeason(seasonNow());notify();}
+    if(seasonChoice!==seasonOnShow){seasonChoice=seasonOnShow;seasonStatus='failed';backdrop.setSeason(seasonNow());syncGarden();notify();}
     if(!goal)return; // a cabinet is opened all the same, built on the spot
   }
   plateReady=true;schedule();
@@ -287,7 +294,7 @@ async function makeReady(){
 function chooseSeason(choice){
   if(choice===seasonChoice)return;
   seasonChoice=choice;seasonStatus='changing';notify();
-  backdrop.setSeason(seasonNow()); // answers at once; the plate follows when it is ready
+  backdrop.setSeason(seasonNow());syncGarden(); // answer at once; the plate follows when it is ready
   queueSnapshot();
   void makeReady();
 }
@@ -471,6 +478,7 @@ function demo(){if(still()||failed||bookState!=='closed')return;flat=false;demoS
 function setFlat(value){flat=Boolean(value);if(flat){demoStart=0;trails=[];}notify();schedule();}
 function setGround(value){ground=value;notify();schedule();}
 function syncBook(){
+  syncGarden();
   backdrop.setMotion(!still()&&(bookState==='closed'||bookState==='switching'));
   $('stage').dataset.bookState=bookState;
   canvas.setAttribute('aria-expanded',String(['opening','reading'].includes(bookState)));
@@ -635,8 +643,8 @@ listen(canvas,'wheel',e=>{
   const [fx,fy]=frac(e);setZoom(zoomTarget*Math.exp(-e.deltaY*(e.ctrlKey?FEEL.wheelPinchZoomRate:FEEL.wheelZoomRate)),fx,fy);
 },{passive:false});
 listen($('zoom-reset'),'click',()=>{resetZoom();canvas.focus({preventScroll:true});});
-// Each press on the box readies the sounds and lets the browser start them (touch allows it on pointerup).
-for(const type of ['pointerdown','pointerup','keydown'])listen(canvas,type,sound.prepare);
+// Each press on the page readies the sounds and lets the browser start them (touch allows it on pointerup).
+for(const type of ['pointerdown','pointerup','keydown'])listen(document,type,()=>{if(visible)sound.prepare();},{capture:true,passive:true});
 listen(canvas,'pointerdown',e=>{
   clearTimeout(lidTimer);lidTimer=0;
   if(e.pointerType==='touch'){
@@ -748,12 +756,12 @@ listen(document,'keydown',e=>{if(e.key==='Tab'||e.defaultPrevented)delete root.d
 function syncSky(){
   const next=skyNow();
   if(next.day===sky.day&&next.night===sky.night)return;
-  sky=next;setSky(sky);backdrop.setSky(sky);queueSnapshot();schedule();
+  sky=next;setSky(sky);backdrop.setSky(sky);syncGarden();queueSnapshot();schedule();
 }
 const skyTimer=setInterval(syncSky,SKY_CHECK_MS);
 events.signal.addEventListener('abort',()=>clearInterval(skyTimer));
-listen(document,'visibilitychange',()=>{if(document.hidden){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else{syncSky();schedule();}});
-const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
+listen(document,'visibilitychange',()=>{syncGarden();if(document.hidden){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else{syncSky();schedule();}});
+const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;syncGarden();if(!visible){cancelTap();cancelAnimationFrame(frame);frame=0;demoStart=0;trails=[];autoPlaying=false;canvas.dataset.autoplay='false';}else schedule();});intersection.observe(canvas);
 const resize=new ResizeObserver(()=>{syncBackdrop();schedule();queueSnapshot();});resize.observe(canvas);
 
 /** @type {Set<'room'|'engine'|'box'>} */
@@ -786,7 +794,7 @@ return {
   setPreferences(next){
     if(destroyed)return;
     if(next.night!==night)lit=next.night?performance.now():null;
-    night=next.night;paused=next.paused;backdrop.setNight(night);queueSnapshot();
+    night=next.night;paused=next.paused;garden=next.garden??false;backdrop.setNight(night);queueSnapshot();
     syncNight();syncMotion();schedule();
   },
   setLanguage(next){if(!destroyed&&next!==language){activity();language=next;syncLanguage();}},

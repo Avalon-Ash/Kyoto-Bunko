@@ -136,3 +136,4 @@
 - [0064 光圖只存份額，光的亮度與顏色由頁面自己的房間給](0064-the-light-picture-keeps-shares-not-light.md)：有東西時送回相機的光除以沒有時的，頁面拿當下的光去乘；蓋面在書院真正的光下算；烘的順序固定為房間圖 → `bake-box-room.py` → `bake-light.py`；修訂 0046、0050。
 - [0065 紙上盒影擋掉多少光，由每個時段自己的房間算](0065-each-hours-own-room-says-what-the-box-keeps-off-the-paper.md)：窗光、餘光與高障子的比例、紙面的落差、桌面的日光比例都在 `box.json`，從烘好的圖算，不必重追；修訂 0060 的那組常數。
 - [0066 立體件的格子網只留有材質的格子](0066-a-relief-grid-has-only-the-cells-its-material-lies-in.md)：哪些格子有材質由 `build-reliefs.py` 產圖集時一起寫進 `<區>.js` 的 `cells`，`reliefs.js` 照它鋪；少了資料就報錯，粉末件照舊整張。
+- [0067 院子的環境音由一張表決定，全部現場合成，開關放在季節旁](0067-the-garden-is-heard-from-one-table.md)：誰在什麼時候叫只寫在 `ambience.js` 的 `GARDEN`，驅動只有季節、日夜、天光；整頁一個 `AudioContext`；第一次按下前什麼都不做；修訂 0034「沒有開關、不自動播放」只對手的三個音成立。

@@ -56,7 +56,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ engine, cabinetWard, onCabin
   const renderMode: Record<NavMode, () => React.JSX.Element> = {
     ward: () => (
       <>
-        <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences} season={season} onSeasonChange={onSeasonChange}
+        <BunkoEntrance lang={lang} wardId={cabinetWard} preferences={cabinetPreferences} onPreferencesChange={onCabinetPreferencesChange} season={season} onSeasonChange={onSeasonChange}
           onWardChange={onCabinetWardChange} onOpenVolume={openWard} />
         <CardFontWarmup ward={cabinetWard} lang={lang} />
       </>
