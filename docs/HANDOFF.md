@@ -1,11 +1,12 @@
 # 京都專案交接：現在的狀態與要問使用者的事
 
-更新：2026-12-31（第九棒在值；環境音在分支上等使用者試聽）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
+更新：2026-12-31（第九棒在值）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
-## 等使用者試聽：院子的環境音（12-31，分支 `claude/ambience`，沒合併、沒推）
+## 剛做完：院子的環境音（12-31 合併、push，使用者卡片同意）
 - 起因是使用者 12-31「參考時雨庄的環境音，自己也搞一套」。照季節與時刻：風與葉四季都有，春鶯、夏油蟬與蜩、夏夜鈴蟲與青葉木菟、秋夜閻魔蟋蟀與鉦叩、冬融雪與落雪。全部即時合成，沒有下載錄音。
 - 開關在左下季節上方；第一次碰頁面才開始；讀卷、切到別的分頁、暫停動態時安靜。做法在 ADR [0067](adr/0067-the-garden-is-heard-from-one-table.md)，依據在 [`GARDEN_SOUNDS.md`](GARDEN_SOUNDS.md)。
-- 試聽頁 `.shots/ambience-1231/audition.html`（本機，`scripts/ambience-audition.mjs` 可重做）。主席聽不到聲音，只看過聲譜與響度，像不像要他聽。
+- 使用者試聽後在卡片上選「全部留」「預設開」。試聽頁 `.shots/ambience-1231/audition.html`（本機，`scripts/ambience-audition.mjs` 可重做）；主席聽不到聲音，只看過聲譜與響度。
+- 還沒人試的：真 iPhone（靜音鍵按下時會不會跟著靜）。退回：`src/lib/garden-sound.ts` 的 `GARDEN_SOUND_AT_FIRST` 改 `false` 就是預設關。
 
 ## 剛做完：小維護（12-31 合併、push，使用者卡片同意）
 - 起因是使用者 12-30「可以開工的排長鏈作完，先清垃圾」。
@@ -80,7 +81,7 @@
 - 「出處」這個詞，使用者會讀成收錄數量；講來源時寫「資料來源」。
 
 ## 要使用者回答的
-- 環境音：哪些留、要不要預設開（現在是開，改 `src/lib/garden-sound.ts` 的 `GARDEN_SOUND_AT_FIRST`）、合併、推送。
+- 目前沒有。
 
 ## 怎麼開工
 ```powershell
