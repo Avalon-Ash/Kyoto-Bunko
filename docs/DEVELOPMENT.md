@@ -291,6 +291,7 @@ src/
     └── volume-foil.ts  # 卷面金箔邊緣配置
 scripts/
 ├── audit-events.ts         # 歲時記稽核報告（npm run audit:events）
+├── bird-cover.py           # 鶯的頭有沒有陷進松葉（改構圖或圖集後跑）
 ├── build-reliefs.py        # 烘製各區浮雕圖集（ADR 0035）
 ├── check-adr.mjs           # ADR 格式與索引檢查（npm run adr:check）
 ├── fetch-ward-geo.mjs      # 開發時抓取／離線重建 11 區邊界

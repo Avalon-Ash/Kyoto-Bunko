@@ -1,4 +1,4 @@
-// Where a ward's relief pieces lie on the lid, and the box under it, as JSON for scripts/bake-light.py: node scripts/relief-places.mjs W_KITA [season]
+// Where a ward's relief pieces lie on the lid, and the box under it, as JSON for scripts/bake-light.py and bird-cover.py: node scripts/relief-places.mjs W_KITA [season]
 import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
 import {ROOM, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
 import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
@@ -8,6 +8,7 @@ import {buildBox} from '../src/studies/toji/plate/box.js';
 import {LID} from '../src/studies/toji/plate/lid.js';
 import {BOX_MATERIALS, sliceBox} from '../src/studies/toji/plate/three-pack.js';
 import {lookOf} from '../src/studies/toji/plate/mat.js';
+import {reliefAtlasUrl} from '../src/studies/toji/plate/reliefs.js';
 
 const [ward, season] = process.argv.slice(2);
 if (season) { setSeason(/** @type {any} */ (season)); await loadSeason(); }
@@ -24,6 +25,7 @@ const walls = [0, 1].map(p => {
   return {halfW: Math.max(...x), halfH: Math.max(...z), foot: Math.min(...y)};
 });
 console.log(JSON.stringify({
+  atlas: reliefAtlasUrl(ward).split('/').pop(),
   parts: parts.filter(p => p.relief).map(p => ({id: p.id, flits: p.kind === KIND.bird, color: lookOf(p.mat).mesh.color, ...p.relief})),
   shell, walls, rim: [LID.rim.halfW, LID.rim.halfH],
   light: BAKED_LIGHT, shelf: ROOM.shelf, view: EYE.map((v, i) => v - TARGET[i]), half: [PLATE.halfW, PLATE.halfH],
