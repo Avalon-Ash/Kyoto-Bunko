@@ -70,9 +70,9 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *              inlaid shell and coral; 'none' not lacquered (the paper). Not the ground's `coat`: shell and coral take none on the lid
  *              and a faint one as raised pieces (docs/plans/2026-11-18-material-table.md §6 item 3; to unify is the user's decision).
  *   shine      its clearcoat is raised to the shared coat's shine (three-pack.js COAT.shine). Not the paper or the cords.
- *   shinnuri, rock, lobe, bare, grain: how the drawn meshes of walls, rocks and roofs were shaded. Nothing reads them since the
+ *   shinnuri   black lacquer polished to a dark mirror (walls, plinths): under the traced room only its clearcoat mirrors (three-renderer.js setPolished).
+ *   rock, lobe, bare, grain: how the drawn meshes of walls, rocks and roofs were shaded. Nothing reads them since the
  *              pieces come from pictures (docs/adr/0035); the rows keep them as the record of the material studies.
- *   shinnuri   black lacquer polished to a dark mirror (walls, plinths).
  *   rock       'gold': the body of a cut-foil mound (the stone wall), with gold foil; null otherwise. The silver kind went
  *              with rock() (2026-11-24); a fence test keeps the column gold or null.
  *   lobe       a lobed rock (its uv carried the distance to the outline and the share of cut gold): 'body' togidashi lacquer with fine cut-gold diamonds and a pale lip inside the outline, 'floor' the
