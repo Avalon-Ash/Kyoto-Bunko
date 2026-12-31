@@ -37,7 +37,8 @@ const HALL_SCALE = .9;
 /** @type {[number, number]} */
 const HALL_SHIFT = [12, 8]; // Put the roof back inside the field as seen from the chair.
 const MAPLE_SCALE = .92;
-const MAPLE_INSET = 21;
+/** @type {[number, number]} */
+const MAPLE_FOOT = [-330.16, RIM_FOOT - .23]; // The same through the year, whichever season's picture it is cut from.
 const MAPLE_OVER = 26;
 /** @type {[number, number]} */
 const PERCH_ORIGIN = [0, 0]; // The atlas locates both perches on the bare wood.
@@ -51,7 +52,7 @@ export const higashiyama = composition([
   () => reliefMist(WARD, 'mist-hall', 83, -139),
   () => placed(WARD, 'butai', {kind: KIND.tier, layer: 2, scale: HALL_SCALE, shift: HALL_SHIFT, ...SCENE}),
   ...FOREST.flatMap(({over, feet}) => feet.map(([id, x, z]) => () => relief(WARD, id, x, z, {...SCENE, over}))),
-  () => placed(WARD, MAPLE, {...SCENE, over: MAPLE_OVER, scale: MAPLE_SCALE, shift: [MAPLE_INSET, 0]}),
+  () => relief(WARD, MAPLE, ...MAPLE_FOOT, {...SCENE, over: MAPLE_OVER, scale: MAPLE_SCALE}),
   () => reliefBird(WARD, 'uguisu', [[...PERCH_ORIGIN, 1, MAPLE], [...PERCH_ORIGIN, -1, CHERRY]])
     .map(bird => ({...bird, ...SCENE, relief: {...bird.relief, over: MAPLE_OVER}})),
 ]);
