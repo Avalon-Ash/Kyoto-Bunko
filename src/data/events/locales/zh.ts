@@ -16,6 +16,7 @@ export const EVENTS_ZH: Readonly<Record<string, EventLocale>> = {
     name: '清水寺春季夜櫻特別拜觀',
     desc: '清水寺在春季特別拜觀期間延長開門至夜間。',
     organizer: '清水寺',
+    note: '期間中開門至 21:30，21:00 停止入場。',
   },
   'EV-004': {
     name: '葵祭',
@@ -143,6 +144,7 @@ export const EVENTS_ZH: Readonly<Record<string, EventLocale>> = {
     name: '清水寺秋季紅葉夜間特別拜觀',
     desc: '清水寺在秋季特別拜觀期間開放夜間入場，並在境內點燈。',
     organizer: '清水寺',
+    note: '期間中開門至 21:30，21:00 停止入場。',
   },
   'EV-026': {
     name: '千日參拜・本堂內內陣特別拜觀',
@@ -183,6 +185,7 @@ export const EVENTS_ZH: Readonly<Record<string, EventLocale>> = {
     name: '東寺夜櫻點燈暨金堂、講堂夜間特別拜觀',
     desc: '東寺於春季點亮境內的櫻花，並開放金堂與講堂夜間拜觀。',
     organizer: '東寺',
+    note: '2027 年夜間開放時段待公告。',
   },
   'EV-033': {
     name: '東寺紅葉點燈暨金堂、講堂夜間特別拜觀',
