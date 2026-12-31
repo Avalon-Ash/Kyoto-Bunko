@@ -10,6 +10,7 @@ import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js'
 import {buildBox, BOX_VERTEX, MIDDLE_ROLL, PART, ROLLS, ROLL_OUTLINE} from '../src/studies/toji/plate/box.js';
 import {CONTENT} from '../src/studies/toji/plate/contents.js';
 import {similar} from './plate-doha-similar.mjs';
+import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
 import {bankGeom, tongueGeom, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
 import {relief, reliefBird} from '../src/studies/toji/plate/reliefs.js';
@@ -281,6 +282,17 @@ test('dwelling on a part makes it answer once; the bird changes perch', () => {
   out = run(life, 3, {light: null, presence: 0}, 12000);
   assert.ok(out.a[birds[0].index * 4 + 2] < .05 && out.a[birds[1].index * 4 + 2] > .5, 'and now at its second');
   assert.equal(life.act(0, 0), false, 'bare ground has no answer');
+});
+
+test('a bird answers where it is seen: up on its standing tree, not only where it lies asleep', () => {
+  const [vx, vy, vz] = EYE.map((v, i) => v - TARGET[i]), view = [vx / vy, vz / vy], maps = Array.from({length: LAYERS}, () => new Uint8Array(1));
+  for (const [ward, build] of Object.entries(PLATES)) {
+    const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird), life = createLife(parts), input = {light: birds[0].centre, view, maps, mapW: 1, mapH: 1};
+    const awake = run(life, 2, input), turn = birds[0].hinge * awake.a[birds[0].index * 4 + 1], h = birds[0].foot - birds[0].centre[1];
+    const up = h * Math.sin(turn), seen = [birds[0].centre[0] - view[0] * up, birds[0].foot - h * Math.cos(turn) - view[1] * up]; // the lid behind it, along the eye's line
+    const out = run(life, 3, {...input, light: seen}, 2000);
+    assert.ok(out.a[birds[0].index * 4 + 2] < .05 && out.a[birds[1].index * 4 + 2] > .5, `${ward}: the hand rests on the bird and it goes over`);
+  }
 });
 
 test('the box mesh is closed into the ranges the renderer draws', () => {

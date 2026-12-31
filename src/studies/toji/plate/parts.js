@@ -22,6 +22,8 @@ export const DWELL_MS = 400;
 export const HINGE = {[KIND.tier]: 1.2, [KIND.pine]: 1.1, [KIND.bird]: 1.1};
 /** As high as anything comes over the lid, in plate units: the pagoda's finial. What is longer than that leans back further. */
 const MAX_RISE = 272;
+/** How near the hand has to come to a bird, in plate units: it is a small thing to point at. */
+const BIRD_ROOM = 6;
 /** Even at rest a standing part is never quite flat: the picture always has some body. */
 export const STAND_REST = .14;
 /** Composition and the source ground-piece specs used to measure it. */
@@ -183,6 +185,22 @@ export function createLife(parts, before = null) {
   }
   let dwellId = 0, dwellSince = 0, dwellFired = false, lastLight = null;
 
+  /**
+   * The bird seen under the hand, or 0. Its tree has carried it away from where it lies asleep, which is all partAt() knows of.
+   * @param {[number,number]} light where the hand's line of sight meets the lid
+   * @param {[number,number]} view how far that line goes in x and z for each unit it rises
+   */
+  function birdSeen([x, z], [vx, vz]) {
+    const seen = parts.find(p => {
+      const i = p.index * 4;
+      if (p.kind !== KIND.bird || a[i + 2] < .5) return false;
+      const turn = p.hinge * a[i + 1], up = (p.foot - z) / (vz * Math.sin(turn) + Math.cos(turn)); // from its foot, along the picture
+      const at = [x + vx * up * Math.sin(turn), p.foot - up], [x0, z0, x1, z1] = p.bounds;
+      return at[0] >= x0 - BIRD_ROOM && at[0] <= x1 + BIRD_ROOM && at[1] >= z0 - BIRD_ROOM && at[1] <= z1 + BIRD_ROOM;
+    });
+    return seen?.index ?? 0;
+  }
+
   /** A direct answer from a part: a dwell, or a tap in close-up. */
   function act(index, time) {
     const p = parts[index - 1];
@@ -203,13 +221,13 @@ export function createLife(parts, before = null) {
 
   /**
    * @param {number} dt seconds
-   * @param {{time:number, light:[number,number]|null, presence:number, still:boolean, lift:number, maps?:Uint8Array[], mapW?:number, mapH?:number}} input
+   * @param {{time:number, light:[number,number]|null, presence:number, still:boolean, lift:number, view?:[number,number], maps?:Uint8Array[], mapW?:number, mapH?:number}} input
    * presence 0..1: how much the hand (or the idle light) is with the plate. lift: the lid's own relief setting (flat ≈ 0).
    */
   function update(dt, input) {
     const {time, light, presence, still, lift} = input, t = time / 1000, body = smooth(.05, .85, lift);
     // Dwell: the light resting on one part long enough is a question; the part answers once.
-    const under = light && input.maps && presence > .5 ? partAt(input.maps, input.mapW, input.mapH, light[0], light[1]) : 0;
+    const under = light && input.maps && presence > .5 ? (input.view && birdSeen(light, input.view)) || partAt(input.maps, input.mapW, input.mapH, light[0], light[1]) : 0;
     const group = under ? parts[under - 1].group : 0;
     if (group !== dwellId) { dwellId = group; dwellSince = time; dwellFired = false; }
     else if (group && !dwellFired && time - dwellSince >= DWELL_MS) { dwellFired = true; act(under, time); }

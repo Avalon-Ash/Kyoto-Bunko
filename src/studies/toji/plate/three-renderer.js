@@ -1178,7 +1178,7 @@ void main() {`)
     const [lx, lz] = handOnLid(f, projection).map(value => Math.max(-430, Math.min(430, value)));
     const lampH = ROOM.lamp.height, hang = front => [lx + VIEW[0] / VIEW[1] * lampH * front, lampH, lz + VIEW[2] / VIEW[1] * lampH * front], lampAt = hang(-1);
     const now = fixedClock ?? f.time;
-    const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
+    const state = life.update(dt, {time: now, light: [lx, lz], view: [VIEW[0] / VIEW[1], VIEW[2] / VIEW[1]], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
     packLifeState(state.a, state.b, stateData); stateTexture.needsUpdate = true;
     if (stood(plate.shade, state.a, stoodData)) stoodTexture.needsUpdate = true;
