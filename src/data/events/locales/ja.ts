@@ -16,6 +16,7 @@ export const EVENTS_JA: Readonly<Record<string, EventLocale>> = {
     name: '春の夜間特別拝観',
     desc: '清水寺では春の特別拝観期間中、夜まで開門時間を延長します。',
     organizer: '清水寺',
+    note: '期間中は21:30まで開門し、21:00に受付を終了します。',
   },
   'EV-004': {
     name: '賀茂祭（葵祭）',
@@ -143,6 +144,7 @@ export const EVENTS_JA: Readonly<Record<string, EventLocale>> = {
     name: '秋の夜間特別拝観',
     desc: '清水寺では秋の特別拝観期間に夜間も入場でき、境内がライトアップされます。',
     organizer: '清水寺',
+    note: '期間中は21:30まで開門し、21:00に受付を終了します。',
   },
   'EV-026': {
     name: '千日詣り（本堂内々陣特別拝観）',
@@ -183,6 +185,7 @@ export const EVENTS_JA: Readonly<Record<string, EventLocale>> = {
     name: '夜桜ライトアップ（金堂・講堂夜間特別拝観）',
     desc: '東寺では春に境内の桜をライトアップし、金堂と講堂を夜間に公開します。',
     organizer: '東寺',
+    note: '2027年の夜間拝観時間は未発表です。',
   },
   'EV-033': {
     name: '紅葉ライトアップと金堂・講堂夜間特別拝観',
