@@ -6,8 +6,11 @@
 - 依據：使用者 12-31 第五張卡片「上京做完再一區區排」；1-1 第八張卡片看過秋天造形：「可以，接著做完」（春、夏、冬和四季的光，做完再給他看、再問合併）。合併與推送還沒問。
 - **秋**：造形做完、光已重烘。測試抓到右邊兩棵楓伸出蓋緣（42 與 13 單位），已收回蓋內，構圖沒散。
 - **春、夏**：同一批樹只換葉子的材質（表在 `reliefs/kinds.js` 的 `valley()`，照件名的樹種），春天櫻粉貝、楓青金，夏天全綠、櫻深一階。樹形不變，所以不另存圖集，光也共用秋天那份（量過，春夏各烘一份的差別和雜訊一樣大）。
-- **冬**：殿頂、塔、常綠椎已積雪。楓與櫻要換成落葉的枝：交辦 `docs/agent-runs/2027-01-01-higashiyama-winter-brief.md`，等 Codex 5 小時窗 01:54 重設後派；圖回來後 `import.py` → `bare.py --write`（照兩張圖的高度比算每棵的高度，樹幹才不會變粗）→ 重建冬天圖集 → 烘冬天的光。
-- **之後**：夜間備用圖 `plate/static/W_HIGASHIYAMA*.webp`、分享圖 `public/og/higashiyama.jpg` 重拍；完整檢查；送圖，用卡片分兩題問合併與推送。
+- **冬**：楓與櫻落葉成枝（Codex 6.2 Sol high 一包，`docs/agent-runs/2027-01-01-higashiyama-winter-{brief,report}.md`），殿頂、塔、常綠椎積雪，光已重烘。每棵照秋天那張圖的同一點站、照兩張圖的高度比縮放（`.shots/higashiyama/bare.py --write` 算出 `h` 與 `foot`），換季不橫移。
+- **做完了，等使用者看四季的圖、答合併與推送**（1-1 02:30）：備用圖八張、分享圖重拍；lint、validate strict、ADR 檢查、測試 307＋156、build 都過。只動到東山，其他區的零件與圖沒有變。
+- 再動到位置或大小：重跑 `bash .shots/higashiyama/light.sh higashiyama`（冬天是 `higashiyama-winter`；先從工作樹開 3000 的 dev server），再重拍備用圖（`DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night W_HIGASHIYAMA [季]`）與 `node scripts/og-wards.mjs`。
+- **看得出的不足**：立起時葉緣放大看有細鋸齒，和右京、上京一樣；圖集 0.9 MB，是十一區最大的（十二棵樹的葉都是細節），但春夏不必再下載第二份。
+- **用量**：秋天三包加冬天一包，Codex 週 48% → 35%。
 - 樹種靠件名：`maple-*` 楓、`sakura-*` 櫻、`shii-*` 椎（常綠）；`maple-c`、`maple-g` 是半紅半黃。樹根是在 `.shots/higashiyama/import.py` 的 `trim` 修掉的（圖集工具會把碰到裁切線的東西整棵去掉）。
 - 工具在工作樹 `.shots/higashiyama/`：`watch.mjs` 存檔就重建並拍秋天（`SEASONS=1` 四季）；`daynight.sh <out> <季>…` 拍日夜、躺平與立起；`light.sh <名>` 烘光；`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=W_KAMIGYO`。上京那套的路徑還寫著已拆掉的工作樹，要重烘上京時用這套改區名。
 - 夜裡立起時殿與樹偏黑是燭火在後面的逆光，和已上線的上京同一種樣子（並排比過）。
