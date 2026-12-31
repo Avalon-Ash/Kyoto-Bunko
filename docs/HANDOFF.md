@@ -5,7 +5,7 @@
 ## 進行中：東山的蓋子換成「從奧之院看清水舞台」（分支與工作樹 `higashiyama-butai`，沒有合併）
 - 依據：使用者 12-31 第五張卡片「上京做完再一區區排」。只做到秋天的造形，給他看過才做春夏冬與打光；合併與推送另外問。
 - 草圖改了三處才拆圖：殿縮小一點、右端畫完整（立起時才不會露出一刀切的邊）；左邊的楓枝接上樹幹；八坂塔腳下的林子收掉（他說過遠山上不畫樹）。
-- 兩包都給 Codex 6.2 Sol high：第一包拆圖（`docs/agent-runs/2026-12-31-higashiyama-pictures-brief.md`，12-31 22:50 左右送出），收圖後送第二包接進 3D（同夾 `-lid-brief.md`）。
+- 都給 Codex 6.2 Sol high（`docs/agent-runs/2026-12-31-higashiyama-*-brief.md`）：① 拆圖，收下殿與左邊的楓；② 樹海重畫成十二棵分開的樹（六楓、四櫻、兩常綠），收下；③ 接進 3D，12-31 23:15 送出，交件後看 `.shots/higashiyama/out/<最後編號>/board.png`，審 diff、提交、給使用者看造形。
 - 工具在工作樹 `.shots/higashiyama/`（從上京那套改的）：先開 dev server，`node .shots/higashiyama/watch.mjs` 存檔就重建並拍秋天（加 `SEASONS=1` 拍四季）；`mock.py` 用草圖粗剪試算立起的樣子；`shot.mjs` 可加 `AT=15:00`、`PHONE=1`。上京那套的路徑還寫著已拆掉的工作樹，要重烘上京時用這套改區名。
 - 春夏冬要一起換的：`reliefs/higashiyama-spring.json`、`-winter.json`、`spring.js`、`summer.js` 裡的 `maple-a`、`maple-c`、`sakura`、落葉。
 
