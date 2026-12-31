@@ -1107,7 +1107,7 @@ export const MAT_LOOK_GLSL = [
 /** Fragment declarations injected into groundMaterial (MeshPhysicalMaterial). */
 export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
-uniform sampler2D uState, uFine0, uDens, uContact; uniform vec3 uRoomTint; uniform mat3 uTilt;
+uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform vec3 uRoomTint; uniform mat3 uTilt;
 ${BAKED_LIGHT_GLSL}
 uniform float uDensView, uDensMean;
 // Where things stand they shut out the room: the lid gets less of the sky's light there (M_OCC_AMB) and a little
@@ -1214,10 +1214,11 @@ mSetKey(lidW);
       sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,lidSc);
     }
   #endif
-  vec3 open=vec3(1.);float still=uLightGain>0.?1.-smoothstep(.1,.5,mWake):0.; // how far this ground is as the light picture has it
+  vec3 open=vec3(1.);float still=uLightGain>0.?1.-texture(uStood,mPuv(kp)).r:0.; // how far this ground is as the light picture has it (rest-shade.js)
   // The mesh a piece's shadow is drawn from slopes down to the lid where the piece ends steep, so that shadow starts late and ends early: at rest the traced one is read.
   // By night the drawn one is let through as well, for the birds: they fly, and are not in the picture.
-  if(uLightGain>0.){mThrown=kyotoBakedLid(kp,open)*still;sh=mix(sh,uKeyAt.w>0.?min(sh,open.b):open.g,still);open=mix(vec3(1.),open,still);}
+  // By day the key is the high shoji, as wide as a wall: a piece that stands draws no shadow on the lid by it (traced: within 3 % of none).
+  if(uLightGain>0.){mThrown=kyotoBakedLid(kp,open)*still;sh=uKeyAt.w>0.?mix(sh,min(sh,open.b),still):mix(1.,open.g,still);open=mix(vec3(1.),open,still);}
   mSh=mix(1.,sh,.86);
   // Occlusion from the contact field (bake.js), where the light picture does not have it: squared twice over so it has no edge anywhere.
   float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);float shut=occ*(1.-still);

@@ -267,7 +267,7 @@ test('baked light: the strip covers the two walls that face the camera, and ever
 });
 
 // The traced shade and the drawn one are two pictures of the same: on the way from one to the other a point that is dark in both stays dark.
-test('baked light: a place in the shade of a piece stays in it while the piece is stirred', async () => {
+test('baked light: by candlelight a place in the shade of a piece stays in it as the piece stands up; by day the shade goes, for a piece that stands draws none', async () => {
   const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
   const [, sum] = MAKIE_GROUND_FRAG_GLSL.match(/if\(uLightGain>0\.\)\{(mThrown=kyotoBakedLid[^}]*)\}/) ?? [];
   assert.ok(sum, 'the lid no longer reads its light picture there');
@@ -275,9 +275,11 @@ test('baked light: a place in the shade of a piece stays in it while the piece i
   const mix = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Object.fromEntries(Object.keys(a).map(k => [k, mix(a[k], b[k], t)]));
   const shade = new Function('still', 'drawn', 'traced', 'night', 'mix', `let mThrown, kp, sh = drawn, open = {r: 1, g: night ? 1 : traced, b: night ? traced : 1};
     const uKeyAt = {w: night}, min = Math.min, vec3 = v => ({r: v, g: v, b: v}), kyotoBakedLid = () => 0; ${sum} return sh;`);
-  for (const night of [0, 1]) for (const still of [0, .25, .5, .75, 1]) {
-    assert.equal(shade(still, 0, 0, night, mix), 0, `night ${night}, still ${still}: lit half way`);
-    assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+  for (const still of [0, .25, .5, .75, 1]) {
+    assert.equal(shade(still, 0, 0, 1, mix), 0, `night, still ${still}: lit half way`);
+    for (const night of [0, 1]) assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+    // Traced: the high shoji is as wide as a wall, and beside a pagoda that stands the lid is within 3 % of what it is with none (docs/adr/0068).
+    for (const drawn of [0, 1]) assert.equal(shade(still, drawn, 0, 0, mix), 1 - still, `day, still ${still}: a shadow drawn by day`);
   }
   assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
 });

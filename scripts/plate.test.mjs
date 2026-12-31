@@ -661,3 +661,21 @@ test('ground shaders: every shader that paints nashiji or metal sets the light a
   for (const [name, src] of shaders) { const alone = src.search(/\bmSetLight\(/); assert.ok(alone < 0 || alone > src.indexOf('mSetLightAt('), `${name} sets the light alone only after mSetLightAt`); }
   assert.ok(!/\b(mNashiji|mMetal)\((kp|sp|vKyotoUv),/.test(pack.MAKIE_GROUND_PARS_GLSL + shaders.map(([, s]) => s).join('')), 'no call passes a position of its own');
 });
+
+test('what a piece shades as it lies goes with it when it stands, and what a rock beside it shades stays', async () => {
+  const {REST_SHADE, restShade, stood} = await import('../src/studies/toji/plate/rest-shade.js'), {PLATE, KIND} = await import('../src/studies/toji/plate/vocab.js');
+  const mapW = 2 * PLATE.halfW, mapH = 2 * PLATE.halfH, tower = 1, rock = 2, bird = 3; // a map texel a plate unit
+  const map = new Uint8Array(mapW * mapH), paint = (id, x0, z0, x1, z1) => { for (let z = z0; z < z1; z++) map.fill(id, z * mapW + x0, z * mapW + x1); };
+  paint(tower, 400, 100, 480, 300); paint(rock, 500, 240, 560, 300); paint(bird, 100, 100, 130, 120);
+  const part = (index, kind, hinge) => ({index, kind, hinge, layer: 1}), parts = [part(tower, KIND.tier, 1.2), part(rock, KIND.rock, 0), part(bird, KIND.bird, 1.1)];
+  const shade = restShade(parts, [map], mapW, mapH), out = new Uint8Array(REST_SHADE.width * REST_SHADE.height), a = new Float32Array(MAX_PARTS * 4);
+  const at = (x, z) => out[Math.floor(z * REST_SHADE.height / mapH) * REST_SHADE.width + Math.floor(x * REST_SHADE.width / mapW)] / 255;
+  for (const p of parts) a[p.index * 4 + 1] = STAND_REST;
+  assert.equal(stood(shade, a, out), false, 'at rest the picture holds everywhere');
+  a[tower * 4 + 1] = a[bird * 4 + 1] = 1;
+  assert.equal(stood(shade, a, out), true);
+  assert.ok(at(440, 200) > .95, 'under it nothing of its shade is left');
+  assert.ok(at(530, 270) < .5 && at(530, 270) < at(500, 150), 'the rock keeps its own');
+  assert.equal(at(250, 200), 0, 'nothing far off'); assert.equal(at(115, 110), 0, 'a bird is not in the picture');
+  assert.equal(stood(shade, a, out), false, 'and nothing to send while nothing moves');
+});

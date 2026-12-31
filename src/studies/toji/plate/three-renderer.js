@@ -22,6 +22,7 @@ import {handOnScreen} from '../view.js';
 import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
+import {REST_SHADE, restShade, stood} from './rest-shade.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
@@ -212,6 +213,8 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const stateData = new Float32Array(STATE_WIDTH * STATE_HEIGHT * 4);
   const stateTexture = own(new THREE.DataTexture(stateData, STATE_WIDTH, STATE_HEIGHT, THREE.RGBAFormat, THREE.FloatType));
   stateTexture.minFilter = stateTexture.magFilter = THREE.NearestFilter; stateTexture.needsUpdate = true;
+  const stoodData = new Uint8Array(REST_SHADE.width * REST_SHADE.height), stoodTexture = own(new THREE.DataTexture(stoodData, REST_SHADE.width, REST_SHADE.height, THREE.RedFormat, THREE.UnsignedByteType));
+  stoodTexture.minFilter = stoodTexture.magFilter = THREE.LinearFilter; stoodTexture.unpackAlignment = 1; stoodTexture.needsUpdate = true;
   const dummyRgba = own(new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType)); dummyRgba.needsUpdate = true;
   const dummyRg = own(new THREE.DataTexture(new Uint8Array([0, 0]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType)); dummyRg.unpackAlignment = 1; dummyRg.needsUpdate = true;
   const dummySoft = own(new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType)); dummySoft.unpackAlignment = 1; dummySoft.needsUpdate = true;
@@ -241,7 +244,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
-    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
+    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
     uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
@@ -865,6 +868,8 @@ void main() {`)
         textures.push(contactTex);
       }
       yield 'contact-field';
+      const shade = restShade(parts, maps, mw, mh);
+      yield 'rest-shade';
 
       // Bare nashiji, for reference only (fillers.js): share farther than 12 units from any part / largest empty radius.
       // A readout for the measuring scripts, not something the plate needs: it is worked out after the ward is up (blankText below).
@@ -909,7 +914,7 @@ void main() {`)
         reliefReady: relief && Promise.all([relief.ready, light?.ready]),
         densMean,
         stats: {boxVertices, parts: parts.length, blank: blankText},
-        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0]},
+        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade},
       };
     } finally {
       if (!committed) {
@@ -1174,6 +1179,7 @@ void main() {`)
     const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
     packLifeState(state.a, state.b, stateData); stateTexture.needsUpdate = true;
+    if (stood(plate.shade, state.a, stoodData)) stoodTexture.needsUpdate = true;
     // Dev only (?export=glb): once the plate has settled, download it at rest for a ThreeRT reference render
     // (docs/MAKIE_THREERT_REFERENCE.md). The production build drops this branch and the module.
     if (import.meta.env.DEV && ++plate.frames === 30 && new URLSearchParams(location.search).get('export') === 'glb') {
