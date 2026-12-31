@@ -1,5 +1,5 @@
 // The south court seen from between its two trees. Pieces which overlap share the same wake.
-import {KIND, PLATE, sandGarden} from './vocab.js';
+import {KIND, MAT, PLATE, sandGarden} from './vocab.js';
 import {placed, relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 import {LID} from './lid.js';
@@ -13,16 +13,21 @@ const HALL_OVER = 8;
 const TREE_OVER = 16;
 const EDGE_ROOM = .15; // Half a sheet texel keeps edge cuts inside the painted field.
 const CITRUS_SHIFT = /** @type {[number, number]} */ ([EDGE_ROOM, PLATE.halfH - LID.rim.halfH]); // The source bleeds to the rim.
-const CHERRY_SHIFT = /** @type {[number, number]} */ ([11, 1.75]); // Meet the fore and right edges with the cropped wood.
-const REST_DEPTH = .73; // The relief already leans up at rest in the oblique view.
+const CHERRY_SHIFT = /** @type {[number, number]} */ ([11, 1.5]); // Seat the trunk at the front-right rim, inside the picture (it ends at z 230).
+const HALL_SCALE = .85; // Allow for the hall's slight lean at rest and leave lacquer above the ridge.
+const CHERRY_SCALE = .86; // Keep the canopy behind the right rim and leave space above the outer bough.
+const COURT_FORWARD = 10;
 // The west gallery turns toward us. The hall's stair ends nearer than its outer piers.
-const WEST_FEET = [[-360, 52.5], [-337, 49.7], [-320, 46.7], [-305, 43.9], [-154, 43.9]];
-const STAIR_FOOT = 54.52;
-const HALL_FEET = [[-212, 47.3], [-86, 47.3], [-80, STAIR_FOOT], [88, STAIR_FOOT], [94, 47.3], [220, 47.3]];
-// The silver field starts under the sills and covers the full width past the trees.
-const COURT_BACK = 39;
-const EDGE_BLEED = 12; // The sand builder insets the back of the field by this much.
+const WEST_FEET = [[-PLATE.halfW, 52.5], [-337, 49.7], [-320, 46.7], [-305, 43.9], [-154, 43.9]]
+  .map(([x, z]) => [x + EDGE_ROOM, z + COURT_FORWARD]);
+const PIER_FOOT = 47.3, STAIR_FOOT = 54.52;
+const STAIR_AT = STAIR_FOOT + COURT_FORWARD;
+const HALL_FEET = [[-216, PIER_FOOT], [-90, PIER_FOOT], [-84, STAIR_FOOT], [84, STAIR_FOOT], [90, PIER_FOOT], [216, PIER_FOOT]]
+  .map(([x, z]) => [x * HALL_SCALE, STAIR_AT + (z - STAIR_FOOT) * HALL_SCALE]);
+// The sand starts under the sills and reaches both sides of the painted field.
+const COURT_BACK = 39 + COURT_FORWARD;
 const RAKE = {teeth: 1, pitch: 6.4, rest: 0, sag: 0, amp: .22};
+const COURT_RAKE = {pitch: 18, amp: .22, fan: .31};
 const SAKURA = 'sakon-sakura', TACHIBANA = 'ukon-tachibana';
 /** @type {[number, number]} */
 const PERCH_ORIGIN = [0, 0]; // The atlas sets the bird's actual position on each bare branch.
@@ -30,31 +35,17 @@ const CHERRY_PERCH_INSET = -9; // Seat the bird's raised feet in the cherry's br
 const PIECES = {};
 export {PIECES};
 
-/** @param {string} id @param {Parameters<typeof placed>[2]} options */
-function courtRelief(id, options) {
-  return placed(WARD, id, options).map(part => {
-    const ground = part.anchor[1], [x, z, w, h] = part.relief.rect;
-    const depthAt = (depth) => ground + (depth - ground) * REST_DEPTH;
-    return {...part,
-      relief: {...part.relief, rect: [x, depthAt(z), w, h * REST_DEPTH]},
-      fills: part.fills.map(({d, ...fill}) => ({...fill, d: d.map(([x, z]) => [x, depthAt(z)])})),
-      ...(part.perch && {perch: [part.perch[0], depthAt(part.perch[1]), part.perch[2]]}),
-      ...(part.footLine && {footLine: part.footLine.map(([x, z]) => [x, depthAt(z)])}),
-    };
-  });
-}
-
 const nantei = composition([
-  () => sandGarden('nantei', -PLATE.halfW - EDGE_BLEED, PLATE.halfW + EDGE_BLEED, COURT_BACK, PLATE.halfH, {rake: RAKE}),
+  () => sandGarden('nantei', -PLATE.halfW, PLATE.halfW, COURT_BACK, PLATE.halfH, {rake: COURT_RAKE, mat: MAT.sandSilver, backInset: 0, crisp: .5}),
   () => reliefMist(WARD, 'mist-west', -271, -111),
   () => reliefMist(WARD, 'mist-back', 241, -147),
   () => reliefMist(WARD, 'mist-east', 268, -65),
-  () => courtRelief('west-gallery', {...GALLERY, footLine: WEST_FEET, shift: [EDGE_ROOM, 0]}),
-  () => courtRelief('east-gallery', {...GALLERY, shift: [-EDGE_ROOM, 0]}),
-  () => courtRelief('shishinden', {...GALLERY, footLine: HALL_FEET, over: HALL_OVER}),
+  () => placed(WARD, 'west-gallery', {...GALLERY, footLine: WEST_FEET, shift: [EDGE_ROOM, COURT_FORWARD]}),
+  () => placed(WARD, 'east-gallery', {...GALLERY, shift: [-EDGE_ROOM, COURT_FORWARD]}),
+  () => relief(WARD, 'shishinden', 0, STAIR_AT, {...GALLERY, footLine: HALL_FEET, over: HALL_OVER, scale: HALL_SCALE}),
   () => reliefInlay(WARD, 'sakura-fall', 233, 218),
-  () => courtRelief(TACHIBANA, {...SCENE, over: TREE_OVER, shift: CITRUS_SHIFT}),
-  () => courtRelief(SAKURA, {...SCENE, over: TREE_OVER, shift: CHERRY_SHIFT}),
+  () => placed(WARD, TACHIBANA, {...SCENE, over: TREE_OVER, shift: CITRUS_SHIFT}),
+  () => placed(WARD, SAKURA, {...SCENE, over: TREE_OVER, scale: CHERRY_SCALE, shift: CHERRY_SHIFT}),
   () => reliefBird(WARD, 'uguisu', [[...PERCH_ORIGIN, -1, SAKURA, CHERRY_PERCH_INSET], [...PERCH_ORIGIN, 1, TACHIBANA]])
     .map(bird => ({...bird, relief: {...bird.relief, over: TREE_OVER}})),
 ]);

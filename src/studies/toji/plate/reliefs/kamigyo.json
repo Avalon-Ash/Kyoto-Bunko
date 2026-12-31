@@ -1,13 +1,13 @@
 {
-  "mist-west": {"sheet": "g-mist", "box": [0, 0.44, 0.465, 0.592], "h": 29, "rise": 0.5, "powder": true, "detail": 0.15, "mats": {"gold": "kasumi"}},
-  "mist-back": {"sheet": "m-ground", "box": [0.35, 0.64, 0.655, 0.79], "h": 30, "rise": 0.5, "powder": true, "detail": 0.15, "mats": {"gold": "kasumi"}},
-  "mist-east": {"sheet": "g-mist", "box": [0.521, 0.45, 1, 0.56], "h": 22, "rise": 0.5, "powder": true, "detail": 0.15, "mats": {"gold": "kasumi"}},
+  "mist-west": {"sheet": "ar-mist", "box": [0.07, 0.355, 0.995, 0.655], "h": 32, "rise": 0.5, "powder": true, "thin": 1.35, "detail": 0.15, "mats": {"gold": "kasumi"}},
+  "mist-back": {"sheet": "ar-mist", "box": [0.05, 0.05, 0.97, 0.28], "h": 24, "rise": 0.5, "powder": true, "thin": 1.35, "detail": 0.15, "mats": {"gold": "kasumi"}},
+  "mist-east": {"sheet": "ar-mist", "box": [0.1, 0.72, 0.98, 0.955], "h": 25, "rise": 0.5, "powder": true, "thin": 1.35, "detail": 0.15, "mats": {"gold": "kasumi"}},
   "shishinden": {"sheet": "go-hall", "box": [0.16, 0.164, 0.84, 0.602], "place": [-387.692, -267.692, 775.385], "line": false, "hue": 1.5, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer"}, "rise": 9, "density": 2.45},
   "west-gallery": {"sheet": "go-galleries", "box": [0.035, 0.416, 0.303, 0.599], "place": [-387.692, -267.692, 775.385], "line": false, "hue": 1.5, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer"}, "rise": 5, "density": 2.8},
   "east-gallery": {"sheet": "go-galleries", "box": [0.694, 0.407, 0.965, 0.618], "place": [-387.692, -267.692, 775.385], "line": false, "hue": 1.5, "mats": {"gold": "roofPowder", "silver": "hyomonSilver", "dark": "lacquer"}, "rise": 5, "density": 2.8},
   "sakura-fall": {"sheet": "hi-aki", "box": [0.148, 0.763, 0.454, 0.9], "rise": 1.5, "line": false, "hue": 3, "h": 18, "mats": {"gold": "gold", "red": "coral"}},
-  "sakon-sakura": {"sheet": "go-cherry", "box": [0.548, 0.423, 0.953, 0.926], "place": [-387.692, -267.692, 775.385], "line": false, "rise": 5.7, "hue": 2, "density": 2.3, "perch": [0.60, 0.627], "mats": {"gold": "gold", "silver": "silver", "red": "coral"}},
-  "ukon-tachibana": {"sheet": "go-tachibana", "box": [0.035, 0.596, 0.307, 0.965], "place": [-387.692, -267.692, 775.385], "line": false, "rise": 5.2, "hue": 2, "density": 2.6, "perch": [0.29, 0.74], "mats": {"gold": "gold", "silver": "silver", "red": "coral"}},
+  "sakon-sakura": {"sheet": "go-cherry", "box": [0.548, 0.412, 0.953, 0.926], "place": [-387.692, -267.692, 775.385], "line": false, "rise": 4.6, "detail": 0.32, "hue": 2, "density": 2.3, "perch": [0.60, 0.627], "mats": {"gold": "gold", "silver": "silver", "red": "coral"}},
+  "ukon-tachibana": {"sheet": "go-tachibana", "box": [0.035, 0.596, 0.307, 0.965], "place": [-387.692, -267.692, 775.385], "line": false, "rise": 4, "detail": 0.28, "hue": 1, "density": 2.6, "perch": [0.29, 0.74], "mats": {"gold": "rockCrispGold", "silver": "silver", "dark": "rockLobeOlive", "red": "gold"}},
   "uguisu": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
   "uguisu-left": {"sheet": "m-small", "box": [0.024, 0.453, 0.203, 0.662], "h": 25, "rise": 5, "line": false, "mats": {"gold": "gold", "silver": "hyomonSilver"}, "mirror": true}
 }

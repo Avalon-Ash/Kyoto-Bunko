@@ -1,7 +1,7 @@
 // Behaviour tests for the plate (ADR 0014): what the code does, which should not change when the scope or a plan's numbers move.
 // Scope fences and range fences are in scripts/plate-fences.test.mjs; helpers both files use are in scripts/lib/plate-test-helpers.mjs.
 import test from 'node:test';
-import {dohaWards, nineWards} from './lib/plate-test-helpers.mjs';
+import {dohaWards, nineWards, GROUND_SHARE} from './lib/plate-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.js';
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
@@ -42,7 +42,7 @@ const LEANS_ON = {'rock-torii-foot': ['pine-a'], 'rock-fox-seat': ['kitsune', 'p
 const ONE_PALACE = /^ninomaru-\d$/;
 const belongsTo = (a, b) => ONE_PALACE.test(a) && ONE_PALACE.test(b) || [[a, b], [b, a]].some(([r, g]) => /^rock-/.test(r) && (r.startsWith(`rock-${g}`) || LEANS_ON[r]?.includes(g) || (/^rock-/.test(g) && r.replace(/-s$/, '') === g.replace(/-s$/, ''))));
 /** Wards with no rock: Arashiyama is water between two shores (docs/plans/2026-12-31-ward-compositions.md). */
-const ROCKLESS = new Set(['W_UKYO']);
+const ROCKLESS = new Set(['W_UKYO', 'W_KAMIGYO']);
 /** Pieces of one scene lie one over another on purpose and rise together (docs/adr/0070); that none comes up through another is its own test. */
 const sceneOf = parts => { const of = new Map(parts.map(p => [p.group, p.scene])); return (a, b) => Boolean(of.get(a)) && of.get(a) === of.get(b); };
 /** What stands on the lid, and so needs room: not the ground, mist, what drifts on the water, sprinkled mountains or a flush inlay (fallen leaves, steps). */
@@ -102,7 +102,7 @@ test('P3b ground fields reserve about a third of the lid and all eight wards are
         if (!fills.some(p => inside([x, z], p))) bare++;
       }
     }
-    if (doha) { assert.ok(bare / total >= .35 && bare / total <= .75, `${ward} keeps its bare ground (${(100 * bare / total).toFixed(1)}%)`); continue; }
+    if (doha) { assert.ok(bare / total >= (GROUND_SHARE[ward]?.bare ?? 35) / 100 && bare / total <= .75, `${ward} keeps its bare ground (${(100 * bare / total).toFixed(1)}%)`); continue; }
     assert.ok(bare / total >= .26 && bare / total <= .46, `${ward} reserves ${(100 * bare / total).toFixed(1)}% of its source picture`);
   }
 });
