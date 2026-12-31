@@ -13,7 +13,7 @@ const HALL_OVER = 4, ISLAND_OVER = 8, PINE_OVER = 14;
 // The bottom of the stone footings and the first bright row of the mirror meet here.
 const WATERLINE = 5.2;
 // Even at rest the phoenix and the near needles lean out of the picture as seen from the chair.
-const HALL_SCALE = .95, PINE_SCALE = .82;
+const HALL_SCALE = .9, PINE_SCALE = .82;
 /** @type {[number, number]} */
 const HALL_SHIFT = [11, 0];
 // placed() scales toward the bottom of the picture; bring the mirror back up to its first row at the waterline.
