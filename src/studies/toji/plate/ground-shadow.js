@@ -145,6 +145,14 @@ uniform vec3 uFromWindow, uFromLow, uFromRound; // of the light from out of door
 uniform float uPaperFall[5]; // how that light goes over the sheet, 1 at its middle (bake-box-room.py sheet_fall)
 const float ROUND_REACH=3.1; // in heights of the box: from there it hides under half of (1/(1+3.1*3.1))^2 of all round
 const float SUN_SOFT=.0047; // the sun's half size, as the tangent of the angle it is seen under
+uniform highp sampler2DShadow uSunCast; uniform mat4 uSunCastAt; // the sun's own shadow map, with the pieces that stand on the lid in it, and the way into it
+/** How much of the sun gets past the pieces to a point of the paper. The paper lies behind all that is in the map, further off than it reaches. */
+float pastPieces(vec3 at){
+  vec3 p=(uSunCastAt*vec4(at,1.)).xyz;p.z=min(p.z,1.);
+  if(p.xy!=clamp(p.xy,0.,1.))return 1.;
+  float wide=SUN_SOFT*${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}/uSunAt.y;vec2 x=uSunCastAt[0].xy*wide,z=uSunCastAt[2].xy*wide;
+  return .2*(texture(uSunCast,p)+texture(uSunCast,vec3(p.xy+x,p.z))+texture(uSunCast,vec3(p.xy-x,p.z))+texture(uSunCast,vec3(p.xy+z,p.z))+texture(uSunCast,vec3(p.xy-z,p.z)));
+}
 ${SHUT_OUT_GLSL}
 ${READ_HOLD_GLSL}
 ${ONTO_PAGE_GLSL}
@@ -221,7 +229,7 @@ void main(){
   float beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
   if(beam>0.){ // a pixel's width at least, or the edge is a stair
     vec3 sun=mix(uSunDesk,uSunPaper,sheet)*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
-    left+=sun*(1.-max(shutOut(g,${BODY},away,edge),shutOut(g,${TOP},away,edge)));bare+=sun;
+    left+=sun*min(1.-max(shutOut(g,${BODY},away,edge),shutOut(g,${TOP},away,edge)),pastPieces(at));bare+=sun;
   }
   // The page lays this over its paper in encoded colour and the picture bends where it is bright (kyotoDeveloped), so the shares are taken of what is shown, colour by
   // colour: the colour that keeps least is what is covered, and the others' more (keeps) is added.
