@@ -7,7 +7,7 @@ export const LANDMARK_STUDIES = {
   W_HIGASHIYAMA: {zh:'懸造舞台・音羽山',ja:'懸造の舞台・音羽山'},
   W_SHIMOGYO: {zh:'御影堂・阿彌陀堂與銀杏',ja:'御影堂・阿弥陀堂と銀杏'},
   W_MINAMI: {zh:'五重塔・金銀山水',ja:'五重塔・金銀の山水'},
-  W_UKYO: {zh:'大方丈・曹源池與借景',ja:'大方丈・曹源池と借景'},
+  W_UKYO: {zh:'渡月橋・嵐山與竹林',ja:'渡月橋・嵐山と竹林'},
   W_NISHIKYO: {zh:'書院・月見台與池庭',ja:'書院・月見台と池庭'},
   W_YAMASHINA: {zh:'山門石階・本殿與楓',ja:'山門の石段・本殿と楓'},
   W_FUSHIMI: {zh:'樓門・連綿鳥居',ja:'楼門・連なる鳥居'},
