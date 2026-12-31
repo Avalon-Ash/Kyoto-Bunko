@@ -35,7 +35,7 @@ const PIECES = {FAR_SHORE, LANDING, NEAR_BANK};
 export {PIECES};
 
 /** Where the bridge's piers meet the water: it runs into the picture as it goes over. */
-const PIERS = [[-225, 117], [-75, 88], [35, 70], [105, 60], [185, 53]];
+const PIERS = [[-222, 116.3], [-172, 105.9], [-124, 95.2], [-75, 87], [-28, 77], [18, 69.4], [65, 63.6], [108, 58.8], [150, 53.2], [190, 51.5]];
 const GROVE = {scene: 'grove'};
 /** The bamboo's size against its picture, which is cut by the lid's far edge: asleep it leans a little (STAND_REST), and its tops come to that edge just so. */
 const BAMBOO = .87;

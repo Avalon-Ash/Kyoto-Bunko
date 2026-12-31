@@ -34,8 +34,8 @@ const atlasNameOf = ward => wardSeason(ward)?.name ?? ATLASES[ward]?.name;
 export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}.avif`, import.meta.url).href;
 /** The light that does not move, baked over the same atlas (scripts/bake-light.py). */
 const lightNameOf = ward => wardSeason(ward)?.light ?? atlasNameOf(ward);
-/** Wards whose pieces have been changed since their light was baked: drawn without it until it is baked again. */
-export const UNLIT = new Set(['W_UKYO']);
+/** Wards whose pieces have been changed since their light was baked: drawn without it until it is baked again. None goes out to visitors like that. @type {Set<string>} */
+export const UNLIT = new Set();
 export const reliefLightUrl = ward => !UNLIT.has(ward) && lightNameOf(ward) && new URL(`./reliefs/${lightNameOf(ward)}-light.avif`, import.meta.url).href;
 /** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
 function bakedPiece(ward, piece) {
@@ -48,7 +48,8 @@ function bakedPiece(ward, piece) {
 /** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py, then its snow), and how many LIFT_STEPs each lies up: snow is on top of all. */
 const CLASSES = Object.entries({gold: 4, silver: 3, dark: 2, red: 1, snow: 5});
 /** Plate units to a grid cell (CELL_BLOCK in scripts/build-reliefs.py is the same at full size), and the fewest cells up a piece. */
-const CELL = 3, MIN_ROWS = 6;
+export const CELL = 3;
+const MIN_ROWS = 6;
 /** Materials of one piece overlap by a hair where they meet: each lies this much above the next, so no two share a surface. */
 const LIFT_STEP = .15;
 /** Mist lies over the foot of a hall: higher than a lying building's relief. */

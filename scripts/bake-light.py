@@ -148,6 +148,7 @@ def main(name, folder, spp=256):
     tiles = json.loads('{' + (RELIEFS / f'{atlas}.js').read_text('utf8').split('{', 1)[1].rsplit('}', 1)[0].rstrip().rstrip(',') + '}')
     W, H3 = Image.open(RELIEFS / f'{atlas}.avif').size
     aw, ah = W // 2, H3 // 6  # half size
+    view = np.array(site['view'], float) / np.linalg.norm(site['view'])
     meshes, points = {}, []
     sharp = heights(tiles, specs, folder, B, sheets, aw, ah)
     # The lid as the site paints it, and the powder of the mountains and the mist sprinkled over it.
@@ -160,7 +161,7 @@ def main(name, folder, spp=256):
     for piece, t in tiles.items():
         u, v, du, dv = t['tile']
         part = next((p for p in site['parts'] if p['tile'][0] == u and v - 1e-6 <= p['tile'][1] < v + dv), None)
-        if part is None or part['flits']:  # a bird is now on one tree, now on another
+        if part is None or part['flits'] or part['drifts']:  # a bird is now on one tree, now on another; a boat goes down the river
             continue
         # The whole piece's place, from any one of its storeys.
         x, z, w, h = part['rect']
@@ -182,7 +183,8 @@ def main(name, folder, spp=256):
         high = np.where(solid & ~core, np.maximum(high, B['spread'](high * core, RIM + 1, np.maximum) * .8), high)
         th, tw = high.shape
         X, Z = np.meshgrid(x + (np.arange(tw) + .5) / tw * w, top + (np.arange(th) + .5) / th * height)
-        P = np.stack([X, high * part['rise'] + lift, Z], -1)
+        # What lies over another of its scene lies as far in front of it as the page draws it, or the two would go through each other.
+        P = np.stack([X, high * part['rise'] + lift, Z], -1) + part.get('over', 0) * view
         idx = np.arange(th * tw).reshape(th, tw)
         quad = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1)
         ok = solid[:-1, :-1] & solid[1:, :-1] & solid[1:, 1:] & solid[:-1, 1:]
@@ -242,7 +244,6 @@ def main(name, folder, spp=256):
                              **{f'box-{k}': {'type': 'ply', 'filename': str(tmp / f'box-{k}.ply'), 'face_normals': True, 'b': clay if white else side if s['nashiji'] else two(metal(linear(s['color']), s['roughness'] ** 2))} for k, s in shell.items()},
                              **{k: {'type': 'ply', 'filename': str(tmp / f'{k}.ply'), 'b': clay if white else looks[k]} for k in meshes}})
 
-    view = np.array(site['view'], float) / np.linalg.norm(site['view'])
     real = scene(False)
     white = scene(True)
 

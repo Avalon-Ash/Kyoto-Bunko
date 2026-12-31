@@ -30,7 +30,10 @@
 
 - 0035「後果」裡 `scripts/plate.test.mjs` 檢查「互不重疊」改成只管不同幕的件；同一幕改查「前面的件立起時不會被後面的穿過」。0035 其他決定照舊。
 - `scripts/plate-fences.test.mjs` 的留白原本量一塊，右京中間有橋，改成天與河分開量（`BARE_IN_ONE`）。右京沒有岩（`ROCKLESS`）。
-- 一幕裡的件越多，立起時的影子越要一起算；右京的光圖還沒烘，烘的時候照幕算。
+- 烘光時一幕裡的件照網頁的疊放順序（`over`）往相機方向錯開，否則同高的件互相插穿，份額圖會有黑條。
+- 漂的件不進光圖（它會走）。小舟在水上的暗處是另一塊跟著它走的影：輪廓糊開、依浮起的高度移動與變淡，數字照光追擬合，只在 `rest-shade.js` 的 `AFLOAT`。一區最多一艘；落葉貼著水面，不做。
+- 腳線要照圖集裡最低的金量，不能目測：橋的腳線原本低了 1 到 3 單位，立起時整座橋懸空，影子離腳約 7 像素，對準後剩約 4。
+- 件是一張往前鼓的面，背後是空的，從背後來的日光會鑽進腳邊。立起時算影子讓它在腳邊收回背面（`three-pack.js` 的 `CAST_FOOT`），細腳的件才接得上（橋墩約 4 像素到 2 以內；伏見的鳥居看不出差別）。
 - 其他十區沒有用到幕、腳線、漂，零件與動作和改之前逐一相同。
 
 ## 證據
@@ -38,4 +41,5 @@
 - `src/studies/toji/plate/vocab.js`、`src/studies/toji/plate/parts.js`、`src/studies/toji/plate/reliefs.js`、`src/studies/toji/plate/ukyo.js`
 - `scripts/build-reliefs.py`、`scripts/plate.test.mjs`、`scripts/plate-fences.test.mjs`
 - `docs/plans/2026-12-31-ward-compositions.md`
-- commit `9630f08`、`a600ba9`、`f7368a2`
+- `src/studies/toji/plate/rest-shade.js`、`src/studies/toji/plate/three-pack.js`、`scripts/bake-light.py`
+- commit `9630f08`、`a600ba9`、`f7368a2`、`6fdf353`

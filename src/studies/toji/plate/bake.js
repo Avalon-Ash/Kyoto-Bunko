@@ -325,6 +325,33 @@ export function bakeContactField(doc, parts, w, h, falloff) {
   return densityFromMask(mask, w, h, falloff, false);
 }
 
+/** Filled outlines over rect (x, z, width, height in plate units), a texel a unit: how much of each texel they cover, 0 to 1. */
+export function rasterOutlines(doc, fills, [x, z, w, h]) {
+  const scratch = doc.createElement('canvas'); scratch.width = w; scratch.height = h;
+  const ctx = scratch.getContext('2d', {willReadFrequently: true}), out = new Float32Array(w * h);
+  if (!ctx) return out;
+  ctx.setTransform(1, 0, 0, 1, -x, -z); ctx.fillStyle = '#fff';
+  for (const f of fills) { trace(ctx, f.d, true); ctx.fill(); }
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < out.length; i++) out[i] = rgba[i * 4 + 3] / 255;
+  return out;
+}
+
+/** A field blurred by sigma texels; nothing lies beyond its edge. */
+export function gaussian(field, w, h, sigma) {
+  const r = Math.ceil(3 * sigma), k = Float32Array.from({length: 2 * r + 1}, (_, i) => Math.exp(-.5 * ((i - r) / sigma) ** 2)), sum = k.reduce((a, b) => a + b);
+  const along = (src, n, stride, lines, lineStride) => {
+    const dst = new Float32Array(src.length);
+    for (let l = 0; l < lines; l++) for (let i = 0; i < n; i++) {
+      let acc = 0;
+      for (let j = Math.max(-r, -i); j <= Math.min(r, n - 1 - i); j++) acc += src[l * lineStride + (i + j) * stride] * k[j + r];
+      dst[l * lineStride + i * stride] = acc / sum;
+    }
+    return dst;
+  };
+  return along(along(field, w, 1, h, w), h, w, w, 1);
+}
+
 /** The canvas-free half of bakeDensityField: spreads weights (0..1 per texel) into the 0..255 field. Pure, so node can test it. */
 export function densityFromMask(mask, w, h, falloff, soften = true) {
   const out = new Uint8Array(w * h), v = Float32Array.from(mask);

@@ -24,7 +24,6 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy import ndimage
 
 OUT = Path(__file__).resolve().parent.parent / 'src/studies/toji/plate/reliefs'
 DENSITY = 3.5         # texels per plate unit: about one per device pixel at the closest zoom
@@ -69,6 +68,18 @@ def blur(a, sigma):
         pad = [(r, r) if i == axis else (0, 0) for i in range(2)]
         a = np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), axis, np.pad(a, pad, 'edge'))
     return a
+
+
+def to_edge(inside, reach):
+    """How many pixels each point inside lies from the nearest one outside, up to reach."""
+    r = int(np.ceil(reach)); h, w = inside.shape
+    far, there = np.where(inside, float(reach), 0.), np.pad(inside, r, constant_values=True)
+    for i in range(-r, r + 1):
+        for j in range(-r, r + 1):
+            d = np.hypot(i, j)
+            if 0 < d < reach:
+                far = np.where(~there[r + i:r + i + h, r + j:r + j + w] & (far > d), d, far)
+    return far
 
 
 def spread(a, r, pick):
@@ -212,7 +223,8 @@ def piece(folder, name, spec, sheets):
         cover = np.clip((lum / np.percentile(lum, 98) - .06) / .8, 0, 1) ** spec.get('thin', 1)
         if spec.get('strokes'):  # brushed lines finer than a texel: how far each point is from a line's edge, which a coarse atlas keeps where a cover would blur
             inside = color.mean(2) > .3
-            cover = np.clip(.5 + (ndimage.distance_transform_edt(inside) - ndimage.distance_transform_edt(~inside) + STROKE_SWELL) / (2 * STROKE_REACH), 0, 1)
+            reach = STROKE_REACH + STROKE_SWELL
+            cover = np.clip(.5 + (to_edge(inside, reach) - to_edge(~inside, reach) + STROKE_SWELL) / (2 * STROKE_REACH), 0, 1)
     else:
         cover = np.clip((height - GROUND) / GROUND, 0, 1)
     edge = .08 if powder else .5

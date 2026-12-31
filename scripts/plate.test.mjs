@@ -747,3 +747,20 @@ test('what a piece shades as it lies goes with it when it stands, and what a roc
   assert.equal(at(250, 200), 0, 'nothing far off'); assert.equal(at(115, 110), 0, 'a bird is not in the picture');
   assert.equal(stood(shade, a, out), false, 'and nothing to send while nothing moves');
 });
+
+test('a boat shades the water it floats over, less and wider the higher it floats', async () => {
+  const {AFLOAT, afloat, afloatShade, afloatUp} = await import('../src/studies/toji/plate/rest-shade.js');
+  for (const [ward, build] of Object.entries(PLATES)) assert.ok(preparePlate(build()).parts.filter(p => p.flow && !p.flow.sinks).length <= 1, `${ward}: the shader knows of one boat`);
+  assert.equal(afloat([{flow: {sinks: true}}, {}]), undefined, 'a leaf is no boat');
+  const boat = {bounds: [-40, 100, 40, 120], fills: []}; // drawn by the canvas below, whatever is filled
+  const doc = {createElement: () => { let dx, dz; return {width: 0, height: 0, getContext() { const {width: w, height: h} = this; return {
+    setTransform(...m) { [dx, dz] = m.slice(4); },
+    getImageData: () => ({data: Uint8ClampedArray.from({length: w * h * 4}, (_, i) => { const x = (i >> 2) % w - dx, z = Math.floor((i >> 2) / w) - dz; return x >= -40 && x < 40 && z >= 100 && z < 120 ? 255 : 0; })}),
+  }; }}; }};
+  const {rect: [x, z, w, h], data} = afloatShade(doc, boat), at = (px, pz) => [...data.subarray(((pz - z) * w + px - x) * 4, ((pz - z) * w + px - x) * 4 + 4)].map(v => v / 255);
+  const [roomLow, roomHigh, shojiLow, shojiHigh] = at(0, 110);
+  assert.ok(roomLow > .8 && roomLow > roomHigh + .15 && shojiLow > .95 && shojiLow >= shojiHigh, 'darkest right under it, low on the water');
+  const [low, high] = at(0, 135); assert.ok(high > low + .03, 'floating high it reaches further');
+  for (const edge of [at(x, 110), at(x + w - 1, 110), at(0, z), at(0, z + h - 1)]) assert.deepEqual(edge.map(v => v < .01), [true, true, true, true], 'and is gone at the edge of its picture, which the shader repeats outwards');
+  assert.deepEqual([0, AFLOAT.low.up, AFLOAT.high.up, 99].map(afloatUp), [0, 0, 1, 1]);
+});
