@@ -1189,25 +1189,16 @@ void main() {`)
         .then(bytes => { canvas.dataset.exported = String(bytes); }, error => { console.error('glb export failed', error); canvas.dataset.exported = 'error'; });
     }
 
-    // The box leans a little toward the hand: Rx · Rz, column-major.
-    const rz = quiet ? 0 : -f.px * .05 * f.lift, rx = quiet ? 0 : f.py * .035 * f.lift;
-    const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
-    shared.uTilt.value.fromArray([cz, cx * sz, sx * sz, -sz, cx * cz, sx * cz, 0, -sx, cx]);
-    shared.uCoatUp.value.set(-sz, cx * cz, sx * cz);
     shared.uRolls.value = ROLLS_SHOWN[f.rolls ?? 'all'];
     shared.uOpening.value = f.opening * f.opening * (3 - 2 * f.opening);
 
-    // The cords feel the box lean and feel it pulled along its track; reduced motion leaves them hanging still.
-    const tilt = shared.uTilt.value.elements;
+    // The cords feel the box pulled along its track; reduced motion leaves them hanging still.
     const offset = (f.offset ?? 0) * unitsPerPx * canvas.width / Math.max(1, canvas.clientWidth), velocity = (offset - drift.offset) / dt;
     const pull = quiet ? 0 : Math.max(-6000, Math.min(6000, -(velocity - drift.velocity) / dt * .5));
     drift.offset = offset; drift.velocity = velocity;
     const strands = [];
     for (const c of cords) {
-      // The box leans about LID.pivotY (as lidPoseGlsl does for the meshes); the ring the cord hangs from leans with it.
-      const [x, y, z] = [c.anchor[0], c.anchor[1] - LID.pivotY, c.anchor[2]];
-      const pin = [tilt[0] * x + tilt[3] * y + tilt[6] * z, tilt[1] * x + tilt[4] * y + tilt[7] * z + LID.pivotY, tilt[2] * x + tilt[5] * y + tilt[8] * z];
-      if (quiet) c.cord.settle(pin); else c.cord.step(dt, {anchor: pin, ax: pull, kick: (f.kick ?? 0) * 420});
+      if (quiet) c.cord.settle(c.anchor); else c.cord.step(dt, {anchor: c.anchor, ax: pull, kick: (f.kick ?? 0) * 420});
       strands.push(...cordTube(c.cord.points, c.out));
     }
     setCords(strands);

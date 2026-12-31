@@ -154,7 +154,6 @@ float edgeOf(vec3 a,vec3 b){
 }
 float sides(vec2 g,vec2 c,vec2 hs,float h0,float h1){
   vec2 d=c-g;float o=0.;
-  if(h0<1.&&all(lessThan(abs(d),hs)))return 1.; // under a box that stands on the paper: seen when the hand tips it
   vec2 lo=d-hs,hi=d+hs;
   vec3 a=vec3(lo.x,h0,lo.y),b=vec3(hi.x,h0,lo.y),e=vec3(hi.x,h0,hi.y),f=vec3(lo.x,h0,hi.y),up=vec3(0.,h1-h0,0.);
   if(lo.y>0.)o+=abs(edgeOf(a,b)+edgeOf(b,b+up)+edgeOf(b+up,a+up)+edgeOf(a+up,a));
@@ -191,7 +190,11 @@ vec3 handLight(vec3 at){
   return HAND_COLOR*mix(uDeskColor,uSheetColor,sheet)*reach*lit*uHand.w*(1.+${glslFloat(ROOM.hand.mark)}*sheet*textureGrad(uMark,markAt,markX,markY).a);
 }
 void main(){
-  vec3 at=vec3(vPaper.x,${glslFloat(PAPER_Y)},vPaper.y),to=uShadeFrom.xyz-at;
+  // The box stands half a unit over the paper as drawn: through that crack the paper shows as it is beside the box, not the dark under it.
+  const vec2 BODY_HALF=${vec2Glsl([BOX_WALLS.body.halfW, BOX_WALLS.body.halfH])};
+  vec2 g=vPaper,within=BODY_HALF-abs(g);
+  if(within.x>0.&&within.y>0.)g=within.x<within.y?vec2(sign(g.x)*BODY_HALF.x,g.y):vec2(g.x,sign(g.y)*BODY_HALF.y);
+  vec3 at=vec3(g.x,${glslFloat(PAPER_Y)},g.y),to=uShadeFrom.xyz-at;
   vec2 slope=to.xz/to.y;
   // The light of something near falls off over the paper: by the square of the distance, and by how flat it strikes. 1 under the box's middle.
   vec3 middle=vec3(uShadeFrom.x,to.y,uShadeFrom.z);
@@ -200,25 +203,25 @@ void main(){
   vec2 back=vec2(0.,-LID_OPEN_SLIDE*uOpening);
   // Of the light from out of doors. A low box hides less of all round the further off it stands than its size there: most of that comes from higher up.
   const vec2 lean=${vec2Glsl(HIGH_SHOJI.slope)},broad=${vec2Glsl(HIGH_SHOJI.soft)};
-  vec4 day=texture(uDaylightShade,vPaper/${vec2Glsl(PAPER_REACH.map(v => 2 * v))}+.5);
-  float shoji=max(shutOut(vPaper,${BODY},lean,broad),shutOut(vPaper,${TOP},lean,broad)),round=0.;
-  float clear=min(length(max(abs(vPaper)-${LID_HALF},0.)),length(max(abs(vPaper-back)-${LID_HALF},0.))); // of the body and of the lid, wherever that has slid to
-  if(clear<ROUND_REACH*(${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}+up))round=min(sides(vPaper,${BODY})+sides(vPaper,${TOP})+max(under(vPaper,${TOP_UNDER})-under(vPaper,${BODY_TOP}),0.),1.);
-  vec2 q=clamp((vPaper-SHEET_AT)/SHEET_HALF,-1.,1.);
+  vec4 day=texture(uDaylightShade,g/${vec2Glsl(PAPER_REACH.map(v => 2 * v))}+.5);
+  float shoji=max(shutOut(g,${BODY},lean,broad),shutOut(g,${TOP},lean,broad)),round=0.;
+  float clear=min(length(max(abs(g)-${LID_HALF},0.)),length(max(abs(g-back)-${LID_HALF},0.))); // of the body and of the lid, wherever that has slid to
+  if(clear<ROUND_REACH*(${glslFloat(BOX_WALLS.lid.top - PAPER_Y)}+up))round=min(sides(g,${BODY})+sides(g,${TOP})+max(under(g,${TOP_UNDER})-under(g,${BODY_TOP}),0.),1.);
+  vec2 q=clamp((g-SHEET_AT)/SHEET_HALF,-1.,1.);
   vec3 sky=uShadeSky*max(1.+uPaperFall[0]*q.x+uPaperFall[1]*q.y+uPaperFall[2]*q.x*q.x+uPaperFall[3]*q.x*q.y+uPaperFall[4]*q.y*q.y,FALL_LEAST);
-  float sheet=smoothstep(-.8*TORN,-.2*TORN,inSheet(vPaper));
+  float sheet=smoothstep(-.8*TORN,-.2*TORN,inSheet(g));
   // Each light by how strong it is here: near the window its light counts for more. What comes from all round is taken to go as the high shoji's does.
   vec3 window=uFromWindow*day.r,low=uFromLow*day.g,high=1.-uFromWindow-uFromLow-uFromRound;
   vec3 hidden=(window*day.b+low*day.a+high*shoji+uFromRound*min(2.*round*round,1.))/(window+low+high+uFromRound);
   vec3 left=sky*(1.-hidden*mix(uDeskMatt,vec3(1.),sheet)),bare=sky;
   if(uShadeKey.r>0.){
     float soft=${glslFloat(ROOM.candle.flame)}/to.y;
-    left+=key*(1.-max(shutOut(vPaper,${BODY},slope,soft),shutOut(vPaper,${TOP},slope,soft)));bare+=key;
+    left+=key*(1.-max(shutOut(g,${BODY},slope,soft),shutOut(g,${TOP},slope,soft)));bare+=key;
   }
   float beam=uSunPaper.g>0.?kyotoSunBeam(at):0.,pixel=length(dFdx(vPaper));
   if(beam>0.){ // a pixel's width at least, or the edge is a stair
     vec3 sun=mix(uSunDesk,uSunPaper,sheet)*beam;vec2 away=uSunAt.xz/uSunAt.y;float edge=max(SUN_SOFT,pixel/${glslFloat(-PAPER_Y)});
-    left+=sun*(1.-max(shutOut(vPaper,${BODY},away,edge),shutOut(vPaper,${TOP},away,edge)));bare+=sun;
+    left+=sun*(1.-max(shutOut(g,${BODY},away,edge),shutOut(g,${TOP},away,edge)));bare+=sun;
   }
   // The page lays this over its paper in encoded colour and the picture bends where it is bright (kyotoDeveloped), so the shares are taken of what is shown, colour by
   // colour: the colour that keeps least is what is covered, and the others' more (keeps) is added.
