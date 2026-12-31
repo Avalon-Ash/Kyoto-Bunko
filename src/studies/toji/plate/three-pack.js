@@ -1209,7 +1209,7 @@ mSetKey(lidW);
   }
   float sh=1.;
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-    if(receiveShadow){
+    if(receiveShadow&&(uKeyAt.w>0.||uLightGain<=0.)){ // by day the light picture has the key's shade (below)
       vec4 lidSc=directionalShadowMatrix[0]*vec4(lidW+lidN*directionalLightShadows[0].shadowNormalBias,1.);
       sh=getShadow(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,directionalLightShadows[0].shadowIntensity,directionalLightShadows[0].shadowBias,directionalLightShadows[0].shadowRadius,lidSc);
     }
