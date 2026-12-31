@@ -10,6 +10,10 @@ channels are data, and halved chroma would smear them) and reliefs/<ward>.js (ti
 Atlas, three planes of the same layout one under another: R, G = surface normal x, z (z points down the picture), B = line work,
 .5 none, above it a line drawn on in gold (tsukegaki), below it a groove or a line left bare (kakiwari);
 cover of gold, silver, dark; height, cover of red, cover of snow.
+A sheet that is a picture of the whole lid has `place` ([x, z, width] of the sheet in plate units) in place of h: its pieces are as big as they are drawn, and
+`home` in the js is where each one's foot was. density: texels per plate unit, for a piece that can do with fewer.
+strokes: a powder piece of brushed lines, cut at half (mat.js, flows).
+thin: a power over 1 thins a powder piece on its slopes and leaves it thick along the ridges, so that the lacquer shows between the grains.
 A solid piece's `cells` say where each of its materials lies at all, so that the grid it is raised on leaves out the rest (docs/adr/0066).
 """
 import base64
@@ -48,6 +52,8 @@ ROOF_FROM = .4        # a roof keeps its metal above this share of its slope; th
 LINE_FINE, LINE_WIDE = .55, 3.  # texels: a drawn line is what stands out between these two scales
 LINE_DARK = .08        # brightness added to the surroundings, so black lacquer's own noise is no line
 LINE_GAIN = 5.        # contrast with its surroundings at which a line is fully one (1 / this)
+STROKE_SWELL = .9     # and how much wider than the picture's it is cut each side: a line seen from the chair is under a pixel
+STROKE_REACH = 5      # pixels of the picture either side of a brushed line's edge over which its distance is told
 SLOPE_SIGMA = 1.6     # texels of smoothing before the 8-bit height is differentiated
 CELL_BLOCK = 3        # plate units to a block of `cells`: a cell of the mesh at full size (CELL in reliefs.js), so none is kept for its neighbour's sake
 CELL_COVER = 8 / 255  # cover below this is the picture's compression, not material
@@ -62,6 +68,18 @@ def blur(a, sigma):
         pad = [(r, r) if i == axis else (0, 0) for i in range(2)]
         a = np.apply_along_axis(lambda v: np.convolve(v, k, 'valid'), axis, np.pad(a, pad, 'edge'))
     return a
+
+
+def to_edge(inside, reach):
+    """How many pixels each point inside lies from the nearest one outside, up to reach."""
+    r = int(np.ceil(reach)); h, w = inside.shape
+    far, there = np.where(inside, float(reach), 0.), np.pad(inside, r, constant_values=True)
+    for i in range(-r, r + 1):
+        for j in range(-r, r + 1):
+            d = np.hypot(i, j)
+            if 0 < d < reach:
+                far = np.where(~there[r + i:r + i + h, r + j:r + j + w] & (far > d), d, far)
+    return far
 
 
 def spread(a, r, pick):
@@ -202,7 +220,11 @@ def piece(folder, name, spec, sheets):
     powder = spec.get('powder', False)
     if powder:  # sprinkled, not cut: the picture's brightness is how thick the powder lies
         lum = blur(color.mean(2), 3)
-        cover = np.clip((lum / np.percentile(lum, 98) - .06) / .8, 0, 1)
+        cover = np.clip((lum / np.percentile(lum, 98) - .06) / .8, 0, 1) ** spec.get('thin', 1)
+        if spec.get('strokes'):  # brushed lines finer than a texel: how far each point is from a line's edge, which a coarse atlas keeps where a cover would blur
+            inside = color.mean(2) > .3
+            reach = STROKE_REACH + STROKE_SWELL
+            cover = np.clip(.5 + (to_edge(inside, reach) - to_edge(~inside, reach) + STROKE_SWELL) / (2 * STROKE_REACH), 0, 1)
     else:
         cover = np.clip((height - GROUND) / GROUND, 0, 1)
     edge = .08 if powder else .5
@@ -215,6 +237,9 @@ def piece(folder, name, spec, sheets):
         cover[strip] = np.minimum(cover[strip], spread(spread(cover, 5, np.minimum), 6, np.maximum)[strip])
     ys, xs = np.nonzero((cover > edge).sum(1) > 4)[0], np.nonzero((cover > edge).sum(0) > 4)[0]
     y0, y1, x0, x1 = ys[0], ys[-1] + 1, xs[0], xs[-1] + 1
+    if 'place' in spec:
+        unit = spec['place'][2] / sw
+        spec = {**spec, 'h': round((y1 - y0) * unit, 3)}
     cls = [cover, cover * 0, cover * 0, cover * 0] if powder else classify(color, cover, spec['mats'], spec.get('hue', HUE_SIGMA))
     if 'base' in spec:  # a building's silver is its stone base; a pale glint higher up is gold
         top = y0 + round(spec['base'] * (y1 - y0))
@@ -228,7 +253,7 @@ def piece(folder, name, spec, sheets):
         other = next(i for i in (1, 2) if CLASSES[i] in spec['mats'])
         cls[0], cls[other] = leaf, cover * (1 - np.clip(leaf * 2 - 1, 0, 1))
     wide = spec.get('w', spec['h'] * (x1 - x0) / (y1 - y0) / spec.get('stretch', 1))
-    density = min(DENSITY * (POWDER_DENSITY if powder else 1), (ATLAS_W - 2 * PAD) / wide, TILE_MAX_H / spec['h'])
+    density = min(spec.get('density', DENSITY * (POWDER_DENSITY if powder else 1)), (ATLAS_W - 2 * PAD) / wide, TILE_MAX_H / spec['h'])
     th, tw = round(spec['h'] * density), round(wide * density)
 
     def fit(a):
@@ -278,6 +303,8 @@ def piece(folder, name, spec, sheets):
     foot = np.nonzero(solid[-max(2, round(th * .02)):].max(0) > .5)[0]
     meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
             'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {}), **({'kiri': spec['kiri']} if 'kiri' in spec else {})}
+    if 'place' in spec:
+        meta['home'] = [round(float(spec['place'][0] + (cut[1].start + x0 + meta['foot'] * (x1 - x0)) * unit), 2), round(float(spec['place'][1] + (cut[0].start + y1) * unit), 2)]
     cuts = [0, *spec.get('bands', []), 1]
     for a, b in zip(cuts, cuts[1:]):
         band = solid.copy()
@@ -312,6 +339,35 @@ def cells(atlas, tiles):
             t['cells'][name] = base64.b64encode(np.packbits(bits).tobytes()).decode()
 
 
+def shelves(sizes):
+    """Where each tile (width, height, room included) lies: the tallest first, left to right in rows."""
+    x = y = shelf = 0
+    at = {}
+    for name, (w, h) in sorted(sizes.items(), key=lambda kv: -kv[1][1]):
+        if x + w > ATLAS_W:
+            x, y, shelf = 0, y + shelf, 0
+        at[name] = x, y
+        x, shelf = x + w, max(shelf, h)
+    return at, y + shelf
+
+
+def skyline(sizes):
+    """The same, each tile dropped where it comes to lie highest up the picture: for a ward whose rows would leave too much empty beside a tall piece.
+    Laid in a few orders, the one that ends highest is kept."""
+    return min((drop(sizes, size) for size in (lambda s: s[1], lambda s: s[0], lambda s: s[0] * s[1], max)), key=lambda laid: laid[1])
+
+
+def drop(sizes, size):
+    line, at = [(0, 0, ATLAS_W)], {}  # (x, y, width): the lower edge of what is laid so far
+    for name, (w, h) in sorted(sizes.items(), key=lambda kv: -size(kv[1])):
+        spots = [(max(y for a, y, n in line if a < x + w and a + n > x), x) for x, _, _ in line if x + w <= ATLAS_W]
+        y, x = min(spots)
+        at[name] = x, y
+        rest = [(a, b, n) for a0, b, n0 in line for a, n in ((a0, min(a0 + n0, x) - a0), (max(a0, x + w), a0 + n0 - max(a0, x + w))) if n > 0]
+        line = sorted([*rest, (x, y + h, w)])
+    return at, max(y for _, y, _ in line)
+
+
 def main(ward, folder):
     read = lambda name: json.loads((OUT / f'{name}.json').read_text('utf8'))
     base, _, season = ward.partition('-')
@@ -320,17 +376,12 @@ def main(ward, folder):
         specs[name] = changes and {key: value for key, value in {**specs[name], **changes}.items() if value is not None}
     specs = {name: spec for name, spec in specs.items() if spec}
     built = {name: piece(Path(folder), name, spec, sheets) for name, spec in specs.items()}
-    # Shelves: the tallest first, left to right.
-    x = y = PAD
-    shelf, at = 0, {}
-    for name, b in sorted(built.items(), key=lambda kv: -kv[1]['planes'][0].shape[0]):
-        h, w = b['planes'][0].shape[:2]
-        if x + w + PAD > ATLAS_W:
-            x, y, shelf = PAD, y + shelf + 2 * PAD, 0
-        at[name] = x, y
-        x, shelf = x + w + 2 * PAD, max(shelf, h)
-    H = y + shelf + PAD
-    W = ATLAS_W if y > PAD else x + -x % 4
+    room = {name: (b['planes'][0].shape[1] + 2 * PAD, b['planes'][0].shape[0] + 2 * PAD) for name, b in built.items()}
+    at, H = shelves(room)
+    if 3 * H > ATLAS_MAX:
+        at, H = skyline(room)
+    at = {name: (x + PAD, y + PAD) for name, (x, y) in at.items()}
+    W = ATLAS_W if any(y > PAD for _, y in at.values()) else -(-(PAD + sum(w for w, _ in room.values())) // 4) * 4
     assert 3 * H <= ATLAS_MAX, f'{ward}: atlas {3 * H} tall'
     atlas = np.zeros((3 * H, W, 3), np.float32)
     atlas[:H] = .5

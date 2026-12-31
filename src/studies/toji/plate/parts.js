@@ -1,7 +1,7 @@
 // A plate's parts: validation, picking, and the life of each part.
 // Every part moves through the same five states — asleep, breathing, awake, answering, afterglow —
 // expressed as a few springs. Pure: no DOM, no WebGL.
-import {KIND, PLATE} from './vocab.js';
+import {KIND, PLATE, footAt} from './vocab.js';
 import {stepSpring, stepDamped} from './spring.js';
 import {perchRelief} from './reliefs.js';
 import {minami, PIECES as minamiPieces} from './minami.js';
@@ -20,6 +20,10 @@ export const MAX_PARTS = 64, LAYERS = 4;
 export const DWELL_MS = 400;
 /** How far each kind stands up from the lid when fully awake, in radians. Rocks and mist do not hinge. */
 export const HINGE = {[KIND.tier]: 1.2, [KIND.pine]: 1.1, [KIND.bird]: 1.1};
+/** As high as anything comes over the lid, in plate units: the pagoda's finial. What is longer than that leans back further. */
+const MAX_RISE = 272;
+/** How near the hand has to come to a bird, in plate units: it is a small thing to point at. */
+const BIRD_ROOM = 6;
 /** Even at rest a standing part is never quite flat: the picture always has some body. */
 export const STAND_REST = .14;
 /** Composition and the source ground-piece specs used to measure it. */
@@ -107,8 +111,9 @@ export function preparePlate(parts) {
     return {...p, index: i + 1, bounds: [x0, z0, x1, z1], centre: [(x0 + x1) / 2, (z0 + z1) / 2], radius: Math.hypot(x1 - x0, z1 - z0) / 2};
   });
   // A group stands on one line: the lowest edge of its picture. A rider stands on its carrier's line.
-  const foot = new Map(), groupIndex = new Map();
+  const foot = new Map(), top = new Map(), groupIndex = new Map();
   for (const p of prepared) {
+    top.set(p.attach ?? p.group, Math.min(top.get(p.attach ?? p.group) ?? Infinity, p.bounds[1]));
     foot.set(p.group, Math.max(foot.get(p.group) ?? -Infinity, p.bounds[3]));
     // Groups are numbered from 1.
     if (!groupIndex.has(p.group)) groupIndex.set(p.group, groupIndex.size + 1);
@@ -116,8 +121,11 @@ export function preparePlate(parts) {
   }
   for (const p of prepared) {
     if (p.attach && !foot.has(p.attach)) errors.push(`${p.id}: attached to unknown group ${p.attach}`);
-    p.foot = foot.get(p.attach ?? p.group);
-    p.hinge = HINGE[p.kind] ?? 0;
+    const stem = p.attach ?? p.group;
+    p.foot = p.footLine ? Math.max(...p.footLine.map(q => q[1])) : foot.get(stem);
+    p.hinge = p.kind in HINGE ? Math.min(HINGE[p.kind], Math.asin(Math.min(1, MAX_RISE / (p.foot - top.get(stem))))) : 0;
+    if (p.footLine && p.fills.some(f => f.d.some(([x, z]) => z > footAt(p, x) + 2))) errors.push(`${p.id}: hangs below its foot line`);
+    if ((p.kind === KIND.drift) !== Boolean(p.flow)) errors.push(`${p.id}: what drifts, and only that, has a flow`);
     if (p.layer === 0 && p.hinge) errors.push(`${p.id}: a standing part cannot live in the ground layer`);
   }
   return {parts: prepared, errors};
@@ -131,6 +139,7 @@ export function partAt(maps, width, height, x, z) {
   return 0;
 }
 
+const TAU = Math.PI * 2;
 const spring = (x = 0) => ({x, v: 0});
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /**
@@ -148,6 +157,13 @@ export function createLife(parts, before = null) {
   for (const p of parts) {
     if (!groups.has(p.group)) groups.set(p.group, {members: [], centre: [0, 0], perch: 0, near: 0, stand: 0});
     groups.get(p.group).members.push(p);
+  }
+  // Things that lie one over another in the picture are a scene: they rise together, each on its own line, so none comes up through another.
+  /** @type {Map<string, any[]>} */
+  const scenes = new Map();
+  for (const g of groups.values()) {
+    const {scene} = g.members[0];
+    if (scene) scenes.set(scene, [...scenes.get(scene) ?? [], g]);
   }
   for (const g of groups.values()) {
     g.centre = [0, 1].map(k => g.members.reduce((s, p) => s + p.centre[k], 0) / g.members.length);
@@ -169,6 +185,22 @@ export function createLife(parts, before = null) {
   }
   let dwellId = 0, dwellSince = 0, dwellFired = false, lastLight = null;
 
+  /**
+   * The bird seen under the hand, or 0. Its tree has carried it away from where it lies asleep, which is all partAt() knows of.
+   * @param {[number,number]} light where the hand's line of sight meets the lid
+   * @param {[number,number]} view how far that line goes in x and z for each unit it rises
+   */
+  function birdSeen([x, z], [vx, vz]) {
+    const seen = parts.find(p => {
+      const i = p.index * 4;
+      if (p.kind !== KIND.bird || a[i + 2] < .5) return false;
+      const turn = p.hinge * a[i + 1], up = (p.foot - z) / (vz * Math.sin(turn) + Math.cos(turn)); // from its foot, along the picture
+      const at = [x + vx * up * Math.sin(turn), p.foot - up], [x0, z0, x1, z1] = p.bounds;
+      return at[0] >= x0 - BIRD_ROOM && at[0] <= x1 + BIRD_ROOM && at[1] >= z0 - BIRD_ROOM && at[1] <= z1 + BIRD_ROOM;
+    });
+    return seen?.index ?? 0;
+  }
+
   /** A direct answer from a part: a dwell, or a tap in close-up. */
   function act(index, time) {
     const p = parts[index - 1];
@@ -181,6 +213,7 @@ export function createLife(parts, before = null) {
       if (m.kind === KIND.rock) s.lift.v += 55;
       if (m.kind === KIND.tier) s.lift.v += 30 + m.order * 7;
       if (m.kind === KIND.mist) s.dz.v += 30;
+      if (m.kind === KIND.drift) { s.lift.v += 45; s.sway.v += .25; }
     }
     if (p.kind === KIND.bird) { g.perch = (g.perch + 1) % g.members.length; g.hopAt = time; }
     return true;
@@ -188,13 +221,13 @@ export function createLife(parts, before = null) {
 
   /**
    * @param {number} dt seconds
-   * @param {{time:number, light:[number,number]|null, presence:number, still:boolean, lift:number, maps?:Uint8Array[], mapW?:number, mapH?:number}} input
+   * @param {{time:number, light:[number,number]|null, presence:number, still:boolean, lift:number, view?:[number,number], maps?:Uint8Array[], mapW?:number, mapH?:number}} input
    * presence 0..1: how much the hand (or the idle light) is with the plate. lift: the lid's own relief setting (flat ≈ 0).
    */
   function update(dt, input) {
     const {time, light, presence, still, lift} = input, t = time / 1000, body = smooth(.05, .85, lift);
     // Dwell: the light resting on one part long enough is a question; the part answers once.
-    const under = light && input.maps && presence > .5 ? partAt(input.maps, input.mapW, input.mapH, light[0], light[1]) : 0;
+    const under = light && input.maps && presence > .5 ? (input.view && birdSeen(light, input.view)) || partAt(input.maps, input.mapW, input.mapH, light[0], light[1]) : 0;
     const group = under ? parts[under - 1].group : 0;
     if (group !== dwellId) { dwellId = group; dwellSince = time; dwellFired = false; }
     else if (group && !dwellFired && time - dwellSince >= DWELL_MS) { dwellFired = true; act(under, time); }
@@ -205,6 +238,7 @@ export function createLife(parts, before = null) {
       const d = light ? Math.hypot(light[0] - g.centre[0], light[1] - g.centre[1]) : Infinity, r = 95 + g.radius;
       g.near = presence * Math.exp(-(d * d) / (2 * r * r));
     }
+    for (const scene of scenes.values()) { const near = Math.max(...scene.map(g => g.near)); for (const g of scene) g.near = near; }
     for (const p of parts) {
       const s = state[p.index - 1], g = groups.get(p.group), i = p.index * 4;
       const d = light ? Math.hypot(light[0] - p.centre[0], light[1] - p.centre[1]) : Infinity, r = 80 + p.radius;
@@ -239,6 +273,15 @@ export function createLife(parts, before = null) {
         }
         case KIND.rock: up = near; break;
         case KIND.water: wake = Math.max(.3, near); break;
+        case KIND.drift: {
+          const {to, seconds, sinks, turn, rise} = p.flow, u = still ? .5 : (t / seconds + s.phase / TAU) % 1;
+          const along = sinks ? u - .5 : Math.sin(u * TAU) / 2;
+          // The clock says where it is, not a spring: at the end of its course it is under the lacquer and starts again.
+          s.dx.x = to[0] * along; s.dz.x = to[1] * along; s.dx.v = s.dz.v = 0; tx = s.dx.x; tz = s.dz.x;
+          wake = Math.max(.65, near) * (sinks ? smooth(0, .1, u) * smooth(0, .1, 1 - u) : 1);
+          sway = Math.sin(t * .31 + s.phase) * turn; float = rise * (.15 + .85 * near) + Math.sin(t * .9 + s.phase) * .6;
+          break;
+        }
         default: break;
       }
       const stand = (STAND_REST + (1 - STAND_REST) * up) * body;

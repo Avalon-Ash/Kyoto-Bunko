@@ -6,6 +6,8 @@ import {ROOM, BAKED_LIGHT} from './room.js';
 import {LID} from './lid.js';
 import {FEEL} from '../feel.js';
 import {MAX_PARTS} from './parts.js';
+import {AFLOAT} from './rest-shade.js';
+import {CELL} from './reliefs.js';
 import {PLATE} from './vocab.js';
 import {BOX_VERTEX, BOX_WALLS, PAPER_Y, PART, ROLLS_SHOWN} from './box.js';
 
@@ -421,6 +423,14 @@ vec3 kyotoBakedWall(vec2 wall,out vec2 open){
   vec2 size=vec2(textureSize(uLight,0)),at=clamp(vec2(wall.x-${glslFloat(BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top)}-wall.y)*${glslFloat(BAKED_LIGHT.box.texel)},vec2(BAKED_EDGE),SPAN-BAKED_EDGE)+vec2(0.,(2.*uLightMap.y+uLightMap.w)*size.y);
   vec3 t=texture(uLight,at/size).rgb;open=texture(uLight,(at+vec2(0.,SPAN.y))/size).rg;open*=open;return t*t;
 }`;
+const glslVec2 = v => `vec2(${v.map(glslFloat).join(',')})`;
+/** What a boat leaves of the light on the water under it, of the room's (x) and of the high shoji's (y). uAfloatAt: where its shade's picture lies now, as an offset and a scale; uAfloatUp: how high it floats, 0 to 1; under 0 without a boat. */
+const AFLOAT_GLSL = `
+uniform sampler2D uAfloat; uniform vec4 uAfloatAt; uniform float uAfloatUp;
+vec2 kyotoUnderBoat(vec2 p){
+  vec4 room=texture(uAfloat,(p-uAfloatAt.xy-mix(${glslVec2(AFLOAT.low.room.by)},${glslVec2(AFLOAT.high.room.by)},uAfloatUp))*uAfloatAt.zw),shoji=texture(uAfloat,(p-uAfloatAt.xy-mix(${glslVec2(AFLOAT.low.shoji.by)},${glslVec2(AFLOAT.high.shoji.by)},uAfloatUp))*uAfloatAt.zw);
+  return 1.-vec2(mix(room.r,room.g,uAfloatUp),mix(shoji.b,shoji.a,uAfloatUp));
+}`;
 const RELIEF_PLANE_GLSL = `
 uniform sampler2D uRelief;
 varying vec2 vReliefUv; varying float vReliefChannel, vReliefWake, vReliefRise, vReliefKiri, vReliefStill, vReliefHeight;
@@ -449,6 +459,18 @@ float kyotoReliefCover(){
   float owns=smoothstep(1.,3.,min(length(dx),length(dy)))*step(max(max(max(a.r,a.g),max(a.b,b.x)),b.y),c);
   float cover=mix(c,a.r+a.g+a.b+b.x+b.y,owns)*vReliefWake;
   return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
+}`;
+/**
+ * Drawn water (mat.js, flows): a brushed line keeps its edge, and swells of light go down the river (to the right, a little toward the eye), broken so
+ * that neighbouring lines are not lit together.
+ */
+export const WATER_LINE_GLSL = `uniform float uTime;
+// Waves to a plate unit (radians), radians a second, and how much of a line shows between two swells.
+const vec3 K_CURRENT=vec3(.045,.55,.5);
+float kyotoReliefLine(){ float c=kyotoReliefPlane(vReliefUv,1.).r; return clamp((c-.5)/max(fwidth(c),.02)+.5,0.,1.); }
+float kyotoCurrent(vec2 rest){
+  float u=rest.x*K_CURRENT.x+rest.y*.07-uTime*K_CURRENT.y;
+  return mix(K_CURRENT.z,1.,smoothstep(-.3,.9,sin(u+1.7*sin(rest.y*.11+rest.x*.013))));
 }`;
 /**
  * The atlas's height is smoothed for the mesh it raises (MESH_SIGMA in scripts/build-reliefs.py), so an eave is a slope there and throws no shadow on the
@@ -604,6 +626,8 @@ vec2 kyotoSilverWear(vec3 lay,vec2 p){
   float hair=kyotoMottle(q*vec2(${glslFloat(SILVER_WEAR.hair[0])},${glslFloat(SILVER_WEAR.hair[1])})+17.)*seen;
   return vec2(clamp(.56+1.7*cloud+1.1*stroke+.7*hair+.6*lay.y-.55*lay.x,0.,1.)*uAge,(stroke*.5+hair)*uAge);
 }`;
+/** plate units over its foot in which a standing piece, as a caster (KYOTO_CASTS), comes forward from its back to its face. The sheet is all there is of a piece: with its face out at the foot, light from behind comes in under it, and the shadow of what is as thin as the bridge's piers begins some 3 units off. Two cells of its grid, or the taper falls between vertices. */
+const CAST_FOOT = 2 * CELL;
 export const RELIEF_MOTION_GLSL = `
 attribute vec4 aOwner; attribute vec4 aStyle;
 ${RELIEF_PLANE_GLSL}
@@ -613,6 +637,9 @@ void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outN
   vReliefWake=aForm.z>.5?smoothstep(.04,.22,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).z):1.;
   vReliefHeight=kyotoReliefPlane(aUv,2.).r*aForm.x;
   float height=(vReliefHeight+aForm.y)*vReliefWake;
+#ifdef KYOTO_CASTS
+  if(aStyle.x>0.)height*=mix(1.,clamp((aOwner.y-aPos.z)/${glslFloat(CAST_FOOT)},0.,1.),smoothstep(LID_STAND_FROM,LID_STAND_TO,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).y));
+#endif
   kyotoTreeTransform(aPos.xz, height, vec3(0.,1.,0.), vec2(1.,0.), aOwner, aStyle, outPos, outNormal, outTanX, outTanZ);
   vReliefUv=aUv; vReliefChannel=aStyle.z; vReliefRise=aForm.x; vReliefKiri=aStyle.w;
   vReliefStill=1.-smoothstep(.02,.5,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).y); // the baked light is that of a piece lying down
@@ -1109,6 +1136,7 @@ export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
 uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform vec3 uRoomTint; uniform mat3 uTilt;
 ${BAKED_LIGHT_GLSL}
+${AFLOAT_GLSL}
 uniform float uDensView, uDensMean;
 // Where things stand they shut out the room: the lid gets less of the sky's light there (M_OCC_AMB) and a little
 // less of everything else (M_OCC_ALL). It is light withheld, never a colour laid on, and it fades out with no edge.
@@ -1219,6 +1247,7 @@ mSetKey(lidW);
   // By night the drawn one is let through as well, for the birds: they fly, and are not in the picture.
   // By day the key is the high shoji, as wide as a wall: a piece that stands draws no shadow on the lid by it (traced: within 3 % of none).
   if(uLightGain>0.){mThrown=kyotoBakedLid(kp,open)*still;sh=uKeyAt.w>0.?mix(sh,min(sh,open.b),still):mix(1.,open.g,still);open=mix(vec3(1.),open,still);}
+  if(uLightGain>0.&&uAfloatUp>=0.){vec2 boat=kyotoUnderBoat(kp);open.rg*=boat;if(uKeyAt.w<=0.)sh*=boat.y;} // by candle the live shadow has the boat
   mSh=mix(1.,sh,.86);
   // Occlusion from the contact field (bake.js), where the light picture does not have it: squared twice over so it has no edge anywhere.
   float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);float shut=occ*(1.-still);
@@ -1328,14 +1357,18 @@ mSetKey(lidW);
       // A bank. fine.g is its height: 1 at the ridge, falling to 0 where the wedge ends in the lacquer, so its colour fades out with it.
       float Hh=fine.g,ha=smoothstep(.01,.2,Hh),crest=smoothstep(.18,.92,Hh);
       if(gold){
-        // Gold: dense powder at the crest, thinning down the wedge into the ground's own; large flakes of gyobu on it.
-        c=mix(c,mix(mNashiji(mix(1.2,2.2,crest),mix(M_GOLD,M_PALE,.5)),mMetal(mix(M_GOLD,M_PALE,.5+.3*crest),max(rise,.75)),.55)*(1.05+.2*crest),ha*.92);
+        // Gold: powder sprinkled on the lacquer, dense along the crest and thinning down the slope into the ground's own, so that its
+        // grains and the lacquer between them are seen; large flakes of gyobu in it.
+        float grain=mVnoise(kp*1.7),lie=smoothstep(.0,.9,Hh+.3*(grain-.5)*(1.-.6*crest));
+        c=mix(c,mNashiji(mix(dens,2.3,lie),mix(tint,mix(M_GOLD,M_PALE,.2),lie))*(.92+.2*grain),ha);
+        // Between the large grains a fine powder: it faces every way, so it takes the light and does not mirror the room.
+        c=mix(c,mix(M_GOLD,M_PALE,.3)*(.1+.62*L)*(.72+.56*mVnoise(kp*3.3)),lie*mix(.45,.78,crest));
         vec2 gid,gcen;float gbd=mVoro(M_R2*kp/M_GY_CELL,gid,gcen);
         float hC=texture(uFine0,mPuv(transpose(M_R2)*(gcen*M_GY_CELL))).g;
         float gcov=mGyobuCov(kp,gbd,gid,smoothstep(.01,.85,Hh),smoothstep(.01,.85,hC));
         vec3 gg,gcol=mGyobuShade(gid,gg);
         c=mix(c,gcol,gcov*ha)+gg*gcov*ha;
-        c=mix(c,mMetal(mix(M_GOLD,M_PALE,.7),max(rise,.7)),crest*.5*ha);
+        c=mix(c,mMetal(mix(M_GOLD,M_PALE,.3),max(rise,.7))*(.8+.25*grain),crest*crest*.2);
       }else{
         // Silver hirame is polished level. Its flake density follows the wedge.
         c=mHirame(c,kp,ha*mix(.35,1.,crest),max(rise,.7));

@@ -22,11 +22,11 @@ import {handOnScreen} from '../view.js';
 import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
-import {REST_SHADE, restShade, stood} from './rest-shade.js';
+import {REST_SHADE, restShade, stood, afloat, afloatShade, afloatUp} from './rest-shade.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, WATER_LINE_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, LEAF_GOLD, ageFromYears,
 } from './three-pack.js';
@@ -244,7 +244,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
-    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
+    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uAfloat: {value: dummyRgba}, uAfloatAt: {value: new THREE.Vector4()}, uAfloatUp: {value: -1}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
     uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
@@ -319,18 +319,20 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const patchReliefMaterial = (material, spec, powder = false) => {
     const wood = spec.wood === 'silver', stack = powder ? null : spec.stack;
     tag(material, spec, MATERIAL_KIND.relief);
-    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.flows ? '-flows' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material, {bakedRelief: !powder});
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);')
+        // position.y: plate units a piece is drawn in front of what it lies over; the view has no perspective, so only its depth changes.
+        .replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z -= position.y * ${(2 / (FAR - NEAR)).toFixed(9)};`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${spec.flows ? WATER_LINE_GLSL : ''}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
+diffuseColor.a *= ${powder ? spec.flows ? 'kyotoReliefLine() * kyotoCurrent(vRest)' : 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
 vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
 float kyotoGroove = max(1. - 2. * kyotoForm.b, 0.), kyotoLine = max(2. * kyotoForm.b - 1., 0.);
@@ -405,7 +407,7 @@ if(uLaidFlat>0){
   const groundDepth = patchDepth('kyotoGround', BOX_GROUND_DEPTH_GLSL, 'vec3 kyotoP; vec3 kyotoN; kyotoGround(position, normal, kyotoP, kyotoN); vec3 transformed = kyotoP;');
   const reliefDepth = patchDepth(
     'kyotoRelief',
-    RELIEF_MOTION_GLSL,
+    `#define KYOTO_CASTS\n${RELIEF_MOTION_GLSL}`,
     'vec3 kyotoP, kyotoN, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, kyotoN, kyotoTx, kyotoTz); vec3 transformed = kyotoP;',
     shader => {
       shader.fragmentShader = shader.fragmentShader
@@ -868,7 +870,13 @@ void main() {`)
         textures.push(contactTex);
       }
       yield 'contact-field';
-      const shade = restShade(parts, maps, mw, mh);
+      const shade = restShade(parts, maps, mw, mh), boat = afloat(parts), under = boat && afloatShade(doc, boat);
+      let afloatTex = dummyRgba;
+      if (under) {
+        afloatTex = new THREE.DataTexture(under.data, under.rect[2], under.rect[3], THREE.RGBAFormat, THREE.UnsignedByteType);
+        afloatTex.minFilter = afloatTex.magFilter = THREE.LinearFilter; afloatTex.needsUpdate = true;
+        textures.push(afloatTex);
+      }
       yield 'rest-shade';
 
       // Bare nashiji, for reference only (fillers.js): share farther than 12 units from any part / largest empty radius.
@@ -901,7 +909,7 @@ void main() {`)
       for (const picture of [relief, light]) if (picture) textures.push(picture.texture);
       yield 'relief-meshes';
 
-      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uRelief: relief?.texture, uLight: light?.texture};
+      const uniforms = {uFine0: fine0Tex, uSoft0: soft0Tex, uIdent0: ident0Tex, uDens: densTex, uContact: contactTex, uAfloat: afloatTex, uRelief: relief?.texture, uLight: light?.texture};
       scratch.width = scratch.height = 1;
       yield 'finish-ward';
 
@@ -914,7 +922,7 @@ void main() {`)
         reliefReady: relief && Promise.all([relief.ready, light?.ready]),
         densMean,
         stats: {boxVertices, parts: parts.length, blank: blankText},
-        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade},
+        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade, boat: under && {index: boat.index, rect: under.rect}},
       };
     } finally {
       if (!committed) {
@@ -937,7 +945,7 @@ void main() {`)
     if (wardGroup) scene.remove(wardGroup);
     shared.uFine0.value = shared.uRelief.value = shared.uLight.value = dummyRgba;
     shared.uIdent0.value = dummyRg;
-    shared.uSoft0.value = dummySoft; shared.uDens.value = neutralDens; shared.uContact.value = dummyRgba; shared.uDensMean.value = .5;
+    shared.uSoft0.value = dummySoft; shared.uDens.value = neutralDens; shared.uContact.value = shared.uAfloat.value = dummyRgba; shared.uDensMean.value = .5;
     wardGroup = null; plate = null; life = null; current = null;
   }
 
@@ -956,6 +964,7 @@ void main() {`)
     shared.uIdent0.value = entry.uniforms.uIdent0;
     shared.uDens.value = entry.uniforms.uDens;
     shared.uContact.value = entry.uniforms.uContact;
+    shared.uAfloat.value = entry.uniforms.uAfloat;
     shared.uDensMean.value = entry.densMean;
     shared.uRelief.value = entry.uniforms.uRelief ?? dummyRgba;
     shared.uLight.value = entry.uniforms.uLight ?? dummyRgba;
@@ -1176,10 +1185,12 @@ void main() {`)
     const [lx, lz] = handOnLid(f, projection).map(value => Math.max(-430, Math.min(430, value)));
     const lampH = ROOM.lamp.height, hang = front => [lx + VIEW[0] / VIEW[1] * lampH * front, lampH, lz + VIEW[2] / VIEW[1] * lampH * front], lampAt = hang(-1);
     const now = fixedClock ?? f.time;
-    const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
+    const state = life.update(dt, {time: now, light: [lx, lz], view: [VIEW[0] / VIEW[1], VIEW[2] / VIEW[1]], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
     packLifeState(state.a, state.b, stateData); stateTexture.needsUpdate = true;
     if (stood(plate.shade, state.a, stoodData)) stoodTexture.needsUpdate = true;
+    shared.uAfloatUp.value = plate.boat ? afloatUp(state.b[plate.boat.index * 4 + 2]) : -1;
+    if (plate.boat) shared.uAfloatAt.value.set(plate.boat.rect[0] + state.b[plate.boat.index * 4], plate.boat.rect[1] + state.b[plate.boat.index * 4 + 1], 1 / plate.boat.rect[2], 1 / plate.boat.rect[3]);
     // Dev only (?export=glb): once the plate has settled, download it at rest for a ThreeRT reference render
     // (docs/MAKIE_THREERT_REFERENCE.md). The production build drops this branch and the module.
     if (import.meta.env.DEV && ++plate.frames === 30 && new URLSearchParams(location.search).get('export') === 'glb') {

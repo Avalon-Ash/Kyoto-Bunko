@@ -1,9 +1,16 @@
 {
-  "hojo": {"snow": 5, "roof": ["gold", 0, 1]},
-  "rock-dragon-stone": {"snow": 12},
-  "rock-shore-stone": {"snow": 5},
-  "near-leaves": null,
-  "west-pine": {"snow": 7},
-  "ridge-pine": {"snow": 7},
-  "near-maple": {"sheet": "kare", "box": [0.108, 0.541, 0.39, 0.966], "h": 98.1, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6}
+  "arashiyama-trees": {"mats": {"gold": "roofPowder", "red": "silver", "silver": "silver"}, "snow": 2.2},
+  "temple": {"snow": 5, "roof": ["gold", 0, 0.6]},
+  "bridge": {"snow": 2.5},
+  "boat": {"snow": 3},
+  "bamboo": {"snow": 3},
+  "shore-trees": {"sheet": "ar-shore-fuyu", "mats": {"gold": "roofPowder", "silver": "silver"}, "snow": 2.6},
+  "shore-maple": {"sheet": "ar-temple-fuyu", "mats": {"silver": "silver"}, "snow": 1.8},
+  "grass-grove": {"snow": 1.6},
+  "grass-bank": {"snow": 1.6},
+  "grass-end": {"snow": 1.6},
+  "drift-a": null,
+  "drift-b": null,
+  "drift-c": null,
+  "drift-d": null
 }

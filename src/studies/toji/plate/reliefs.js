@@ -1,7 +1,7 @@
 // Relief pieces: things on the lid whose form comes from a picture's height and normal maps (docs/adr/0035), not from code.
 // scripts/build-reliefs.py bakes a ward's atlas; here a piece becomes a part, and parts become grids the shader raises by the
 // atlas's height. Material, light and motion are the plate's own (mat.js, three-pack.js).
-import {MAT, KIND, basePart} from './vocab.js';
+import {MAT, KIND, basePart, footAt} from './vocab.js';
 import {appendPartVertex} from './mesh-geometry.js';
 import {wardSeason} from './season.js';
 import fushimi from './reliefs/fushimi.js';
@@ -34,7 +34,9 @@ const atlasNameOf = ward => wardSeason(ward)?.name ?? ATLASES[ward]?.name;
 export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${atlasNameOf(ward)}.avif`, import.meta.url).href;
 /** The light that does not move, baked over the same atlas (scripts/bake-light.py). */
 const lightNameOf = ward => wardSeason(ward)?.light ?? atlasNameOf(ward);
-export const reliefLightUrl = ward => lightNameOf(ward) && new URL(`./reliefs/${lightNameOf(ward)}-light.avif`, import.meta.url).href;
+/** Wards whose pieces have been changed since their light was baked: drawn without it until it is baked again. None goes out to visitors like that. @type {Set<string>} */
+export const UNLIT = new Set();
+export const reliefLightUrl = ward => !UNLIT.has(ward) && lightNameOf(ward) && new URL(`./reliefs/${lightNameOf(ward)}-light.avif`, import.meta.url).href;
 /** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
 function bakedPiece(ward, piece) {
   const own = ATLASES[ward].pieces, {pieces = own, mats = {}} = wardSeason(ward) ?? {};
@@ -46,7 +48,8 @@ function bakedPiece(ward, piece) {
 /** The atlas's material classes in channel order (CLASSES in scripts/build-reliefs.py, then its snow), and how many LIFT_STEPs each lies up: snow is on top of all. */
 const CLASSES = Object.entries({gold: 4, silver: 3, dark: 2, red: 1, snow: 5});
 /** Plate units to a grid cell (CELL_BLOCK in scripts/build-reliefs.py is the same at full size), and the fewest cells up a piece. */
-const CELL = 3, MIN_ROWS = 6;
+export const CELL = 3;
+const MIN_ROWS = 6;
 /** Materials of one piece overlap by a hair where they meet: each lies this much above the next, so no two share a surface. */
 const LIFT_STEP = .15;
 /** Mist lies over the foot of a hall: higher than a lying building's relief. */
@@ -74,10 +77,12 @@ function coverOf(cells, name) {
  * A baked piece standing with its foot at (x, z), as parts: one, or one per band for a tower (bands, from the ground up, each rising
  * on its own). piece: its name in the atlas when that is not the id; attach: the group it stands with; scale: against the baked size;
  * motionWith: the part it moves as one with, and base: that part's foot, which it then turns about.
+ * scene: what lies over what in the picture, and so rises with it (createLife); over: how far in front of the others of its scene it is drawn, whatever
+ * their heights (plate units along the view; it moves nothing). footLine: footAt. flow: vocab.js.
  * @param {string} ward @param {string} id @param {number} x @param {number} z
- * @param {{kind?: number, layer?: number, piece?: string, group?: string, attach?: string, order?: number, lift?: number, scale?: number, motionWith?: string, base?: number[]}} [opts]
+ * @param {{kind?: number, layer?: number, piece?: string, group?: string, attach?: string, order?: number, lift?: number, scale?: number, motionWith?: string, base?: number[], scene?: string, over?: number, footLine?: number[][], flow?: import('./vocab.js').Flow}} [opts]
  */
-export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z]} = {}) {
+export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id, group = id, attach, order = 0, lift = 0, scale = 1, motionWith, base = [x, z], scene, over = 0, footLine, flow} = {}) {
   const baked = bakedPiece(ward, piece);
   if (!baked) return [];
   const {h: height, aspect, foot, rise: full, mats, tile: [u, v, du, dv], fills, bands = [], perch, powder = false, kiri = 0, cells} = baked;
@@ -89,12 +94,21 @@ export function relief(ward, id, x, z, {kind = KIND.pine, layer = 3, piece = id,
     const [a, b] = [cuts[i], cuts[i + 1]], storey = storeys - 1 - i;
     return {
       ...basePart(storeys > 1 ? `${id}-${storey}` : id, kind, layer, layers[0][0], base, {group, attach, reach: 1, order: order + storey}),
-      ...(motionWith && {motionWith}),
+      ...(motionWith && {motionWith}), ...(scene && {scene}), ...(footLine && {footLine}), ...(flow && {flow}),
       ...(perch && {perch: [...at(perch), perch[2] * rise]}),
-      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], band: [a, b], cells, rise, layers, powder, kiri},
+      relief: {rect: [left, top + a * h, w, (b - a) * h], tile: [u, v + a * dv, du, (b - a) * dv], band: [a, b], cells, rise, layers, powder, kiri, ...(over && {over})},
       fills: outlines.map(d => ({d: d.map(at), soft: 0, crisp: 0})),
     };
   }).reverse();
+}
+
+/**
+ * A piece cut out of a picture of the whole lid (`place` in its json), laid back where it was, or moved from there (shift).
+ * @param {string} ward @param {string} id @param {Parameters<typeof relief>[4] & {shift?: [number, number]}} [opts]
+ */
+export function placed(ward, id, {shift = [0, 0], ...opts} = {}) {
+  const baked = bakedPiece(ward, opts.piece ?? id);
+  return baked ? relief(ward, id, baked.home[0] + shift[0], baked.home[1] + shift[1], opts) : [];
 }
 
 /** Mountains and mist: gold powder sprinkled thinner and thinner (maki-bokashi), lying in the lid. Mist floats over what it crosses. */
@@ -120,8 +134,8 @@ export function perchRelief(p, [x, z, height]) {
 }
 
 /**
- * Relief parts as grids, grouped by material: Map(mat → Float32Array in the PART_VERTEX layout). position is the rest point (y 0),
- * normal carries (rise, lift, 1 for a bird, which sinks into the lacquer when it is at its other perch), uv the atlas point, and flag
+ * Relief parts as grids, grouped by material: Map(mat → Float32Array in the PART_VERTEX layout). position is the rest point (y: `over`),
+ * normal carries (rise, lift, 1 for what sinks into the lacquer: a bird while it is at its other perch, a leaf at the end of its course), uv the atlas point, and flag
  * the channel of the atlas that covers this material and the share of the piece's ground that carries cut foil (kiri). powder picks the sprinkled pieces (mountains, mist) or the solid ones.
  * A solid grid has only the cells its material lies in; the rest would be raised, lit and thrown away.
  */
@@ -130,8 +144,8 @@ export function reliefsByMaterial(parts, powder = false) {
   for (const p of parts) for (const [mat, channel, lift] of p.relief?.powder === powder ? p.relief.layers : []) {
     const {rect: [x, z, w, h], tile: [u, v, du, dv], band: [a0, b0], rise, kiri} = p.relief;
     const rows = Math.max(MIN_ROWS, Math.round(h / CELL)), cols = Math.max(MIN_ROWS, Math.round(w / CELL));
-    const owner = [p.index, p.foot, ...p.anchor], style = [p.hinge, mat, channel, kiri], list = out.get(mat) ?? [];
-    const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, 0, z + h * j / rows, rise, lift, p.kind === KIND.bird ? 1 : 0, u + du * i / cols, v + dv * j / rows], 0, owner, style);
+    const owner = at => [p.index, footAt(p, at), ...p.anchor], over = p.relief.over ?? 0, sinks = p.kind === KIND.bird || p.flow?.sinks ? 1 : 0, style = [p.hinge, mat, channel, kiri], list = out.get(mat) ?? [];
+    const vertex = (i, j) => appendPartVertex(list, [x + w * i / cols, over, z + h * j / rows, rise, lift, sinks, u + du * i / cols, v + dv * j / rows], 0, owner(x + w * i / cols), style);
     const lies = powder ? () => true : coverOf(p.relief.cells, CLASSES[channel][0]), down = j => a0 + (b0 - a0) * j / rows;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       if (!lies(i / cols, (i + 1) / cols, down(j), down(j + 1))) continue;

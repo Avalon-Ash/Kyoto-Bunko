@@ -72,12 +72,13 @@ export const RECIPE = {lamp: 0, ground: 1, hill: 2, gyobu: 3, gold: 4, hirame: 5
  *   shine      its clearcoat is raised to the shared coat's shine (three-pack.js COAT.shine). Not the paper or the cords.
  *   shinnuri   black lacquer polished to a dark mirror (walls, plinths): under the traced room only its clearcoat mirrors (three-renderer.js setPolished).
  *   scatter    a powder's grains face every way: the share of its light that does not mirror the room (it lowers metalness).
+ *   flows      lines of water: light runs down them, the way the river goes (three-renderer.js, sprinkled pieces).
  *   stack      powder on raised lacquer: {grain, cover, fill, film, bare, polish}, read by three-pack.js STACK, which says what each is. film 0 is takamaki-e (nothing
  *              laid over the powder), 1 shishiai togidashi (rocks: the slope stays under the ground's lacquer). null: sheet, cast metal, shell, bare lacquer.
  *   wood       what is drawn as wood in this material is 'silver' (Hatsune: silver wood under gold foliage) or 'gold'.
  */
 export const MESH_COAT = Object.freeze({sunk: 0, top: 1, faint: 2}); // three-pack.js kyotoCoatPart's cls; 'none' has no class
-const MESH_DEFAULT = {stack: null, coat: 'top', shine: true, shinnuri: false, wood: 'gold', scatter: 0};
+const MESH_DEFAULT = {stack: null, coat: 'top', shine: true, shinnuri: false, wood: 'gold', scatter: 0, flows: false};
 export const meshLook = spec => Object.freeze({...MESH_DEFAULT, ...spec});
 /** @typedef {(typeof FINE)[keyof typeof FINE]} FineKind */
 const LOOK_DEFAULT = {sheetSilver: 0, sheetLipSlope: 0, edgeRoughScale: 1, ch: 2.4, chRidge: false, lh: .7, coat: 'top', density: false, flakeD: 0, flakeCell: 0, foil: false, tone: 'gold', hill: false, cloud: false, tier: 'pattern', recipe: 'lamp', fine: /** @type {FineKind} */ ('mask'), refColour: null, mesh: null};
@@ -127,7 +128,7 @@ export const MAT_LOOK = Object.freeze({
   [MAT.hyomonAokin]: look({coat: 'inlayEdge', tone: 'blue', recipe: 'sheet', sheetSilver: .8, sheetLipSlope: .24, edgeRoughScale: .65, refColour: '#d4cea1'},
     {name: 'hyomonAokin', color: '#d4cea1', paint: '#d4cea1', metalness: 1, roughness: .18, clearcoat: 0, clearcoatRoughness: 0, flake: .15}),
   [MAT.water]: look({ch: 0, coat: 'waterEdge', density: true, tier: 'dense', recipe: 'ryusui', refColour: '#d6a64c'},
-    {name: 'water', color: '#2c4256', paint: '#2a3d50', metalness: .6, roughness: .12, clearcoat: 1, clearcoatRoughness: .02, flake: 0}),
+    {name: 'water', scatter: .5, flows: true, color: '#dcb765', paint: '#caa24a', metalness: .95, roughness: .28, clearcoat: 0, clearcoatRoughness: 0, flake: .1}),
   [MAT.kasumi]: look({recipe: 'kasumi', refColour: '#e6be66'},
     {name: 'kasumi', scatter: .6, color: '#d9b25a', paint: '#caa24a', metalness: .9, roughness: .3, clearcoat: 0, clearcoatRoughness: 0, flake: .2}),
   [MAT.lacquer]: look({recipe: 'lacquer', refColour: '#0b0807'},
@@ -149,7 +150,7 @@ export const MAT_LOOK = Object.freeze({
     {name: 'roofPowder', stack: {grain: .6, cover: .84, fill: .8, film: 0, bare: 1, polish: 0.45}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
-  [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
+  [MAT.bankGold]: look({ch: 7, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
     {name: 'bankGold', color: '#c29a46', paint: '#b8903a', metalness: .85, roughness: .5, clearcoat: .5, clearcoatRoughness: .1, flake: .5}),
   [MAT.bankSilver]: look({ch: 15, coat: 'powder30', density: true, tone: 'silver', tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#a8a8a2'},
     {name: 'bankSilver', color: '#9c9a92', paint: '#8e8c85', metalness: .85, roughness: .4, clearcoat: .3, clearcoatRoughness: .1, flake: .3}),

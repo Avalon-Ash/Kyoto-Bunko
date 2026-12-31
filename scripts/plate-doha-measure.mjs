@@ -4,7 +4,7 @@
 // Usage: node scripts/plate-doha-measure.mjs [W_NAKAGYO W_FUSHIMI ...]    (default: the two pilot wards)
 import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
 import {DOHA_TONE, FINE, lookOf} from '../src/studies/toji/plate/mat.js';
-import {KIND, PLATE} from '../src/studies/toji/plate/vocab.js';
+import {KIND, MAT, PLATE} from '../src/studies/toji/plate/vocab.js';
 
 const W = PLATE.halfW * 2, H = PLATE.halfH * 2, LID = W * H;
 const SILVER_MATS = new Set(Object.values(DOHA_TONE).flatMap(tones => 'silver' in tones ? [tones.silver.mat] : []));
@@ -68,7 +68,7 @@ export function measureDoha(ward) {
   for (const p of parts) if (p.kind === KIND.rock && /^rock-/.test(p.id)) for (const f of p.fills) fill(taken, f.d);
   // Everything else on the lid (halls, trees by their bounds, mist, water, inlay): not bare nashiji either.
   for (const p of parts) {
-    if (PIECE_MATS.has(p.mat)) continue;
+    if (PIECE_MATS.has(p.mat) || p.relief && p.mat === MAT.water) continue; // water drawn in lines is bare lacquer between them
     if (p.fills.length) for (const f of p.fills) fill(blankGrid, f.d);
     else { const [x0, z0, x1, z1] = p.bounds; fill(blankGrid, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]); }
   }

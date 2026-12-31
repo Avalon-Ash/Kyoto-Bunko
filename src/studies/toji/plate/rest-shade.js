@@ -2,14 +2,40 @@
 // what the picture has there no longer holds. A small field, worked out again as the pieces move; the lid's shader reads it (three-pack.js uStood).
 import {PLATE, KIND} from './vocab.js';
 import {STAND_REST} from './parts.js';
-import {densityFromMask} from './bake.js';
+import {densityFromMask, gaussian, rasterOutlines} from './bake.js';
 
 /** width, height: texels over the painted field, 8 plate units each. reach: how far past a piece's outline its shade at rest runs, in plate units. */
 export const REST_SHADE = {width: 90, height: Math.round(90 * PLATE.halfH / PLATE.halfW), reach: 60};
 /** How far up a piece is (createLife's stand) when none of its shade at rest is left. */
 const STOOD_AT = .5;
-/** What is in the light picture and off the ground: birds fly and mist floats, so neither is in it. */
-const inPicture = part => part.layer > 0 && part.kind !== KIND.bird && part.kind !== KIND.mist;
+/**
+ * A boat is off the light picture too, and near enough the water to shade it: its outline, blurred and moved aside, for the room's light and for the high shoji's.
+ * Read off W_UKYO's boat path traced alone at two heights (scripts/bake-light.py's lid, 2 % rms). up: how high it floats; sigma, by: plate units; gain: how much it keeps off at the most.
+ */
+export const AFLOAT = {
+  low: {up: 2, room: {sigma: 4.8, by: [1.4, 8], gain: .94}, shoji: {sigma: 1.6, by: [2.9, -1.1], gain: .98}},
+  high: {up: 13, room: {sigma: 11.1, by: [4.8, 21.5], gain: .86}, shoji: {sigma: 5.1, by: [9.9, -3.5], gain: .99}},
+};
+/** The ward's boat: what drifts and never goes under. Leaves lie flat on the water and shade nothing. A ward has one at the most (plate.test.mjs). */
+export const afloat = parts => parts.find(p => p.flow && !p.flow.sinks);
+
+/** The boat's shade where it was drawn, a texel a plate unit: r, g the room's light kept off, low and high; b, a the high shoji's. rect: x, z, width, height on the lid. */
+export function afloatShade(doc, part) {
+  const margin = Math.ceil(3 * AFLOAT.high.room.sigma), [x0, z0, x1, z1] = part.bounds;
+  /** @type {[number, number, number, number]} */
+  const rect = [Math.floor(x0) - margin, Math.floor(z0) - margin, Math.ceil(x1 - x0) + 2 * margin, Math.ceil(z1 - z0) + 2 * margin], [, , w, h] = rect;
+  const mask = rasterOutlines(doc, part.fills, rect), data = new Uint8Array(w * h * 4);
+  [AFLOAT.low.room, AFLOAT.high.room, AFLOAT.low.shoji, AFLOAT.high.shoji].forEach(({sigma, gain}, k) => {
+    const soft = gaussian(mask, w, h, sigma);
+    for (let i = 0; i < soft.length; i++) data[i * 4 + k] = Math.round(soft[i] * gain * 255);
+  });
+  return {rect, data};
+}
+/** Where the boat is on its way: 0 low on the water, 1 as high as it floats. */
+export const afloatUp = lift => Math.max(0, Math.min(1, (lift - AFLOAT.low.up) / (AFLOAT.high.up - AFLOAT.low.up)));
+
+/** What is in the light picture and off the ground: birds fly, mist floats and boats drift, so none of them is in it. */
+const inPicture = part => part.layer > 0 && ![KIND.bird, KIND.mist, KIND.drift].includes(part.kind);
 
 /**
  * Whose shade lies where: a list of texels and shares for each piece that can stand. `maps`: a part's index for each texel, a map a layer (bake.js identMaps).

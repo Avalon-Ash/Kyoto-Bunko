@@ -17,7 +17,20 @@ export const PLATE = LID.picture;
 import {MAT} from './mat.js';
 import {LID} from './lid.js';
 export {MAT};
-export const KIND = {still: 0, tier: 1, pine: 2, rock: 3, hill: 4, water: 5, mist: 6, bird: 7};
+export const KIND = {still: 0, tier: 1, pine: 2, rock: 3, hill: 4, water: 5, mist: 6, bird: 7, drift: 8};
+
+/**
+ * The line a part stands on, at x: straight across the picture (foot), or footLine's points, left to right, for what runs into the picture as a bridge does.
+ * @param {{foot: number, footLine?: number[][]}} part @param {number} x
+ */
+export function footAt({foot, footLine}, x) {
+  if (!footLine) return foot;
+  const next = footLine.findIndex(q => q[0] > x);
+  if (next === 0) return footLine[0][1];
+  if (next < 0) return footLine[footLine.length - 1][1];
+  const [[x0, z0], [x1, z1]] = [footLine[next - 1], footLine[next]];
+  return z0 + (z1 - z0) * (x - x0) / (x1 - x0);
+}
 
 /** Deterministic noise in 0..1 so a plate bakes the same on every device. */
 export function rand(seed) {
@@ -29,6 +42,11 @@ const quad = (a, c, b, n = 10) => Array.from({length: n + 1}, (_, i) => {
   const t = i / n, u = 1 - t;
   return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]];
 });
+/**
+ * How a floating part goes with the water: `to` is one way of its course (plate units), done in `seconds`. sinks: it goes down the course, sinks into
+ * the lacquer at its end and comes up again at its start; without it, to and fro. turn: radians it turns either way; rise: how far it comes up to the hand.
+ * @typedef {{to: [number, number], seconds: number, sinks?: boolean, turn: number, rise: number}} Flow
+ */
 /**
  * @typedef {{
  *   id: string,
@@ -47,6 +65,9 @@ const quad = (a, c, b, n = 10) => Array.from({length: n + 1}, (_, i) => {
  *   on?: string,
  *   motionWith?: string,
  *   rigidGroup?: boolean,
+ *   scene?: string,
+ *   footLine?: number[][],
+ *   flow?: Flow,
  * }} Part
  */
 

@@ -138,4 +138,5 @@
 - [0066 立體件的格子網只留有材質的格子](0066-a-relief-grid-has-only-the-cells-its-material-lies-in.md)：哪些格子有材質由 `build-reliefs.py` 產圖集時一起寫進 `<區>.js` 的 `cells`，`reliefs.js` 照它鋪；少了資料就報錯，粉末件照舊整張。
 - [0067 院子的環境音由一張表決定，全部現場合成，開關放在季節旁](0067-the-garden-is-heard-from-one-table.md)：誰在什麼時候叫只寫在 `ambience.js` 的 `GARDEN`，驅動只有季節、日夜、天光；整頁一個 `AudioContext`；第一次按下前什麼都不做；修訂 0034「沒有開關、不自動播放」只對手的三個音成立。
 - [0068 盒影的光照真實的窗算，站起的造形帶走自己的暗處，盒子平放](0068-the-boxs-shadow-comes-from-real-openings-and-the-box-lies-flat.md)：窗與障子的位置只寫在 `room.js` 的 `DAYLIGHT`，屋外的光分四份；`rest-shade.js` 讓蓋面的暗處跟著造形走；白天站起的造形不畫影子；修訂 0060、0065 的三份
-- [0069 會發光的只有三個：太陽或月亮、燭台、手燭；窗與障子是開口](0069-three-lights-and-everything-else-is-an-opening.md)：使用者定的前提；烘焙端與即時端每個發光的東西屬於誰，新的光一律歸到三個之一
+- [0069 會發光的只有三個：太陽或月亮、燭台、手燭；窗與障子是開口](0069-three-lights-and-everything-else-is-an-opening.md)：使用者定的前提；烘焙端與即時端每個發光的東西屬於誰，新的光一律歸到三個之一；院子石燈籠的火是使用者留下的唯一例外
+- [0070 相疊的景同一幕一起立，各站各的腳線；立起有封頂；漂的零件自成一種](0070-what-overlaps-in-the-picture-rises-as-one-scene.md)：構圖檔標 `scene` 的件一起醒，不同幕的仍不可重疊；腳在哪只由 `footAt` 回答；`MAX_RISE` 封頂；`UNLIT` 記還沒烘光的區，上線前要是空的

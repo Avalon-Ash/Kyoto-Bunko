@@ -208,10 +208,10 @@ export function tongueFade(outline, q = {}) {
  * A cluster of banks. pieces: {ridge, depth, at?, taper?, tone, seed, kiri?: [from, to]} listed far
  * to near. A bank's ridge is its upper edge; kiri puts a string of cut gold along the ridge between two fractions of its length.
  */
-export function banks(id, pieces) {
+export function banks(id, pieces, all = {}) {
   if (!pieces.length) throw new Error(`banks(${id}): no pieces`);
-  const out = {}, geoms = pieces.map(bankGeom), centre = centreOf(geoms);
-  pieces.forEach((q, i) => {
+  const out = {}, written = pieces.map(piece => ({...all, ...piece})), geoms = written.map(bankGeom), centre = centreOf(geoms);
+  written.forEach((q, i) => {
     const s = geoms[i], tone = q.tone ?? 'gold', look = DOHA_TONE.bank[tone] ?? DOHA_TONE.bank.gold;
     const p = out[tone] ??= part(`${id}-${tone}`, id, look.mat, centre, {order: look.order});
     const f = {d: s.outline, soft: 0, crisp: 0, wedge: {ridge: s.ridge, depth: s.depth, rear: s.rear, amp: q.amp ?? BANK_SOFT}};

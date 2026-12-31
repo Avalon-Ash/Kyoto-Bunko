@@ -1,6 +1,6 @@
 // Rasterises a plate's parts with Canvas 2D. The GPU side (blur, upload) lives in three-renderer.js.
 // Channels of a painted layer:  R soft swell (blurred later)  G crisp relief  B line work  A coverage.
-import {PLATE, KIND} from './vocab.js';
+import {PLATE, KIND, footAt} from './vocab.js';
 import {WEDGE_PROFILE, fadeHeight} from './doha.js';
 import {lookOf, FINE} from './mat.js';
 import {taskSlice} from './ward-build.js';
@@ -235,7 +235,7 @@ export function* identMaps(doc, parts, w, h, layers, groundMat) {
  * How strongly each kind of part gathers dense nashiji around it (the Hatsune lids are thick near the mist, banks,
  * rocks, buildings and water's edge, and thin in the open). Birds ride a pine and add nothing of their own.
  */
-const DENSITY_WEIGHT = {[KIND.still]: .3, [KIND.tier]: 1, [KIND.pine]: .6, [KIND.rock]: 1, [KIND.hill]: .9, [KIND.water]: .8, [KIND.mist]: 1, [KIND.bird]: 0};
+const DENSITY_WEIGHT = {[KIND.still]: .3, [KIND.tier]: 1, [KIND.pine]: .6, [KIND.rock]: 1, [KIND.hill]: .9, [KIND.water]: .8, [KIND.mist]: 1, [KIND.bird]: 0, [KIND.drift]: 0};
 
 /**
  * One-channel density field of the powder (0..1): 1 on a part, falling away to 0 at `falloff` plate units from the
@@ -293,9 +293,9 @@ export function bakeContactField(doc, parts, w, h, falloff) {
     if (p.hinge > 0 && p.kind !== KIND.bird && !p.attach) {
       // The span of everything that comes within two units of the foot line.
       let x0 = Infinity, x1 = -Infinity;
-      for (const f of p.fills) for (const [x, z] of f.d) if (z > p.foot - 2) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+      for (const f of p.fills) for (const [x, z] of f.d) if (z > footAt(p, x) - 2) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
       if (x0 > x1) continue;
-      ctx.beginPath(); ctx.moveTo(x0, p.foot); ctx.lineTo(x1, p.foot); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, footAt(p, x0)); for (const [x, z] of p.footLine ?? []) if (x > x0 && x < x1) ctx.lineTo(x, z); ctx.lineTo(x1, footAt(p, x1)); ctx.stroke();
     } else if (p.kind === KIND.rock) {
       for (const f of p.fills) { trace(ctx, f.d, true); ctx.fill(); }
     } else if (p.kind === KIND.hill) {
@@ -323,6 +323,33 @@ export function bakeContactField(doc, parts, w, h, falloff) {
   const rgba = ctx.getImageData(0, 0, w, h).data, mask = new Float32Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = rgba[i * 4] / 255;
   return densityFromMask(mask, w, h, falloff, false);
+}
+
+/** Filled outlines over rect (x, z, width, height in plate units), a texel a unit: how much of each texel they cover, 0 to 1. */
+export function rasterOutlines(doc, fills, [x, z, w, h]) {
+  const scratch = doc.createElement('canvas'); scratch.width = w; scratch.height = h;
+  const ctx = scratch.getContext('2d', {willReadFrequently: true}), out = new Float32Array(w * h);
+  if (!ctx) return out;
+  ctx.setTransform(1, 0, 0, 1, -x, -z); ctx.fillStyle = '#fff';
+  for (const f of fills) { trace(ctx, f.d, true); ctx.fill(); }
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < out.length; i++) out[i] = rgba[i * 4 + 3] / 255;
+  return out;
+}
+
+/** A field blurred by sigma texels; nothing lies beyond its edge. */
+export function gaussian(field, w, h, sigma) {
+  const r = Math.ceil(3 * sigma), k = Float32Array.from({length: 2 * r + 1}, (_, i) => Math.exp(-.5 * ((i - r) / sigma) ** 2)), sum = k.reduce((a, b) => a + b);
+  const along = (src, n, stride, lines, lineStride) => {
+    const dst = new Float32Array(src.length);
+    for (let l = 0; l < lines; l++) for (let i = 0; i < n; i++) {
+      let acc = 0;
+      for (let j = Math.max(-r, -i); j <= Math.min(r, n - 1 - i); j++) acc += src[l * lineStride + (i + j) * stride] * k[j + r];
+      dst[l * lineStride + i * stride] = acc / sum;
+    }
+    return dst;
+  };
+  return along(along(field, w, 1, h, w), h, w, w, 1);
 }
 
 /** The canvas-free half of bakeDensityField: spreads weights (0..1 per texel) into the 0..255 field. Pure, so node can test it. */

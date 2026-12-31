@@ -5,11 +5,12 @@ import {dohaWards, nineWards} from './lib/plate-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import {stepSpring, stepDamped, settled} from '../src/studies/toji/plate/spring.js';
 import {PLATES, hasPlate, preparePlate, createLife, partAt, MAX_PARTS, LAYERS, DWELL_MS, STAND_REST} from '../src/studies/toji/plate/parts.js';
-import {KIND, MAT, PLATE, stream, shell, steppingStones} from '../src/studies/toji/plate/vocab.js';
+import {KIND, MAT, PLATE, footAt, stream, shell, steppingStones} from '../src/studies/toji/plate/vocab.js';
 import {densityFromMask, bakeSoftField} from '../src/studies/toji/plate/bake.js';
 import {buildBox, BOX_VERTEX, MIDDLE_ROLL, PART, ROLLS, ROLL_OUTLINE} from '../src/studies/toji/plate/box.js';
 import {CONTENT} from '../src/studies/toji/plate/contents.js';
 import {similar} from './plate-doha-similar.mjs';
+import {EYE, TARGET} from '../src/studies/toji/plate/camera.js';
 import {bankGeom, tongueGeom, JITTER} from '../src/studies/toji/plate/doha.js';
 import {lookOf, FINE} from '../src/studies/toji/plate/mat.js';
 import {relief, reliefBird} from '../src/studies/toji/plate/reliefs.js';
@@ -40,8 +41,23 @@ const LEANS_ON = {'rock-torii-foot': ['pine-a'], 'rock-fox-seat': ['kitsune', 'p
 // The six halls of the Ninomaru palace really join corner to corner in a staggered row.
 const ONE_PALACE = /^ninomaru-\d$/;
 const belongsTo = (a, b) => ONE_PALACE.test(a) && ONE_PALACE.test(b) || [[a, b], [b, a]].some(([r, g]) => /^rock-/.test(r) && (r.startsWith(`rock-${g}`) || LEANS_ON[r]?.includes(g) || (/^rock-/.test(g) && r.replace(/-s$/, '') === g.replace(/-s$/, ''))));
-/** What stands on the lid, and so needs room: not the ground, mist, sprinkled mountains or a flush inlay (fallen leaves, steps). */
-const stands = p => p.layer > 0 && p.kind !== KIND.mist && p.kind !== KIND.still && !p.relief?.powder;
+/** Wards with no rock: Arashiyama is water between two shores (docs/plans/2026-12-31-ward-compositions.md). */
+const ROCKLESS = new Set(['W_UKYO']);
+/** Pieces of one scene lie one over another on purpose and rise together (docs/adr/0070); that none comes up through another is its own test. */
+const sceneOf = parts => { const of = new Map(parts.map(p => [p.group, p.scene])); return (a, b) => Boolean(of.get(a)) && of.get(a) === of.get(b); };
+/** What stands on the lid, and so needs room: not the ground, mist, what drifts on the water, sprinkled mountains or a flush inlay (fallen leaves, steps). */
+const stands = p => p.layer > 0 && ![KIND.mist, KIND.still, KIND.drift].includes(p.kind) && !p.relief?.powder;
+const COLUMN = 3; // plate units either side of x that count as at it: a cell of the picture's mask (reliefs.js, CELL)
+/** What of a part lies at x: its foot there, and how far above that its picture begins and ends. */
+const column = (p, x) => {
+  const zs = p.fills.flatMap(f => f.d.filter(([px]) => Math.abs(px - x) <= COLUMN).map(([, z]) => z)), foot = footAt(p, x);
+  return zs.length ? {foot, near: Math.max(0, foot - Math.max(...zs)), far: foot - Math.min(...zs)} : null;
+};
+/** @param {number[][]} one @param {number[][]} other */
+const crosses = ([a, b], [c, d]) => {
+  const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return side(a, b, c) * side(a, b, d) < -1e-6 && side(c, d, a) * side(c, d, b) < -1e-6;
+};
 test('P3b compositions keep their margins', () => {
   for (const ward of p3bWards.filter(hasPlate)) {
     const {parts} = preparePlate(PLATES[ward]());
@@ -57,11 +73,11 @@ test('P3b compositions keep their margins', () => {
       const key = p.attach ?? p.group, a = groups.get(key), b = p.bounds;
       groups.set(key, a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b);
     }
-    const entries = [...groups];
+    const entries = [...groups], oneScene = sceneOf(parts);
     for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
       const [a, A] = entries[i], [b, B] = entries[j];
       // A rock that belongs to something (rock-west-pine at the west pine, its small companion rock-west-pine-s) is laid against it: they touch.
-      if (belongsTo(a, b)) continue;
+      if (belongsTo(a, b) || oneScene(a, b)) continue;
       assert.ok(Math.max(B[0] - A[2], A[0] - B[2], B[1] - A[3], A[1] - B[3]) >= 12,
         `${ward}: ${a} and ${b} need breathing room`);
     }
@@ -76,7 +92,7 @@ test('P3b ground fields reserve about a third of the lid and all eight wards are
     // doha pilot wards (docs/plans/2026-11-16-doha.md): a rock is one crag cluster (a large crag, a small one, pebbles), three or four to a ward; the rest of the lid is bare nashiji by doha.js's own fence.
     const rocks = parts.filter(p => p.kind === KIND.rock && !(p.id === 'ishigaki')).length, doha = dohaWards.has(ward);
     assert.ok(mist >= 2 && mist <= 4, `${ward} has two to four mist bands`);
-    assert.ok(doha && !nineWards.has(ward) ? rocks >= 3 && rocks <= 20 : rocks >= 1 && rocks <= 3, `${ward} has ${doha && !nineWards.has(ward) ? 'three to twenty' : 'one to three'} rocks`);
+    assert.ok(doha && !nineWards.has(ward) ? rocks >= 3 && rocks <= 20 : ROCKLESS.has(ward) ? rocks === 0 : rocks >= 1 && rocks <= 3, `${ward} has ${doha && !nineWards.has(ward) ? 'three to twenty' : ROCKLESS.has(ward) ? 'no' : 'one to three'} rocks`);
     // Sample the source silhouettes, not shadows or material brightness. Thin line work is not a ground field.
     let bare = 0, total = 0;
     const step = 8;
@@ -137,14 +153,55 @@ test('every redrawn ward is a valid plate', () => {
       const key = p.attach ?? p.group, b = solids.get(key);
       solids.set(key, b ? [Math.min(b[0], p.bounds[0]), Math.min(b[1], p.bounds[1]), Math.max(b[2], p.bounds[2]), Math.max(b[3], p.bounds[3])] : [...p.bounds]);
     }
-    const list = [...solids];
+    const list = [...solids], oneScene = sceneOf(parts);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const [a, A] = list[i], [b, B] = list[j];
-      if (belongsTo(a, b)) continue;
+      if (belongsTo(a, b) || oneScene(a, b)) continue;
       assert.ok(A[2] < B[0] || B[2] < A[0] || A[3] < B[1] || B[3] < A[1], `${ward}: ${a} and ${b} overlap in the picture`);
     }
     assert.deepEqual(build(), build(), `${ward} bakes the same every time`);
   }
+});
+
+test('what lies over what in a scene rises with it: no piece comes up through another, and none stands higher than the pagoda', () => {
+  let pairs = 0;
+  for (const [ward, build] of Object.entries(PLATES)) {
+    const {parts} = preparePlate(build());
+    for (const p of parts) assert.ok((p.foot - p.bounds[1]) * Math.sin(p.hinge) <= 273, `${ward}: ${p.id} stands over the box`);
+    const standing = parts.filter(p => p.scene && stands(p)), scenes = new Map(standing.map(p => [p.scene, standing.filter(q => q.scene === p.scene)]));
+    for (const members of scenes.values()) for (const [i, a] of members.entries()) for (const b of members.slice(i + 1)) {
+      const [front, back] = footAt(a, a.centre[0]) > footAt(b, b.centre[0]) ? [a, b] : [b, a];
+      for (let x = Math.max(a.bounds[0], b.bounds[0]) + 2; x < Math.min(a.bounds[2], b.bounds[2]); x += 4) {
+        const f = column(front, x), k = column(back, x);
+        if (!f || !k) continue;
+        pairs++;
+        for (let stand = STAND_REST; stand <= 1.0801; stand += .047) {
+          // From the side each is a line leaning back from its foot; where the back one's crosses the front one's, both must be there for them to touch.
+          const [A, B] = [f, k].map(({foot, near, far}, n) => { const turn = [front, back][n].hinge * stand; return [near, far].map(s => [foot - s * Math.cos(turn), s * Math.sin(turn)]); });
+          assert.ok(!crosses(A, B), `${ward}: ${back.id} goes through ${front.id} at x ${x.toFixed(0)}, ${stand.toFixed(2)} of the way up`);
+        }
+      }
+    }
+  }
+  assert.ok(pairs > 20, 'and there is such a scene');
+});
+
+test('what drifts goes down the water: a leaf sinks at the end of its course before it is back at the start, a boat only goes to and fro', () => {
+  const {parts} = preparePlate(PLATES.W_UKYO()), life = createLife(parts), drifting = parts.filter(p => p.kind === KIND.drift);
+  assert.ok(drifting.some(p => p.flow.sinks) && drifting.some(p => !p.flow.sinks));
+  const last = new Map(); let returned = 0;
+  for (let t = 0; t < 160; t += .1) {
+    const {a, b} = life.update(.1, {time: t * 1000, light: null, presence: 0, still: false, lift: 1});
+    for (const p of drifting) {
+      const at = [b[p.index * 4], b[p.index * 4 + 1]], was = last.get(p.id), step = was ? Math.hypot(at[0] - was[0], at[1] - was[1]) : 0, course = Math.hypot(...p.flow.to);
+      assert.ok(Math.hypot(...at) <= course / 2 + 1e-6, `${p.id} keeps to its course`);
+      if (step > course / 2) { returned++; assert.ok(p.flow.sinks && a[p.index * 4 + 2] < .25, `${p.id} starts again out of sight (${a[p.index * 4 + 2].toFixed(2)})`); }
+      else assert.ok(step < 1.5, `${p.id} drifts, it does not jump (${step.toFixed(2)})`);
+      assert.equal(a[p.index * 4 + 1] > 0 && p.hinge > 0, false, `${p.id} lies on the water`);
+      last.set(p.id, at);
+    }
+  }
+  assert.ok(returned >= 4, 'each leaf has come round');
 });
 
 test('preparePlate reports broken plates instead of baking them', () => {
@@ -225,6 +282,17 @@ test('dwelling on a part makes it answer once; the bird changes perch', () => {
   out = run(life, 3, {light: null, presence: 0}, 12000);
   assert.ok(out.a[birds[0].index * 4 + 2] < .05 && out.a[birds[1].index * 4 + 2] > .5, 'and now at its second');
   assert.equal(life.act(0, 0), false, 'bare ground has no answer');
+});
+
+test('a bird answers where it is seen: up on its standing tree, not only where it lies asleep', () => {
+  const [vx, vy, vz] = EYE.map((v, i) => v - TARGET[i]), view = [vx / vy, vz / vy], maps = Array.from({length: LAYERS}, () => new Uint8Array(1));
+  for (const [ward, build] of Object.entries(PLATES)) {
+    const {parts} = preparePlate(build()), birds = parts.filter(p => p.kind === KIND.bird), life = createLife(parts), input = {light: birds[0].centre, view, maps, mapW: 1, mapH: 1};
+    const awake = run(life, 2, input), turn = birds[0].hinge * awake.a[birds[0].index * 4 + 1], h = birds[0].foot - birds[0].centre[1];
+    const up = h * Math.sin(turn), seen = [birds[0].centre[0] - view[0] * up, birds[0].foot - h * Math.cos(turn) - view[1] * up]; // the lid behind it, along the eye's line
+    const out = run(life, 3, {...input, light: seen}, 2000);
+    assert.ok(out.a[birds[0].index * 4 + 2] < .05 && out.a[birds[1].index * 4 + 2] > .5, `${ward}: the hand rests on the bird and it goes over`);
+  }
 });
 
 test('the box mesh is closed into the ranges the renderer draws', () => {
@@ -388,7 +456,7 @@ test('a tree keeps its trunk through the year: the same foot and, class for clas
 });
 
 test('a bird laid clear of the needles is that much above its branch, and nowhere else', () => {
-  const lay = clear => preparePlate([...relief('W_UKYO', 'west-pine', -299, -61), ...reliefBird('W_UKYO', 'uguisu', [[-267, -100, 1, 'west-pine', clear]])]).parts.find(p => p.kind === KIND.bird).relief;
+  const lay = clear => preparePlate([...relief('W_SAKYO', 'near-pine', -305, 178), ...reliefBird('W_SAKYO', 'uguisu', [[-280, 130, 1, 'near-pine', clear]])]).parts.find(p => p.kind === KIND.bird).relief;
   const [on, over] = [lay(undefined), lay(2)];
   assert.deepEqual(over.layers.map(([, , lift], i) => +(lift - on.layers[i][2]).toFixed(6)), on.layers.map(() => 2));
   assert.deepEqual([over.rect, over.tile, over.rise], [on.rect, on.tile, on.rise]);
@@ -678,4 +746,21 @@ test('what a piece shades as it lies goes with it when it stands, and what a roc
   assert.ok(at(530, 270) < .5 && at(530, 270) < at(500, 150), 'the rock keeps its own');
   assert.equal(at(250, 200), 0, 'nothing far off'); assert.equal(at(115, 110), 0, 'a bird is not in the picture');
   assert.equal(stood(shade, a, out), false, 'and nothing to send while nothing moves');
+});
+
+test('a boat shades the water it floats over, less and wider the higher it floats', async () => {
+  const {AFLOAT, afloat, afloatShade, afloatUp} = await import('../src/studies/toji/plate/rest-shade.js');
+  for (const [ward, build] of Object.entries(PLATES)) assert.ok(preparePlate(build()).parts.filter(p => p.flow && !p.flow.sinks).length <= 1, `${ward}: the shader knows of one boat`);
+  assert.equal(afloat([{flow: {sinks: true}}, {}]), undefined, 'a leaf is no boat');
+  const boat = {bounds: [-40, 100, 40, 120], fills: []}; // drawn by the canvas below, whatever is filled
+  const doc = {createElement: () => { let dx, dz; return {width: 0, height: 0, getContext() { const {width: w, height: h} = this; return {
+    setTransform(...m) { [dx, dz] = m.slice(4); },
+    getImageData: () => ({data: Uint8ClampedArray.from({length: w * h * 4}, (_, i) => { const x = (i >> 2) % w - dx, z = Math.floor((i >> 2) / w) - dz; return x >= -40 && x < 40 && z >= 100 && z < 120 ? 255 : 0; })}),
+  }; }}; }};
+  const {rect: [x, z, w, h], data} = afloatShade(doc, boat), at = (px, pz) => [...data.subarray(((pz - z) * w + px - x) * 4, ((pz - z) * w + px - x) * 4 + 4)].map(v => v / 255);
+  const [roomLow, roomHigh, shojiLow, shojiHigh] = at(0, 110);
+  assert.ok(roomLow > .8 && roomLow > roomHigh + .15 && shojiLow > .95 && shojiLow >= shojiHigh, 'darkest right under it, low on the water');
+  const [low, high] = at(0, 135); assert.ok(high > low + .03, 'floating high it reaches further');
+  for (const edge of [at(x, 110), at(x + w - 1, 110), at(0, z), at(0, z + h - 1)]) assert.deepEqual(edge.map(v => v < .01), [true, true, true, true], 'and is gone at the edge of its picture, which the shader repeats outwards');
+  assert.deepEqual([0, AFLOAT.low.up, AFLOAT.high.up, 99].map(afloatUp), [0, 0, 1, 1]);
 });
