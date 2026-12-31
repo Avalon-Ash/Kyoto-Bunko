@@ -7,6 +7,7 @@ const S1_CHECKED_ON: IsoDate = '2026-11-25';
 const DEC_RECHECK_ON: IsoDate = '2026-12-23';
 /** Year-end recheck of every event still awaiting its 2027 dates (EV-003, EV-025 and EV-032 announced since). */
 const YEAR_END_RECHECK_ON: IsoDate = '2026-12-31';
+const NEW_YEAR_CHECK_ON: IsoDate = '2027-01-01';
 const singleDay = (date: IsoDate): EventSession => ({ start: date, end: date });
 
 export const OCCURRENCES_2027: readonly EventOccurrence[] = [
@@ -570,5 +571,15 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     admission: 'unknown',
     reservation: 'unknown',
     source: { url: 'https://www.hieizan.or.jp/events/annual.html', checkedOn: S1_CHECKED_ON },
+  },
+  {
+    eventId: 'EV-052',
+    year: YEAR_2027,
+    status: 'confirmed',
+    basis: 'announced',
+    sessions: [{ start: '2027-04-28', end: '2027-05-09' }],
+    admission: 'paid',
+    reservation: 'none',
+    source: { url: 'https://toji.or.jp/admission/', checkedOn: NEW_YEAR_CHECK_ON },
   },
 ];
