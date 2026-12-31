@@ -1,5 +1,5 @@
-// The live box of a ward in autumn, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night,day.afternoon,…] [near,whole,inside] [ward: kita]   (DEV_ORIGIN: the dev server)
-// near: at its closest, where the figures are read. whole: as the page opens, to look at. inside: with the lid away.
+// The live box of a ward in autumn, for trace.py and compare.py: node tools/box-trace/live.mjs [day,night,day.afternoon,…] [near,whole,inside,stand] [ward: kita, or minami.winter for another season]   (DEV_ORIGIN: the dev server)
+// near: at its closest, where the figures are read. whole: as the page opens, to look at. inside: with the lid away. stand: whole, with the hand at HAND (across, down: 0 to 1), for what stands up under it.
 //   live/<name>.png    the canvas as the page shows it, with the interface hidden and the visitor's lamp out (the tracer has no such lamp)
 //   live/<name>.json   the pose, the light and TERMS' names
 //   live/<name>.f16    half floats [TERMS, h, w, rgba], rows from the bottom: scene-linear, before the tone curve. Only the raised pieces (alpha: whether one is there);
@@ -76,10 +76,10 @@ function moment(light, slot) {
   throw new Error(`no moment of November is ${light}.${slot}`);
 }
 
-const ward = process.argv[4] ?? 'kita', wardId = `W_${ward.toUpperCase()}`;
+const place = process.argv[4] ?? 'kita', [ward, season = 'autumn'] = place.split('.'), wardId = `W_${ward.toUpperCase()}`;
 await ensureSharedChrome();
 for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view of (process.argv[3] ?? 'near').split(',')) {
-  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `${ward}-${theme}-${view}`, [light, slot] = theme.split('.');
+  const {send, evalJs, ws, target, logs} = await connectCdp(SHARED_DEBUG_PORT, {throwOnException: true}), name = `${place}-${theme}-${view}`, [light, slot] = theme.split('.');
   const until = async (x, what) => { for (let i = 0; i < 400 && !logs.some(l => l.text?.includes('unavailable')); i++) { if (await evalJs(x)) return; await sleep(150); } throw new Error(`${name}: ${what} ${JSON.stringify(logs.slice(0, 4))}`); };
   try {
     await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
@@ -92,14 +92,14 @@ for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view
       let body; try { body = patch(text); } catch (error) { console.error(error); process.exit(1); }
       await send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: responseHeaders.filter(h => !/content-length|content-encoding|etag/i.test(h.name)), body: Buffer.from(body).toString('base64')});
     });
-    await send('Page.navigate', {url: studyUrl(`season=autumn&at=${moment(light, slot)}`)});
+    await send('Page.navigate', {url: studyUrl(`season=${season}&at=${moment(light, slot)}`)});
     await until(`document.querySelector('#scene')?.dataset.renderer === 'three' && document.querySelector('#scene').dataset.roomProbe?.includes('.')`, 'the traced room never came');
-    await evalJs(`document.querySelector('#motion').click()`); await sleep(200);
+    if (view !== 'stand') { await evalJs(`document.querySelector('#motion').click()`); await sleep(200); } // held still nothing stands up
     if (light === 'day') { await evalJs(`document.querySelector('#night').click()`); await sleep(300); }
     const {order, startWard} = await cabinetOrder(evalJs), steps = stepsTo(order, startWard, ward);
     for (let i = 0; i < Math.abs(steps); i++) { await evalJs(`document.querySelector('#${steps < 0 ? 'previous' : 'next'}-cabinet').click()`); await sleep(150); await until(`!document.querySelector('#next-cabinet').disabled`, 'the cabinet did not come round'); }
     await evalJs(`document.querySelector('#scene').scrollIntoView({block:'center'})`); await sleep(300);
-    const [left, top, w, h] = await evalJs(`(()=>{const r=document.querySelector('#scene').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), x = left + w * .5, y = top + h * .45;
+    const [left, top, w, h] = await evalJs(`(()=>{const r=document.querySelector('#scene').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), [across, down] = view === 'stand' ? (process.env.HAND ?? '.5,.45').split(',').map(Number) : [.5, .45], x = left + w * across, y = top + h * down;
     for (const at of [{x: x - 30, y: y - 20}, {x, y}]) { await send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...at}); await sleep(120); }
     if (view === 'near') await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x, y, deltaX: 0, deltaY: -Math.log(3) / .01, modifiers: 2}); // as plate-shot.mjs zoom 3
     await sleep(2800); await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: x + 1, y}); await sleep(400);
@@ -108,7 +108,7 @@ for (const theme of (process.argv[2] ?? 'day,night').split(',')) for (const view
       await until(`document.querySelector('#scene').dataset.opening === '1.000'`, 'the lid did not come off'); await sleep(1500);
     }
     const state = await evalJs(STATE), {data, probeExposure} = JSON.parse(state);
-    if (data.renderedWard !== wardId || data.roomProbe !== (light === 'day' ? 'autumn.day' : 'autumn.moon+candle')) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
+    if (data.renderedWard !== wardId || data.roomProbe !== `${season}.${light === 'day' ? 'day' : 'moon+candle'}`) throw new Error(`${name}: ${data.renderedWard} ${data.roomProbe}`);
     if (slot && data.skySlot !== slot) throw new Error(`${name}: the page shows ${data.skySlot}`);
     const materials = view === 'inside' ? await evalJs(INSIDE) : null, planes = [];
     fs.writeFileSync(out(`${name}.json`), materials ? JSON.stringify({...JSON.parse(state), terms: ['total', ...materials]}) : state);
