@@ -1,5 +1,5 @@
 // The lid of the box: the painted field, the dome of the lid top, the soft swell the hills raise, how the pieces rest on
-// it, and how the lid opens and the box leans. The one place these numbers are written (docs/adr/0029): the JS bakes and
+// it, and how the lid opens. The one place these numbers are written (docs/adr/0029): the JS bakes and
 // meshes, the GLSL (three-pack.js LID_GLSL), the CPU mirror of the ground (export-glb.js poseKit) and the cords all
 // read this table. Imports nothing, so node:test and the shooting scripts can read it.
 
@@ -21,6 +21,4 @@ export const LID = {
   slopeStep: 1.5,
   /** Opening: the lid (and everything on it) rises this far and slides back this far at opening = 1. */
   open: {lift: 360, slide: 650},
-  /** The box leans with the hand about this height (y) on its centre line. */
-  pivotY: -48,
 };

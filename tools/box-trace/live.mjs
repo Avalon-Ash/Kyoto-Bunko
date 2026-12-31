@@ -51,7 +51,7 @@ function patch(text) {
 }
 const STATE = `(()=>{const u=window.__kyotoPlateUniforms,c=document.querySelector('#scene'),r=c.getBoundingClientRect(),b=a=>{const x=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<x.length;i+=32768)s+=String.fromCharCode(...x.subarray(i,i+32768));return btoa(s)};
   const im=t=>({w:t.image.width,h:t.image.height,type:t.type,data:b(t.image.data)});
-  return JSON.stringify({rect:[r.x,r.y,r.width,r.height],data:{...c.dataset},terms:${JSON.stringify([...Object.keys(TERMS), 'whole'])},tilt:u.uTilt.value.elements,opening:u.uOpening.value,keyAt:u.uKeyAt.value.toArray(),probeDirect:u.uProbeDirect.value.toArray(),probeExposure:u.uProbeExposure.value,lightGain:u.uLightGain.value,age:u.uAge.value,state:im(u.uState.value),soft:im(u.uSoft0.value),ident:im(u.uIdent0.value)})})()`;
+  return JSON.stringify({rect:[r.x,r.y,r.width,r.height],data:{...c.dataset},terms:${JSON.stringify([...Object.keys(TERMS), 'whole'])},opening:u.uOpening.value,keyAt:u.uKeyAt.value.toArray(),probeDirect:u.uProbeDirect.value.toArray(),probeExposure:u.uProbeExposure.value,lightGain:u.uLightGain.value,age:u.uAge.value,state:im(u.uState.value),soft:im(u.uSoft0.value),ident:im(u.uIdent0.value)})})()`;
 const read = i => `(()=>{const {THREE,scene,camera,renderer}=window.__kyotoView,w=renderer.domElement.width,h=renderer.domElement.height,hidden=[];
   scene.traverse(o=>{if(o.isMesh&&o.visible&&!(o.material.userData.kyoto?.kind==='relief'&&!o.material.customProgramCacheKey().includes('powder'))){o.visible=false;hidden.push(o)}});
   const target=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:4}),px=new Uint16Array(w*h*4);
