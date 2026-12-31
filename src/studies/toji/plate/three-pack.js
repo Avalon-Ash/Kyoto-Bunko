@@ -151,7 +151,7 @@ export const LID_GLSL = [
     LID_DOME: LID.dome, LID_SWELL: LID.swell, LID_FADE_FROM: LID.fade.from, LID_FADE_TO: LID.fade.to,
     LID_REST_PART: LID.rest.part, LID_REST_TREE: LID.rest.tree, LID_REST_MIST: LID.rest.mist,
     LID_STAND_FROM: LID.standUp[0], LID_STAND_TO: LID.standUp[1], LID_SLOPE_STEP: LID.slopeStep,
-    LID_OPEN_LIFT: LID.open.lift, LID_OPEN_SLIDE: LID.open.slide, LID_PIVOT_Y: LID.pivotY,
+    LID_OPEN_LIFT: LID.open.lift, LID_OPEN_SLIDE: LID.open.slide,
   }).map(([name, v]) => `${name}=${glslFloat(v)}`).join(',')};`,
   'float lidDomeY(vec2 p){vec2 r=p/LID_RIM;return LID_DOME*(1.-r.x*r.x)*(1.-r.y*r.y);}',
   'vec3 lidDomeN(vec2 p){vec2 r=p/LID_RIM,rr=1.-r*r;return normalize(vec3(2.*LID_DOME*p.x/(LID_RIM.x*LID_RIM.x)*rr.y,1.,2.*LID_DOME*p.y/(LID_RIM.y*LID_RIM.y)*rr.x));}',
@@ -159,14 +159,12 @@ export const LID_GLSL = [
 ].join('\n');
 
 /**
- * Opening and leaning, for a point p in a vertex chunk that declares uOpening and uTilt: the lid (and what is on it) rises
- * and slides back with the opening, then the whole box leans about the pivot. A text template expanded where it is used,
- * not a GLSL function (docs/adr/0028 B0, docs/adr/0029). `opens` is the GLSL condition for "this point moves with the lid"
- * ('' when it always does).
+ * Opening, for a point p in a chunk that declares uOpening: the lid (and what is on it) rises and slides back with the
+ * opening; the box itself lies flat (docs/adr/0068). A text template expanded where it is used, not a GLSL function
+ * (docs/adr/0028 B0, docs/adr/0029). `opens` is the GLSL condition for "this point moves with the lid" ('' when it always does).
  */
 const lidPoseGlsl = (opens = '') =>
-  `${opens ? `${opens}{` : ''}p.y+=uOpening*LID_OPEN_LIFT; p.z-=uOpening*LID_OPEN_SLIDE;${opens ? '}' : ''}
-  vec3 centre=vec3(0.,LID_PIVOT_Y,0.); p=uTilt*(p-centre)+centre;`;
+  `${opens ? `${opens}{` : ''}p.y+=uOpening*LID_OPEN_LIFT; p.z-=uOpening*LID_OPEN_SLIDE;${opens ? '}' : ''}`;
 
 /** Layer 0 height field: the shallow dome plus the blurred soft swell modulated by each bank's rise state. */
 const GROUND_Y_FN_GLSL = `float groundY(vec2 p){
@@ -371,7 +369,7 @@ float kyotoKiriGlint(vec3 nw,vec2 tilt,float cov,vec3 keyDir,vec3 viewDir,float 
 }`;
 
 const TREE_MOTION_CORE_GLSL = `
-uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
+uniform sampler2D uState; uniform float uOpening;
 varying float vGlow; varying float vLift;
 ${GROUND_GLSL}
 void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 owner, vec4 style,
@@ -388,9 +386,9 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
   vec3 p=vec3(q.x,gy+B.z+LID_REST_TREE,foot)+down*(q.y-foot)+up*height;
   ${lidPoseGlsl()}
   outPos=p;
-  outNormal=uTilt*normalize(tx*localN.x+up*localN.y+tz*localN.z);
-  outTanX=uTilt*(tx*along.x+tz*along.y);
-  outTanZ=uTilt*(-tx*along.y+tz*along.x);
+  outNormal=normalize(tx*localN.x+up*localN.y+tz*localN.z);
+  outTanX=tx*along.x+tz*along.y;
+  outTanZ=-tx*along.y+tz*along.x;
 #ifdef KYOTO_BRUSH
   vKyotoBrushAxis=mat3(modelViewMatrix)*outTanX;
 #endif
@@ -649,9 +647,9 @@ void kyotoRelief(vec3 aPos, vec3 aForm, vec2 aUv, out vec3 outPos, out vec3 outN
   vReliefStill=1.-smoothstep(.02,.5,texelFetch(uState,ivec2(int(aOwner.x+.5),0),0).y); // the baked light is that of a piece lying down
 }`;
 
-/** The box and its lid: only the lid (part 0) opens, everything leans with the hand. */
+/** The box and its lid: only the lid (part 0) opens. */
 export const BOX_MOTION_GLSL = `
-uniform mat3 uTilt; uniform float uOpening; uniform int uRolls;
+uniform float uOpening; uniform int uRolls;
 attribute float aPart;
 varying float vGlow;
 ${LID_GLSL}
@@ -660,12 +658,12 @@ void kyotoBox(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   // What a frame leaves out is collapsed here, for the colour and the shadow alike.
   vec3 p=(uRolls==${ROLLS_SHOWN.taken}&&aPart==${glslFloat(PART.middleRoll)})||(uRolls==${ROLLS_SHOWN.alone}&&aPart==${glslFloat(PART.otherRolls)})?vec3(0.):aPos;
   ${lidPoseGlsl('if(aPart<.5)')}
-  outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
+  outPos=p; outNormal=aNormal; vGlow=0.;
 }`;
 
 /** Lid top vertex deformation: shares groundY with RELIEF_MOTION_GLSL and passes plate coordinates to the fragment shader. */
 export const BOX_GROUND_GLSL = `
-uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
+uniform sampler2D uState; uniform float uOpening;
 attribute float aPart;
 varying float vGlow;
 varying vec2 vKyotoPlate;
@@ -674,20 +672,20 @@ ${GROUND_GLSL}
 void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(aPos.x,groundY(aPos.xz),aPos.z);
   ${lidPoseGlsl('if(aPart<.5)')}
-  outPos=p; outNormal=uTilt*aNormal; vGlow=0.;
+  outPos=p; outNormal=aNormal; vGlow=0.;
   vKyotoPlate=aPos.xz; vKyotoWorld=p;
-  vKyotoTanX=uTilt*vec3(1.,0.,0.); vKyotoTanZ=uTilt*vec3(0.,0.,1.);
+  vKyotoTanX=vec3(1.,0.,0.); vKyotoTanZ=vec3(0.,0.,1.);
 }`;
 
 /** Lid top shadow-depth vertex deformation so building shadows meet hills at their raised height. */
 export const BOX_GROUND_DEPTH_GLSL = `
-uniform sampler2D uState; uniform mat3 uTilt; uniform float uOpening;
+uniform sampler2D uState; uniform float uOpening;
 attribute float aPart;
 ${GROUND_GLSL}
 void kyotoGround(vec3 aPos, vec3 aNormal, out vec3 outPos, out vec3 outNormal){
   vec3 p=vec3(aPos.x,groundY(aPos.xz),aPos.z);
   ${lidPoseGlsl('if(aPart<.5)')}
-  outPos=p; outNormal=uTilt*aNormal;
+  outPos=p; outNormal=aNormal;
 }`;
 
 /**
@@ -739,7 +737,7 @@ function coatEdgeWidthGlsl(uv) {
 export const COAT_GLSL = `
 #ifndef KYOTO_COAT_DEFS
 #define KYOTO_COAT_DEFS
-uniform float uCoatK; uniform vec3 uCoatUp, uCoatV, uCoatL;
+uniform float uCoatK; uniform vec3 uCoatV, uCoatL;
 const vec3 K_COAT_AS=-log(${glslVec3(COAT.sunk)}), K_COAT_AE=-log(${glslVec3(COAT.edge)}), K_COAT_AT=-log(${glslVec3(COAT.top)}), K_COAT_AF=-log(${glslVec3(COAT.faint)});
 const float K_COAT_RN2=1./(${glslFloat(COAT.index * COAT.index)}), K_COAT_GS=${glslFloat(COAT.sunkGain)}, K_COAT_GT=${glslFloat(COAT.topGain)};
 vec3 kyotoCoatT(vec3 A,float thick,float cv,float cl){
@@ -748,7 +746,7 @@ vec3 kyotoCoatT(vec3 A,float thick,float cv,float cl){
 }
 // cls: 0 sunk, 1 top, 2 faint. The thickness follows the form: thick at the foot and on faces turned from the sky, thin high up and on crowns.
 vec3 kyotoCoatPart(vec3 nW,float lift,int cls){
-  float up=clamp(dot(nW,uCoatUp),0.,1.);
+  float up=clamp(nW.y,0.,1.);
   float th=mix(1.5,.7,smoothstep(0.,16.,lift))*(.75+.5*(1.-up));
   vec3 A=cls==0?K_COAT_AS:cls==1?K_COAT_AT:K_COAT_AF;
   float g=cls==0?K_COAT_GS:cls==1?K_COAT_GT:1.;
@@ -770,7 +768,7 @@ const vec3 M_GOLD=vec3(1.,.70,.26), M_PALE=vec3(.98,.84,.48), M_SILVER=vec3(.84,
 const float M_AMB=.17, M_KEY=.44, M_POOL=1.75;
 // The lacquer's window (ThreeRT reference, docs/agent-runs/2026-11-14-threert-reference.md L3), in two layers: the
 // coat mirrors a narrow warm-white band (M_BAND_*), and the powder under it a broad gold sheen that brightens the
-// body without whitening it (M_SHEEN_*). SWEEP: how fast the place follows the lean; FALL: how fast it fades across
+// body without whitening it (M_SHEEN_*). SWEEP: how fast the place follows the way the surface faces; FALL: how fast it fades across
 // the lid; WIDTH: the gaussian's tightness (larger is narrower); GAIN: how bright, by day (a night keeps .45 of it).
 // Age (uAge, 0 as new to 1): the amber lacquer has browned (M_FLAKE_AGED tints the chips, and the lacquer between them
 // is less amber), and its surface has hazed, laying a very thin grey veil (M_AGE_VEIL) while the
@@ -824,8 +822,8 @@ void mSetLight(vec3 n,vec3 worldPos){
   mAtt=(uPresence/(1.+d2/ROOM_LAMP_SPREAD))+mWake*.55;
   mDk=max(dot(n,mKey),0.);mDp=max(dot(n,lp),0.);
   mHk=normalize(mKey+uView);mHp=normalize(lp+uView);
-  // Polished lacquer mirrors a soft window: a broad diagonal band whose place follows the reflected ray, so it
-  // sweeps across the lid as the box leans toward the hand (the 移光), and rests off-centre when the box is still.
+  // Polished lacquer mirrors a soft window: a broad diagonal band whose place follows the reflected ray;
+  // on the flat lid it rests off-centre.
   vec3 r=reflect(-uView,n);
   float s=dot(r.xz-vec2(-.35,-.74),vec2(.62,-.78))*M_BAND_SWEEP+dot(worldPos.xz,vec2(.0021,.0013))*M_BAND_FALL-.35;
   float dim=mix(1.,.45,uNight);
@@ -1138,7 +1136,7 @@ export const MAT_LOOK_GLSL = [
 /** Fragment declarations injected into groundMaterial (MeshPhysicalMaterial). */
 export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
-uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform float uLightUp; uniform vec3 uRoomTint; uniform mat3 uTilt;
+uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform float uLightUp; uniform vec3 uRoomTint;
 ${BAKED_LIGHT_GLSL}
 ${AFLOAT_GLSL}
 uniform float uDensView, uDensMean;
@@ -1177,10 +1175,8 @@ const ON_BORDER_GLSL = 'abs(kp.x)>LID_PICTURE.x||abs(kp.y)>LID_PICTURE.y';
  * five times the picture's own cost (docs/agent-runs/2026-12-26-engine-audit-accounts.md).
  */
 export const MAKIE_BORDER_FRAG_GLSL = `
-mat3 invTilt=transpose(uTilt);
-vec3 lidV=invTilt*uView;
-float yMesh=(invTilt*(vKyotoWorld-vec3(0.,LID_PIVOT_Y,0.))).y+LID_PIVOT_Y-uOpening*LID_OPEN_LIFT;
-vec2 kp=vKyotoPlate+(lidDomeY(vKyotoPlate)-yMesh)*(lidV.xz/lidV.y);
+float yMesh=vKyotoWorld.y-uOpening*LID_OPEN_LIFT;
+vec2 kp=vKyotoPlate+(lidDomeY(vKyotoPlate)-yMesh)*(uView.xz/uView.y);
 if(!(${ON_BORDER_GLSL}))discard;
 vec3 lidW;
 {
@@ -1188,7 +1184,7 @@ vec3 lidW;
   ${lidPoseGlsl()}
   lidW=p;
 }
-vec3 lidN=uTilt*lidDomeN(kp);
+vec3 lidN=lidDomeN(kp);
 mSetKey(lidW);
 {
   vec2 e=abs(kp)-LID_PICTURE;float out_=max(e.x,e.y);
@@ -1204,16 +1200,14 @@ mSetKey(lidW);
 /** Fragment body replacing outgoingLight right before #include <opaque_fragment> on the lid's painted field. */
 export const MAKIE_GROUND_FRAG_GLSL = `
 // The translated lid still occupies the top of the viewport when fully open.
-mat3 invTilt=transpose(uTilt);
-vec3 lidV=invTilt*uView;
-float yMesh=(invTilt*(vKyotoWorld-vec3(0.,LID_PIVOT_Y,0.))).y+LID_PIVOT_Y-uOpening*LID_OPEN_LIFT;
-vec2 rayStep=lidV.xz/lidV.y;
+float yMesh=vKyotoWorld.y-uOpening*LID_OPEN_LIFT;
+vec2 rayStep=uView.xz/uView.y;
 float ly=groundY(vKyotoPlate);
 vec2 kp=vKyotoPlate+(ly-yMesh)*rayStep;
 ly=groundY(kp);
 kp=vKyotoPlate+(ly-yMesh)*rayStep;
 if(${ON_BORDER_GLSL})discard;
-vec3 lidN=uTilt*lidDomeN(kp);
+vec3 lidN=lidDomeN(kp);
 vec3 lidW;
 {
   vec3 p=vec3(kp.x,ly,kp.y);

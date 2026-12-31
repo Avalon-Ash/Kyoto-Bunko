@@ -45,7 +45,7 @@
 - 同一天他在合約總管那邊也說：「真實感來自光。光影很重要～……整體來說影子方向不合理就是破綻，人一眼就會覺得怪但ＡＩ不一定會注意到～這些才是最重要的細節之一」。合約總管據此請主席逐時段畫箭頭查；四季九時段 36 張查完，方向全部一致（它讀圖時以為正午院子的影子往左下，實際往右下，和盒子同邊）。查出並補上一個缺口：站起的塔在日光裡，影子沒有落到盒外的紙上。
 - 和光追比出三個原因、都修了（ADR [0068](adr/0068-the-boxs-shadow-comes-from-real-openings-and-the-box-lies-flat.md)）：紙影往右後倒（現在往右前）；塔站起來後，躺平時的暗處還留在蓋面，像一片黑影；盒子會跟著手翹起來。內顯每格 35.8 ms，前後一樣。
 - 他同一天定了「只有三個光源」（太陽月亮、燭台、手燭），對照表在 ADR [0069](adr/0069-three-lights-and-everything-else-is-an-opening.md)；夜裡院子石燈籠的火是唯一例外，他看圖後選「留著」。
-- 盒子不再跟著手翹（他選「留平放」）。README 圖與預覽圖已跟著重拍；著色器裡剩下的傾斜管線在 [`TODO.md`](TODO.md) 第 8 條。
+- 盒子不再跟著手翹（他選「留平放」）。README 圖與預覽圖已跟著重拍；著色器裡的傾斜管線也清掉了。
 - 量具在本機 `.shots/shadow-1231/`：手機兩指放大 `hand.mjs`、各時段 `shoot.mjs`、逐區對光追 `zones.py`；四季九時段 `slots.mjs`，箭頭 `arrows.mjs`＋`arrows.py`。
 
 ## 剛做完：院子的環境音（12-31 合併、push，使用者卡片同意）
@@ -103,7 +103,7 @@
 ## 現在的狀態
 - **線上的是 `main`**（push 就自動部署到 https://avalon-ash.github.io/Kyoto-Bunko/ ；查法 `git log -3 main origin/main`、`gh run list --workflow deploy.yml --limit 3`）。書房重烘、盤面部件的影子（ADR 0063）與光的整套重烘（ADR 0064、0065）都是 12-29 合併並 push。
 - **首頁的樣子**：文箱放在書院的桌上，後面是光追預先算好的房間圖（ADR [0053](adr/0053-the-room-behind-the-box-is-traced-ahead.md)），夜裡一支燭加手上的第二支燭（[0052](adr/0052-by-night-one-candle-lights-everything.md)、[0054](adr/0054-backdrop-may-light-the-room-with-the-hand-candle.md)）；東西到齊才開頁（[0061](adr/0061-the-page-opens-once-its-first-view-is-here.md)）。介面是江戶切子玻璃，標題「雅遊 手帖」配單色朱肉的「京」印。
-- **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 4 筆（EV-003、032、035、046）12-23 查過；伏見稻荷初午大祭官方只寫「2 月初午の日」；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
+- **資料**：673 處，中京剛好 100，十一區都不超過 100；資料驗證 ERROR 0、WARN 0。歲時記待公告的 17 筆 12-31 全部查過官方頁（EV-003、025、032 已有 2027 日期）；90 天內剩 EV-035（仁和寺頁沒標年份、前後日期不一致）與 EV-046（伏見稻荷只寫「初午の日」）；吉田神社頁是 Shift_JIS，一般抓取會亂碼。
 - 還沒驗的與已知的小毛病在 [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)，動到那一塊才讀。沒人看過的：手機實機（含 12-29 新加的主畫面圖示、夜裡拖動文箱順不順）、實機輸入法、Safari、Firefox。
 
 ## 書房重烘（12-29 合併、push，使用者卡片同意）

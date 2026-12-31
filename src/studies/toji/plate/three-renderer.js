@@ -262,7 +262,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
-    uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
+    uState: {value: stateTexture}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uAfloat: {value: dummyRgba}, uAfloatAt: {value: new THREE.Vector4()}, uAfloatUp: {value: -1}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0}, uLightUp: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
@@ -270,7 +270,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
     uAge: {value: ageValue}, uRoomTint: {value: new THREE.Vector3(...roomTint(true))},
     ...roomProbe.uniforms,
-    uCoatK: {value: 0}, uCoatUp: {value: new THREE.Vector3(0, 1, 0)}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
+    uCoatK: {value: 0}, uCoatV: {value: new THREE.Vector3(...VIEW)}, uCoatL: {value: new THREE.Vector3(...KEY)},
   };
   shared.uCoatK.value = COAT_ON * shared.uAge.value;
   if (import.meta.env.DEV) window.__kyotoPlateUniforms = shared; // scripts/plate-shot.mjs flips uDensView to mask the lid
@@ -621,7 +621,7 @@ void main() {`)
   }
 
   yield 'box-meshes';
-  // The cords: a few hundred vertices rewritten every frame, already tilted on the CPU (as before).
+  // The cords: a few hundred vertices rewritten every frame on the CPU.
   const cords = FITTINGS.map(f => ({...f, cord: createCord(f)}));
   for (const c of cords) c.cord.settle();
   const cordMaterial = physical(BOX_MATERIALS[CORD_MAT]);
@@ -1345,7 +1345,7 @@ void main() {`)
     const above = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, NEAR, FAR);
     above.position.set(0, FAR / 2, 0); above.up.set(0, 0, -1); above.lookAt(0, 0, 0);
     // The lid by itself in plain daylight: no lamp, nothing standing on it, none of the light that is baked from this very picture.
-    wardGroup.visible = false; shared.uContact.value = dummyRgba; shared.uTilt.value.identity();
+    wardGroup.visible = false; shared.uContact.value = dummyRgba;
     shared.uLightGain.value = shared.uLightUp.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel; setKey(false, null);
     /** @param {number} w @param {number} h @param {number} [as] one of LAID */
     const snap = (w, h, as = 0) => {

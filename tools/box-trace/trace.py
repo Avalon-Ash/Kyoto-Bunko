@@ -50,7 +50,6 @@ class Pose:
     def __init__(self, state):
         self.state, self.soft, self.ident = texture(state['state']), texture(state['soft'])[..., 0].astype(float), texture(state['ident'])
         assert state['opening'] == 0
-        print('  tilt off level', np.abs(np.array(state['tilt']) - np.eye(3).ravel()).max(), flush=True)
 
     def ground(self, x, z):
         x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))

@@ -3,8 +3,10 @@ import type { EventOccurrence, EventSession, IsoDate } from '../types';
 export const YEAR_2027 = 2027;
 
 const S1_CHECKED_ON: IsoDate = '2026-11-25';
-/** December recheck of the events due within 90 days that were still awaiting their 2027 dates (EV-022 announced since). */
+/** December recheck that found the 2027 dates of EV-022. */
 const DEC_RECHECK_ON: IsoDate = '2026-12-23';
+/** Year-end recheck of every event still awaiting its 2027 dates (EV-003, EV-025 and EV-032 announced since). */
+const YEAR_END_RECHECK_ON: IsoDate = '2026-12-31';
 const singleDay = (date: IsoDate): EventSession => ({ start: date, end: date });
 
 export const OCCURRENCES_2027: readonly EventOccurrence[] = [
@@ -44,11 +46,12 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
   {
     eventId: 'EV-003',
     year: YEAR_2027,
-    status: 'tba',
-    sessions: [],
+    status: 'confirmed',
+    basis: 'announced',
+    sessions: [{ start: '2027-03-26', end: '2027-04-04' }],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://www.kiyomizudera.or.jp/event/yakan.php', checkedOn: DEC_RECHECK_ON },
+    source: { url: 'https://www.kiyomizudera.or.jp/event/yakan.php', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-004',
@@ -127,7 +130,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://kitanotenmangu.or.jp/guidance/odoi/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://kitanotenmangu.or.jp/guidance/odoi/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-010',
@@ -181,7 +184,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'unknown',
-    source: { url: 'https://www.kamigamojinja.jp/hitotose/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.kamigamojinja.jp/hitotose/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-015',
@@ -190,7 +193,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://www.seimeijinja.jp/event/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.seimeijinja.jp/event/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-016',
@@ -229,7 +232,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://www.shimogamo-jinja.or.jp/saiji/mitarashi', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.shimogamo-jinja.or.jp/saiji/mitarashi', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-020',
@@ -248,7 +251,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://kifunejinja.jp/news/1665/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://kifunejinja.jp/news/1665/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-022',
@@ -286,11 +289,12 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
   {
     eventId: 'EV-025',
     year: YEAR_2027,
-    status: 'tba',
-    sessions: [],
+    status: 'confirmed',
+    basis: 'announced',
+    sessions: [{ start: '2027-11-20', end: '2027-12-05' }],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://www.kiyomizudera.or.jp/event/yakan.php', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.kiyomizudera.or.jp/event/yakan.php', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-026',
@@ -312,7 +316,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://www.kodaiji.com/saiji.html', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.kodaiji.com/saiji.html', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-028',
@@ -335,7 +339,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'unknown',
     reservation: 'unknown',
-    source: { url: 'https://www.hongwanji.kyoto/info/002056.html', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.hongwanji.kyoto/info/002056.html', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-030',
@@ -377,11 +381,12 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
   {
     eventId: 'EV-032',
     year: YEAR_2027,
-    status: 'tba',
-    sessions: [],
+    status: 'confirmed',
+    basis: 'announced',
+    sessions: [{ start: '2027-03-18', end: '2027-04-18' }],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://toji.or.jp/admission/', checkedOn: DEC_RECHECK_ON },
+    source: { url: 'https://toji.or.jp/admission/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-033',
@@ -390,7 +395,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://toji.or.jp/admission/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://toji.or.jp/admission/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-034',
@@ -409,7 +414,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'paid',
     reservation: 'none',
-    source: { url: 'https://ninnaji.jp/annual_event/', checkedOn: DEC_RECHECK_ON },
+    source: { url: 'https://ninnaji.jp/annual_event/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-036',
@@ -418,7 +423,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'unknown',
     reservation: 'unknown',
-    source: { url: 'https://www.tenryuji.com/event/index.html', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.tenryuji.com/event/index.html', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-037',
@@ -427,7 +432,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://www.matsunoo.or.jp/event/event04/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.matsunoo.or.jp/event/event04/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-038',
@@ -436,7 +441,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://www.matsunoo.or.jp/event/event10/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.matsunoo.or.jp/event/event10/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-039',
@@ -445,7 +450,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'unknown',
     reservation: 'unknown',
-    source: { url: 'https://www.matsunoo.or.jp/event/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.matsunoo.or.jp/event/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-040',
@@ -474,7 +479,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'mixed',
     reservation: 'unknown',
-    source: { url: 'https://www.shinsenen.org/kangetsue.html', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.shinsenen.org/kangetsue.html', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-043',
@@ -483,7 +488,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'unknown',
     reservation: 'none',
-    source: { url: 'https://www.shinsenen.org/kyougen.html', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://www.shinsenen.org/kyougen.html', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-044',
@@ -512,7 +517,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://inari.jp/sp/rite/', checkedOn: DEC_RECHECK_ON },
+    source: { url: 'https://inari.jp/sp/rite/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-047',
@@ -521,7 +526,7 @@ export const OCCURRENCES_2027: readonly EventOccurrence[] = [
     sessions: [],
     admission: 'free',
     reservation: 'none',
-    source: { url: 'https://inari.jp/sp/rite/', checkedOn: S1_CHECKED_ON },
+    source: { url: 'https://inari.jp/sp/rite/', checkedOn: YEAR_END_RECHECK_ON },
   },
   {
     eventId: 'EV-048',
