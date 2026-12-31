@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {PART_VERTEX, stretchPast} from '../src/studies/toji/plate/mesh-geometry.js';
-import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT} from '../src/studies/toji/plate/room.js';
+import {ROOM, SHOIN, CANDLESTICK, candleWaver, candleCatch, BAKED_LIGHT, DAYLIGHT} from '../src/studies/toji/plate/room.js';
 import {SKY_SLOTS, STEADY, skyOf} from '../src/studies/toji/plate/room-sky.js';
 
 const read = name => readFileSync(new URL(`../src/studies/toji/plate/${name}`, import.meta.url), 'utf8');
@@ -156,8 +156,8 @@ test('traced room: the calibration and both background exposures are from this r
     assert.ok(shown(bend * 1.01) > shown(bend) && shown(bend * 4) < 1, name);
     assert.ok([...sheet, ...cell.desk].every(v => v > 0), name);
     assert.ok(cell.matt.every(v => v > 0 && v <= 1), name);
-    // The three ways the light from out of doors comes: the third, the high shoji's, is what these two leave.
-    for (const c of [0, 1, 2]) assert.ok(cell.window[c] > 0 && cell.round[c] >= 0 && cell.window[c] + cell.round[c] < 1, `${name}: more light than there is`);
+    // The four ways the light from out of doors comes: the fourth, the high shoji's, is what these three leave.
+    for (const c of [0, 1, 2]) assert.ok(cell.window[c] > 0 && cell.low[c] > 0 && cell.round[c] >= 0 && cell.window[c] + cell.low[c] + cell.round[c] < 1, `${name}: more light than there is`);
     if (time === 'day') for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1]]) { // the fit is of the sheet out of the sun: at its corners it neither goes dark nor runs away
       const [a, b, c, d, e] = cell.fall, there = 1 + a * u + b * v + c * u * u + d * u * v + e * v * v;
       assert.ok(there > .3 && there < 2, `${name}: ${there.toFixed(2)} of the middle at ${u}, ${v}`);
@@ -267,7 +267,7 @@ test('baked light: the strip covers the two walls that face the camera, and ever
 });
 
 // The traced shade and the drawn one are two pictures of the same: on the way from one to the other a point that is dark in both stays dark.
-test('baked light: a place in the shade of a piece stays in it while the piece is stirred', async () => {
+test('baked light: by candlelight a place in the shade of a piece stays in it as the piece stands up; by day the shade goes, for a piece that stands draws none', async () => {
   const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
   const [, sum] = MAKIE_GROUND_FRAG_GLSL.match(/if\(uLightGain>0\.\)\{(mThrown=kyotoBakedLid[^}]*)\}/) ?? [];
   assert.ok(sum, 'the lid no longer reads its light picture there');
@@ -275,9 +275,11 @@ test('baked light: a place in the shade of a piece stays in it while the piece i
   const mix = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Object.fromEntries(Object.keys(a).map(k => [k, mix(a[k], b[k], t)]));
   const shade = new Function('still', 'drawn', 'traced', 'night', 'mix', `let mThrown, kp, sh = drawn, open = {r: 1, g: night ? 1 : traced, b: night ? traced : 1};
     const uKeyAt = {w: night}, min = Math.min, vec3 = v => ({r: v, g: v, b: v}), kyotoBakedLid = () => 0; ${sum} return sh;`);
-  for (const night of [0, 1]) for (const still of [0, .25, .5, .75, 1]) {
-    assert.equal(shade(still, 0, 0, night, mix), 0, `night ${night}, still ${still}: lit half way`);
-    assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+  for (const still of [0, .25, .5, .75, 1]) {
+    assert.equal(shade(still, 0, 0, 1, mix), 0, `night, still ${still}: lit half way`);
+    for (const night of [0, 1]) assert.equal(shade(still, 1, 1, night, mix), 1, `night ${night}, still ${still}: dark half way`);
+    // Traced: the high shoji is as wide as a wall, and beside a pagoda that stands the lid is within 3 % of what it is with none (docs/adr/0068).
+    for (const drawn of [0, 1]) assert.equal(shade(still, drawn, 0, 0, mix), 1 - still, `day, still ${still}: a shadow drawn by day`);
   }
   assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
 });
@@ -326,14 +328,32 @@ test('traced room: what mirrors the paper is exposed once, and what lies in the 
 });
 
 test('room: the box keeps from the paper what of the open window it stands before', async () => {
-  const {windowShade, PAPER_REACH} = await import('../src/studies/toji/plate/ground-shadow.js'), {data, width, height} = windowShade();
+  const {daylightShade, PAPER_REACH} = await import('../src/studies/toji/plate/ground-shadow.js'), {data, width, height} = daylightShade(), HIDDEN = 2; // the third of its four numbers
   const at = (x, z) => { // between texels, as the graphics card reads it
-    const u = (x / PAPER_REACH[0] + 1) / 2 * width - .5, v = (z / PAPER_REACH[1] + 1) / 2 * height - .5, i = Math.floor(u), j = Math.floor(v), t = (a, b) => data[b * width + a] / 255;
+    const u = (x / PAPER_REACH[0] + 1) / 2 * width - .5, v = (z / PAPER_REACH[1] + 1) / 2 * height - .5, i = Math.floor(u), j = Math.floor(v), t = (a, b) => data[(b * width + a) * 4 + HIDDEN];
     return (t(i, j) * (i + 1 - u) + t(i + 1, j) * (u - i)) * (j + 1 - v) + (t(i, j + 1) * (i + 1 - u) + t(i + 1, j + 1) * (u - i)) * (v - j);
   };
   // Counted apart with 1152 rays a point against the two boxes: before the box, and to its right.
   for (const [x, z, share] of [[0, 265, 1], [0, 315, .71], [0, 355, .43], [0, 405, .29], [395, 0, .31], [445, 0, .12], [535, 0, .03]]) assert.ok(Math.abs(at(x, z) - share) < .05, `${x}, ${z}: ${at(x, z)} for ${share}`);
   assert.equal(at(0, -600), 0, 'nothing past the window');
+  assert.ok(data.every(v => v >= 0 && Number.isFinite(v)));
+});
+
+test('room: the high shoji the paper is shaded by is the one the pictures are baked with, and its light comes as the key does', async () => {
+  const {PAPER_Y} = await import('../src/studies/toji/plate/box.js'), {HIGH_SHOJI} = await import('../src/studies/toji/plate/ground-shadow.js');
+  const bake = readFileSync(new URL('./bake-room.py', import.meta.url), 'utf8'), {high, low, open} = DAYLIGHT, near = (a, b, what) => assert.ok(Math.abs(a - b) < 1, `${what}: ${a}, ${b}`);
+  const [, leaves, wide, tall] = bake.match(/^KEY_LEAVES, KEY_WIDE, KEY_HIGH, KEY_CELLS = (\d+), ([\d.]+), ([\d.]+),/m).map(Number), [, left] = bake.match(/^WALL_LEFT, .* = (-[\d.]+),/m).map(Number), [, head] = bake.match(/^HEAD, .* = ([\d.]+),/m).map(Number);
+  const mm = open.head / head;
+  near(high.at, left * mm, 'the wall'); near(low.from, left * mm, 'the low shoji runs to it'); near(high.to - high.from, leaves * wide * mm, 'its width'); near(high.head - high.foot, tall * mm, 'its height');
+  // What it sends the middle of the lid, summed over it: a light as strong as its cosine over the distance squared.
+  const sum = [0, 0, 0], n = 40;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const to = [high.at, PAPER_Y + high.foot + (i + .5) / n * (high.head - high.foot), high.from + (j + .5) / n * (high.to - high.from)], d = Math.hypot(...to);
+    to.forEach((v, k) => { sum[k] += v / d * -high.at / d ** 3; });
+  }
+  const size = Math.hypot(...sum), key = Math.hypot(...ROOM.keyDir);
+  assert.ok(sum.reduce((s, v, k) => s + v / size * ROOM.keyDir[k] / key, 0) > .9999, 'keyDir');
+  assert.ok(HIGH_SHOJI.slope[0] < 0 && HIGH_SHOJI.slope[1] > 0 && HIGH_SHOJI.soft.every(v => v > .2 && v < 1), 'as wide as a wall');
 });
 
 test('only what stands in the sun shades what the sun falls on: its picture reaches where the lid lies before it, and the pieces drawn for its shadows are those past its edge', async () => {

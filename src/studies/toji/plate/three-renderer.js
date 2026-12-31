@@ -11,7 +11,7 @@ import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y, ROLLS_SHOWN} from './box.js';
-import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, daylightShade} from './ground-shadow.js';
 import {handLampPosition} from './room-hand.js';
 import {createRoomHand} from './room-hand-layer.js';
 import {PART_VERTEX, stretchWithin} from './mesh-geometry.js';
@@ -22,6 +22,7 @@ import {handOnScreen} from '../view.js';
 import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
+import {REST_SHADE, restShade, stood} from './rest-shade.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
@@ -212,6 +213,8 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const stateData = new Float32Array(STATE_WIDTH * STATE_HEIGHT * 4);
   const stateTexture = own(new THREE.DataTexture(stateData, STATE_WIDTH, STATE_HEIGHT, THREE.RGBAFormat, THREE.FloatType));
   stateTexture.minFilter = stateTexture.magFilter = THREE.NearestFilter; stateTexture.needsUpdate = true;
+  const stoodData = new Uint8Array(REST_SHADE.width * REST_SHADE.height), stoodTexture = own(new THREE.DataTexture(stoodData, REST_SHADE.width, REST_SHADE.height, THREE.RedFormat, THREE.UnsignedByteType));
+  stoodTexture.minFilter = stoodTexture.magFilter = THREE.LinearFilter; stoodTexture.unpackAlignment = 1; stoodTexture.needsUpdate = true;
   const dummyRgba = own(new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType)); dummyRgba.needsUpdate = true;
   const dummyRg = own(new THREE.DataTexture(new Uint8Array([0, 0]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType)); dummyRg.unpackAlignment = 1; dummyRg.needsUpdate = true;
   const dummySoft = own(new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType)); dummySoft.unpackAlignment = 1; dummySoft.needsUpdate = true;
@@ -241,7 +244,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const trails = Array.from({length: FEEL.trailMaxPoints}, () => new THREE.Vector3());
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
-    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
+    uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
     uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
     uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
@@ -491,11 +494,11 @@ if(uLaidFlat>0){
   const box = buildBox(), boxGroup = new THREE.Group(); scene.add(boxGroup);
   yield 'box-geometry';
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
-  const windowOf = windowShade(), windowTexture = own(new THREE.DataTexture(windowOf.data, windowOf.width, windowOf.height, THREE.RedFormat));
-  windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
+  const shade = daylightShade(), shadeTexture = own(new THREE.DataTexture(Uint16Array.from(shade.data, THREE.DataUtils.toHalfFloat), shade.width, shade.height, THREE.RGBAFormat, THREE.HalfFloatType));
+  shadeTexture.magFilter = shadeTexture.minFilter = THREE.LinearFilter; shadeTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uPaperFall: shared.uPaperFall, uDeskLight: shared.uDeskLight, uDeskMatt: shared.uDeskMatt, uSunDesk: shared.uSunDesk, uFromWindow: shared.uFromWindow, uFromRound: shared.uFromRound, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunCast: {get value() { return sun.shadow.map?.depthTexture ?? null; }}, uSunCastAt: {value: sun.shadow.matrix}, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uPaperFall: shared.uPaperFall, uDeskLight: shared.uDeskLight, uDeskMatt: shared.uDeskMatt, uSunDesk: shared.uSunDesk, uFromWindow: shared.uFromWindow, uFromLow: shared.uFromLow, uFromRound: shared.uFromRound, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uDaylightShade: {value: shadeTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -2; // under what the hand's lamp adds to the room (room-hand-layer.js)
   paperShadow.frustumCulled = false; scene.add(paperShadow);
@@ -865,6 +868,8 @@ void main() {`)
         textures.push(contactTex);
       }
       yield 'contact-field';
+      const shade = restShade(parts, maps, mw, mh);
+      yield 'rest-shade';
 
       // Bare nashiji, for reference only (fillers.js): share farther than 12 units from any part / largest empty radius.
       // A readout for the measuring scripts, not something the plate needs: it is worked out after the ward is up (blankText below).
@@ -909,7 +914,7 @@ void main() {`)
         reliefReady: relief && Promise.all([relief.ready, light?.ready]),
         densMean,
         stats: {boxVertices, parts: parts.length, blank: blankText},
-        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0]},
+        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade},
       };
     } finally {
       if (!committed) {
@@ -1174,6 +1179,7 @@ void main() {`)
     const state = life.update(dt, {time: now, light: [lx, lz], presence: presence.x, still: f.still, lift: f.lift, maps: plate.maps, mapW: plate.mw, mapH: plate.mh});
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
     packLifeState(state.a, state.b, stateData); stateTexture.needsUpdate = true;
+    if (stood(plate.shade, state.a, stoodData)) stoodTexture.needsUpdate = true;
     // Dev only (?export=glb): once the plate has settled, download it at rest for a ThreeRT reference render
     // (docs/MAKIE_THREERT_REFERENCE.md). The production build drops this branch and the module.
     if (import.meta.env.DEV && ++plate.frames === 30 && new URLSearchParams(location.search).get('export') === 'glb') {
@@ -1183,25 +1189,16 @@ void main() {`)
         .then(bytes => { canvas.dataset.exported = String(bytes); }, error => { console.error('glb export failed', error); canvas.dataset.exported = 'error'; });
     }
 
-    // The box leans a little toward the hand: Rx · Rz, column-major.
-    const rz = quiet ? 0 : -f.px * .05 * f.lift, rx = quiet ? 0 : f.py * .035 * f.lift;
-    const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
-    shared.uTilt.value.fromArray([cz, cx * sz, sx * sz, -sz, cx * cz, sx * cz, 0, -sx, cx]);
-    shared.uCoatUp.value.set(-sz, cx * cz, sx * cz);
     shared.uRolls.value = ROLLS_SHOWN[f.rolls ?? 'all'];
     shared.uOpening.value = f.opening * f.opening * (3 - 2 * f.opening);
 
-    // The cords feel the box lean and feel it pulled along its track; reduced motion leaves them hanging still.
-    const tilt = shared.uTilt.value.elements;
+    // The cords feel the box pulled along its track; reduced motion leaves them hanging still.
     const offset = (f.offset ?? 0) * unitsPerPx * canvas.width / Math.max(1, canvas.clientWidth), velocity = (offset - drift.offset) / dt;
     const pull = quiet ? 0 : Math.max(-6000, Math.min(6000, -(velocity - drift.velocity) / dt * .5));
     drift.offset = offset; drift.velocity = velocity;
     const strands = [];
     for (const c of cords) {
-      // The box leans about LID.pivotY (as lidPoseGlsl does for the meshes); the ring the cord hangs from leans with it.
-      const [x, y, z] = [c.anchor[0], c.anchor[1] - LID.pivotY, c.anchor[2]];
-      const pin = [tilt[0] * x + tilt[3] * y + tilt[6] * z, tilt[1] * x + tilt[4] * y + tilt[7] * z + LID.pivotY, tilt[2] * x + tilt[5] * y + tilt[8] * z];
-      if (quiet) c.cord.settle(pin); else c.cord.step(dt, {anchor: pin, ax: pull, kick: (f.kick ?? 0) * 420});
+      if (quiet) c.cord.settle(c.anchor); else c.cord.step(dt, {anchor: c.anchor, ax: pull, kick: (f.kick ?? 0) * 420});
       strands.push(...cordTube(c.cord.points, c.out));
     }
     setCords(strands);

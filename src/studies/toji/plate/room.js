@@ -53,13 +53,6 @@ export const ROOM = {
    */
   lamp: {height: 70, spread: 24000, color: '#ffe2b0', glow: {day: 1.8, night: 6}, rest: .3, front: {day: -1, night: 1.6}},
   /**
-   * The box's shadow on the paper (ground-shadow.js). What light there is from out of doors comes in three ways, by day and, the moon's, by night: through the open
-   * window, from all round, and through the high shoji, at keyDir; how much each way at that hour is in box.json (bake-box-room.py comes_from). soft: half the shoji's size, as the
-   * tangent of the angle it is seen under.
-   * By night how much of what the paper has is the moon's is worked out from the room's pictures (room-probe.js).
-   */
-  shadow: {day: {soft: .2}},
-  /**
    * The visitor's lamp on the paper by night (ground-shadow.js): the same lantern, straight over the paper the hand is at. bright: how much it
    * gives where it is nearest, linear, on the paper's own colour. tooth: how high the fibres stand for it; mark: how much more of it the
    * watermark's thin lines give back; flame: half its size, plate units. read: the share of it that is left behind words (dark enough for
@@ -84,6 +77,18 @@ export const SHOIN = {
   sheet: {at: [0, 25], half: [640, 455], fibre: 354},
   desk: [.035, .015, .0085], stand: 50,
   window: {z: -540, open: [-250, 1426], sill: 28, deep: 47}, // the shoji stand on the board on a low sill (15 mm); the open stretch is two leaves of 450 mm slid away
+};
+
+/**
+ * What the light from out of doors comes in by, as upright rectangles: the plane each stands in, `from` where `to` where along it, and its foot and head over the paper.
+ * open: the window's open stretch, to its head 1 m over the desk (bake-room.py HEAD); low: the shoji that stand shut beside it, to the left wall; high: the
+ * high shoji on that wall, which no picture shows, as key_window hangs it for ROOM.keyDir. Not in SHOIN: these follow from it and from the bake's own numbers.
+ */
+const WINDOW_HEAD = 1863, LEFT_WALL = -1676.7;
+export const DAYLIGHT = {
+  open: {plane: 'z', at: SHOIN.window.z, from: SHOIN.window.open[0], to: SHOIN.window.open[1], foot: SHOIN.window.sill, head: WINDOW_HEAD},
+  low: {plane: 'z', at: SHOIN.window.z, from: LEFT_WALL, to: SHOIN.window.open[0], foot: SHOIN.window.sill, head: WINDOW_HEAD},
+  high: {plane: 'x', at: LEFT_WALL, from: -525.7, to: 2455.1, foot: 1925, head: 4346.9},
 };
 
 /**

@@ -5,6 +5,7 @@ Run:
     python tools/box-trace/trace.py --draft
     python tools/box-trace/trace.py
     python tools/box-trace/trace.py --only kita-day.afternoon-near    # another hour, by its slot's name (room-sky.js); live.mjs and compare.py take "day.afternoon"
+    python tools/box-trace/trace.py --only minami.winter-day.morning-near    # another season; live.mjs and compare.py take "minami.winter" for the ward
 """
 import argparse, base64, importlib.util, json, subprocess, sys, time
 from pathlib import Path
@@ -24,7 +25,8 @@ BR.TMP = TMP / 'room'
 for d in (TMP, OUT, BR.TMP): d.mkdir(parents=True, exist_ok=True)
 SOURCES = Path('C:/Git/_asset_staging/kyoto_reliefs')  # 只讀
 ONLY = argparse.ArgumentParser(add_help=False); ONLY.add_argument('--only', default='kita-day-near,kita-night-near')  # its names begin with the ward, all with the same one
-WARD, SEASON = ONLY.parse_known_args()[0].only.partition('-')[0], 'autumn'
+PLACE = ONLY.parse_known_args()[0].only.partition('-')[0]  # "minami.winter": the ward and the season, autumn where none is named
+WARD, SEASON = PLACE.partition('.')[0], PLACE.partition('.')[2] or 'autumn'
 GROUND = TMP / f'{WARD}-{SEASON}'  # ground.mjs
 SITE = json.loads(subprocess.run(['node', str(HERE / 'places.mjs'), f'W_{WARD.upper()}', SEASON], capture_output=True, text=True, encoding='utf8', check=True, cwd=ROOT).stdout)
 ROOM, LID, two, rgb, diffuse, principled, picture = BR.ROOM, SITE['lid'], BR.two, BR.rgb, BR.diffuse, BR.principled, BR.picture
@@ -269,7 +271,7 @@ def main():
     t_all = time.time()
     facts = {'season': SEASON, 'ward': WARD, 'spp': spp, 'film': film, 'exposure': SITE['exposure'], 'sheets': {}, 'seconds': {}}
     for name in args.only.split(','):
-        assert name.startswith(WARD + '-'), 'one ward at a time'
+        assert name.startswith(PLACE + '-'), 'one ward and season at a time'
         time_of = name.split('-')[1]; light = time_of.partition('.')[0]
         state_path = LIVE / f'{name}.json'
         if not state_path.exists():
