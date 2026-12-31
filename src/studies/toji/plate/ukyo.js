@@ -16,18 +16,20 @@ const FAR_SHORE = [
 ];
 // Its slopes come down to the water one before the other, like the folds of a rock.
 const LANDING = [
-  {ridge: [[186, 34, .15], [206, 20, .5], [226, 14, .6], [252, 2, .75], [276, -9, .8], [304, -14, .8], [334, -8, .8], [360, -1, .7]], depth: 58, tone: 'gold', taper: .03, seed: 54},
-  {ridge: [[204, 56, .15], [216, 43, .45], [232, 33, .65], [250, 30, .7], [272, 35, .6], [290, 37, .5], [318, 50, .15]], depth: 25, tone: 'gold', seed: 55},
-  {ridge: [[238, 68, .15], [258, 56, .4], [274, 43, .65], [294, 36, .75], [318, 39, .7], [340, 34, .7], [360, 27, .55]], depth: 36, tone: 'gold', taper: .03, seed: 56},
+  {ridge: [[186, 34, .15], [206, 20, .5], [226, 14, .6], [252, 2, .75], [276, -9, .8], [304, -14, .8], [334, -8, .8], [360, -1, .7]], depth: 58, tone: 'gold', seed: 54},
+  {ridge: [[204, 56, .15], [216, 43, .45], [232, 33, .65], [250, 30, .7], [272, 35, .6], [290, 37, .5], [318, 50, .15]], depth: 25, tone: 'gold', jitter: 0, seed: 55},
+  {ridge: [[238, 68, .15], [258, 56, .4], [274, 43, .65], [294, 36, .75], [318, 39, .7], [340, 34, .7], [360, 27, .55]], depth: 36, tone: 'gold', jitter: 0, seed: 56},
 ];
 const NEAR_BANK = [
   // behind the grove, under the temple and the end of the bridge
-  {ridge: [[-360, 92, .5], [-344, 80, .6], [-322, 69, .7], [-300, 68, .7], [-280, 80, .6], [-262, 86, .65], [-244, 100, .55], [-230, 122, .4], [-214, 138, .15]], depth: 56, tone: 'gold', taper: .03, seed: 57},
+  {ridge: [[-360, 92, .5], [-344, 80, .6], [-322, 69, .7], [-300, 68, .7], [-280, 80, .6], [-262, 86, .65], [-244, 100, .55], [-230, 122, .4], [-214, 138, .15]], depth: 56, tone: 'gold', taper: .14, seed: 57},
   // a sandbar off the grove
   {ridge: [[-216, 147, .15], [-200, 139, .45], [-186, 130, .65], [-168, 128, .7], [-150, 135, .5], [-136, 139, .45], [-112, 151, .15]], depth: 15, tone: 'gold', seed: 58},
   // the grove's own ground: its crest falls to the right and leaves the picture
   {ridge: [[-360, 153, .6, .9], [-336, 147, .64, .9], [-312, 147, .67, .9], [-288, 152, .7, .9], [-262, 152, .7, .9], [-238, 147, .7, .9], [-212, 152, .72, .87], [-186, 166, .74, .82], [-158, 176, .74, .78], [-130, 179, .74, .72], [-102, 188, .74, .68], [-74, 190, .74, .66], [-48, 185, .74, .66], [-20, 187, .7, .6], [8, 197, .65, .5], [38, 203, .58, .38], [70, 215, .45, .24], [104, 222, .2, .1]], depth: 57, tone: 'gold', taper: .03, seed: 59},
 ];
+/** Their crests are round, in plate units: a knife edge catches the window behind it by candlelight. */
+const ROUND = {rear: 11};
 /** The clusters, for the measuring and checking scripts. */
 const PIECES = {FAR_SHORE, LANDING, NEAR_BANK};
 export {PIECES};
@@ -42,9 +44,9 @@ const downstream = (length, seconds) => ({to: /** @type {[number, number]} */ ([
 
 export const ukyo = composition([
   () => placed('W_UKYO', 'arashiyama', {kind: KIND.hill, layer: 1}),
-  () => banks('far-shore', FAR_SHORE),
-  () => banks('landing', LANDING),
-  () => banks('near-bank', NEAR_BANK),
+  () => banks('far-shore', FAR_SHORE, ROUND),
+  () => banks('landing', LANDING, ROUND),
+  () => banks('near-bank', NEAR_BANK, ROUND),
   () => placed('W_UKYO', 'oi', {kind: KIND.water, layer: 1}),
   () => placed('W_UKYO', 'arashiyama-trees', {kind: KIND.still, layer: 1}),
   () => reliefMist('W_UKYO', 'mist-sky', -118, -156),

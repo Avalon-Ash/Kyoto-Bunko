@@ -1,6 +1,6 @@
 {
   "arashiyama": {"sheet": "ar-hills", "box": [0.0543, 0.0697, 0.955, 0.5538], "place": [-387.692, -267.692, 775.385], "rise": 2.5, "powder": true, "detail": 0.15, "density": 0.8, "mats": {"gold": "toyamaGold"}},
-  "arashiyama-trees": {"sheet": "ar-canopy", "box": [0.279, 0.1288, 0.8816, 0.4354], "place": [-387.692, -267.692, 775.385], "rise": 1.8, "line": false, "mats": {"gold": "roofPowder", "red": "coral", "silver": "hyomonGold"}, "hue": 2, "density": 2.1},
+  "arashiyama-trees": {"sheet": "ar-canopy", "box": [0.2549, 0.1862, 0.8027, 0.4659], "place": [-387.692, -267.692, 775.385], "rise": 1.8, "line": false, "mats": {"gold": "roofPowder", "red": "coral", "silver": "hyomonGold"}, "hue": 2, "density": 2.4},
   "mist-sky": {"sheet": "ar-mist", "box": [0.05, 0.05, 0.97, 0.28], "h": 30, "rise": 0.5, "powder": true, "detail": 0.15, "density": 1.2, "mats": {"gold": "kasumi"}},
   "mist-foot": {"sheet": "ar-mist", "box": [0.07, 0.355, 0.995, 0.655], "h": 44, "rise": 0.5, "powder": true, "detail": 0.15, "density": 1.2, "mats": {"gold": "kasumi"}},
   "mist-near": {"sheet": "ar-mist", "box": [0.1, 0.72, 0.98, 0.955], "h": 28, "rise": 0.5, "powder": true, "detail": 0.15, "density": 1.2, "mats": {"gold": "kasumi"}},
