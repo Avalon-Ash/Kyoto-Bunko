@@ -385,4 +385,11 @@ export const EVENT_CATALOG: readonly EventSchema[] = [
     usualMonths: [12],
     officialUrl: 'https://www.hieizan.or.jp/events/annual.html',
   },
+  {
+    id: 'EV-052',
+    kind: 'night_viewing',
+    venues: [{ kind: 'spot', spotId: 'MN-001' }],
+    usualMonths: [4, 5],
+    officialUrl: 'https://toji.or.jp/admission/',
+  },
 ];

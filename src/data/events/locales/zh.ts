@@ -296,4 +296,10 @@ export const EVENTS_ZH: Readonly<Record<string, EventLocale>> = {
     organizer: '比叡山延曆寺',
     note: '2027 年觀禮方式與敲鐘資格待年度公告。',
   },
+  'EV-052': {
+    name: '東寺新綠點燈暨金堂、講堂夜間特別拜觀',
+    desc: '東寺於黃金週前後點亮境內的新綠，並開放金堂與講堂夜間拜觀。',
+    organizer: '東寺',
+    note: '2027 年夜間開放時段待公告。',
+  },
 };

@@ -99,7 +99,7 @@
 **資料來源**：`src/data/events/`（主檔、年度場次、中日 locale）  
 **渲染元件**：`SeasonalView.tsx`
 
-2027 年京都十一區＋大津的年中行事精選 51 項，可依全年、四季或日期區間瀏覽。資料結構、狀態規則與錄入規範見下方「3. 季節子系統」與「§6 歲時記」（ADR 0023、0024）。
+2027 年京都十一區＋大津的年中行事精選 52 項，可依全年、四季或日期區間瀏覽。資料結構、狀態規則與錄入規範見下方「3. 季節子系統」與「§6 歲時記」（ADR 0023、0024）。
 
 ---
 
@@ -178,7 +178,7 @@
   - **Kyoto Engine (`useKyotoEngine.ts`)**: 應用的「大腦」。負責管理過濾邏輯（Filtering）、語系狀態、以及計數器更新。
 
 ### 3. 季節子系統 (Seasonal Architecture)
-首頁第三個檢索模式「歲時記」（2026-11-25）：2027 年京都十一區＋大津的年中行事精選 51 項，可依季節瀏覽或查日期區間。資料在 `src/data/events/`（主檔、年度場次、中日 locale 分開，ADR 0023），日期語意與狀態規則見 ADR 0024，查詢是 `src/lib/seasonal-query.ts` 的純函式，畫面是 `src/components/SeasonalView.tsx`。開案書：`docs/plans/2026-11-25-seasonal.md`。
+首頁第三個檢索模式「歲時記」（2026-11-25）：2027 年京都十一區＋大津的年中行事精選 52 項，可依季節瀏覽或查日期區間。資料在 `src/data/events/`（主檔、年度場次、中日 locale 分開，ADR 0023），日期語意與狀態規則見 ADR 0024，查詢是 `src/lib/seasonal-query.ts` 的純函式，畫面是 `src/components/SeasonalView.tsx`。開案書：`docs/plans/2026-11-25-seasonal.md`。
 
 ### 🗺 Query Assembly System — 地圖搜尋規則
 

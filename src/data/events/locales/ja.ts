@@ -296,4 +296,10 @@ export const EVENTS_JA: Readonly<Record<string, EventLocale>> = {
     organizer: '比叡山延暦寺',
     note: '2027年の見学方法と鐘つきの参加条件は年度の案内をご確認ください。',
   },
+  'EV-052': {
+    name: '新緑ライトアップ（金堂・講堂夜間特別拝観）',
+    desc: '東寺では大型連休の前後に境内の新緑をライトアップし、金堂と講堂を夜間に公開します。',
+    organizer: '東寺',
+    note: '2027年の夜間拝観時間は未発表です。',
+  },
 };

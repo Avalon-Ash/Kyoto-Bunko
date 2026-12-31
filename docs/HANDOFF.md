@@ -2,18 +2,20 @@
 
 更新：2027-01-01（第九棒在值）。新對話依序讀 `../AGENTS.md`、本檔、[`TODO.md`](TODO.md)。做完的各輪經過與數字在[封存的上一份](archive/2026-12-28-HANDOFF.md)，要查才讀。
 
-## 進行中：東山的蓋子換成「從奧之院看清水舞台」（分支與工作樹 `higashiyama-butai`，沒有合併）
-- 依據：使用者 12-31 第五張卡片「上京做完再一區區排」；1-1 第八張卡片看過秋天造形：「可以，接著做完」（春、夏、冬和四季的光，做完再給他看、再問合併）。合併與推送還沒問。
-- **秋**：造形做完、光已重烘。測試抓到右邊兩棵楓伸出蓋緣（42 與 13 單位），已收回蓋內，構圖沒散。
-- **春、夏**：同一批樹只換葉子的材質（表在 `reliefs/kinds.js` 的 `valley()`，照件名的樹種），春天櫻粉貝、楓青金，夏天全綠、櫻深一階。樹形不變，所以不另存圖集，光也共用秋天那份（各烘一份比過，差別很小，截圖看不出來）。
-- **冬**：楓與櫻落葉成枝（Codex 6.2 Sol high 一包，`docs/agent-runs/2027-01-01-higashiyama-winter-{brief,report}.md`），殿頂、塔、常綠椎積雪，光已重烘。每棵照秋天那張圖的同一點站、照兩張圖的高度比縮放（`.shots/higashiyama/bare.py --write` 算出 `h` 與 `foot`），換季不橫移。細梢用 `import.py` 的 `twigs` 修短，手機寬才不會變成碎亮點。
-- **做完了，等使用者看四季的圖、答合併與推送**（1-1 02:30）：備用圖八張、分享圖重拍；lint、validate strict、ADR 檢查、測試 307＋156、build 都過。只動到東山，其他區的零件與圖沒有變。改過的檢查：東山沒有岸也沒有岩，構圖圍欄多一條它自己的（地只有兩座遠山，下限 15% → 3%，量到 4.1%）；退回看 `scripts/plate-fences.test.mjs`、`scripts/lib/plate-test-helpers.mjs`。使用者看過的秋天有動一點：右邊兩棵楓往左收、`maple-c` 高 112 → 98。
-- 再動到位置或大小：重跑 `bash .shots/higashiyama/light.sh higashiyama`（冬天是 `higashiyama-winter`；先從工作樹開 3000 的 dev server），再重拍備用圖（`DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night W_HIGASHIYAMA [季]`）與 `node scripts/og-wards.mjs`。
-- **看得出的不足**：立起時葉緣放大看有細鋸齒，和右京、上京一樣；圖集瘦身沒有做：秋 0.9 MB 是十一區最大的（十二棵樹的葉都是細節），冬 0.7 MB；春夏不必再下載第二份。手機寬的冬天，舞台右下那三棵疊在一起仍偏碎。
+## 東山的蓋子換成「從奧之院看清水舞台」（1-1 使用者卡片同意，已合併、上線）
+- 依據：使用者 12-31 第五張卡片「上京做完再一區區排」、1-1 第八張卡片「可以，接著做完」；四季做完後 1-1 第九張卡片「合併」「推送上線」。在線上版看過秋、冬、春夜與手機的夏。
+- **四季**：春、夏和秋是同一批樹，只換葉子的材質（`reliefs/kinds.js` 的 `valley()`，照件名的樹種：`maple-*` 楓、`sakura-*` 櫻、`shii-*` 椎），光也共用秋天那份（各烘一份比過，差別很小，截圖看不出來）。冬天楓與櫻落葉成枝，另有自己的圖與光；每棵照秋天的同一點站，換季不橫移（`.shots/higashiyama/bare.py --write` 算出 `h` 與 `foot`）。
+- **改過的檢查**：東山沒有岸也沒有岩，構圖圍欄多一條它自己的（地只有兩座遠山，下限 15% → 3%，量到 4.1%）；退回看 `scripts/plate-fences.test.mjs`、`scripts/lib/plate-test-helpers.mjs`。
+- **看得出的不足**：手機寬的冬天，舞台右下那三棵疊在一起偏碎；葉緣放大看有細鋸齒，和右京、上京一樣。圖集瘦身沒有做：秋 0.9 MB 是十一區最大的，冬 0.7 MB。
 - **用量**：秋天三包加冬天一包，Codex 週 48% → 35%。
-- 樹種靠件名：`maple-*` 楓、`sakura-*` 櫻、`shii-*` 椎（常綠）；`maple-c`、`maple-g` 是半紅半黃。樹根是在 `.shots/higashiyama/import.py` 的 `trim` 修掉的（圖集工具會把碰到裁切線的東西整棵去掉）。
-- 工具在工作樹 `.shots/higashiyama/`（主資料夾同名資料夾有一份備份，含提示詞 `p/`；工作樹拆掉後用那份，`light.sh` 開頭的路徑要改）：`watch.mjs` 存檔就重建並拍秋天（`SEASONS=1` 四季）；`daynight.sh <out> <季>…` 拍日夜、躺平與立起；`light.sh <名>` 烘光；`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=W_KAMIGYO`。上京那套的路徑還寫著已拆掉的工作樹，要重烘上京時用這套改區名。
-- 夜裡立起時殿與樹偏黑是燭火在後面的逆光，和已上線的上京同一種樣子（並排比過）。
+- 再動到位置或大小：先開 3000 的 dev server，重跑 `bash .shots/higashiyama/light.sh higashiyama`（冬天是 `higashiyama-winter`），再重拍備用圖（`DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night W_HIGASHIYAMA [季]`）與 `node scripts/og-wards.mjs`。
+- 工具在主資料夾 `.shots/higashiyama/`（含提示詞 `p/`）：`watch.mjs` 存檔就重建並拍秋天（`SEASONS=1` 四季）；`daynight.sh <out> <季>…` 拍日夜、躺平與立起；`import.py` 把圖變成 `hy-*`（`trim` 修樹根，`twigs` 沿枝修短細梢）；`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=W_KAMIGYO`、`ORIGIN=<網址>`（拍線上版）。`light.sh`、`wait.sh` 的路徑已改成主資料夾，在別的工作樹用要改。上京那套的路徑還寫著已拆掉的工作樹，要重烘上京時用這套改區名。
+
+## 歲時記加「東寺新綠點燈」（1-1 使用者卡片同意，已合併、上線）
+- 官方拜觀頁寫 2027 年 4/28～5/9，金堂與講堂夜間拜觀、收費；夜間時段沒有寫，備註照實寫待公告。編號 EV-052，歲時記從 51 項變 52 項。
+
+## 進行中：北區的蓋子換成「鏡湖池岸看金閣」
+- 使用者 1-1 第十張卡片「北區金閣，現在開始」：先做秋天造形，給他看過才做春夏冬與光。Claude 週額度那時剩 5%（1/3 21:00 重設），造形交給 Codex，主席只審圖；中途用完就停在提交過的地方。
 
 ## 其餘各區動工前先讀的實景查證（PR 4，1-1 已合併）
 - 文件：[`plans/2026-12-31-ward-compositions-sources.md`](plans/2026-12-31-ward-compositions-sources.md)。對過草圖的結果，做到那區時照改：**下京**銀杏在左，要左右對調（正面照確認樹在右前）；**南**金堂在左邊，拿掉；**中京**六棟已是右近左遠，不用動，門邊的樹換成一株里櫻；**伏見**只有一隻狐，改成一對；**西京**左重右空是對的，月移到松琴亭右邊；**山科**門後的垂櫻只露一點。
@@ -28,7 +30,7 @@
 - 再動到上京零件的位置或大小，要重跑 `bash .shots/kamigyo/light.sh`（近 4 分鐘，先從工作樹開 3000 的 dev server，跑的時候不改 `src/`），再重拍 `plate/static/W_KAMIGYO*.webp` 與 `public/og/kamigyo.jpg`。
 - 交辦與報告：`docs/agent-runs/2026-12-31-kamigyo-*.md`。工具備份在主資料夾 `.shots/kamigyo/`：`watch.mjs` 存檔就重建圖集並拍四季（dev server 的輸出導到檔案，不要接 `head`，會把伺服器一起關掉），`import.py` 把圖變成 `go-*`（`rim`、`eaves` 修分色），`check.py` 量對位，`standlight.py` 量立起時蓋面剩多少光。
 - 派下一區時交辦要多寫的：每件維持圖上的長寬比、只能等比縮（它第一次把整幕壓扁來對草圖）；葉子要大到在盒上看得出是葉子；白砂上的花不用銀色；換構圖時四季讀同一份構圖，舊的當場拆掉；夏季配色表 `reliefs/summer.js` 跟著新圖的分色改。
-- **下一步**：九區一次一區，東山做到一半（見上）；做到那區前要先問他的：伏見的鳥居朱紅或金、左京兩案選一（銀閣旁或哲學之道）、南與西京拿掉的東西可不可以（[`plans/2026-12-31-ward-compositions.md`](plans/2026-12-31-ward-compositions.md)「刻意沒放」）。
+- **下一步**：一次一區，剩八區（北、左京、中京、山科、下京、南、伏見、西京）；做到那區前要先問他的：伏見的鳥居朱紅或金、左京兩案選一（銀閣旁或哲學之道）、南與西京拿掉的東西可不可以（[`plans/2026-12-31-ward-compositions.md`](plans/2026-12-31-ward-compositions.md)「刻意沒放」）。
 
 ## 右京的蓋子換成嵐山（12-31 使用者卡片同意，已合併、上線）
 - 起因是使用者 12-31「之前skill不對就改／右京先試看看」。照核准的草圖做：站在嵯峨的竹林裡，隔大堰川看渡月橋與嵐山；四季各一套，竹林、寺、橋、對岸的樹整幕站起來，小舟與落葉（春天是花瓣）順水漂，鶯在竹與對岸的楓之間換枝。
@@ -64,7 +66,7 @@
 - 工作樹 `box-room` 的 `tools/box-trace/tmp/` 有 28 個檔（123 MB）主資料夾沒有同樣的一份，留著沒刪；那個資料夾由桌面 App 收，收的時候會一起消失，要留就先抄出來。
 
 ## 接手要知道的
-- 沒有在跑的背景行程，沒有幫手，沒有待清的工作資料夾，GitHub 上沒有開著的回報（12-30 查）。
+- 沒有在跑的背景行程，沒有幫手，沒有待清的工作資料夾（1-1 查）。
 - **還沒推的**：查 `git log origin/main..main`。
 - **手上沒有留下任何同意**：合併、push、刪除、花費的同意都用完了，新的提交要重新用卡片問（合併與推送分兩題）。三隻鶯墊高是單次同意，造形與材質照舊鎖住。Gemini API 照 `gemini-api-call` 的既定授權。
 - **現在可以開工的**看 [`TODO.md`](TODO.md)，都是小維護；大方向等使用者說。已知的小毛病他沒點名，不自己開工。
