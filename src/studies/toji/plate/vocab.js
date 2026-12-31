@@ -194,15 +194,34 @@ export function steppingStones(id, points) {
 /**
  * White sand is a ground field; raking is engraved line work, never a row of raised bars. The rake goes over it `teeth` furrows at a time,
  * `pitch` apart, leaves `rest` of it smooth, and bows by `sag` toward the back; `amp`: how deep it went (all but the counts in plate units).
+ * A fan instead sets the back-to-front width ratio with `fan`, with `pitch` measured at the front.
+ * @param {string} id @param {number} x0 @param {number} x1 @param {number} zBack @param {number} zFront
+ * @param {{rake: {teeth: number, pitch: number, rest: number, sag: number, amp: number} | {fan: number, pitch: number, amp: number}, mat?: number, backInset?: number, crisp?: number}} options
  */
-export function sandGarden(id, x0, x1, zBack, zFront, {rake: {teeth, pitch, rest, sag, amp}, mat = MAT.silver}) {
-  const p = part(id, KIND.still, 0, mat, [(x0 + x1) / 2, (zBack + zFront) / 2]);
-  p.fills.push({d: [[x0 + 12, zBack], [x1 - 12, zBack], [x1, zFront], [x0, zFront]], soft: .08, crisp: .12});
+export function sandGarden(id, x0, x1, zBack, zFront, {rake, mat = MAT.silver, backInset = 12, crisp = .12}) {
+  const centre = (x0 + x1) / 2;
+  const p = part(id, KIND.still, 0, mat, [centre, (zBack + zFront) / 2]);
+  p.fills.push({d: [[x0 + backInset, zBack], [x1 - backInset, zBack], [x1, zFront], [x0, zFront]], soft: .08, crisp});
+  const {pitch, amp} = rake;
+  const rakeBack = zBack + 6, rakeFront = zFront - 4; // Keep the rounded stroke tips inside the sand.
+  if ('fan' in rake) {
+    const {fan} = rake;
+    const half = Math.min((x1 - x0) / 2, ((x1 - x0) / 2 - backInset) / fan);
+    for (let i = 1; (i + 1) * pitch <= half; i++) {
+      const reach = pitch * (i + .65 + .2 * Math.sin(i * 2));
+      const depth = amp * (.82 + .18 * Math.cos(i * 2));
+      for (const side of [-1, 1]) {
+        p.lines.push({d: [[centre + side * reach * fan, rakeBack], [centre + side * reach, rakeFront]], w: pitch * .16, amp: depth});
+      }
+    }
+    return [p];
+  }
+  const {teeth, rest, sag} = rake;
   const pass = teeth * pitch + rest;
-  for (let i = 0, z = zBack + 6; z < zFront - 4; z = zBack + 6 + Math.floor(++i / teeth) * pass + i % teeth * pitch) {
+  for (let i = 0, z = rakeBack; z < rakeFront; z = rakeBack + Math.floor(++i / teeth) * pass + i % teeth * pitch) {
     if (z - sag < zBack + 3) continue;
-    const inset = 15 - 12 * (z - zBack) / (zFront - zBack);
-    p.lines.push({d: quad([x0 + inset, z], [(x0 + x1) / 2, z - 2 * sag], [x1 - inset, z], 24), w: pitch * .42, amp});
+    const inset = backInset + 3 - backInset * (z - zBack) / (zFront - zBack);
+    p.lines.push({d: quad([x0 + inset, z], [centre, z - 2 * sag], [x1 - inset, z], 24), w: pitch * .42, amp});
   }
   return [p];
 }

@@ -1,36 +1,49 @@
-// A ceremonial enclosure around a white court: the broad hall is its head and low galleries its open arms.
-// Blossom and citrus face across the court; the bare outer rim and open entrance keep the enclosure breathing.
-// There is no ground laid outside the galleries (no shore, no bank, no mountain): the court is already a floor of silver, and the Gosho is
-// meant to be flat and still. Outside the galleries is bare lacquer and nashiji, and three bands of mist (behind the hall, left and right).
-import {KIND, sandGarden} from './vocab.js';
-import {relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
+// The south court seen from between its two trees. Pieces which overlap share the same wake.
+import {KIND, MAT, PLATE, sandGarden} from './vocab.js';
+import {placed, relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
-/** No pieces of ground in this ward, for the measuring and checking scripts. */
+const WARD = 'W_KAMIGYO';
+const SCENE = {scene: 'nantei'};
+const GALLERY = {kind: KIND.tier, layer: 2, ...SCENE};
+// Keep the hall in front of the gallery ends, and the foreground trees in front of both.
+const HALL_OVER = 8;
+const TREE_OVER = 16;
+const EDGE_ROOM = .15; // Half a sheet texel keeps edge cuts inside the painted field.
+// Keep the approved feet at the front rim when the seasonal crops change the baked centre of a trunk.
+const CITRUS_FOOT = /** @type {const} */ ([-315.29, PLATE.halfH]);
+const CHERRY_FOOT = /** @type {const} */ ([340.25, 229.96]);
+const HALL_SCALE = .85; // Allow for the hall's slight lean at rest and leave lacquer above the ridge.
+const CHERRY_SCALE = .86; // Keep the canopy behind the right rim and leave space above the outer bough.
+const COURT_FORWARD = 10;
+// The west gallery turns toward us. The hall's stair ends nearer than its outer piers.
+const WEST_FEET = [[-PLATE.halfW, 52.5], [-337, 49.7], [-320, 46.7], [-305, 43.9], [-154, 43.9]]
+  .map(([x, z]) => [x + EDGE_ROOM, z + COURT_FORWARD]);
+const PIER_FOOT = 47.3, STAIR_FOOT = 54.52;
+const STAIR_AT = STAIR_FOOT + COURT_FORWARD;
+const HALL_FEET = [[-216, PIER_FOOT], [-90, PIER_FOOT], [-84, STAIR_FOOT], [84, STAIR_FOOT], [90, PIER_FOOT], [216, PIER_FOOT]]
+  .map(([x, z]) => [x * HALL_SCALE, STAIR_AT + (z - STAIR_FOOT) * HALL_SCALE]);
+// The sand starts under the sills and reaches both sides of the painted field.
+const COURT_BACK = 39 + COURT_FORWARD;
+const COURT_RAKE = {pitch: 18, amp: .22, fan: .31};
+const SAKURA = 'sakon-sakura', TACHIBANA = 'ukon-tachibana';
+/** @type {[number, number]} */
+const PERCH_ORIGIN = [0, 0]; // The atlas sets the bird's actual position on each bare branch.
+const CHERRY_PERCH_INSET = -9; // Seat the bird's raised feet in the cherry's broad bough.
 const PIECES = {};
 export {PIECES};
 
 export const kamigyo = composition([
-  () => sandGarden('nantei', -154, 154, -37, 142, {rake: {teeth: 1, pitch: 6.4, rest: 0, sag: 0, amp: .6}}),
-  // The pieces whose form is a picture's (reliefs/kamigyo.json), far to near: mountains and mist, then what stands.
-  () => reliefMist('W_KAMIGYO', 'mist-west', -279, -188),
-  () => reliefMist('W_KAMIGYO', 'mist-back', 0, -192),
-  () => reliefMist('W_KAMIGYO', 'mist-east', 274, -184),
-  () => relief('W_KAMIGYO', 'shishinden', 0, -66, {kind: KIND.tier, layer: 2}),
-  () => relief('W_KAMIGYO', 'west-gallery', -237, 46, {kind: KIND.tier, layer: 2}),
-  () => relief('W_KAMIGYO', 'east-gallery', 237, 46, {kind: KIND.tier, layer: 2, piece: 'west-gallery'}),
-  () => relief('W_KAMIGYO', 'south', 0, 167, {kind: KIND.tier, layer: 2}),
-  () => relief('W_KAMIGYO', 'jomei-mon', 0, 170, {kind: KIND.tier, layer: 2, group: 'south', order: 1, lift: 5}),
-  () => reliefInlay('W_KAMIGYO', 'sakura-fall', -100, 120),
-  () => reliefInlay('W_KAMIGYO', 'tachibana-fall', 90, 104),
-  () => relief('W_KAMIGYO', 'sakon-sakura', -102, 73),
-  () => relief('W_KAMIGYO', 'ukon-tachibana', 91, 73),
-  () => relief('W_KAMIGYO', 'court-grass', -322, -64, {layer: 1}),
-  () => relief('W_KAMIGYO', 'court-grass-east', 318, -64, {layer: 1, piece: 'court-grass'}),
-  () => relief('W_KAMIGYO', 'rock-south-west-end', -322, 190, {kind: KIND.rock, layer: 1}),
-  () => relief('W_KAMIGYO', 'rock-south-east-end', 313, 182, {kind: KIND.rock, layer: 1}),
-  () => relief('W_KAMIGYO', 'west-pine', -274, -84),
-  () => relief('W_KAMIGYO', 'east-pine', 267, -83),
-  // The bird's two perches; preparePlate sets it on each tree's bare branch.
-  () => reliefBird('W_KAMIGYO', 'uguisu', [[-260, -113, 1, 'west-pine'], [269, -112, -1, 'east-pine']]),
+  () => sandGarden('nantei', -PLATE.halfW, PLATE.halfW, COURT_BACK, PLATE.halfH, {rake: COURT_RAKE, mat: MAT.sandSilver, backInset: 0, crisp: .5}),
+  () => reliefMist(WARD, 'mist-west', -271, -111),
+  () => reliefMist(WARD, 'mist-back', 241, -147),
+  () => reliefMist(WARD, 'mist-east', 268, -65),
+  () => placed(WARD, 'west-gallery', {...GALLERY, footLine: WEST_FEET, shift: [EDGE_ROOM, COURT_FORWARD]}),
+  () => placed(WARD, 'east-gallery', {...GALLERY, shift: [-EDGE_ROOM, COURT_FORWARD]}),
+  () => relief(WARD, 'shishinden', 0, STAIR_AT, {...GALLERY, footLine: HALL_FEET, over: HALL_OVER, scale: HALL_SCALE}),
+  () => reliefInlay(WARD, 'sakura-fall', 233, 218),
+  () => relief(WARD, TACHIBANA, ...CITRUS_FOOT, {...SCENE, over: TREE_OVER}),
+  () => relief(WARD, SAKURA, ...CHERRY_FOOT, {...SCENE, over: TREE_OVER, scale: CHERRY_SCALE}),
+  () => reliefBird(WARD, 'uguisu', [[...PERCH_ORIGIN, -1, SAKURA, CHERRY_PERCH_INSET], [...PERCH_ORIGIN, 1, TACHIBANA]])
+    .map(bird => ({...bird, relief: {...bird.relief, over: TREE_OVER}})),
 ]);

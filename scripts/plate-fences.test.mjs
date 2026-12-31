@@ -5,14 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PLATES, preparePlate} from '../src/studies/toji/plate/parts.js';
 import {KIND, MAT} from '../src/studies/toji/plate/vocab.js';
-import {dohaWards, nineWards, flatWards} from './lib/plate-test-helpers.mjs';
+import {dohaWards, nineWards, flatWards, GROUND_SHARE} from './lib/plate-test-helpers.mjs';
 import {measureDoha} from './plate-doha-measure.mjs';
 
 // Doha (docs/plans/2026-11-16-doha.md §4.3, §10): the pieces of the two pilot wards stay inside the plan's numbers. Range fences; they move when the plan does.
 // V4 §5.2: each cluster is one rock-* part, including any smaller lobes in that cluster.
 const rockTotals = {
   W_FUSHIMI: 3, W_NAKAGYO: 3, W_HIGASHIYAMA: 2, W_KITA: 2, W_MINAMI: 3, W_UKYO: 0, // the river between two shores: its folds are land
-  W_SAKYO: 1, W_YAMASHINA: 2, W_NISHIKYO: 1, W_KAMIGYO: 2, W_SHIMOGYO: 2,
+  W_SAKYO: 1, W_YAMASHINA: 2, W_NISHIKYO: 1, W_KAMIGYO: 0, W_SHIMOGYO: 2, // Kamigyo is the raked court: gravel, no stones
 };
 /** The share of the bare lacquer that is one field. Arashiyama's is two, the sky and the river, with the far shore and the bridge between them (docs/plans/2026-12-31-ward-compositions.md). */
 const BARE_IN_ONE = {W_UKYO: 45};
@@ -29,10 +29,11 @@ for (const ward of dohaWards) test(`doha: ${ward} pieces keep the composition nu
   assert.equal(m.rocks, rockTotals[ward], `${ward} rock count`);
   if (!shore) assert.ok(m.largestPiece <= 4, // of the shores: a mountain is one picture (docs/adr/0035)
     `largest piece ${m.largestPiece}%`);
-  assert.ok(m.piecesAndRocksShare >= (ward === 'W_KAMIGYO' ? 0 : flatWards[ward] ? 12 : nineWards.has(ward) ? 15 : 20) && m.piecesAndRocksShare <= (flatWards[ward] ? 30 : 35), `taken ${m.piecesAndRocksShare}%`);
-  assert.ok(m.bareShare >= 35 && m.bareConnectedShare >= (BARE_IN_ONE[ward] ?? 70), `bare ${m.bareShare}%, connected ${m.bareConnectedShare}%`);
+  assert.ok(m.piecesAndRocksShare >= (flatWards[ward] ? 12 : nineWards.has(ward) ? 15 : 20) && m.piecesAndRocksShare <= (GROUND_SHARE[ward]?.taken ?? (flatWards[ward] ? 30 : 35)), `taken ${m.piecesAndRocksShare}%`);
+  assert.ok(m.bareShare >= (GROUND_SHARE[ward]?.bare ?? 35) && m.bareConnectedShare >= (BARE_IN_ONE[ward] ?? 70), `bare ${m.bareShare}%, connected ${m.bareConnectedShare}%`);
   if (!shore) assert.ok(m.silverPieces >= 33.3, `silver ${m.silverPieces}% (far mountains excepted)`);
-  if (!shore || nineWards.has(ward)) assert.ok((nineWards.has(ward) ? m.longestStraightPieces : m.longestStraight) <= 30, `straight run ${nineWards.has(ward) ? m.longestStraightPieces : m.longestStraight}`);
+  // A shore is never ruled; Kamigyo's one ground is a court laid by people, whose straight edges are the lid's and the galleries' feet.
+  if (ward !== 'W_KAMIGYO' && (!shore || nineWards.has(ward))) assert.ok((nineWards.has(ward) ? m.longestStraightPieces : m.longestStraight) <= 30, `straight run ${nineWards.has(ward) ? m.longestStraightPieces : m.longestStraight}`);
   const {parts} = preparePlate(PLATES[ward]());
   for (const id of ['palace-ground', 'inari-yama', 'ridge-far', 'bank-near', 'bank-gate']) assert.ok(!parts.some(p => p.id === id), `${ward} no longer has ${id}`);
 });
@@ -46,7 +47,7 @@ test('Inari-yama is one far mountain: no rocks on it, and it lies flush', () => 
 
 test('scope fence: part counts per ward, and everything that stands is a relief piece', () => {
   // 2026-12-19 (docs/adr/0035): the drawn forms gave way to pictures' height maps; one picture is one part, or one per storey of a tower.
-  const expectedCounts = {W_MINAMI: 28, W_FUSHIMI: 28, W_HIGASHIYAMA: 19, W_KITA: 16, W_UKYO: 24, W_NISHIKYO: 18, W_SAKYO: 17, W_KAMIGYO: 21, W_SHIMOGYO: 17, W_NAKAGYO: 20, W_YAMASHINA: 20};
+  const expectedCounts = {W_MINAMI: 28, W_FUSHIMI: 28, W_HIGASHIYAMA: 19, W_KITA: 16, W_UKYO: 24, W_NISHIKYO: 18, W_SAKYO: 17, W_KAMIGYO: 12, W_SHIMOGYO: 17, W_NAKAGYO: 20, W_YAMASHINA: 20};
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], ward);

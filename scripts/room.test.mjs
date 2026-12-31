@@ -250,6 +250,7 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   const {buildBox, BOX_VERTEX} = await import('../src/studies/toji/plate/box.js');
   const {BOX_MATERIALS} = await import('../src/studies/toji/plate/three-pack.js');
   const {PLATE} = await import('../src/studies/toji/plate/vocab.js');
+  const {PLATES, preparePlate} = await import('../src/studies/toji/plate/parts.js'), {risesAsOne} = await import('../src/studies/toji/plate/rest-shade.js');
   const {run, top, foot, texel} = BAKED_LIGHT.box, {data, total} = buildBox(), {normal, uv, mat, stride} = BOX_VERTEX;
   for (let i = 0; i < total * stride; i += stride) {
     if (!BOX_MATERIALS[data[i + mat]]?.nashijiSide || Math.max(data[i + normal], data[i + normal + 2]) < .5) continue; // not a wall, or one that faces away
@@ -263,7 +264,8 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   const {UNLIT} = await import('../src/studies/toji/plate/reliefs.js'), unlit = [...UNLIT].map(ward => ward.slice(2).toLowerCase());
   for (const {name, atlas} of lights.filter(l => !unlit.includes(l.atlas.split('-')[0]))) { // drawn without its light until that is baked again
     const [w, h] = sizeOf(`${atlas}.avif`), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
-    assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
+    const lids = risesAsOne(preparePlate(PLATES[`W_${atlas.split('-')[0].toUpperCase()}`]()).parts).length ? 2 : 1; // as it lies, and with its scene up (docs/adr/0071)
+    assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lids * lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
   }
 });
 
@@ -283,6 +285,32 @@ test('baked light: by candlelight a place in the shade of a piece stays in it as
     for (const drawn of [0, 1]) assert.equal(shade(still, drawn, 0, 0, mix), 1 - still, `day, still ${still}: a shadow drawn by day`);
   }
   assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
+});
+
+// Shadows by candle spread from the flame (docs/adr/0072): all of the lid is in the view from there, with what stands on it as high as the flame.
+test('the candle\'s shadow camera stands in the flame and takes in the lid, however the flame wavers', async () => {
+  const {flameCamera} = await import('../src/studies/toji/plate/three-renderer.js'), {LID} = await import('../src/studies/toji/plate/lid.js'), {halfW, halfH} = LID.picture;
+  const flame = JSON.parse(read('room/flame.json')), {Vector3} = await import('three'), camera = flameCamera(LID.picture), [x0, high, z0] = ROOM.candle.at;
+  for (const [dx, dy, dz] of [[0, 0, 0], ...Array.from({length: 40}, (_, i) => candleWaver(i * flame.period / 40, flame))]) {
+    camera.position.set(x0 + dx, high + dy, z0 + dz); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
+    for (const x of [-halfW, 0, halfW]) for (const y of [0, high]) for (const z of [-halfH, 0, halfH]) {
+      const at = new Vector3(x, y, z).project(camera);
+      assert.ok(Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1, `(${x}, ${y}, ${z}) is out of the view: ${at.toArray().map(v => v.toFixed(2))}`);
+    }
+  }
+});
+
+// A hall as wide as the lid is no tower: traced, the sand before it loses a fifth to a third of the day (docs/adr/0071).
+test('baked light: where the light with the scene up is there, it comes in as the scene rises, by day for the high shoji too', async () => {
+  const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
+  const [, sum] = MAKIE_GROUND_FRAG_GLSL.match(/if\(uLightUp>0\.\)\{([^}]*)\}/) ?? [];
+  assert.ok(sum, 'the lid no longer reads the light with its scene up there');
+  const mix = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => a + (b - a) * t;
+  const lit = new Function('uLightUp', 'night', 'mix', `let mThrown = 0, sh = 1, kp; const open = {r: 1}, uKeyAt = {w: night};
+    const kyotoBakedLidUp = () => .1; ${sum.replace('vec3 up;', 'const up = {r: .4, g: .6};')} return {thrown: mThrown, room: open.r, key: sh};`);
+  assert.deepEqual(lit(1, 0, mix), {thrown: .1, room: .4, key: .6});
+  assert.deepEqual(lit(1, 1, mix), {thrown: .1, room: .4, key: 1}, 'by candle the drawn shadow has it');
+  assert.ok(lit(.5, 0, mix).key > .6 && lit(.5, 0, mix).key < 1);
 });
 
 // Toward the light a pixel's search stops where its piece's tile ends; along the line of sight it does not, and counts on the empty border instead.

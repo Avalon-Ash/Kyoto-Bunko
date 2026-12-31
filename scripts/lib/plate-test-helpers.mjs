@@ -6,7 +6,9 @@ export const dohaWards = new Set(Object.keys(PLATES));
 // The wards redone in the nine-wards run (docs/plans/2026-11-16-nine-wards.md): a far mountain and a shore (their rocks became crags on 2026-11-23, plan 2026-11-22 §9.12), so
 // the cluster, piece-count, silver-share and rock-total ranges of the scattered pilot are not asked of them.
 export const mountainWards = new Set(['W_HIGASHIYAMA', 'W_KITA', 'W_MINAMI', 'W_UKYO', 'W_SAKYO', 'W_YAMASHINA']);
-// The three wards of the third run have no mountain: a shore (Nishikyo's pond, Shimogyo's long bank) or nothing at all (Kamigyo: the Gosho is flat and still,
-// so no ground is laid outside the galleries and the 15-35% of mountains and shores does not apply to it). Their pieces: [lowest, highest] number of pieces.
-export const flatWards = {W_NISHIKYO: [4, 6], W_KAMIGYO: [0, 0], W_SHIMOGYO: [3, 4]};
+// The three wards of the third run have no mountain: a shore (Nishikyo's pond, Shimogyo's long bank) or one field of raked sand from
+// edge to edge (Kamigyo: the Gosho is flat and still; docs/plans/2026-12-31-ward-compositions.md). Their pieces: [lowest, highest] number of pieces.
+export const flatWards = {W_NISHIKYO: [4, 6], W_KAMIGYO: [1, 1], W_SHIMOGYO: [3, 4]};
+/** Percent of the lid that ground may take, and that must stay bare, where a ward is not held to the common share. Kamigyo's raked sand is the near half of the picture and is itself the empty part. */
+export const GROUND_SHARE = {W_KAMIGYO: {taken: 42, bare: 30}};
 export const nineWards = new Set([...mountainWards, ...Object.keys(flatWards)]);

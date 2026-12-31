@@ -5,11 +5,10 @@ import ukyo from './ukyo-spring.js';
 
 // Ao-kin is the greenish alloy of gold and silver; the trunk's class keeps its metal in every season (ADR 0040).
 const maple = {gold: 'hyomonAokin', red: 'gold', silver: 'silver'};
-const tachibana = {gold: 'gold', silver: 'silver', red: 'gold'};
 
 export default {
   W_HIGASHIYAMA: {name: 'higashiyama-spring', pieces: higashiyama, mats: {'maple-a': maple, 'maple-c': maple}},
-  W_KAMIGYO: {name: 'kamigyo-spring', pieces: kamigyo, mats: {'ukon-tachibana': tachibana}},
+  W_KAMIGYO: {name: 'kamigyo-spring', pieces: kamigyo},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
   W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
   W_UKYO: {name: 'ukyo-spring', pieces: ukyo},

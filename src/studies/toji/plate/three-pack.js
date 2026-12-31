@@ -409,17 +409,21 @@ void kyotoTreeTransform(vec2 rest, float height, vec3 localN, vec2 along, vec4 o
  * height's lies under it) and the lid's (z, w; the thrown light left, the open shares right). uLightGain: 1 with a picture there, 0 with none.
  * Under the lid's lie the two walls of the box that face the camera (BAKED_LIGHT.box): the light other things throw on them, as a share of
  * what falls on the open lid (the wall's own shader turns it into its nashiji's colours), then in `open` how much of the sky and of the high shoji each point sees.
+ * Under those, in a ward that raises all it has as one scene, the lid once more, with the scene up (docs/adr/0071).
  */
 export const BAKED_LIGHT_GLSL = `
 uniform sampler2D uLight; uniform vec4 uLightMap; uniform float uLightGain;
+const vec2 BAKED_WALL=vec2(${glslFloat(BAKED_LIGHT.box.run[1] - BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top - BAKED_LIGHT.box.foot)})*${glslFloat(BAKED_LIGHT.box.texel)};
 const float BAKED_EDGE=1.; // texels a read keeps from the next plane of the picture: enough for its own size and for half of it (the box on a small screen)
 vec3 kyotoBakedPiece(vec2 uv){vec3 t=texture(uLight,vec2(uv.x,uv.y*3.)*uLightMap.xy).rgb;return t*t;}
-vec3 kyotoBakedLid(vec2 p,out vec3 open){ // open: what is left here of the room, of the high shoji and of the candle
-  vec2 edge=BAKED_EDGE/vec2(textureSize(uLight,0)),at=vec2(0.,2.*uLightMap.y)+clamp((p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,edge,uLightMap.zw-edge);
+vec3 kyotoBakedLidAt(vec2 p,float from,out vec3 open){ // open: what is left here of the room, of the high shoji and of the candle
+  vec2 edge=BAKED_EDGE/vec2(textureSize(uLight,0)),at=vec2(0.,from)+clamp((p/vec2(${glslFloat(PLATE.halfW)},${glslFloat(PLATE.halfH)})*.5+.5)*uLightMap.zw,edge,uLightMap.zw-edge);
   vec3 t=texture(uLight,at).rgb;open=texture(uLight,at+vec2(uLightMap.z,0.)).rgb;open*=open;return t*t;
 }
+vec3 kyotoBakedLid(vec2 p,out vec3 open){return kyotoBakedLidAt(p,2.*uLightMap.y,open);}
+vec3 kyotoBakedLidUp(vec2 p,out vec3 open){return kyotoBakedLidAt(p,2.*uLightMap.y+uLightMap.w+2.*BAKED_WALL.y/float(textureSize(uLight,0).y),open);}
 vec3 kyotoBakedWall(vec2 wall,out vec2 open){
-  const vec2 SPAN=vec2(${glslFloat(BAKED_LIGHT.box.run[1] - BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top - BAKED_LIGHT.box.foot)})*${glslFloat(BAKED_LIGHT.box.texel)};
+  const vec2 SPAN=BAKED_WALL;
   vec2 size=vec2(textureSize(uLight,0)),at=clamp(vec2(wall.x-${glslFloat(BAKED_LIGHT.box.run[0])},${glslFloat(BAKED_LIGHT.box.top)}-wall.y)*${glslFloat(BAKED_LIGHT.box.texel)},vec2(BAKED_EDGE),SPAN-BAKED_EDGE)+vec2(0.,(2.*uLightMap.y+uLightMap.w)*size.y);
   vec3 t=texture(uLight,at/size).rgb;open=texture(uLight,(at+vec2(0.,SPAN.y))/size).rg;open*=open;return t*t;
 }`;
@@ -1134,7 +1138,7 @@ export const MAT_LOOK_GLSL = [
 /** Fragment declarations injected into groundMaterial (MeshPhysicalMaterial). */
 export const MAKIE_GROUND_PARS_GLSL = `
 varying float vGlow; uniform float uGlowBase, uGlowGain;
-uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform vec3 uRoomTint; uniform mat3 uTilt;
+uniform sampler2D uState, uFine0, uDens, uContact, uStood; uniform float uLightUp; uniform vec3 uRoomTint; uniform mat3 uTilt;
 ${BAKED_LIGHT_GLSL}
 ${AFLOAT_GLSL}
 uniform float uDensView, uDensMean;
@@ -1245,12 +1249,13 @@ mSetKey(lidW);
   vec3 open=vec3(1.);float still=uLightGain>0.?1.-texture(uStood,mPuv(kp)).r:0.; // how far this ground is as the light picture has it (rest-shade.js)
   // The mesh a piece's shadow is drawn from slopes down to the lid where the piece ends steep, so that shadow starts late and ends early: at rest the traced one is read.
   // By night the drawn one is let through as well, for the birds: they fly, and are not in the picture.
-  // By day the key is the high shoji, as wide as a wall: a piece that stands draws no shadow on the lid by it (traced: within 3 % of none).
+  // By day the key is the high shoji, as wide as a wall: a tower that stands draws no shadow on the lid by it (traced: within 3 % of none). A hall and its trees do: uLightUp.
   if(uLightGain>0.){mThrown=kyotoBakedLid(kp,open)*still;sh=uKeyAt.w>0.?mix(sh,min(sh,open.b),still):mix(1.,open.g,still);open=mix(vec3(1.),open,still);}
+  if(uLightUp>0.){vec3 up;mThrown+=kyotoBakedLidUp(kp,up)*uLightUp;open.r*=mix(1.,up.r,uLightUp);if(uKeyAt.w<=0.)sh*=mix(1.,up.g,uLightUp);} // by candle the live shadow has the scene
   if(uLightGain>0.&&uAfloatUp>=0.){vec2 boat=kyotoUnderBoat(kp);open.rg*=boat;if(uKeyAt.w<=0.)sh*=boat.y;} // by candle the live shadow has the boat
   mSh=mix(1.,sh,.86);
   // Occlusion from the contact field (bake.js), where the light picture does not have it: squared twice over so it has no edge anywhere.
-  float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);float shut=occ*(1.-still);
+  float occ=texture(uContact,mPuv(kp)).r;occ*=occ*(3.-2.*occ);float shut=occ*(1.-max(still,uLightUp));
   mOcc=open.r*(1.-M_OCC_AMB*shut*uAge);
   mSh*=1.-M_OCC_ALL*shut*uAge;
   // The film lies thick in the hollows and at the foot of things, thin over raised ground (the coat, kyotoCoatT).

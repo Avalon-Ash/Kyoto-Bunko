@@ -8,11 +8,13 @@ import {buildBox} from '../src/studies/toji/plate/box.js';
 import {LID} from '../src/studies/toji/plate/lid.js';
 import {BOX_MATERIALS, sliceBox} from '../src/studies/toji/plate/three-pack.js';
 import {lookOf} from '../src/studies/toji/plate/mat.js';
+import {risesAsOne} from '../src/studies/toji/plate/rest-shade.js';
 import {reliefAtlasUrl} from '../src/studies/toji/plate/reliefs.js';
 
 const [ward, season] = process.argv.slice(2);
 if (season) { setSeason(/** @type {any} */ (season)); await loadSeason(); }
 const {parts} = preparePlate(PLATES[ward]());
+const scene = risesAsOne(parts);
 /** The closed box as the room sees it: the triangles of the lid's skirt and the body (box.js parts 0 and 1), by material. */
 const box = buildBox(), slices = [...sliceBox(box.data, box.lidTop, box.total)], shell = slices.flatMap(([id, {position, uv, part}]) => {
   const {name, color, roughness, nashijiSide = false} = BOX_MATERIALS[id], own = (list, n) => Array.from(list).filter((_, i) => part[Math.floor(i / n)] < 2);
@@ -26,7 +28,7 @@ const walls = [0, 1].map(p => {
 });
 console.log(JSON.stringify({
   atlas: reliefAtlasUrl(ward).split('/').pop(),
-  parts: parts.filter(p => p.relief).map(p => ({id: p.id, flits: p.kind === KIND.bird, drifts: p.kind === KIND.drift, color: lookOf(p.mat).mesh.color, ...p.relief})),
+  parts: parts.filter(p => p.relief).map(p => ({id: p.id, flits: p.kind === KIND.bird, drifts: p.kind === KIND.drift, color: lookOf(p.mat).mesh.color, ...p.relief, stands: scene.includes(p) ? {turn: p.hinge, feet: p.footLine ?? [[0, p.foot]]} : null})),
   shell, walls, rim: [LID.rim.halfW, LID.rim.halfH],
   light: BAKED_LIGHT, shelf: ROOM.shelf, view: EYE.map((v, i) => v - TARGET[i]), half: [PLATE.halfW, PLATE.halfH],
 }));

@@ -60,11 +60,21 @@ export function restShade(parts, maps, mapW, mapH) {
   });
 }
 
+/** How much of a piece's shade at rest is gone, from how far up it is (createLife's stand). */
+const gone = stand => { const t = Math.max(0, Math.min(1, (stand - STAND_REST) / (STOOD_AT - STAND_REST))); return t * t * (3 - 2 * t); };
+/** The pieces that stand, where a ward raises them all as one scene (docs/adr/0070); none elsewhere. Only then is there one lid with everything up, and the light picture has it as well (docs/adr/0071). */
+export function risesAsOne(parts) {
+  const up = parts.filter(p => p.hinge > 0 && inPicture(p));
+  return up.every(p => p.scene && p.scene === up[0].scene) ? up : [];
+}
+/** How far the light picture's lid with the scene up has taken the place of the one with it lying, 0 to 1. */
+export const sceneUp = (scene, a) => scene.reduce((sum, {index}) => sum + gone(a[index * 4 + 1]), 0) / Math.max(1, scene.length);
+
 /** Writes the field (0: as in the picture, 255: nothing of it left) from the pieces' state (createLife's `a`). True when it changed. */
 export function stood(shade, a, out) {
   const sum = new Float32Array(out.length);
   for (const {index, texels, shares} of shade) {
-    const t = Math.max(0, Math.min(1, (a[index * 4 + 1] - STAND_REST) / (STOOD_AT - STAND_REST))), up = t * t * (3 - 2 * t);
+    const up = gone(a[index * 4 + 1]);
     if (up > 0) for (let k = 0; k < texels.length; k++) sum[texels[k]] += up * shares[k];
   }
   let changed = false;

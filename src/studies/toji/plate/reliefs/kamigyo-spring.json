@@ -1,5 +1,5 @@
 {
-  "sakon-sakura": {"sheet": "ka-near", "box": [0.197, 0.099, 0.465, 0.524], "h": 88, "mats": {"gold": "gold", "silver": "hyomonSilver"}},
-  "sakura-fall": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 40, "hue": null, "mats": {"silver": "hyomonSilver"}},
-  "tachibana-fall": null
+  "sakura-fall": {"sheet": "fallen", "box": [0.045, 0.16, 0.318, 0.445], "h": 40, "hue": null, "mats": {"silver": "sakuragai"}},
+  "sakon-sakura": {"sheet": "go-cherry-haru", "box": [0.538, 0.405, 0.953, 0.926], "mats": {"gold": "gold", "silver": "silver", "red": "sakuragai"}},
+  "ukon-tachibana": {"sheet": "go-tachibana-ha"}
 }
