@@ -7,7 +7,7 @@ import ukyo from './ukyo-spring.js';
 const maple = {gold: 'hyomonAokin', red: 'gold', silver: 'silver'};
 
 export default {
-  W_HIGASHIYAMA: {light: 'higashiyama-spring', mats: {...valley('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'}), ...valley('sakura', {gold: 'sakuragai', silver: 'hyomonGold', dark: 'lacquer'})}},
+  W_HIGASHIYAMA: {mats: {...valley('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'}), ...valley('sakura', {gold: 'sakuragai', silver: 'hyomonGold', dark: 'lacquer'})}},
   W_KAMIGYO: {name: 'kamigyo-spring', pieces: kamigyo},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
   W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},

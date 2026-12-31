@@ -7,7 +7,7 @@ const maple = {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'silver'};
 const grove = {gold: 'roofPowder', red: 'hyomonAokin', silver: 'hyomonAokin'};
 
 export default {
-  W_HIGASHIYAMA: {light: 'higashiyama-summer', mats: {...valley('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'}), ...valley('sakura', {gold: 'rockCrispOlive', silver: 'hyomonGold', dark: 'lacquer'})}},
+  W_HIGASHIYAMA: {mats: {...valley('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'}), ...valley('sakura', {gold: 'rockCrispOlive', silver: 'hyomonGold', dark: 'lacquer'})}},
   W_KAMIGYO: {light: 'kamigyo-summer', mats: {'sakon-sakura': maple, 'ukon-tachibana': {gold: 'rockCrispGold', silver: 'silver', dark: 'rockLobeOlive', red: 'aogai'}, 'sakura-fall': null}},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
   W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
