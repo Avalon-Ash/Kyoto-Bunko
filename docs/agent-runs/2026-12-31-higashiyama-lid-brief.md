@@ -18,7 +18,7 @@
 ## 先讀
 - 範例：`src/studies/toji/plate/kamigyo.js` 與 `reliefs/kamigyo.json`（剛做完的一區）、`docs/adr/0070-*.md`（相疊的東西同一幕一起立、腳線、`place`、`over`）、`src/studies/toji/plate/reliefs.js` 的 `relief`／`placed`／`reliefHill`／`reliefMist`／`reliefBird`。
 - 現在的東山：`higashiyama.js`、`reliefs/higashiyama.json`。遠山、八坂塔、霞、鶯的圖可以沿用。
-- `scripts/build-reliefs.py` 開頭的說明；`.shots/higashiyama/import.py` 開頭的欄位說明；`.shots/kamigyo/sheets.json` 是上京的分色門檻，可當起點。
+- `scripts/build-reliefs.py` 開頭的說明；`.shots/higashiyama/import.py` 開頭的欄位說明；`.shots/kamigyo/sheets.json` 是上京的分色門檻，可當起點。`trees-gold` 裡兩棵深橄欖色的是常綠樹：不用在分色時硬分出深色，照金色收進來，再用那一件自己的 `mats` 把 `gold` 換成 `rockLobeOlive` 之類的現有深色材質就好。
 
 ## 要做的
 1. **`.shots/higashiyama/sheets.json`**：四張圖變成正式圖，正式圖名用 `hy-` 開頭。匯入後畫布四周各多 96 像素（2688×1856），所以 `butai`、`maple` 的 `place` 和上京一樣是 `[-387.692, -267.692, 775.385]`，`box` 以加邊後的畫布計。樹不用 `place`，每棵一個 `box`，用 `relief` 給腳的位置與大小。
@@ -28,7 +28,7 @@
    - 三道霞：一道蓋住塔腳，一道在舞台左側的空處，一道在殿後。
    - `butai` 沿用這個 ID：殿、舞台、木架是一整件，懸在樹海上。木架的格子要通，看得到後面的漆地。
    - 樹海：十二棵各一件，各有自己的腳，前後大約三列錯開，前面的蓋住後面的樹幹。躺平時的輪廓照草圖：從左往右一路爬高到舞台左腳，舞台前低一點讓木架露出來，右端再高起。立起時像浪一樣前後錯開，不是一道牆。可以等比縮放、可以左右翻面（`mirror`）；同一棵不要用兩次。相鄰的不要同色同高。前列可以有幾棵的腳伸到盒緣，但不要被切掉。
-   - 左邊近處的楓（沿用 ID `maple-a`），鶯停在橫枝上；第二個停處在樹海右側一棵櫻的枝上。
+   - 左邊近處的楓（沿用 ID `maple-a`），鶯停在橫枝上；第二個停處在樹海右側一棵櫻的枝上。件名用樹種開頭（`maple-b`、`sakura-a`、`shii-a`…），換季時靠名字換材質。
    - 拿掉：音羽之瀧的水、岸、貝、岩石、舊的楓與櫻、落葉。
    全部會站的件標同一個 `scene`，一起立起（ADR 0071 靠這個決定要不要多烘一份光）。
 3. 殿很高（約 330 單位），`parts.js` 的 `MAX_RISE` 會自動讓它往後倒一些；主席先用草圖試過，看起來是對的，不用改上限。
