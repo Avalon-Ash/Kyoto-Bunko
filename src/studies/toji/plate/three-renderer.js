@@ -22,7 +22,7 @@ import {handOnScreen} from '../view.js';
 import {MESH_COAT, lookOf} from './mat.js';
 import {FEEL} from '../feel.js';
 import {LID} from './lid.js';
-import {REST_SHADE, restShade, stood, afloat, afloatShade, afloatUp} from './rest-shade.js';
+import {REST_SHADE, restShade, stood, afloat, afloatShade, afloatUp, risesAsOne, sceneUp} from './rest-shade.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
@@ -245,7 +245,7 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const shared = {
     uState: {value: stateTexture}, uTilt: {value: new THREE.Matrix3()}, uOpening: {value: 0}, uRolls: {value: ROLLS_SHOWN.all},
     uSoft0: {value: dummySoft}, uIdent0: {value: dummyRg}, uFine0: {value: dummyRgba}, uDens: {value: neutralDens}, uContact: {value: dummyRgba}, uStood: {value: stoodTexture}, uAfloat: {value: dummyRgba}, uAfloatAt: {value: new THREE.Vector4()}, uAfloatUp: {value: -1}, uDensMean: {value: .5}, uDensView: {value: densMode === 'view' ? 1 : densMode === 'mask' ? 2 : densMode === 'contact' ? 3 : densMode === 'kiri' ? 4 : densMode === 'coat' ? 6 : 0},
-    uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0},
+    uRelief: {value: dummyRgba}, uLight: {value: dummyRgba}, uLightMap: {value: new THREE.Vector4()}, uLightGain: {value: 0}, uLightUp: {value: 0},
     uView: {value: new THREE.Vector3(...VIEW)}, uKey: {value: new THREE.Vector3(...KEY)}, uLamp: {value: new THREE.Vector3(0, ROOM.lamp.height, 0)},
     uKeyAt: {value: new THREE.Vector4(...KEY, 0)}, uKeyC: {value: new THREE.Vector3()}, uRoomLit: {value: 1},
     uTime: {value: 0}, uNight: {value: 1}, uPresence: {value: 0}, uPx: {value: 1}, uTrails: {value: trails},
@@ -922,7 +922,7 @@ void main() {`)
         reliefReady: relief && Promise.all([relief.ready, light?.ready]),
         densMean,
         stats: {boxVertices, parts: parts.length, blank: blankText},
-        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade, boat: under && {index: boat.index, rect: under.rect}},
+        plate: {parts, maps, mw, mh, ward, soft, ident: packed[0], shade, scene: risesAsOne(parts), boat: under && {index: boat.index, rect: under.rect}},
       };
     } finally {
       if (!committed) {
@@ -949,10 +949,14 @@ void main() {`)
     wardGroup = null; plate = null; life = null; current = null;
   }
 
+  /** True where the light picture has the lid with its scene up, too: a second lid under all the rest. */
+  let litUp = false;
   /** Where the baked light's planes lie in its picture; none while a ward has no such picture. */
   function placeBakedLight() {
     const picture = shared.uLight.value.image, atlas = shared.uRelief.value.image, ready = shared.uLight.value !== dummyRgba && picture?.width && atlas?.width;
+    const lid = 2 * PLATE.halfH * BAKED_LIGHT.lidTexel, walls = 2 * (BAKED_LIGHT.box.top - BAKED_LIGHT.box.foot) * BAKED_LIGHT.box.texel;
     shared.uLightGain.value = ready ? 1 : 0;
+    litUp = Boolean(ready) && picture.height >= 2 * Math.floor(atlas.height / 6) + 2 * lid + walls;
     if (ready) shared.uLightMap.value.set(atlas.width / 2 / picture.width, Math.floor(atlas.height / 6) / picture.height, 2 * PLATE.halfW * BAKED_LIGHT.lidTexel / picture.width, 2 * PLATE.halfH * BAKED_LIGHT.lidTexel / picture.height);
   }
 
@@ -1189,6 +1193,7 @@ void main() {`)
     canvas.dataset.under = state.under ? plate.parts[state.under - 1].id : '';
     packLifeState(state.a, state.b, stateData); stateTexture.needsUpdate = true;
     if (stood(plate.shade, state.a, stoodData)) stoodTexture.needsUpdate = true;
+    shared.uLightUp.value = litUp ? sceneUp(plate.scene, state.a) : 0;
     shared.uAfloatUp.value = plate.boat ? afloatUp(state.b[plate.boat.index * 4 + 2]) : -1;
     if (plate.boat) shared.uAfloatAt.value.set(plate.boat.rect[0] + state.b[plate.boat.index * 4], plate.boat.rect[1] + state.b[plate.boat.index * 4 + 1], 1 / plate.boat.rect[2], 1 / plate.boat.rect[3]);
     // Dev only (?export=glb): once the plate has settled, download it at rest for a ThreeRT reference render
@@ -1320,7 +1325,7 @@ void main() {`)
     above.position.set(0, FAR / 2, 0); above.up.set(0, 0, -1); above.lookAt(0, 0, 0);
     // The lid by itself in plain daylight: no lamp, nothing standing on it, none of the light that is baked from this very picture.
     wardGroup.visible = false; shared.uContact.value = dummyRgba; shared.uTilt.value.identity();
-    shared.uLightGain.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel; setKey(false, null);
+    shared.uLightGain.value = shared.uLightUp.value = shared.uPresence.value = shared.uNight.value = shared.uOpening.value = 0; shared.uPx.value = 1 / texel; setKey(false, null);
     /** @param {number} w @param {number} h @param {number} [as] one of LAID */
     const snap = (w, h, as = 0) => {
       laidFlat.value = as;

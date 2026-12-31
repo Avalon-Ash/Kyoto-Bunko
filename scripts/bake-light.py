@@ -15,7 +15,8 @@ Writes reliefs/<ward>-light.avif, planes one under another, each value stored as
   the lid at BAKED_LIGHT.lidTexel texels a unit: what other things throw on it in the left half; in the right the room it still sees (R), and what it
   has of the high shoji (G) and of the candle (B);
   the box's two near walls (BAKED_LIGHT.box): the light other things throw on them, as a share of what falls on the open lid, then
-  under it the share of the sky (R) and of the high shoji (G) each point sees.
+  under it the share of the sky (R) and of the high shoji (G) each point sees;
+  in a ward that raises all it has as one scene (docs/adr/0071), the lid once more, as it is with the scene up.
 A season that only takes pieces off a ward's own atlas has its light under its own name (season.js, light).
 """
 import functools, importlib.util, json, subprocess, sys
@@ -134,6 +135,14 @@ def walls(b, sides):
     return np.stack([np.where(right, hx, np.clip(hx + 2 * hz - along, -hx, hx)), y, np.where(right, np.clip(along - hz, -hz, hz), hz)], -1), right
 
 
+def up_from_foot(P, stands):
+    """The points of a piece turned up about its foot line, as the page raises it (three-pack.js kyotoTreeTransform)."""
+    if not stands:
+        return P
+    s, c, up = np.sin(stands['turn']), np.cos(stands['turn']), stands['foot'] - P[..., 2]
+    return np.stack([P[..., 0], up * s + P[..., 1] * c, stands['foot'] - up * c + P[..., 1] * s], -1)
+
+
 def main(name, folder, spp=256):
     ward, _, season = name.partition('-')
     site = json.loads(subprocess.run(['node', str(ROOT / 'scripts/relief-places.mjs'), f'W_{ward.upper()}', *([season] if season else [])], capture_output=True, text=True, check=True).stdout)
@@ -149,7 +158,7 @@ def main(name, folder, spp=256):
     W, H3 = Image.open(RELIEFS / f'{atlas}.avif').size
     aw, ah = W // 2, H3 // 6  # half size
     view = np.array(site['view'], float) / np.linalg.norm(site['view'])
-    meshes, points = {}, []
+    meshes, raised, points, poses = {}, {}, [], ('', 'up-') if any(p['stands'] for p in site['parts']) else ('',)
     sharp = heights(tiles, specs, folder, B, sheets, aw, ah)
     # The lid as the site paints it, and the powder of the mountains and the mist sprinkled over it.
     half = [float(v) for v in site['half']]
@@ -194,7 +203,8 @@ def main(name, folder, spp=256):
             q = quad[ok & there[:-1, :-1]]
             if len(q):
                 used, inv = np.unique(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), return_inverse=True)
-                meshes.setdefault(k, []).append((P.reshape(-1, 3)[used], inv.reshape(-1, 3), uv.reshape(-1, 2)[used]))
+                for into, at in ((meshes, P), (raised, up_from_foot(P, part['stands']))):
+                    into.setdefault(k, []).append((at.reshape(-1, 3)[used], inv.reshape(-1, 3), uv.reshape(-1, 2)[used]))
         # Every half-size texel of the tile, and where it lies.
         x0, y0, nx, ny = round(u * aw), round(v * 3 * ah), round(du * aw), round(dv * 3 * ah)
         iy, ix = np.minimum(((np.arange(ny) + .5) / ny * th).astype(int), th - 1), np.minimum(((np.arange(nx) + .5) / nx * tw).astype(int), tw - 1)
@@ -216,7 +226,7 @@ def main(name, folder, spp=256):
     picture_of = lambda a: {'type': 'bitmap', 'bitmap': mi.Bitmap(np.clip(a, 0, .98)), 'raw': True, 'wrap_mode': 'clamp'}
     lid, side = nashiji(picture_of(ground[::-1])), nashiji(picture_of(sides[::-1]))
     clay = two({'type': 'diffuse', 'reflectance': rgb((1., 1., 1.))})
-    for k, l in meshes.items():
+    for k, l in [(pose + k, l) for pose in poses for k, l in (raised if pose else meshes).items()]:
         n, Fs = 0, []
         for V, F, _ in l:
             Fs.append(F + n); n += len(V)
@@ -236,13 +246,13 @@ def main(name, folder, spp=256):
     # Mitsuba's own panorama starts a quarter turn from bake-box-room.py's.
     sky_of = lambda a: {'type': 'envmap', 'bitmap': mi.Bitmap(np.repeat(np.roll(a, -a.shape[1] // 4, 1)[..., None], 3, 2).astype(np.float32))}
 
-    def scene(white, sky=None):
-        """The box under a light that is 1 from all sides, or under sky; white: everything on it a perfect white."""
+    def scene(white, sky=None, pose=''):
+        """The box under a light that is 1 from all sides, or under sky; white: everything on it a perfect white; pose 'up-': its scene standing."""
         lamp = {'env': sky or {'type': 'constant', 'radiance': 1.}}
         return mi.load_dict({'type': 'scene', **lamp, 'lid': {'type': 'rectangle', 'to_world': mi.ScalarTransform4f().rotate([1, 0, 0], -90).scale([*half, 1]), 'b': clay if white else lid},
                              'shelf': {'type': 'rectangle', 'to_world': mi.ScalarTransform4f().translate([0, foot, 0]).rotate([1, 0, 0], -90).scale([VIEW_FAR * 4, VIEW_FAR * 4, 1]), 'b': two({'type': 'diffuse', 'reflectance': rgb(site['shelf'])})},
                              **{f'box-{k}': {'type': 'ply', 'filename': str(tmp / f'box-{k}.ply'), 'face_normals': True, 'b': clay if white else side if s['nashiji'] else two(metal(linear(s['color']), s['roughness'] ** 2))} for k, s in shell.items()},
-                             **{k: {'type': 'ply', 'filename': str(tmp / f'{k}.ply'), 'b': clay if white else looks[k]} for k in meshes}})
+                             **{k: {'type': 'ply', 'filename': str(tmp / f'{pose}{k}.ply'), 'b': clay if white else looks[k]} for k in meshes}})
 
     real = scene(False)
     white = scene(True)
@@ -294,7 +304,7 @@ def main(name, folder, spp=256):
         return rays(P, N, lambda sampler, i: mi.Frame3f(dr.gather(mi.Normal3f, facing, i)).to_world(mi.warp.square_to_cosine_hemisphere(sampler.next_2d())),
                     lambda ray, sampler: [all_ways.sample(real, sampler, ray)[0]], 1)[0]
 
-    def reached(P, N, lamp):
+    def reached(P, N, lamp, sc=real):
         """What each point, whose surface faces N, has of a lamp, over what it would with nothing in between."""
         n, per, passes = len(P), 32, max(1, spp // 32)
         got, whole = np.zeros(n), np.zeros(n)
@@ -305,7 +315,7 @@ def main(name, folder, spp=256):
             turned = np.where(np.any(lamp[1][pick] != 0, -1), np.abs((way * lamp[1][pick]).sum(-1)), 1.)
             falls = np.clip((way * N[:, None]).sum(-1), 0, None) * turned / far ** 2
             ray = mi.Ray3f(mi.Point3f(*np.repeat(o0, per, 0).T.astype(np.float32)), mi.Vector3f(*way.reshape(-1, 3).T.astype(np.float32)), maxt=mi.Float(far.ravel().astype(np.float32) * .999), time=0., wavelengths=[])
-            free = ~np.array(real.ray_test(ray)).reshape(n, per)
+            free = ~np.array(sc.ray_test(ray)).reshape(n, per)
             got += (falls * free).sum(1); whole += falls.sum(1)
         return np.where(whole > 1e-12, got / np.maximum(whole, 1e-12), 1).astype(np.float32)
 
@@ -328,9 +338,12 @@ def main(name, folder, spp=256):
     lit_by, level = lamps(), np.stack([X, X * 0, Z], -1)
     # What falls on the lid comes from the window's side, which the pieces stand in the way of: an even light would leave their shadows far too light.
     seen_room, is_shoji = room_light()
-    lid_open, lid_thrown = (calm(a) for a in baked(level, scene(False, sky_of(seen_room)), mi.load_dict(sky_of(seen_room * (1 - is_shoji)))))
-    lid_lamps = [calm(reached(level.reshape(-1, 3), np.array([[0., 1, 0]]), lamp).reshape(lh, lw, 1)) for lamp in lit_by.values()]
-    lid_planes = np.concatenate([lid_thrown, np.dstack([lid_open.mean(-1), *lid_lamps])], 1)
+    def lid_under(pose):
+        lit = scene(False, sky_of(seen_room), pose)
+        lid_open, lid_thrown = (calm(a) for a in baked(level, lit, mi.load_dict(sky_of(seen_room * (1 - is_shoji)))))
+        lid_lamps = [calm(reached(level.reshape(-1, 3), np.array([[0., 1, 0]]), lamp, lit).reshape(lh, lw, 1)) for lamp in lit_by.values()]
+        return np.concatenate([lid_thrown, np.dstack([lid_open.mean(-1), *lid_lamps])], 1)
+    lids = [lid_under(pose) for pose in poses]
     # The walls: what falls on them from other things, as a share of what falls on the open lid; and what each point has of the sky and of the high shoji.
     P, right = walls(site['light']['box'], site['walls'])
     flat, facing = P.reshape(-1, 3), np.where(right.reshape(-1, 1), [1., 0, 0], [0, 0, 1.])
@@ -338,11 +351,13 @@ def main(name, folder, spp=256):
     open_sky, open_shoji = plane(seen(white, flat)[:, :1])[..., 0], plane(reached(flat, facing, lit_by['shoji']))[..., 0]
     wall = np.concatenate([plane(arriving(flat, facing)), np.dstack([open_sky, open_shoji, open_sky * 0])])
     height = np.dstack([sharp[..., :1] * 0, sharp ** 2])  # squared, for the root taken below
-    full = np.zeros((2 * ah + lh + len(wall), max(aw, 2 * lw, wall.shape[1]), 3), np.float32)
-    full[:ah, :aw], full[ah:2 * ah, :aw], full[2 * ah:2 * ah + lh, :2 * lw], full[2 * ah + lh:, :wall.shape[1]] = share, height, lid_planes, wall
+    full = np.zeros((2 * ah + lh * len(lids) + len(wall), max(aw, 2 * lw, wall.shape[1]), 3), np.float32)
+    full[:ah, :aw], full[ah:2 * ah, :aw], full[2 * ah:2 * ah + lh, :2 * lw], full[2 * ah + lh:2 * ah + lh + len(wall), :wall.shape[1]] = share, height, lids[0], wall
+    if len(lids) > 1:
+        full[2 * ah + lh + len(wall):, :2 * lw] = lids[1]
     out = RELIEFS / f'{name}-light.avif'
     Image.fromarray((np.sqrt(np.clip(full, 0, 1)) * 255 + .5).astype(np.uint8)).save(out, quality=70, subsampling='4:4:4', speed=4)
-    print(f'{name}: {full.shape[1]}x{full.shape[0]}, atlas {aw}x{ah}, lid {lw}x{lh}, {out.stat().st_size // 1024} KB; share p5 {np.percentile(share[share < 1], 5):.3f} p50 {np.percentile(share[share < 1], 50):.3f}, over 1: {(share > 1.02).mean():.2%}; thrown on the lid p99 {np.percentile(lid_thrown, 99):.3f}')
+    print(f'{name}: {full.shape[1]}x{full.shape[0]}, atlas {aw}x{ah}, lid {lw}x{lh}, {out.stat().st_size // 1024} KB; share p5 {np.percentile(share[share < 1], 5):.3f} p50 {np.percentile(share[share < 1], 50):.3f}, over 1: {(share > 1.02).mean():.2%}; thrown on the lid p99 {np.percentile(lids[0][:, :lw], 99):.3f}')
 
 
 if __name__ == '__main__':

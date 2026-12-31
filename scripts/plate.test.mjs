@@ -748,6 +748,21 @@ test('what a piece shades as it lies goes with it when it stands, and what a roc
   assert.equal(stood(shade, a, out), false, 'and nothing to send while nothing moves');
 });
 
+test('only a ward that raises all it has as one scene has the lid lit with it up, and at rest none of that light shows', async () => {
+  const {risesAsOne, sceneUp} = await import('../src/studies/toji/plate/rest-shade.js'), {KIND} = await import('../src/studies/toji/plate/vocab.js');
+  const part = (index, kind, scene, hinge = 1.1) => ({index, kind, scene, hinge, layer: 1});
+  const court = [part(1, KIND.tier, 'court'), part(2, KIND.pine, 'court'), part(3, KIND.bird), part(4, KIND.rock, undefined, 0)];
+  assert.deepEqual(risesAsOne(court).map(p => p.index), [1, 2], 'a bird is not in the picture and a rock does not stand');
+  assert.deepEqual(risesAsOne([...court, part(5, KIND.tier)]), [], 'one piece that wakes by itself: there is no one lid with everything up');
+  assert.deepEqual(risesAsOne([part(1, KIND.tier), part(2, KIND.tier)]), [], 'nor where each wakes by itself');
+  const scene = risesAsOne(court), a = new Float32Array(MAX_PARTS * 4);
+  for (const p of scene) a[p.index * 4 + 1] = STAND_REST;
+  assert.ok(sceneUp(scene, a) < 1e-9);
+  for (const p of scene) a[p.index * 4 + 1] = 1;
+  assert.equal(sceneUp(scene, a), 1);
+  assert.equal(sceneUp([], a), 0);
+});
+
 test('a boat shades the water it floats over, less and wider the higher it floats', async () => {
   const {AFLOAT, afloat, afloatShade, afloatUp} = await import('../src/studies/toji/plate/rest-shade.js');
   for (const [ward, build] of Object.entries(PLATES)) assert.ok(preparePlate(build()).parts.filter(p => p.flow && !p.flow.sinks).length <= 1, `${ward}: the shader knows of one boat`);
