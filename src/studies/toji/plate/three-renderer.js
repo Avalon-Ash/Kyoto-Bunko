@@ -11,7 +11,7 @@ import {cancelBuild, finishBuildInTasks, stepBuild, TASK_SLICE_MS} from './ward-
 import {composeInSteps, COMPOSE_STEP} from './compose.js';
 import {blankStats} from './fillers.js';
 import {buildBox, BOX_VERTEX, BOX_WALLS, FITTINGS, PAPER_Y, ROLLS_SHOWN} from './box.js';
-import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, windowShade} from './ground-shadow.js';
+import {GROUND_SHADOW_VERT_GLSL, GROUND_SHADOW_FRAG_GLSL, PAPER_REACH, READ_BOXES, daylightShade} from './ground-shadow.js';
 import {handLampPosition} from './room-hand.js';
 import {createRoomHand} from './room-hand-layer.js';
 import {PART_VERTEX, stretchWithin} from './mesh-geometry.js';
@@ -491,11 +491,11 @@ if(uLaidFlat>0){
   const box = buildBox(), boxGroup = new THREE.Group(); scene.add(boxGroup);
   yield 'box-geometry';
   // The box's shadow on the page's paper, drawn before anything else that is see-through; the box itself hides the part under it.
-  const windowOf = windowShade(), windowTexture = own(new THREE.DataTexture(windowOf.data, windowOf.width, windowOf.height, THREE.RedFormat));
-  windowTexture.magFilter = windowTexture.minFilter = THREE.LinearFilter; windowTexture.unpackAlignment = 1; windowTexture.needsUpdate = true;
+  const shade = daylightShade(), shadeTexture = own(new THREE.DataTexture(Uint16Array.from(shade.data, THREE.DataUtils.toHalfFloat), shade.width, shade.height, THREE.RGBAFormat, THREE.HalfFloatType));
+  shadeTexture.magFilter = shadeTexture.minFilter = THREE.LinearFilter; shadeTexture.needsUpdate = true;
   const paperShadow = new THREE.Mesh(own(new THREE.PlaneGeometry(2 * PAPER_REACH[0], 2 * PAPER_REACH[1]).rotateX(-Math.PI / 2).translate(0, PAPER_Y, 0)), own(new THREE.ShaderMaterial({
     vertexShader: GROUND_SHADOW_VERT_GLSL, fragmentShader: GROUND_SHADOW_FRAG_GLSL, transparent: true, depthWrite: false, premultipliedAlpha: true,
-    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uPaperFall: shared.uPaperFall, uDeskLight: shared.uDeskLight, uDeskMatt: shared.uDeskMatt, uSunDesk: shared.uSunDesk, uFromWindow: shared.uFromWindow, uFromRound: shared.uFromRound, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uWindowShade: {value: windowTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
+    uniforms: {uOpening: shared.uOpening, uShadeFrom: shared.uKeyAt, uSunAt: shared.uSunAt, uSunMap: shared.uSunMap, uSunRect: shared.uSunRect, uSunPaper: shared.uSunPaper, uPaperLight: shared.uPaperLight, uPaperFall: shared.uPaperFall, uDeskLight: shared.uDeskLight, uDeskMatt: shared.uDeskMatt, uSunDesk: shared.uSunDesk, uFromWindow: shared.uFromWindow, uFromLow: shared.uFromLow, uFromRound: shared.uFromRound, uProbeCurve: shared.uProbeCurve, uShadeSky: shared.uPaperSky, uShadeKey: {value: new THREE.Vector3()}, uDaylightShade: {value: shadeTexture}, uHand: {value: new THREE.Vector4()}, uSheet: {value: new THREE.Vector4()}, uFibre: {value: dummyRgba}, uMark: {value: dummyRgba}, uSheetColor: {value: new THREE.Color()}, uDeskColor: {value: new THREE.Vector3()}, uRead: {value: Array.from({length: READ_BOXES}, () => new THREE.Vector4())}},
   })));
   paperShadow.renderOrder = -2; // under what the hand's lamp adds to the room (room-hand-layer.js)
   paperShadow.frustumCulled = false; scene.add(paperShadow);

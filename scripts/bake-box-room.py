@@ -620,12 +620,21 @@ def paper_under(layout):
     return cx + d[..., 0], cz + d[..., 1]
 
 
+def low_shoji():
+    """Where the panorama looks at the leaves that stand shut beside the open window (room.js DAYLIGHT.low): 1 there, 0 elsewhere."""
+    dirs, desk = equirect_dirs(PANO_H, PANO_W), BR.DESK_Y
+    with np.errstate(divide='ignore', invalid='ignore'):
+        away = BR.WINDOW_Z / dirs[..., 2]
+        x, y = dirs[..., 0] * away, dirs[..., 1] * away
+    return ((away > 0) & (x > float(BR.mm(BR.WALL_LEFT))) & (x < BR.SHOIN['window']['open'][0]) & (y > BR.SILL_Y) & (y < desk + float(BR.mm(BR.HEAD)))).astype(np.float64)
+
+
 def comes_from(kind, vis_key, vis_indoor):
-    """Of the light a level face at the box has with no sun or moon on it, the share through the open window and the share from all round (walls, ceiling, the low
-    shoji), colour by colour; the rest is the high shoji's."""
+    """Of the light a level face at the box has with no sun or moon on it, the share through the open window, the share of the low shoji beside it and the share from
+    all round (walls, ceiling), colour by colour; the rest is the high shoji's."""
     falls = (np.load(WORK / f'{kind}.npy') * (np.maximum(equirect_dirs(PANO_H, PANO_W)[..., 1], 0.0) * equirect_solid_angles(PANO_H, PANO_W))[..., None]).astype(np.float64)
-    window, high = ((falls * seen[..., None]).sum((0, 1)) / falls.sum((0, 1)) for seen in (1 - vis_indoor, vis_key))
-    return {'window': window, 'round': np.maximum(1 - window - high, 0)}
+    window, low, high = ((falls * seen[..., None]).sum((0, 1)) / falls.sum((0, 1)) for seen in (1 - vis_indoor, vis_indoor * low_shoji(), vis_key))
+    return {'window': window, 'low': low, 'round': np.maximum(1 - window - low - high, 0)}
 
 
 def sheet_fall(rest, seen):
@@ -661,7 +670,7 @@ def calibrate(season, time_of, slot, vis_key, vis_indoor):
     picture. Developed as bake-room.py develops it (shown_as). sheet: what the middle of the sheet sends when no sun or moon falls on it, as exposed and
     for the day's white. over: how many times that the sun or the moon adds, where all of it is seen: sheet * over is what it adds, the paper being matt.
     desk: as sheet, of the desk before it, and under sun as over. matt: how much of that the wood itself sends; the rest it mirrors.
-    window, round: where that light comes from (comes_from); by night the moon's.
+    window, low, round: where that light comes from (comes_from); by night the moon's.
     shojiUp (by day): the irradiance the high shoji's own light gives a level lid. fall (by day): sheet_fall."""
     light = 'day' if time_of == 'day' else 'moon'
     exposure, bend = BR.exposure_for(season, time_of, slot, check_script=False), BR.CURVE[time_of][0]
