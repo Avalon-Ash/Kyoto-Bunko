@@ -79,7 +79,7 @@ const STACK_COAT = `
 export const MATERIAL_KIND = Object.freeze({relief: 'relief', box: 'box', cord: 'cord'});
 
 const VIEW = normalize(EYE.map((v, i) => v - TARGET[i])), KEY = normalize(ROOM.keyDir);
-const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of the lid
+const KEY_DISTANCE = 700; // of the window's shadow camera from the middle of the lid; the candle's stands in the flame (flameCamera)
 /**
  * The sun's shadow camera takes in the box where the lid is now, shut or open. plate units. headroom: the tallest a piece stands over the lid, W_MINAMI's pagoda;
  * sway: how far the vertex shader may move a piece from where it rests (standing, leaning); margin: from the camera to the nearest of the box, as NEAR
@@ -87,6 +87,24 @@ const KEY_DISTANCE = 700; // of the key light's shadow camera from the middle of
 const SUN_SHADOW = Object.freeze({headroom: 280, sway: 60, margin: 50});
 /** The key light's shadow. soft: PCF radius in texels, wide for a window, narrow for a flame, whose edge is sharp. bias: how far along its normal a point is held off the map, in plate units; a candle this low needs it small, or the shade under a low relief is lost. */
 const SHADOW_EDGE = Object.freeze({window: {soft: 6, bias: 1.2}, flame: {soft: 2, bias: .3}});
+/** Held off the shadow map toward the light, as a share of the camera's depth: under a plate unit over the window's even depth; of the flame's, which thins with distance, .8 unit in the middle of the lid and 2 at its far corner. */
+const SHADOW_DEPTH_BIAS = Object.freeze({window: -.0006, flame: -.00015});
+/**
+ * The shadow camera of the candle: it stands in the flame, so shadows spread from it, and looks at the middle of the lid (three.js turns it there).
+ * It takes in the lid and all over it up to the flame; what stands higher throws its shade up, past the lid. room: how much more, for the flame's wavering, a share of the view.
+ */
+export function flameCamera({halfW, halfH}, room = .06) {
+  const camera = new THREE.PerspectiveCamera(), [, high] = ROOM.candle.at, seen = new THREE.Box3(), corner = new THREE.Vector3();
+  camera.position.set(...ROOM.candle.at); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
+  for (const x of [-halfW, halfW]) for (const y of [0, high]) for (const z of [-halfH, halfH]) {
+    corner.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+    seen.expandByPoint(corner.set(corner.x / -corner.z, corner.y / -corner.z, -corner.z));
+  }
+  const {min, max} = seen, half = (1 + room) * Math.max(-min.x, -min.y, max.x, max.y), across = max.x - min.x, down = max.y - min.y;
+  Object.assign(camera, {fov: THREE.MathUtils.radToDeg(2 * Math.atan(half)), aspect: 1, near: min.z * .6, far: max.z * 1.2});
+  camera.setViewOffset(2 * half, 2 * half, half + min.x - room * across, half - max.y - room * down, across * (1 + 2 * room), down * (1 + 2 * room));
+  return camera;
+}
 const SHADOW_STRENGTH = .8; // Shadow intensity [0..1] so cast shadows are not pitch-black
 
 /** Procedural gold-powder normal map: random small tilted flakes on a flat tangent-space field. No external image. */
@@ -178,7 +196,8 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   key.position.set(...KEY).multiplyScalar(KEY_DISTANCE);
   const shadowSize = canvas.clientWidth < 700 ? 1024 : 2048;
   Object.assign(key.shadow.camera, {left: -480, right: 480, top: 420, bottom: -420, near: 50, far: 1500});
-  key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize); key.shadow.bias = -.0006;
+  key.castShadow = true; key.shadow.mapSize.set(shadowSize, shadowSize);
+  const keyCamera = {window: key.shadow.camera, flame: flameCamera(LID.picture)};
   key.shadow.intensity = SHADOW_STRENGTH;
   key.shadow.camera.updateProjectionMatrix();
   const lamp = new THREE.PointLight(ROOM.lamp.color, 0, 0, 2);
@@ -1163,6 +1182,8 @@ void main() {`)
   /** Hangs the key light: the window by day, by night the candle, wavering at time `now` (null: still), giving `burn` of its light. */
   const setShadowEdge = ({soft, bias}) => { key.shadow.radius = soft; key.shadow.normalBias = bias; };
   function setKey(night, now, burn = 1) {
+    const from = night ? 'flame' : 'window';
+    key.shadow.camera = keyCamera[from]; key.shadow.bias = SHADOW_DEPTH_BIAS[from];
     if (!night) {
       shared.uKeyAt.value.set(KEY[0], KEY[1], KEY[2], 0); shared.uKeyC.value.fromArray(ROOM.key.day);
       key.color.set(ROOM.direct.key.day.color); key.intensity = ROOM.direct.key.day.intensity;
@@ -1173,7 +1194,7 @@ void main() {`)
     }
     setShadowEdge(SHADOW_EDGE.window);
     const {x, y, z} = shared.uKeyAt.value;
-    key.position.set(x, y, z).setLength(KEY_DISTANCE);
+    key.position.set(x, y, z); if (!night) key.position.setLength(KEY_DISTANCE);
   }
 
   /**

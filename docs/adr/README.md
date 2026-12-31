@@ -141,3 +141,4 @@
 - [0069 會發光的只有三個：太陽或月亮、燭台、手燭；窗與障子是開口](0069-three-lights-and-everything-else-is-an-opening.md)：使用者定的前提；烘焙端與即時端每個發光的東西屬於誰，新的光一律歸到三個之一；院子石燈籠的火是使用者留下的唯一例外
 - [0070 相疊的景同一幕一起立，各站各的腳線；立起有封頂；漂的零件自成一種](0070-what-overlaps-in-the-picture-rises-as-one-scene.md)：構圖檔標 `scene` 的件一起醒，不同幕的仍不可重疊；腳在哪只由 `footAt` 回答；`MAX_RISE` 封頂；`UNLIT` 記還沒烘光的區，上線前要是空的
 - [0071 整座一起立的蓋子，光圖多烘一份「立起時」的蓋面光](0071-a-lid-that-rises-as-one-has-its-light-traced-standing-too.md)：0068 的「白天站起不畫影子」只適用於窄的件；一區的件全在同一幕時，`rest-shade.js` 的 `risesAsOne` 讓烘光與網頁都多一塊立起時的蓋面光。
+- [0072 燭光的影子從燭火散開：陰影圖的相機站在火裡](0072-by-candle-shadows-spread-from-the-flame.md)：0052 的平行光影子在大殿這種寬的件上方向是錯的；改用一台站在燭火的透視相機，範圍由 `flameCamera` 從燭的位置算。

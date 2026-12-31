@@ -287,6 +287,19 @@ test('baked light: by candlelight a place in the shade of a piece stays in it as
   assert.equal(shade(1, 1, .25, 0, mix), .25, 'at rest by day the traced shade is the one');
 });
 
+// Shadows by candle spread from the flame (docs/adr/0072): all of the lid is in the view from there, with what stands on it as high as the flame.
+test('the candle\'s shadow camera stands in the flame and takes in the lid, however the flame wavers', async () => {
+  const {flameCamera} = await import('../src/studies/toji/plate/three-renderer.js'), {LID} = await import('../src/studies/toji/plate/lid.js'), {halfW, halfH} = LID.picture;
+  const flame = JSON.parse(read('room/flame.json')), {Vector3} = await import('three'), camera = flameCamera(LID.picture), [x0, high, z0] = ROOM.candle.at;
+  for (const [dx, dy, dz] of [[0, 0, 0], ...Array.from({length: 40}, (_, i) => candleWaver(i * flame.period / 40, flame))]) {
+    camera.position.set(x0 + dx, high + dy, z0 + dz); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
+    for (const x of [-halfW, 0, halfW]) for (const y of [0, high]) for (const z of [-halfH, 0, halfH]) {
+      const at = new Vector3(x, y, z).project(camera);
+      assert.ok(Math.max(Math.abs(at.x), Math.abs(at.y), Math.abs(at.z)) <= 1, `(${x}, ${y}, ${z}) is out of the view: ${at.toArray().map(v => v.toFixed(2))}`);
+    }
+  }
+});
+
 // A hall as wide as the lid is no tower: traced, the sand before it loses a fifth to a third of the day (docs/adr/0071).
 test('baked light: where the light with the scene up is there, it comes in as the scene rises, by day for the high shoji too', async () => {
   const {MAKIE_GROUND_FRAG_GLSL} = await import('../src/studies/toji/plate/three-pack.js');
