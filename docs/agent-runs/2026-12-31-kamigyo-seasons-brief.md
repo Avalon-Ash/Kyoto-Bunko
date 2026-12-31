@@ -13,9 +13,9 @@
    - 落下的是花瓣，散在櫻的樹下；現有的 `sakura-fall` 春季圖可以沿用，位置要跟著新的樹。
 3. **冬：櫻落盡，橘常綠有果，屋頂與枝上積雪。**
    - `cherry-kare`：同一棵樹的枯枝，樹幹、分叉、橫枝照 `cherry`，加上原本被葉子遮住的小枝。
-   - 雪由烘圖時加上去（`snow`、`roof`），不要畫在圖裡。寫法看現在的 `kamigyo-winter.json` 與 `ukyo-winter.json`。
+   - 雪由烘圖時加上去（`snow`、`roof`），不要畫在圖裡。寫法看現在的 `kamigyo-winter.json` 與 `ukyo-winter.json`；橘現在的雪太碎，像撒鹽，葉子放大後要看得出雪積在葉團上。
    - 地上沒有落葉。
-4. **拿掉舊構圖。** 春冬換好以後，`kamigyo.js` 的 `earlier`、`active` 和只有它們在用的常數都刪掉，四季讀同一個構圖；`kamigyo-winter.json` 裡舊件的列也刪掉。
+4. **舊構圖已經拿掉**（主代理做的）：四季讀同一個構圖，春、冬現在暫時用秋天的樹，`kamigyo-winter.json` 的屋頂積雪已經調好。你只要把新的樹接到 `kamigyo-spring.json`、`kamigyo-winter.json`（只寫和秋天不同的欄位，其餘沿用）。現在的樣子：`.shots/kamigyo/out/026/seasons.png`。
 5. **夏季配色**：櫻是青金的葉子、橘是青的果（真的橘夏天就是青果），照新圖的分色改 `summer.js` 那一列。
 
 每張彩圖各轉一張高度圖與法線圖（`.shots/kamigyo/p/height.txt`、`normal.txt`），共四組。
