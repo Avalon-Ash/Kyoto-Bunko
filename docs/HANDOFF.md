@@ -11,8 +11,11 @@
 - 再動到位置或大小：先開 3000 的 dev server，重跑 `bash .shots/higashiyama/light.sh higashiyama`（冬天是 `higashiyama-winter`），再重拍備用圖（`DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night W_HIGASHIYAMA [季]`）與 `node scripts/og-wards.mjs`。
 - 工具在主資料夾 `.shots/higashiyama/`（含提示詞 `p/`）：`watch.mjs` 存檔就重建並拍秋天（`SEASONS=1` 四季）；`daynight.sh <out> <季>…` 拍日夜、躺平與立起；`import.py` 把圖變成 `hy-*`（`trim` 修樹根，`twigs` 沿枝修短細梢）；`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=W_KAMIGYO`、`ORIGIN=<網址>`（拍線上版）。`light.sh`、`wait.sh` 的路徑已改成主資料夾，在別的工作樹用要改。上京那套的路徑還寫著已拆掉的工作樹，要重烘上京時用這套改區名。
 
-## 等使用者答：歲時記加「東寺新綠點燈」（分支 `claude/toji-shinryoku`，沒有合併）
-- 使用者 1-1 第九張卡片「加進去」。官方拜觀頁寫 2027 年 4/28～5/9，金堂與講堂夜間拜觀、收費；夜間時段沒有寫，備註照實寫待公告。編號 EV-052，歲時記從 51 項變 52 項。檢查全過，合併與推送還沒答。
+## 歲時記加「東寺新綠點燈」（1-1 使用者卡片同意，已合併、上線）
+- 官方拜觀頁寫 2027 年 4/28～5/9，金堂與講堂夜間拜觀、收費；夜間時段沒有寫，備註照實寫待公告。編號 EV-052，歲時記從 51 項變 52 項。
+
+## 進行中：北區的蓋子換成「鏡湖池岸看金閣」
+- 使用者 1-1 第十張卡片「北區金閣，現在開始」：先做秋天造形，給他看過才做春夏冬與光。Claude 週額度那時剩 5%（1/3 21:00 重設），造形交給 Codex，主席只審圖；中途用完就停在提交過的地方。
 
 ## 其餘各區動工前先讀的實景查證（PR 4，1-1 已合併）
 - 文件：[`plans/2026-12-31-ward-compositions-sources.md`](plans/2026-12-31-ward-compositions-sources.md)。對過草圖的結果，做到那區時照改：**下京**銀杏在左，要左右對調（正面照確認樹在右前）；**南**金堂在左邊，拿掉；**中京**六棟已是右近左遠，不用動，門邊的樹換成一株里櫻；**伏見**只有一隻狐，改成一對；**西京**左重右空是對的，月移到松琴亭右邊；**山科**門後的垂櫻只露一點。
