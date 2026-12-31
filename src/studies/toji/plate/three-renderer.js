@@ -26,7 +26,7 @@ import {REST_SHADE, restShade, stood} from './rest-shade.js';
 import {
   BRUSH_REFLECTION_GLSL, MATERIALS, agedSpec, CONTACT, BOX_MATERIALS, GROUND_LID, STATE_WIDTH, STATE_HEIGHT, packLifeState,
   sliceBox, PART_KIRIKANE_GLSL, BOX_MOTION_GLSL, BOX_GROUND_GLSL, BOX_GROUND_DEPTH_GLSL,
-  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
+  RELIEF_MOTION_GLSL, RELIEF_ATLAS_GLSL, WATER_LINE_GLSL, RELIEF_SHADE_GLSL, RELIEF_STACK_GLSL, STACK, SILVER_WEAR_GLSL, BAKED_LIGHT_GLSL, DENSITY, COAT, COAT_GLSL,
   MAKIE_GROUND_PARS_GLSL, MAKIE_GROUND_FRAG_GLSL, MAKIE_BORDER_FRAG_GLSL,
   BOX_SIDE_VERT_GLSL, BOX_SIDE_PARS_GLSL, BOX_SIDE_FRAG_GLSL, BOX_INNER_FRAG_GLSL, BOX_PAPER_FRAG_GLSL, LEAF_GOLD, ageFromYears,
 } from './three-pack.js';
@@ -319,18 +319,20 @@ export function* createThreeRendererInSteps(gl, canvas, onReady, onFailure) {
   const patchReliefMaterial = (material, spec, powder = false) => {
     const wood = spec.wood === 'silver', stack = powder ? null : spec.stack;
     tag(material, spec, MATERIAL_KIND.relief);
-    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
+    material.customProgramCacheKey = () => `kyoto-relief-${powder ? 'powder' : wood ? 'wood' : 'plain'}${stack ? '-stack' : ''}${spec.flows ? '-flows' : ''}${spec.brushBend ? '-brushed' : ''}${COAT_ON > 0 ? '-coat-v1' : ''}`;
     material.onBeforeCompile = shader => {
       bindGlow(shader, spec, material, {bakedRelief: !powder});
       if (stack) Object.assign(shader.uniforms, {uStack: {value: new THREE.Vector4(stack.grain, stack.cover, stack.fill, stack.film)}, uStackFinish: {value: new THREE.Vector2(stack.bare, stack.polish)}});
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${RELIEF_MOTION_GLSL}\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;`)
         .replace('#include <beginnormal_vertex>', 'vec3 kyotoP, objectNormal, kyotoTx, kyotoTz; kyotoRelief(position, normal, uv, kyotoP, objectNormal, kyotoTx, kyotoTz);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);');
+        .replace('#include <begin_vertex>', 'vec3 transformed = kyotoP; vRest = position.xz; vTreeTanX = normalize(normalMatrix * kyotoTx); vTreeTanZ = normalize(normalMatrix * kyotoTz);')
+        // position.y: plate units a piece is drawn in front of what it lies over; the view has no perspective, so only its depth changes.
+        .replace('#include <project_vertex>', `#include <project_vertex>\ngl_Position.z -= position.y * ${(2 / (FAR - NEAR)).toFixed(9)};`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying float vGlow, vLift;\nvarying vec3 vTreeTanX, vTreeTanZ; varying vec2 vRest;\n${RELIEF_ATLAS_GLSL}\n${COAT_ON > 0 ? COAT_GLSL : ''}\nuniform float uGlowBase, uGlowGain, uNight, uPx, uAge;\nuniform vec3 uView; uniform vec4 uKeyAt;\n${PART_KIRIKANE_GLSL}${spec.flows ? WATER_LINE_GLSL : ''}${powder ? '' : BAKED_LIGHT_GLSL + RELIEF_SHADE_GLSL}${stack ? FOIL_GLSL + RELIEF_STACK_GLSL + (wood ? SILVER_WEAR_GLSL : '') : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-diffuseColor.a *= ${powder ? 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
+diffuseColor.a *= ${powder ? spec.flows ? 'kyotoReliefLine() * kyotoCurrent(vRest)' : 'kyotoReliefPowder(vRest)' : 'kyotoReliefCover()'};
 vec3 kyotoForm = texture2D(uRelief, vReliefUv).rgb;
 vec2 kyotoSlope = kyotoForm.xy * 2. - 1.;
 float kyotoGroove = max(1. - 2. * kyotoForm.b, 0.), kyotoLine = max(2. * kyotoForm.b - 1., 0.);

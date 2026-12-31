@@ -1,6 +1,6 @@
 // Rasterises a plate's parts with Canvas 2D. The GPU side (blur, upload) lives in three-renderer.js.
 // Channels of a painted layer:  R soft swell (blurred later)  G crisp relief  B line work  A coverage.
-import {PLATE, KIND} from './vocab.js';
+import {PLATE, KIND, footAt} from './vocab.js';
 import {WEDGE_PROFILE, fadeHeight} from './doha.js';
 import {lookOf, FINE} from './mat.js';
 import {taskSlice} from './ward-build.js';
@@ -235,7 +235,7 @@ export function* identMaps(doc, parts, w, h, layers, groundMat) {
  * How strongly each kind of part gathers dense nashiji around it (the Hatsune lids are thick near the mist, banks,
  * rocks, buildings and water's edge, and thin in the open). Birds ride a pine and add nothing of their own.
  */
-const DENSITY_WEIGHT = {[KIND.still]: .3, [KIND.tier]: 1, [KIND.pine]: .6, [KIND.rock]: 1, [KIND.hill]: .9, [KIND.water]: .8, [KIND.mist]: 1, [KIND.bird]: 0};
+const DENSITY_WEIGHT = {[KIND.still]: .3, [KIND.tier]: 1, [KIND.pine]: .6, [KIND.rock]: 1, [KIND.hill]: .9, [KIND.water]: .8, [KIND.mist]: 1, [KIND.bird]: 0, [KIND.drift]: 0};
 
 /**
  * One-channel density field of the powder (0..1): 1 on a part, falling away to 0 at `falloff` plate units from the
@@ -293,9 +293,9 @@ export function bakeContactField(doc, parts, w, h, falloff) {
     if (p.hinge > 0 && p.kind !== KIND.bird && !p.attach) {
       // The span of everything that comes within two units of the foot line.
       let x0 = Infinity, x1 = -Infinity;
-      for (const f of p.fills) for (const [x, z] of f.d) if (z > p.foot - 2) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+      for (const f of p.fills) for (const [x, z] of f.d) if (z > footAt(p, x) - 2) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
       if (x0 > x1) continue;
-      ctx.beginPath(); ctx.moveTo(x0, p.foot); ctx.lineTo(x1, p.foot); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0, footAt(p, x0)); for (const [x, z] of p.footLine ?? []) if (x > x0 && x < x1) ctx.lineTo(x, z); ctx.lineTo(x1, footAt(p, x1)); ctx.stroke();
     } else if (p.kind === KIND.rock) {
       for (const f of p.fills) { trace(ctx, f.d, true); ctx.fill(); }
     } else if (p.kind === KIND.hill) {

@@ -8,8 +8,8 @@ import {densityFromMask} from './bake.js';
 export const REST_SHADE = {width: 90, height: Math.round(90 * PLATE.halfH / PLATE.halfW), reach: 60};
 /** How far up a piece is (createLife's stand) when none of its shade at rest is left. */
 const STOOD_AT = .5;
-/** What is in the light picture and off the ground: birds fly and mist floats, so neither is in it. */
-const inPicture = part => part.layer > 0 && part.kind !== KIND.bird && part.kind !== KIND.mist;
+/** What is in the light picture and off the ground: birds fly, mist floats and boats drift, so none of them is in it. */
+const inPicture = part => part.layer > 0 && ![KIND.bird, KIND.mist, KIND.drift].includes(part.kind);
 
 /**
  * Whose shade lies where: a list of texels and shares for each piece that can stand. `maps`: a part's index for each texel, a map a layer (bake.js identMaps).

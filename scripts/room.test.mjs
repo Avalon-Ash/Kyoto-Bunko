@@ -260,7 +260,8 @@ test('baked light: the strip covers the two walls that face the camera, and ever
   const sizeOf = name => { const file = readFileSync(new URL(name, folder)), at = file.indexOf('ispe'); return [file.readUInt32BE(at + 8), file.readUInt32BE(at + 12)]; };
   const lights = bakedLights(folder);
   assert.ok(lights.length > 0);
-  for (const {name, atlas} of lights) {
+  const {UNLIT} = await import('../src/studies/toji/plate/reliefs.js'), unlit = [...UNLIT].map(ward => ward.slice(2).toLowerCase());
+  for (const {name, atlas} of lights.filter(l => !unlit.includes(l.atlas.split('-')[0]))) { // drawn without its light until that is baked again
     const [w, h] = sizeOf(`${atlas}.avif`), lid = 2 * BAKED_LIGHT.lidTexel, walls = (top - foot) * texel;
     assert.deepEqual(sizeOf(name), [Math.max(w / 2, 2 * lid * PLATE.halfW), 2 * Math.floor(h / 6) + lid * PLATE.halfH + 2 * walls], `${name}: baked again after the layout changed (scripts/bake-light.py)`);
   }

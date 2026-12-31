@@ -451,6 +451,18 @@ float kyotoReliefCover(){
   return clamp((cover-.5+K_RELIEF_THIN*owns)/max(fwidth(c*vReliefWake),.02)+.5,0.,1.);
 }`;
 /**
+ * Drawn water (mat.js, flows): a brushed line keeps its edge, and swells of light go down the river (to the right, a little toward the eye), broken so
+ * that neighbouring lines are not lit together.
+ */
+export const WATER_LINE_GLSL = `uniform float uTime;
+// Waves to a plate unit (radians), radians a second, and how much of a line shows between two swells.
+const vec3 K_CURRENT=vec3(.045,.55,.5);
+float kyotoReliefLine(){ float c=kyotoReliefPlane(vReliefUv,1.).r; return clamp((c-.5)/max(fwidth(c),.02)+.5,0.,1.); }
+float kyotoCurrent(vec2 rest){
+  float u=rest.x*K_CURRENT.x+rest.y*.07-uTime*K_CURRENT.y;
+  return mix(K_CURRENT.z,1.,smoothstep(-.3,.9,sin(u+1.7*sin(rest.y*.11+rest.x*.013))));
+}`;
+/**
  * The atlas's height is smoothed for the mesh it raises (MESH_SIGMA in scripts/build-reliefs.py), so an eave is a slope there and throws no shadow on the
  * wall under it: a low sun lit a hall's front whole, brighter than its roof. The light's picture (bake-light.py) keeps the height sharp, and each pixel the
  * sun, the moon or the candle reaches reads that: first which point of the sharp form its line of sight meets, for the eye sees the dark side of a step the mesh has smoothed away, then
