@@ -9,6 +9,6 @@ export const mountainWards = new Set(['W_HIGASHIYAMA', 'W_KITA', 'W_MINAMI', 'W_
 // The three wards of the third run have no mountain: a shore (Nishikyo's pond, Shimogyo's long bank) or one field of raked sand from
 // edge to edge (Kamigyo: the Gosho is flat and still; docs/plans/2026-12-31-ward-compositions.md). Their pieces: [lowest, highest] number of pieces.
 export const flatWards = {W_NISHIKYO: [4, 6], W_KAMIGYO: [1, 1], W_SHIMOGYO: [3, 4]};
-/** Percent of the lid that ground may take, and that must stay bare, where a ward is not held to the common share. Kamigyo's raked sand is the near half of the picture and is itself the empty part. */
-export const GROUND_SHARE = {W_KAMIGYO: {taken: 42, bare: 30}};
+/** Percent of the lid that ground must and may take, and that must stay bare, where a ward is not held to the common share. Kamigyo's raked sand is the near half of the picture and is itself the empty part. Higashiyama's ground is two far mountains: the hall and the crowns of the valley, which stand, fill the rest. */
+export const GROUND_SHARE = {W_KAMIGYO: {taken: 42, bare: 30}, W_HIGASHIYAMA: {atLeast: 3}};
 export const nineWards = new Set([...mountainWards, ...Object.keys(flatWards)]);

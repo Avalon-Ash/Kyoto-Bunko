@@ -18,12 +18,12 @@ const FOREST = [
     ['maple-b', -120, 204],
     ['shii-a', 40, 208],
     [CHERRY, 218, 210],
-    ['maple-d', 300, 206],
+    ['maple-d', 285, 206],
   ]},
   {over: 16, feet: [
     ['maple-g', -210, 222],
     ['sakura-c', 108, 224],
-    ['maple-c', 262, RIM_FOOT - 2],
+    ['maple-c', 236, RIM_FOOT - 2],
   ]},
   {over: 24, feet: [
     ['shii-b', -288, RIM_FOOT],

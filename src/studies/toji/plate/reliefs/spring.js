@@ -1,13 +1,13 @@
 // Spring: the cherries in bloom, first leaves on the maples, the ginkgo and the plum; the citrus has no fruit; nothing has fallen but petals. See ../season.js.
-import higashiyama from './higashiyama-spring.js';
 import kamigyo from './kamigyo-spring.js';
+import {valley} from './kinds.js';
 import ukyo from './ukyo-spring.js';
 
 // Ao-kin is the greenish alloy of gold and silver; the trunk's class keeps its metal in every season (ADR 0040).
 const maple = {gold: 'hyomonAokin', red: 'gold', silver: 'silver'};
 
 export default {
-  W_HIGASHIYAMA: {name: 'higashiyama-spring', pieces: higashiyama, mats: {'maple-a': maple, 'maple-c': maple}},
+  W_HIGASHIYAMA: {light: 'higashiyama-spring', mats: {...valley('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'}), ...valley('sakura', {gold: 'sakuragai', silver: 'hyomonGold', dark: 'lacquer'})}},
   W_KAMIGYO: {name: 'kamigyo-spring', pieces: kamigyo},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
   W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
