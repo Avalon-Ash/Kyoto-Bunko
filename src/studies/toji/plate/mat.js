@@ -150,7 +150,7 @@ export const MAT_LOOK = Object.freeze({
     {name: 'roofPowder', stack: {grain: .6, cover: .84, fill: .8, film: 0, bare: 1, polish: 0.45}, scatter: .5, brushBend: GOLD_BRUSH_BEND, aged: {color: '#b99d5f', roughness: agedGoldRoughness(.68), clearcoat: 0, roomGain: .5}, color: '#c4973f', paint: '#d6a640', metalness: .92, roughness: .6, clearcoat: .06, clearcoatRoughness: .5, roomGain: .7, flake: 0}),
   // Doha: the ground pieces are painted into the lid by the ground shader (the mat id is read from the ident map), not meshed; these
   // entries give each a plain stand-in colour for the glb export and the material table's checks.
-  [MAT.bankGold]: look({ch: 15, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
+  [MAT.bankGold]: look({ch: 7, coat: 'powder30', density: true, tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#cfa24e'},
     {name: 'bankGold', color: '#c29a46', paint: '#b8903a', metalness: .85, roughness: .5, clearcoat: .5, clearcoatRoughness: .1, flake: .5}),
   [MAT.bankSilver]: look({ch: 15, coat: 'powder30', density: true, tone: 'silver', tier: 'dense', recipe: 'bank', fine: 'wedge', refColour: '#a8a8a2'},
     {name: 'bankSilver', color: '#9c9a92', paint: '#8e8c85', metalness: .85, roughness: .4, clearcoat: .3, clearcoatRoughness: .1, flake: .3}),

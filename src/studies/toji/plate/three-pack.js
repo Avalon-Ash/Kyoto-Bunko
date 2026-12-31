@@ -1340,14 +1340,18 @@ mSetKey(lidW);
       // A bank. fine.g is its height: 1 at the ridge, falling to 0 where the wedge ends in the lacquer, so its colour fades out with it.
       float Hh=fine.g,ha=smoothstep(.01,.2,Hh),crest=smoothstep(.18,.92,Hh);
       if(gold){
-        // Gold: dense powder at the crest, thinning down the wedge into the ground's own; large flakes of gyobu on it.
-        c=mix(c,mix(mNashiji(mix(1.2,2.2,crest),mix(M_GOLD,M_PALE,.5)),mMetal(mix(M_GOLD,M_PALE,.5+.3*crest),max(rise,.75)),.55)*(1.05+.2*crest),ha*.92);
+        // Gold: powder sprinkled on the lacquer, dense along the crest and thinning down the slope into the ground's own, so that its
+        // grains and the lacquer between them are seen; large flakes of gyobu in it.
+        float grain=mVnoise(kp*1.7),lie=smoothstep(.0,.9,Hh+.3*(grain-.5)*(1.-.6*crest));
+        c=mix(c,mNashiji(mix(dens,2.3,lie),mix(tint,mix(M_GOLD,M_PALE,.2),lie))*(.92+.2*grain),ha);
+        // Between the large grains a fine powder: it faces every way, so it takes the light and does not mirror the room.
+        c=mix(c,mix(M_GOLD,M_PALE,.3)*(.1+.62*L)*(.72+.56*mVnoise(kp*3.3)),lie*mix(.45,.78,crest));
         vec2 gid,gcen;float gbd=mVoro(M_R2*kp/M_GY_CELL,gid,gcen);
         float hC=texture(uFine0,mPuv(transpose(M_R2)*(gcen*M_GY_CELL))).g;
         float gcov=mGyobuCov(kp,gbd,gid,smoothstep(.01,.85,Hh),smoothstep(.01,.85,hC));
         vec3 gg,gcol=mGyobuShade(gid,gg);
         c=mix(c,gcol,gcov*ha)+gg*gcov*ha;
-        c=mix(c,mMetal(mix(M_GOLD,M_PALE,.7),max(rise,.7)),crest*.5*ha);
+        c=mix(c,mMetal(mix(M_GOLD,M_PALE,.3),max(rise,.7))*(.8+.25*grain),crest*crest*.2);
       }else{
         // Silver hirame is polished level. Its flake density follows the wedge.
         c=mHirame(c,kp,ha*mix(.35,1.,crest),max(rise,.7));

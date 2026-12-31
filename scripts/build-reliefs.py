@@ -13,6 +13,7 @@ cover of gold, silver, dark; height, cover of red, cover of snow.
 A sheet that is a picture of the whole lid has `place` ([x, z, width] of the sheet in plate units) in place of h: its pieces are as big as they are drawn, and
 `home` in the js is where each one's foot was. density: texels per plate unit, for a piece that can do with fewer.
 strokes: a powder piece of brushed lines, cut at half (mat.js, flows).
+thin: a power over 1 thins a powder piece on its slopes and leaves it thick along the ridges, so that the lacquer shows between the grains.
 A solid piece's `cells` say where each of its materials lies at all, so that the grid it is raised on leaves out the rest (docs/adr/0066).
 """
 import base64
@@ -208,7 +209,7 @@ def piece(folder, name, spec, sheets):
     powder = spec.get('powder', False)
     if powder:  # sprinkled, not cut: the picture's brightness is how thick the powder lies
         lum = blur(color.mean(2), 3)
-        cover = np.clip((lum / np.percentile(lum, 98) - .06) / .8, 0, 1)
+        cover = np.clip((lum / np.percentile(lum, 98) - .06) / .8, 0, 1) ** spec.get('thin', 1)
         if spec.get('strokes'):  # brushed lines finer than a texel: how far each point is from a line's edge, which a coarse atlas keeps where a cover would blur
             inside = color.mean(2) > .3
             cover = np.clip(.5 + (ndimage.distance_transform_edt(inside) - ndimage.distance_transform_edt(~inside) + STROKE_SWELL) / (2 * STROKE_REACH), 0, 1)

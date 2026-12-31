@@ -29,7 +29,7 @@ const NEAR_BANK = [
   {ridge: [[-360, 153, .6, .9], [-336, 147, .64, .9], [-312, 147, .67, .9], [-288, 152, .7, .9], [-262, 152, .7, .9], [-238, 147, .7, .9], [-212, 152, .72, .87], [-186, 166, .74, .82], [-158, 176, .74, .78], [-130, 179, .74, .72], [-102, 188, .74, .68], [-74, 190, .74, .66], [-48, 185, .74, .66], [-20, 187, .7, .6], [8, 197, .65, .5], [38, 203, .58, .38], [70, 215, .45, .24], [104, 222, .2, .1]], depth: 57, tone: 'gold', taper: .03, seed: 59},
 ];
 /** Their crests are round, in plate units: a knife edge catches the window behind it by candlelight. */
-const ROUND = {rear: 11};
+const ROUND = {rear: 5};
 /** The clusters, for the measuring and checking scripts. */
 const PIECES = {FAR_SHORE, LANDING, NEAR_BANK};
 export {PIECES};

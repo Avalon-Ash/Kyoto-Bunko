@@ -60,7 +60,8 @@ test('scope fence: part counts per ward, and everything that stands is a relief 
 test('material table: every predicate the ground shader used gives the same answer from MAT_LOOK, for every material id', async () => {
   const {MAT, MAT_LOOK} = await import('../src/studies/toji/plate/mat.js');
   const was = {
-    ch: m => (m === 19 || m === 20) ? 15 : (m === 23 || m === 24) ? 5 : (m === 21 || m === 22 || m === 12) ? 0 : 2.4,
+    // 19, the gold bank: 7 since Arashiyama (2026-12-31); at 15 its whole slope mirrored the window and read as cream paint.
+    ch: m => m === 19 ? 7 : m === 20 ? 15 : (m === 23 || m === 24) ? 5 : (m === 21 || m === 22 || m === 12) ? 0 : 2.4,
     chRidge: m => m === 23 || m === 24,
     lh: m => m === 21 ? .15 : .7,
     coat: m => m === 1 ? 'sunk' : m === 6 ? 'half' : (m === 2 || m === 3 || m === 4) ? 'foot' : (m === 19 || m === 20 || m === 23 || m === 24) ? 'powder30'
