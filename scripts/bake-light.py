@@ -139,8 +139,9 @@ def up_from_foot(P, stands):
     """The points of a piece turned up about its foot line, as the page raises it (three-pack.js kyotoTreeTransform)."""
     if not stands:
         return P
-    s, c, up = np.sin(stands['turn']), np.cos(stands['turn']), stands['foot'] - P[..., 2]
-    return np.stack([P[..., 0], up * s + P[..., 1] * c, stands['foot'] - up * c + P[..., 1] * s], -1)
+    foot = np.interp(P[..., 0], *np.transpose(stands['feet']))  # vocab.js footAt
+    s, c, up = np.sin(stands['turn']), np.cos(stands['turn']), foot - P[..., 2]
+    return np.stack([P[..., 0], up * s + P[..., 1] * c, foot - up * c + P[..., 1] * s], -1)
 
 
 def main(name, folder, spp=256):
@@ -192,8 +193,9 @@ def main(name, folder, spp=256):
         high = np.where(solid & ~core, np.maximum(high, B['spread'](high * core, RIM + 1, np.maximum) * .8), high)
         th, tw = high.shape
         X, Z = np.meshgrid(x + (np.arange(tw) + .5) / tw * w, top + (np.arange(th) + .5) / th * height)
-        # What lies over another of its scene lies as far in front of it as the page draws it, or the two would go through each other.
-        P = np.stack([X, high * part['rise'] + lift, Z], -1) + part.get('over', 0) * view
+        own = np.stack([X, high * part['rise'] + lift, Z], -1)
+        # What lies over another of its scene lies as far in front of it as the page draws it, or the two would go through each other. Standing, each is on its own line.
+        P = own + part.get('over', 0) * view
         idx = np.arange(th * tw).reshape(th, tw)
         quad = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1)
         ok = solid[:-1, :-1] & solid[1:, :-1] & solid[1:, 1:] & solid[:-1, 1:]
@@ -203,7 +205,7 @@ def main(name, folder, spp=256):
             q = quad[ok & there[:-1, :-1]]
             if len(q):
                 used, inv = np.unique(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), return_inverse=True)
-                for into, at in ((meshes, P), (raised, up_from_foot(P, part['stands']))):
+                for into, at in ((meshes, P), (raised, up_from_foot(own, part['stands']))):
                     into.setdefault(k, []).append((at.reshape(-1, 3)[used], inv.reshape(-1, 3), uv.reshape(-1, 2)[used]))
         # Every half-size texel of the tile, and where it lies.
         x0, y0, nx, ny = round(u * aw), round(v * 3 * ah), round(du * aw), round(dv * 3 * ah)

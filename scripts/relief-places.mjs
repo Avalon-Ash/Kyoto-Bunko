@@ -28,7 +28,7 @@ const walls = [0, 1].map(p => {
 });
 console.log(JSON.stringify({
   atlas: reliefAtlasUrl(ward).split('/').pop(),
-  parts: parts.filter(p => p.relief).map(p => ({id: p.id, flits: p.kind === KIND.bird, drifts: p.kind === KIND.drift, color: lookOf(p.mat).mesh.color, ...p.relief, stands: scene.includes(p) ? {turn: p.hinge, foot: p.foot} : null})),
+  parts: parts.filter(p => p.relief).map(p => ({id: p.id, flits: p.kind === KIND.bird, drifts: p.kind === KIND.drift, color: lookOf(p.mat).mesh.color, ...p.relief, stands: scene.includes(p) ? {turn: p.hinge, feet: p.footLine ?? [[0, p.foot]]} : null})),
   shell, walls, rim: [LID.rim.halfW, LID.rim.halfH],
   light: BAKED_LIGHT, shelf: ROOM.shelf, view: EYE.map((v, i) => v - TARGET[i]), half: [PLATE.halfW, PLATE.halfH],
 }));
