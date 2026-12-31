@@ -15,10 +15,17 @@
    - `cherry-kare`：同一棵樹的枯枝，樹幹、分叉、橫枝照 `cherry`，加上原本被葉子遮住的小枝。
    - 雪由烘圖時加上去（`snow`、`roof`），不要畫在圖裡。寫法看現在的 `kamigyo-winter.json` 與 `ukyo-winter.json`；橘現在的雪太碎，像撒鹽，葉子放大後要看得出雪積在葉團上。
    - 地上沒有落葉。
-4. **舊構圖已經拿掉**（主代理做的）：四季讀同一個構圖，春、冬現在暫時用秋天的樹，`kamigyo-winter.json` 的屋頂積雪已經調好。你只要把新的樹接到 `kamigyo-spring.json`、`kamigyo-winter.json`（只寫和秋天不同的欄位，其餘沿用）。現在的樣子：`.shots/kamigyo/out/026/seasons.png`。
+4. **舊構圖已經拿掉**（主代理做的）：四季讀同一個構圖，春、冬現在暫時用秋天的樹，`kamigyo-winter.json` 的屋頂積雪已經調好。你只要把新的樹接到 `kamigyo-spring.json`、`kamigyo-winter.json`（只寫和秋天不同的欄位，其餘沿用）。現在的樣子：`.shots/kamigyo/out/027/seasons.png`。
 5. **夏季配色**：櫻是青金的葉子、橘是青的果（真的橘夏天就是青果），照新圖的分色改 `summer.js` 那一列。
 
 每張彩圖各轉一張高度圖與法線圖（`.shots/kamigyo/p/height.txt`、`normal.txt`），共四組。
+
+## 圖怎麼進到盒蓋上
+
+- 前三包的報告在 `docs/agent-runs/2026-12-31-kamigyo-{pictures,lid,fix}-report.md`，出圖的提示詞在 `.shots/kamigyo/p/`，可以沿用。
+- 圖放 `.shots/kamigyo/s/<名稱>.png`、`<名稱>-height.png`、`<名稱>-normal.png`，都是 3:2、整面蓋子的畫幅、黑底，位置和秋天那張一樣（把 `s/cherry.png`、`s/tachibana.png` 當參考圖餵進去，枝幹才疊得起來）。
+- 在 `sheets.json` 加一列（例 `"go-cherry-haru": {"src": "cherry-haru", ...}`；欄位意思寫在 `.shots/kamigyo/import.py` 開頭），監看會把它轉成 `go-*` 三張一組的代號圖。輸出名一律 `go-` 開頭，不覆寫別的。
+- 盒蓋讀哪張由 `reliefs/kamigyo*.json` 的 `sheet` 決定，`box` 是那件在整幅裡的範圍，`perch` 是鳥停的點。新樹的 `box` 改了，畫出來的位置與大小仍要和秋天相同（`place` 不變就會相同）。
 
 ## 界線
 
