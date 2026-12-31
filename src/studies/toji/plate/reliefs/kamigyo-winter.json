@@ -3,6 +3,6 @@
   "west-gallery": {"snow": 3, "roof": ["gold", 0, 0.45]},
   "east-gallery": {"snow": 3, "roof": ["gold", 0, 0.45]},
   "sakura-fall": null,
-  "sakon-sakura": {"snow": 1.8},
-  "ukon-tachibana": {"snow": 2}
+  "sakon-sakura": {"sheet": "go-cherry-kare", "mats": {"silver": "silver"}, "snow": 1.8},
+  "ukon-tachibana": {"snow": 3.6}
 }

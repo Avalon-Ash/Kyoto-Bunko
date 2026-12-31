@@ -2,7 +2,6 @@
 import {KIND, MAT, PLATE, sandGarden} from './vocab.js';
 import {placed, relief, reliefBird, reliefInlay, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
-import {LID} from './lid.js';
 
 const WARD = 'W_KAMIGYO';
 const SCENE = {scene: 'nantei'};
@@ -11,8 +10,9 @@ const GALLERY = {kind: KIND.tier, layer: 2, ...SCENE};
 const HALL_OVER = 8;
 const TREE_OVER = 16;
 const EDGE_ROOM = .15; // Half a sheet texel keeps edge cuts inside the painted field.
-const CITRUS_SHIFT = /** @type {[number, number]} */ ([EDGE_ROOM, PLATE.halfH - LID.rim.halfH]); // The source bleeds to the rim.
-const CHERRY_SHIFT = /** @type {[number, number]} */ ([11, 1.5]); // Seat the trunk at the front-right rim, inside the picture (it ends at z 230).
+// Keep the approved feet at the front rim when the seasonal crops change the baked centre of a trunk.
+const CITRUS_FOOT = /** @type {const} */ ([-315.29, PLATE.halfH]);
+const CHERRY_FOOT = /** @type {const} */ ([340.25, 229.96]);
 const HALL_SCALE = .85; // Allow for the hall's slight lean at rest and leave lacquer above the ridge.
 const CHERRY_SCALE = .86; // Keep the canopy behind the right rim and leave space above the outer bough.
 const COURT_FORWARD = 10;
@@ -42,8 +42,8 @@ export const kamigyo = composition([
   () => placed(WARD, 'east-gallery', {...GALLERY, shift: [-EDGE_ROOM, COURT_FORWARD]}),
   () => relief(WARD, 'shishinden', 0, STAIR_AT, {...GALLERY, footLine: HALL_FEET, over: HALL_OVER, scale: HALL_SCALE}),
   () => reliefInlay(WARD, 'sakura-fall', 233, 218),
-  () => placed(WARD, TACHIBANA, {...SCENE, over: TREE_OVER, shift: CITRUS_SHIFT}),
-  () => placed(WARD, SAKURA, {...SCENE, over: TREE_OVER, scale: CHERRY_SCALE, shift: CHERRY_SHIFT}),
+  () => relief(WARD, TACHIBANA, ...CITRUS_FOOT, {...SCENE, over: TREE_OVER}),
+  () => relief(WARD, SAKURA, ...CHERRY_FOOT, {...SCENE, over: TREE_OVER, scale: CHERRY_SCALE}),
   () => reliefBird(WARD, 'uguisu', [[...PERCH_ORIGIN, -1, SAKURA, CHERRY_PERCH_INSET], [...PERCH_ORIGIN, 1, TACHIBANA]])
     .map(bird => ({...bird, relief: {...bird.relief, over: TREE_OVER}})),
 ]);
