@@ -2,5 +2,16 @@
   "yasaka-tower": {"snow": 3, "eaves": true},
   "butai": {"snow": 4, "roof": ["gold", 0, 0.42], "snowTo": 0.5},
   "shii-a": {"snow": 3},
-  "shii-b": {"snow": 3}
+  "shii-b": {"snow": 3},
+  "maple-a": {"sheet": "hy-maple-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.033},
+  "maple-b": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 89.0, "foot": 0.6015},
+  "maple-c": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 97.0, "foot": 0.1723},
+  "maple-d": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 104.0, "foot": 0.4871},
+  "maple-e": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 75.2, "foot": 0.625},
+  "maple-f": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 99.2, "foot": 0.5513},
+  "maple-g": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 76.5, "foot": 0.6177},
+  "sakura-a": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 81.1, "foot": 0.3507},
+  "sakura-b": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 95.4, "foot": 0.461},
+  "sakura-c": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 86.6, "foot": 0.7757},
+  "sakura-d": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 81.2, "foot": 0.3733}
 }
