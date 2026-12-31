@@ -1,11 +1,17 @@
 {
   "yasaka-tower": {"snow": 3, "eaves": true},
-  "butai": {"snow": 5, "roof": ["gold", 0, 1], "snowTo": 0.565},
-  "maple-a": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}, "h": 99.5, "kiri": 0.6},
-  "sakura": {"sheet": "sakura-kare", "box": [0.054, 0.273, 0.44, 0.924], "h": 78.4, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6},
-  "maple-c": {"sheet": "hi-near-fuyu", "mats": {"silver": "silver", "red": "rankaku"}, "h": 83.3, "kiri": 0.6},
-  "momiji-west": null,
-  "sakura-fall": null,
-  "rock-butai-foot": {"snow": 10},
-  "rock-east-bank": {"snow": 7}
+  "butai": {"snow": 4, "roof": ["gold", 0, 0.42], "snowTo": 0.5},
+  "shii-a": {"snow": 3},
+  "shii-b": {"snow": 3},
+  "maple-a": {"sheet": "hy-maple-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.033},
+  "maple-b": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 85.3, "foot": 0.6152},
+  "maple-c": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 93.1, "foot": 0.149},
+  "maple-d": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 96.4, "foot": 0.4854},
+  "maple-e": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 71.5, "foot": 0.6286},
+  "maple-f": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 94.4, "foot": 0.5514},
+  "maple-g": {"sheet": "hy-trees-red-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 72.2, "foot": 0.6398},
+  "sakura-a": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 76.7, "foot": 0.3457},
+  "sakura-b": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 89.8, "foot": 0.4614},
+  "sakura-c": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 82.4, "foot": 0.7937},
+  "sakura-d": {"sheet": "hy-trees-gold-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "h": 76.9, "foot": 0.3554}
 }

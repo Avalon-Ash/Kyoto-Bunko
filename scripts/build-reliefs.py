@@ -12,6 +12,8 @@ Atlas, three planes of the same layout one under another: R, G = surface normal 
 cover of gold, silver, dark; height, cover of red, cover of snow.
 A sheet that is a picture of the whole lid has `place` ([x, z, width] of the sheet in plate units) in place of h: its pieces are as big as they are drawn, and
 `home` in the js is where each one's foot was. density: texels per plate unit, for a piece that can do with fewer.
+foot: where along its width a piece stands, when that is not the middle of its lowest row (a low bough reaches the ground beside the trunk; a
+bare tree has to stand on the point its leafy one was given).
 strokes: a powder piece of brushed lines, cut at half (mat.js, flows).
 thin: a power over 1 thins a powder piece on its slopes and leaves it thick along the ridges, so that the lacquer shows between the grains.
 A solid piece's `cells` say where each of its materials lies at all, so that the grid it is raised on leaves out the rest (docs/adr/0066).
@@ -301,7 +303,7 @@ def piece(folder, name, spec, sheets):
         planes[0][:, :, 0] = 1 - planes[0][:, :, 0]
         solid, low = solid[:, ::-1], low[:, ::-1]
     foot = np.nonzero(solid[-max(2, round(th * .02)):].max(0) > .5)[0]
-    meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
+    meta = {'h': spec['h'], 'aspect': round(tw / th, 4), 'foot': .5 if powder else spec['foot'] if 'foot' in spec else round(float((foot[0] + foot[-1]) / 2 / tw), 4), 'rise': spec['rise'],
             'mats': {**spec['mats'], **({'snow': 'rankaku'} if 'snow' in spec else {})}, 'fills': [], **({'powder': True} if powder else {}), **({'bands': spec['bands']} if 'bands' in spec else {}), **({'kiri': spec['kiri']} if 'kiri' in spec else {})}
     if 'place' in spec:
         meta['home'] = [round(float(spec['place'][0] + (cut[1].start + x0 + meta['foot'] * (x1 - x0)) * unit), 2), round(float(spec['place'][1] + (cut[0].start + y1) * unit), 2)]
