@@ -17,8 +17,9 @@
 ## 進行中：下京的蓋子換成「西本願寺御影堂前的大銀杏」
 - 依據：使用者 1-1 第十二張卡片「下京銀杏，接著做」：照實景把銀杏從左邊換到右邊，先做秋天給他看過，才做春夏冬與光。合併與推送各要重新問。分支 `claude/shimogyo-ginkgo`，工作樹 `.claude/worktrees/shimogyo-ginkgo`，工具在該處 `.shots/shimogyo/`；房間光的資料（`.shots/shoin/box`、`.shots/bake`）已移到那裡，是複本。
 - 比草圖多改的兩處（看過實景照片）：樹改成矮而極寬（高 7 m、枝張 24 m，主幹極粗極短、粗枝橫伸）；御影堂改成從石板道看的正面。給他看造形時要講。
-- **秋天造形使用者同意了（1-1 第十三張卡片「可以，接著做完」）。** 秋、春、夏的造形與光都做完、看過日夜；春夏的葉換青金、拿掉落葉，用自己的光 `shimogyo-summer`。交辦與報告在 `agent-runs/2027-01-01-shimogyo-{pictures,lid,winter}-*.md`。屋面定 `rockLobeOlive`（`roofPowder` 和葉子黏在一起、`silver` 搶過樹）；葉與落葉用 `hyomonGold`。
-- **只剩冬天**：落葉後的銀杏要另出一張圖（交辦 `2027-01-01-shimogyo-winter-brief.md`），1-1 13:52 派過一次就取消了（Codex 五小時窗低於 30%，不該送），排在 17:51 窗重設後再派。收圖後：`sheets.json` 加 `nh-ginkgo-fuyu`（src `ginkgo-bare`）→ 建 `shimogyo-winter` → `feet.mjs` 對齊樹腳 → `light.sh shimogyo-winter` → 四季日夜與手機 → 備用靜態圖、分享圖、素材帳補 `nh-*` → 完整檢查 → 送圖用卡片問合併與推送。盤面測試現在還沒全過，剩的推測都是冬天的圖還沒到，要等建好冬天再確認。
+- **秋天造形使用者同意了（1-1 第十三張卡片「可以，接著做完」）。** 四季的造形與光都做完，看過日夜與手機；春夏的葉換青金、拿掉落葉，用自己的光 `shimogyo-summer`。交辦與報告在 `agent-runs/2027-01-01-shimogyo-{pictures,lid,winter}-*.md`。屋面定 `rockLobeOlive`（`roofPowder` 和葉子黏在一起、`silver` 搶過樹）；葉與落葉用 `hyomonGold`。
+- **四季做完，等使用者回答合併與推送**（各問一題）。冬天銀杏落葉成枝（`nh-ginkgo-fuyu`），站的點和秋天完全一樣（`.shots/shimogyo/feet.mjs` 回算 `foot`）；大殿的雪只落在屋簷以上（`snowTo`）。備用靜態圖八張、分享圖、素材帳都更新了。春夏的葉在白天平放時偏白：試過更深的 `rockCrispOlive`，會和屋頂、樹幹糊在一起，所以留 `hyomonAokin`（各區夏葉共用的那種）。
+- **用量**：秋天兩包加冬天一包，Codex 週 100% → 86%（冬天那包 5 小時窗 100% → 92%、週 87% → 86%）。
 - **改過的共用程式與檢查**：鳥可以自己帶停處（`reliefBird` 第六欄、`parts.js` 的 `branch`），因為這區只有一棵樹、兩根枝；沒帶的照舊用樹的。下京的圍欄：沒有岩、地 2 片、下限 4%（量到 5.2%）、件數 17 → 9；「換季不換樹幹」多認 `rockLobeOlive`。
 
 ## 北區的蓋子換成「鏡湖池岸看金閣」（1-1 使用者卡片同意，已合併、上線）
