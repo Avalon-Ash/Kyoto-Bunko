@@ -5,8 +5,8 @@
   "pine-island-b": {"snow": 2.6},
   "island-a": {"snow": 5},
   "island-b": {"snow": 5},
-  "maple-a": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.5389},
-  "maple-b": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.4955},
-  "maple-c": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.4831},
-  "maple-d": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.4782}
+  "maple-a": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.54303},
+  "maple-b": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.56290},
+  "maple-c": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.48575},
+  "maple-d": {"sheet": "kk-pond-fuyu", "mats": {"silver": "hyomonGold"}, "snow": 1.8, "foot": 0.48215}
 }
