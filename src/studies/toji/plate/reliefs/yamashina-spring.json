@@ -1,0 +1,8 @@
+{
+  "weeping-sakura": {"sheet": "bs-sakura-haru", "foot": 0.50962, "thin": null, "powder": null, "density": 2, "rise": 0.6, "line": false, "mats": {"gold": "toyamaGold", "silver": "sakuragai"}},
+  "west-leaves": null,
+  "east-leaves": null,
+  "west-maple": {"mats": {"gold": "hyomonAokin", "red": "hyomonAokin", "silver": "rockLobeOlive"}},
+  "east-maple": {"mats": {"gold": "hyomonAokin", "red": "hyomonAokin", "silver": "rockLobeOlive"}},
+  "east-root": {"mats": {"gold": "gold", "red": "hyomonAokin", "silver": "rockLobeOlive"}}
+}

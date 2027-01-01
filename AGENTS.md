@@ -5,7 +5,7 @@
 
 ## 1. 開工入口與權限
 
-- 先讀本檔、`docs/HANDOFF.md`（現況與要問的）、`docs/TODO.md`（待辦）、`docs/DECISIONS.md`（小決定），以及 `docs/DEVELOPMENT.md` 的資料錄入規範。11 月的 `PLAN` 與各份規劃已封存在 `docs/archive/`（索引 `docs/archive/README.md`），只供回溯，開工不讀。
+- 先讀本檔、`docs/HANDOFF.md`（只寫現在與接下來）、`docs/PRD_LIDS.md`（蓋子要長什麼樣、怎樣算做完；動蓋子才讀）、`docs/TODO.md`（待辦）、`docs/DECISIONS.md`（小決定），以及 `docs/DEVELOPMENT.md` 的資料錄入規範。11 月的 `PLAN` 與各份規劃已封存在 `docs/archive/`（索引 `docs/archive/README.md`），只供回溯，開工不讀。
 - 使用者當次指令優先；代理流程依本合約，功能需求依使用者當次指令、`docs/TODO.md` 與派工單。發現真正衝突，回報具體段落，由主代理處理，不自行放寬驗收。
 - 規劃任務只產出文件，不代表已授權啟動實作、子代理或發布。實作啟動時明確記錄本輪任務與子代理授權。
 - 主代理負責派工、整合、驗收與 Git 操作。子代理只在派工單指定的絕對路徑與檔案範圍工作。
