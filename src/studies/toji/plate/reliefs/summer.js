@@ -17,5 +17,5 @@ export default {
   W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'rockLobeOlive'}, 'ginkgo-leaves': null}},
   W_UKYO: {light: 'ukyo-summer', mats: {'arashiyama-trees': grove, 'shore-trees': {...grove, dark: 'silver'}, 'shore-maple': {red: 'hyomonAokin', silver: 'silver'}, 'drift-a': null, 'drift-b': null, 'drift-c': null, 'drift-d': null}},
   // the weeping cherry of its spring picture, its blossom turned to leaf
-  W_YAMASHINA: {name: 'yamashina-spring', pieces: yamashina, light: 'yamashina-summer', mats: {'west-maple': approach, 'east-maple': approach, 'east-root': {red: 'hyomonAokin', silver: 'rockLobeOlive'}, 'weeping-sakura': {gold: 'toyamaGold', silver: 'hyomonAokin'}}},
+  W_YAMASHINA: {name: 'yamashina-spring', pieces: yamashina, mats: {'west-maple': approach, 'east-maple': approach, 'east-root': {red: 'hyomonAokin', silver: 'rockLobeOlive'}, 'weeping-sakura': {gold: 'toyamaGold', silver: 'hyomonAokin'}}},
 };
