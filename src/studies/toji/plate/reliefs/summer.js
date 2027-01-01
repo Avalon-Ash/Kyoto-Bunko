@@ -11,7 +11,7 @@ export default {
   W_KAMIGYO: {light: 'kamigyo-summer', mats: {'sakon-sakura': maple, 'ukon-tachibana': {gold: 'rockCrispGold', silver: 'silver', dark: 'rockLobeOlive', red: 'aogai'}, 'sakura-fall': null}},
   W_KITA: {mats: bank('maple', {gold: 'hyomonAokin', red: 'hyomonAokin', silver: 'hyomonGold', dark: 'lacquer'})},
   W_MINAMI: {mats: {plum: {gold: 'hyomonAokin', dark: 'lacquer'}}},
-  W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'silver'}, 'ginkgo-fall': null, 'ginkgo-fall-east': null}},
+  W_SHIMOGYO: {light: 'shimogyo-summer', mats: {'great-ginkgo': {gold: 'hyomonAokin', silver: 'rockLobeOlive'}, 'ginkgo-leaves': null}},
   W_UKYO: {light: 'ukyo-summer', mats: {'arashiyama-trees': grove, 'shore-trees': {...grove, dark: 'silver'}, 'shore-maple': {red: 'hyomonAokin', silver: 'silver'}, 'drift-a': null, 'drift-b': null, 'drift-c': null, 'drift-d': null}},
   W_YAMASHINA: {light: 'yamashina-summer', mats: {'west-maple': maple, 'east-maple': maple, 'west-leaves': null, 'east-leaves': null}},
 };

@@ -13,7 +13,7 @@ import {measureDoha} from './plate-doha-measure.mjs';
 const rockTotals = {
   W_FUSHIMI: 3, W_NAKAGYO: 3, W_HIGASHIYAMA: 0, W_KITA: 0, W_MINAMI: 3, // Higashiyama hangs above a valley of crowns: no ground to set a stone on; the stones of Kyoko-chi are its two islands
   W_UKYO: 0, // the river between two shores: its folds are land
-  W_SAKYO: 1, W_YAMASHINA: 2, W_NISHIKYO: 1, W_KAMIGYO: 0, W_SHIMOGYO: 2, // Kamigyo is the raked court: gravel, no stones
+  W_SAKYO: 1, W_YAMASHINA: 2, W_NISHIKYO: 1, W_KAMIGYO: 0, W_SHIMOGYO: 0, // Kamigyo is the raked court: gravel, no stones
 };
 /** The share of the bare lacquer that is one field. Arashiyama's is two, the sky and the river, with the far shore and the bridge between them (docs/plans/2026-12-31-ward-compositions.md). */
 const BARE_IN_ONE = {W_UKYO: 45};
@@ -51,7 +51,7 @@ test('Inari-yama is one far mountain: no rocks on it, and it lies flush', () => 
 
 test('scope fence: part counts per ward, and everything that stands is a relief piece', () => {
   // 2026-12-19 (docs/adr/0035): the drawn forms gave way to pictures' height maps; one picture is one part, or one per storey of a tower.
-  const expectedCounts = {W_MINAMI: 28, W_FUSHIMI: 28, W_HIGASHIYAMA: 22, W_KITA: 18, W_UKYO: 24, W_NISHIKYO: 18, W_SAKYO: 17, W_KAMIGYO: 12, W_SHIMOGYO: 17, W_NAKAGYO: 20, W_YAMASHINA: 20};
+  const expectedCounts = {W_MINAMI: 28, W_FUSHIMI: 28, W_HIGASHIYAMA: 22, W_KITA: 18, W_UKYO: 24, W_NISHIKYO: 18, W_SAKYO: 17, W_KAMIGYO: 12, W_SHIMOGYO: 9, W_NAKAGYO: 20, W_YAMASHINA: 20};
   for (const [ward, build] of Object.entries(PLATES)) {
     const {parts, errors} = preparePlate(build());
     assert.deepEqual(errors, [], ward);

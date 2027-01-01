@@ -1,13 +1,6 @@
 {
-  "back-wall": {"snow": 3, "roof": ["gold", 0, 1]},
-  "watari": {"snow": 4, "roof": ["gold", 0, 1]},
-  "amidado": {"snow": 5, "roof": ["gold", 0, 1]},
-  "goeido": {"snow": 5, "roof": ["gold", 0, 1]},
-  "goeido-lantern-west": {"snow": 4, "eaves": true},
-  "ginkgo-fall": null,
-  "ginkgo-fall-east": null,
-  "great-ginkgo": {"sheet": "kare", "box": [0.092, 0.044, 0.411, 0.478], "h": 128.4, "mats": {"silver": "silver"}, "snow": 1.8, "close": null, "kiri": 0.6},
-  "east-pine": {"snow": 7},
-  "rock-ginkgo-stone": {"snow": 7},
-  "rock-east-stone": {"snow": 6}
+  "goeido": {"snow": 4, "roof": ["red", 0, 1], "snowTo": 0.56},
+  "goeido-lantern": {"snow": 4, "eaves": true},
+  "ginkgo-leaves": null,
+  "great-ginkgo": {"sheet": "nh-ginkgo-fuyu", "mats": {"silver": "rockLobeOlive"}, "snow": 1.8, "box": [0.2328, 0.3585, 0.9516, 0.7872], "perch": [0.178, 0.711], "foot": 0.64598}
 }
