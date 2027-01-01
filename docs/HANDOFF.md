@@ -7,14 +7,15 @@
 - **線上**是 `main`，push 就自動部署。右京、上京、東山、北、下京五區的新蓋子都已上線。
 - **正在做山科**，分支與工作樹 `claude/yamashina-approach`（`.claude/worktrees/yamashina-approach`）：
   - 構圖照使用者看過的草圖，描乾淨的圖已對過位置（`.shots/yamashina/in/draft2.png`）。
-  - Codex 正在拆層、立成 3D，只做秋天。交辦 [`agent-runs/2027-01-01-yamashina-lid-brief.md`](agent-runs/2027-01-01-yamashina-lid-brief.md)，報告會在 `.shots/yamashina/report.md`。它寫的時候不動 `src/` 與 `.shots/yamashina/`。
-  - 主席開著 3000 的 dev server 與監看，收件後關。
+  - 秋天的造形做好了（監看第 009 版），等使用者看。還沒烘光（`UNLIT` 有山科），春夏冬還沒做，測試的圍欄還沒更新。
+  - 右楓的樹腳在草圖裡被蓋邊斜切：樹從還是整根寬的地方站起來，下面那截 `east-root` 留在漆面當根。分色靠 `.shots/yamashina/sheets.json` 的 `wood`（粗的是枝幹）與 `made`（照位置指定材質）。
+  - 主席開著 3000 的 dev server 與監看，做完四季後關。
 - **手上沒有合併、推送、刪除、花費的同意。**
 - Claude 週額度見底，1/3 21:00 重設；查法看 `quota`。
 
 ## 接下來
 
-1. 收山科的 3D：對位、審 diff、看圖，傳給使用者看造形。
+1. 等使用者看山科的秋天造形。
 2. 他點頭才做四季與光，再用卡片問合併、推送。
 3. 剩下五區一次一區：左京、中京、南、伏見、西京。動工前先問下面那一區的事。
 4. 小維護在 [`TODO.md`](TODO.md)。
