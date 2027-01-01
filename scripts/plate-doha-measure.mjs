@@ -53,13 +53,15 @@ export function longestStraight(d, closed = true, tol = 4) {
   return best;
 }
 
+/** What is ground: an image in the water (KIND.water) has a mountain's powder and is none. */
+const isGround = p => PIECE_MATS.has(p.mat) && p.kind !== KIND.water;
 export function measureDoha(ward) {
   const {parts, errors} = preparePlate(PLATES[ward]());
   if (errors.length) throw new Error(errors.join('; '));
   const pieces = [], rocks = [];
   for (const p of parts) {
     const fine = lookOf(p.mat).fine;
-    if (PIECE_MATS.has(p.mat)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f)), d: visible(f), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
+    if (isGround(p)) for (const f of p.fills) pieces.push({cluster: p.group, silver: SILVER_MATS.has(p.mat), area: area(visible(f)), d: visible(f), outline: f.d, ridge: f.wedge?.ridge, hasKiri: Boolean(f.kiri), far: fine === FINE.ridge});
     else if (p.kind === KIND.rock && /^rock-/.test(p.id)) rocks.push({id: p.id, area: p.fills.reduce((s, f) => s + area(f.d), 0), d: p.fills[0].d, centre: p.centre});
   }
   const clusters = [...new Set(pieces.map(p => p.cluster))];
@@ -68,7 +70,7 @@ export function measureDoha(ward) {
   for (const p of parts) if (p.kind === KIND.rock && /^rock-/.test(p.id)) for (const f of p.fills) fill(taken, f.d);
   // Everything else on the lid (halls, trees by their bounds, mist, water, inlay): not bare nashiji either.
   for (const p of parts) {
-    if (PIECE_MATS.has(p.mat) || p.relief && p.mat === MAT.water) continue; // water drawn in lines is bare lacquer between them
+    if (isGround(p) || p.relief && p.mat === MAT.water) continue; // water drawn in lines is bare lacquer between them
     if (p.fills.length) for (const f of p.fills) fill(blankGrid, f.d);
     else { const [x0, z0, x1, z1] = p.bounds; fill(blankGrid, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]); }
   }
