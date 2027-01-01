@@ -24,8 +24,9 @@ export const PIECES = {};
 
 export const yamashina = composition([
   () => placed(WARD, 'distance', {kind: KIND.hill, layer: INLAY.layer}),
-  () => placed(WARD, 'mist-west', INLAY),
-  () => placed(WARD, 'mist-east', {...INLAY, over: MIST_OVER}),
+  () => placed(WARD, 'weeping-sakura', {kind: KIND.hill, layer: INLAY.layer}),
+  () => placed(WARD, 'mist-west', {...INLAY, kind: KIND.mist}),
+  () => placed(WARD, 'mist-east', {...INLAY, kind: KIND.mist, over: MIST_OVER}),
   () => placed(WARD, 'terrace', INLAY),
   () => placed(WARD, 'approach-gate', {...SCENE, ...LANDING, kind: KIND.tier, layer: 2}),
   () => placed(WARD, 'gate-roof', {...SCENE, ...LANDING, kind: KIND.tier, layer: 2}),

@@ -15,6 +15,7 @@ A sheet that is a picture of the whole lid has `place` ([x, z, width] of the she
 foot: where along its width a piece stands, when that is not the middle of its lowest row (a low bough reaches the ground beside the trunk; a
 bare tree has to stand on the point its leafy one was given).
 strokes: a powder piece of brushed lines, cut at half (mat.js, flows).
+snowNear: how deep the snow lies at the foot of the piece, when that is nearer than its head (a flight of steps).
 thin: a power over 1 thins a powder piece on its slopes and leaves it thick along the ridges, so that the lacquer shows between the grains.
 A solid piece's `cells` say where each of its materials lies at all, so that the grid it is raised on leaves out the rest (docs/adr/0066).
 """
@@ -176,9 +177,9 @@ def classify(color, cover, allowed, sigma):
     return [(label == i) * cover for i in range(4)]
 
 
-def snowfall(H, solid, depth, roof, eaves):
+def snowfall(H, solid, depth, roof, eaves, reach):
     """Where snow lies: on whatever faces the sky, depth texels thick, thinner on a thin thing; and on the lower slope of a roof.
-    Under the eaves of a building only what stands out further than the roof above it is snowed on."""
+    Under the eaves of a building only what stands out further than the roof above it is snowed on. reach: how deep it may lie in each row."""
     h, w = H.shape
     body, soft, back = solid > .5, blur(H, 3), max(2, round(depth * .3))
     above = lambda a, fill: np.vstack([np.full((back, w), fill, a.dtype), a[:-back]])
@@ -189,7 +190,7 @@ def snowfall(H, solid, depth, roof, eaves):
         since[y] = np.where(top[y] & ~top[y - 1], 0, np.where(body[y], since[y - 1] + 1, 1e6))
     for y in range(h - 2, -1, -1):
         left[y] = np.where(body[y] & ~(top[y + 1] & ~top[y]), left[y + 1] + 1, 0)
-    snow = since < np.minimum(depth, SNOW_SHARE * (since + left))
+    snow = since < np.minimum(reach, SNOW_SHARE * (since + left))
     r = round(depth * .5)
     snow = spread(spread(snow.astype(np.float32), r, np.maximum), r, np.minimum) > .5
     if eaves:
@@ -280,7 +281,8 @@ def piece(folder, name, spec, sheets):
             roof = np.zeros_like(H)
             for a, b in zip(bands[::2], bands[1::2]):
                 roof[round(a * th):round(b * th)] = covers[CLASSES.index(metal)][round(a * th):round(b * th)]
-        snow = snowfall(H, solid, depth, roof, spec.get('eaves', roof is not None))
+        reach = np.linspace(depth, spec.get('snowNear', spec['snow']) * density, th)[:, None]
+        snow = snowfall(H, solid, depth, roof, spec.get('eaves', roof is not None), reach)
         snow[round(spec.get('snowTo', 1) * th):] = 0  # what stands under a stage or a porch is dry
         H = blur(H, depth * .25) * snow + H * (1 - snow) + np.sqrt(np.clip(blur(snow, depth * .3) * 2 - 1, 0, 1)) * snow * SNOW_PILE / spec['rise']
     # Two sources for the slope: the height map gives the body its round, the normal map its bark and needles.

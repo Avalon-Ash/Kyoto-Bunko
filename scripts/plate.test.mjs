@@ -42,7 +42,7 @@ const LEANS_ON = {'rock-torii-foot': ['pine-a'], 'rock-fox-seat': ['kitsune', 'p
 const ONE_PALACE = /^ninomaru-\d$/;
 const belongsTo = (a, b) => ONE_PALACE.test(a) && ONE_PALACE.test(b) || [[a, b], [b, a]].some(([r, g]) => /^rock-/.test(r) && (r.startsWith(`rock-${g}`) || LEANS_ON[r]?.includes(g) || (/^rock-/.test(g) && r.replace(/-s$/, '') === g.replace(/-s$/, ''))));
 /** Wards with no rock: Arashiyama is water between two shores (docs/plans/2026-12-31-ward-compositions.md). */
-const ROCKLESS = new Set(['W_UKYO', 'W_KAMIGYO', 'W_HIGASHIYAMA', 'W_KITA', 'W_SHIMOGYO']);
+const ROCKLESS = new Set(['W_UKYO', 'W_KAMIGYO', 'W_HIGASHIYAMA', 'W_KITA', 'W_SHIMOGYO', 'W_YAMASHINA']);
 /** Pieces of one scene lie one over another on purpose and rise together (docs/adr/0070); that none comes up through another is its own test. */
 const sceneOf = parts => { const of = new Map(parts.map(p => [p.group, p.scene])); return (a, b) => Boolean(of.get(a)) && of.get(a) === of.get(b); };
 /** What stands on the lid, and so needs room: not the ground, mist, what drifts on the water, sprinkled mountains or a flush inlay (fallen leaves, steps). */
@@ -448,7 +448,7 @@ test('a tree keeps its trunk through the year: the same foot and, class for clas
         assert.deepEqual([...now.keys()], [...own.keys()], `${ward} ${season}: no tree comes or goes`);
         for (const [id, p] of now) {
           assert.deepEqual(p.anchor, own.get(id).anchor, `${ward} ${season}: ${id} stands where it stood`);
-          const trunk = [MAT.silver, MAT.rockLobeOlive, MAT.hyomonGold, MAT.lacquer, MAT.rockLobeGold].find(m => metals(own.get(id)).has(m)) ?? MAT.gold;
+          const trunk = [MAT.silver, MAT.rockLobeOlive, MAT.hyomonGold, MAT.lacquer, MAT.rockLobeGold, MAT.toyamaGold].find(m => metals(own.get(id)).has(m)) ?? MAT.gold;
           assert.ok(metals(p).has(trunk), `${ward} ${season}: ${id} keeps its trunk's metal`);
         }
       }

@@ -1,12 +1,11 @@
 {
-  "honden": {"snow": 5, "roof": ["gold", 0, 1]},
-  "sanmon": {"snow": 5, "roof": ["gold", 0, 1]},
-  "west-lantern": {"snow": 4, "eaves": true},
-  "climb-grass": {"snow": 3},
+  "gate-roof": {"snow": 4, "roof": ["silver", 0, 1]},
+  "approach-gate": {"snow": 3.4},
+  "terrace": {"snow": 3},
+  "steps": {"snow": 2.4, "snowNear": 8},
   "west-leaves": null,
   "east-leaves": null,
-  "west-maple": {"sheet": "ya-kare", "box": [0.054, 0.163, 0.516, 0.863], "h": 136.3, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6},
-  "east-maple": {"sheet": "ya-kare", "box": [0.582, 0.175, 0.947, 0.864], "h": 120.4, "mats": {"silver": "silver"}, "snow": 1.8, "kiri": 0.6},
-  "rock-west-stone": {"snow": 9},
-  "rock-east-stone": {"snow": 11}
+  "west-maple": {"sheet": "bs-maples-fuyu", "mats": {"silver": "rockLobeOlive"}, "snow": 1.8, "foot": 0.00816},
+  "east-maple": {"sheet": "bs-east-maple-fuyu", "mats": {"silver": "rockLobeOlive"}, "snow": 1.8, "foot": 0.95768},
+  "east-root": {"sheet": "bs-east-root-fuyu", "mats": {"silver": "rockLobeOlive"}, "snow": 1.8, "foot": 0.9516}
 }

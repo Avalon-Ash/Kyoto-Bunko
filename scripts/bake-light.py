@@ -152,8 +152,8 @@ def main(name, folder, spp=256):
     tmp.mkdir(parents=True, exist_ok=True)
     read = lambda n: json.loads((RELIEFS / f'{n}.json').read_text('utf8'))
     specs = read(ward)
-    atlas = name if (RELIEFS / f'{name}.avif').exists() else ward
-    for piece, changes in (read(name) if atlas != ward else {}).items():
+    atlas = site['atlas'].removesuffix('.avif')  # a season may be drawn from another one's pictures
+    for piece, changes in (read(atlas) if atlas != ward else {}).items():
         specs[piece] = changes and {k: v for k, v in {**specs[piece], **changes}.items() if v is not None}
     tiles = json.loads('{' + (RELIEFS / f'{atlas}.js').read_text('utf8').split('{', 1)[1].rsplit('}', 1)[0].rstrip().rstrip(',') + '}')
     W, H3 = Image.open(RELIEFS / f'{atlas}.avif').size
