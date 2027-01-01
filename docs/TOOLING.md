@@ -66,6 +66,6 @@ npm run dev -- --host 127.0.0.1 --strictPort
 - **換季**：只換葉的材質看 `reliefs/kinds.js`（`valley()`、`bank()`）；落葉成枝要自己的圖與光，站的點用 `feet.mjs` 回算，差 0 才算對。雪用 `snowTo` 截在屋簷。只有一棵樹時鳥自己帶停處（`reliefBird` 第六欄、`parts.js` 的 `branch`）。
 - **倒影**不另外畫，照水線翻過來（`mirror.py`）。
 - **光**：零件的位置、大小定了才烘。先把主資料夾 `.shots/shoin/box`（1.1 GB）複製到工作樹、開 3000 的 dev server，再 `bash .shots/<區>/light.sh <區>[-<季>]`（約 4 分鐘，期間不改 `src/`）。少了那一份它會很快結束、光圖沒變：看 log 最後一行與檔案有沒有變，不看退出碼。之後重拍備用圖 `DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night <W_區> [季]` 與 `node scripts/og-wards.mjs`。
-- **工具**在主資料夾 `.shots/<區>/`（不進 git）：最新、最完整的是 `shimogyo/`；`watch.mjs` 存檔就重建並拍圖，`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=`、`ORIGIN=<網址>`（拍線上版），`daynight.sh` 拍日夜。換區複製一份改區名，路徑也要改。
+- **工具**在主資料夾 `.shots/<區>/`（不進 git）：最新、最完整的是 `yamashina/`（多了 `import.py`＋`sheets.json`：一張原圖怎麼裁、怎麼分色都寫在設定裡；`feet.py` 對齊四季的樹腳）；`watch.mjs` 存檔就重建並拍圖，`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=`、`ORIGIN=<網址>`（拍線上版），`daynight.sh` 拍日夜。換區複製一份改區名，路徑也要改。
 - **派 Codex**：輸出資料夾讓它自己建，主席先建好的它寫不進（2026-12 到 2027-01 遇過三次）。它寫報告時會撞掉 dev server，報告放 `.shots/` 底下。用量約：秋天兩包加冬天一包，週額度 9～14 點。
 - **檢查的圍欄**每區各有下限與件數，換構圖要跟著改：`scripts/plate-fences.test.mjs`、`scripts/plate.test.mjs`、`scripts/lib/plate-test-helpers.mjs`、`scripts/plate-doha-measure.mjs`。
