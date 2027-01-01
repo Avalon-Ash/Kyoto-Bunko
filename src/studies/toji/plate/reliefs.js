@@ -35,7 +35,7 @@ export const reliefAtlasUrl = ward => atlasNameOf(ward) && new URL(`./reliefs/${
 /** The light that does not move, baked over the same atlas (scripts/bake-light.py). */
 const lightNameOf = ward => wardSeason(ward)?.light ?? atlasNameOf(ward);
 /** Wards whose pieces have been changed since their light was baked: drawn without it until it is baked again. None goes out to visitors like that. @type {Set<string>} */
-export const UNLIT = new Set(['W_SHIMOGYO']);
+export const UNLIT = new Set();
 export const reliefLightUrl = ward => !UNLIT.has(ward) && lightNameOf(ward) && new URL(`./reliefs/${lightNameOf(ward)}-light.avif`, import.meta.url).href;
 /** A ward's piece as the season has it; null when the season has none. A name nobody knows is a mistake in the composition. */
 function bakedPiece(ward, piece) {
