@@ -17,7 +17,8 @@
 ## 進行中：下京的蓋子換成「西本願寺御影堂前的大銀杏」
 - 依據：使用者 1-1 第十二張卡片「下京銀杏，接著做」：照實景把銀杏從左邊換到右邊，先做秋天給他看過，才做春夏冬與光。合併與推送各要重新問。分支 `claude/shimogyo-ginkgo`，工作樹 `.claude/worktrees/shimogyo-ginkgo`，工具在該處 `.shots/shimogyo/`；房間光的資料（`.shots/shoin/box`、`.shots/bake`）已移到那裡，是複本。
 - 比草圖多改的兩處（看過實景照片）：樹改成矮而極寬（高 7 m、枝張 24 m，主幹極粗極短、粗枝橫伸）；御影堂改成從石板道看的正面。給他看造形時要講。
-- 出圖交辦 [`agent-runs/2027-01-01-shimogyo-pictures-brief.md`](agent-runs/2027-01-01-shimogyo-pictures-brief.md)，交 Codex；Claude 週額度 1/3 21:00 重設，用完就停在提交過的地方。
+- **秋天造形接好了，圖已送使用者，等他說可不可以。** 交辦與報告在 `agent-runs/2027-01-01-shimogyo-{pictures,lid}-{brief,report}.md`。屋面試過三種：`roofPowder` 和葉子黏在一起、`silver` 搶過樹，定 `rockLobeOlive`；葉與落葉用 `hyomonGold`。
+- 他點頭後接著做：春夏（葉換材質 `reliefs/kinds.js`，落葉那件 `ginkgo-leaves` 拿掉）、冬（銀杏落葉剩枝，要另出一張圖；樹腳用 `feet.mjs` 對齊）、重烘光後清空 `reliefs.js` 的 `UNLIT`、更新盤面測試裡下京的件數與留白圍欄、備用靜態圖與分享圖、素材帳補 `nh-*`。Claude 週額度 1/3 21:00 重設，用完就停在提交過的地方。
 
 ## 北區的蓋子換成「鏡湖池岸看金閣」（1-1 使用者卡片同意，已合併、上線）
 - 依據：使用者 1-1 第十張卡片「北區金閣，現在開始」、第十一張卡片造形「可以，接著做完」、第十二張卡片「合併」「推送上線」。在線上版看過秋、冬夜與手機的春。工作樹與分支已收，工具在主資料夾 `.shots/kita/`。
