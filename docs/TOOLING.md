@@ -33,3 +33,39 @@
 - **Codex 沙箱跑不起 `tsx`**（`uv_os_get_passwd` 回 `ENOMEM`；11/25 連續四包都這樣）：`validate_data.js` 與 `npm test` 的 TS 部分它會改用 node 補跑。它回報的數字只當參考，主席在沙箱外重跑四項檢查才算。
 - 整合子代理成果的流程：在工作樹 `git add -A scripts src docs && git commit`，主資料夾 `git cherry-pick`，主資料夾重跑四項驗收，複製截圖到主資料夾 `.shots/`。
 - **拍季節圖之前先重開 dev server**（2026-12-29）：開著的 dev server 裡改過 `room.js` 這類被很多檔引用的檔之後，`season.js` 會被載成兩份（網址多了 `?t=`），季節只設在其中一份，部件就畫成秋天的，冬天屋頂沒有雪，也不報錯。重開就好，正式建置沒有這個問題。拍圖時也不要寫 `docs/`：頁面會重新整理，腳本以 `not ready` 中斷。
+
+## 開工（2027-01-01 從 HANDOFF 搬來，原文）
+
+```powershell
+Set-Location C:\Git\Kyoto-Bunko
+git fetch --prune; git status -sb; git log --oneline -5
+npm run audit:events
+Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
+# 3000 沒有 listener 時才啟動：
+npm run dev -- --host 127.0.0.1 --strictPort
+```
+
+- 動結構先查 [`adr/`](adr/README.md)；動盤面先讀 skill `makie-painting`；派工前讀 `dispatch` 與 `quota`。`.claude/`、`.shots/`、`dist/` 不提交。
+- 首頁照京都當下的日夜與日月選圖。截圖與測試要釘住：`?at=<ISO 時間或 ms>`、`?at=steady`（正午與月在南）、`?night=1|0`、`?season=`；腳本用 `scripts/lib/plate-env.mjs` 的 `homeUrl()`、`studyUrl()`。
+- 同時開多條線：每條線自己的埠，腳本吃 `DEV_ORIGIN`。工作樹的 `node_modules` 是連到主資料夾的，vite 快取共用，兩個 dev server 會互相清快取，`npm test` 也會（開著的 dev server 之後讀 three.js 得到 504，重開就好；拍圖時不要跑測試）；各線用自己的 `cacheDir`，或改看 `vite preview`。
+- 首頁手感的本機量具在 `.shots/icon/`（腳本自己連共用 Chrome，`DEV_ORIGIN` 選本機或線上）：拖動後紙有沒有亮 `drag.mjs`、金框 `ring.mjs`、閒置 `idle.mjs`、觸控 `touch.mjs`、影子切邊 `seam.mjs`、拖動順暢度 `glide.mjs`。整套測試可分兩組平行跑，約 20 秒；測試紅了行程不會自己結束，加逾時。
+- 本機量具在 `.shots/`：走查與開卷計時 `uiux/`、地圖 `issue2/repro.mjs`、金粉 `chip-light/`、第一次展卷 `first-unroll/`、卷的美術 `volume-art/`。十一區比對用 `scripts/plate-matrix.sh`，拍圖時不可改 `src/`。地圖的計數、截圖、鍵盤用 `scripts/map-landmarks.mjs`。
+- 盒子和光追比：`tools/box-trace/live.mjs [day,night,day.afternoon…] [near,whole]` → `trace.py` → `compare.py`。手燭和光追比：`hand.py` → `hand-live.mjs`（對 `vite preview`，對 dev server 會讀圖失敗）→ `hand_model.py --live`。
+- 重烘盤面的光要 Mitsuba 3，而且要先開 dev server 與 Chrome（反射率從網站自己的著色器取，ADR 0050）；指令在盤面報告「怎麼重烘」。烘的時候不要用同一個 dev server 拍圖：每烘完一張頁面就重新整理，取蓋面那一步會失敗，或取到錯的蓋面卻不報錯（12-29 遇過）；烘完和舊圖比一次，蓋與牆那半的差應該只有約 1／255。Python 用 `.shots/wt-1224/plate/venv/Scripts/python.exe`。
+- 重烘房間圖：`scripts/bake-room.py <season>`（一季約 25 分鐘，烘的時候腳本不能改：圖記著它的雜湊；只改顯影用 `--retone`）→ `scripts/bake-box-room.py`（約 20 分鐘）；改了取景、`SHOIN`、`ROOM`、紙色、日月或 `scripts/room/` 的模型都要重烘，測試會紅著提醒。顯示卡一次只跑一個有樹葉的場景，兩個會慢幾十倍。
+- 重拍靜態圖先拍到 `.shots/` 再搬進 `static/`；README 截圖用 `scripts/readme-shots.mjs`，照當天季節拍。
+- 資料檔與 `three-pack.js` 有些是 CRLF，用 `sed -i` 會弄壞行尾。MCP `threejs-devtools` 代理 3000 埠，FFT 也用 3000：試改前先用 `scene_tree` 確認是 Kyoto。
+
+## 做一面蓋子
+
+要做成什麼樣、每一關怎樣算過在 [`PRD_LIDS.md`](PRD_LIDS.md)；這裡只有做法與坑。
+
+- **對位**：`python scripts/lid-on-draft.py <草圖> <圖>…`，超過 3 像素退出碼 1。
+- **圖**：一層三張（彩圖、`-height`、`-normal`），原檔在 `C:\Git\_asset_staging\kyoto_reliefs\`；整張畫布對位時 `place` 是 `[-387.692, -267.692, 775.385]`（匯入後四周各多 96 像素，2688×1856）。圖集高度上限 4096。只能等比縮放，長寬比不對就是壓扁了。
+- **材質與分色**：白砂上的花不用銀色；葉子要大到在盒上看得出是葉子；換構圖時四季讀同一份構圖，舊的當場拆掉，`reliefs/summer.js` 跟著新圖的分色改。薄粉件的 `rise` 不能設 0，法線會壞、整片變灰。
+- **換季**：只換葉的材質看 `reliefs/kinds.js`（`valley()`、`bank()`）；落葉成枝要自己的圖與光，站的點用 `feet.mjs` 回算，差 0 才算對。雪用 `snowTo` 截在屋簷。只有一棵樹時鳥自己帶停處（`reliefBird` 第六欄、`parts.js` 的 `branch`）。
+- **倒影**不另外畫，照水線翻過來（`mirror.py`）。
+- **光**：零件的位置、大小定了才烘。先把主資料夾 `.shots/shoin/box`（1.1 GB）複製到工作樹、開 3000 的 dev server，再 `bash .shots/<區>/light.sh <區>[-<季>]`（約 4 分鐘，期間不改 `src/`）。少了那一份它會很快結束、光圖沒變：看 log 最後一行與檔案有沒有變，不看退出碼。之後重拍備用圖 `DEV_ORIGIN=http://localhost:3000 node scripts/plate-fallback-shots.mjs src/studies/toji/plate/static day,night <W_區> [季]` 與 `node scripts/og-wards.mjs`。
+- **工具**在主資料夾 `.shots/<區>/`（不進 git）：最新、最完整的是 `shimogyo/`；`watch.mjs` 存檔就重建並拍圖，`shot.mjs` 可加 `AT=15:00`、`PHONE=1`、`WARD=`、`ORIGIN=<網址>`（拍線上版），`daynight.sh` 拍日夜。換區複製一份改區名，路徑也要改。
+- **派 Codex**：輸出資料夾讓它自己建，主席先建好的它寫不進（2026-12 到 2027-01 遇過三次）。它寫報告時會撞掉 dev server，報告放 `.shots/` 底下。用量約：秋天兩包加冬天一包，週額度 9～14 點。
+- **檢查的圍欄**每區各有下限與件數，換構圖要跟著改：`scripts/plate-fences.test.mjs`、`scripts/plate.test.mjs`、`scripts/lib/plate-test-helpers.mjs`、`scripts/plate-doha-measure.mjs`。

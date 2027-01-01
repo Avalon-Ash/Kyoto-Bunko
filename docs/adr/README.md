@@ -142,3 +142,4 @@
 - [0070 相疊的景同一幕一起立，各站各的腳線；立起有封頂；漂的零件自成一種](0070-what-overlaps-in-the-picture-rises-as-one-scene.md)：構圖檔標 `scene` 的件一起醒，不同幕的仍不可重疊；腳在哪只由 `footAt` 回答；`MAX_RISE` 封頂；`UNLIT` 記還沒烘光的區，上線前要是空的
 - [0071 整座一起立的蓋子，光圖多烘一份「立起時」的蓋面光](0071-a-lid-that-rises-as-one-has-its-light-traced-standing-too.md)：0068 的「白天站起不畫影子」只適用於窄的件；一區的件全在同一幕時，`rest-shade.js` 的 `risesAsOne` 讓烘光與網頁都多一塊立起時的蓋面光。
 - [0072 燭光的影子從燭火散開：陰影圖的相機站在火裡](0072-by-candle-shadows-spread-from-the-flame.md)：0052 的平行光影子在大殿這種寬的件上方向是錯的；改用一台站在燭火的透視相機，範圍由 `flameCamera` 從燭的位置算。
+- [0073 蓋子的構圖以使用者看過的草圖為準，每張圖都要疊得回去](0073-the-approved-draft-is-the-composition.md)：實景查證是提問的材料，不是修改單；各區定案只寫在 `PRD_LIDS.md`；對位用 `scripts/lid-on-draft.py`，超過 3 像素就重出。

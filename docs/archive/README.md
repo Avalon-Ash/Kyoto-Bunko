@@ -22,5 +22,6 @@
 | `2026-12-21-MAKIE_STAMPS.md` | 印記管線的規格；該管線已刪（ADR 0035） |
 | `2026-12-21-UI_RENEWAL_ARCHITECTURE.md` | UI 翻新的架構邊界（決定在 ADR 0007、0008、0014）；文中雙擊門檻數值與現行實作不同 |
 | `2026-12-21-UI_RENEWAL_PLAN.md` | UI 翻新計畫；還有效的都在 ADR 0008 與 `../PRODUCT_STATE.md` |
+| `2027-01-01-HANDOFF.md` | 12-29 到 1-1 各輪的經過、改過的檢查與退回方法、用量（右京到下京五面蓋子、手燭、書房重烘）；還有效的已搬到 `../PRD_LIDS.md`、`../TOOLING.md`、`../DECISIONS.md`、`../KNOWN_ISSUES.md` |
 
 2026-12-21 那十份的「只記在這裡的」出自 Helium 的只讀盤點（它只對照了 ADR、`DEVELOPMENT.md`、`PRODUCT_STATE.md`、`DECISIONS.md`、`TODO.md`、`HANDOFF.md`），主席沒有逐條複核；要用其中哪一條時先對原文。還留在 `docs/` 的三份是仍在用的參考：`MAKIE_REFERENCES.md`、`MAKIE_THREERT_REFERENCE.md`、`UI_RENEWAL_ART.md`。
