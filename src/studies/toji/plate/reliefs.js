@@ -122,8 +122,8 @@ export const reliefInlay = (ward, id, x, z, opts) => relief(ward, id, x, z, {kin
  * A bird facing right, and the same bird facing left (the piece `<id>-left`), each on its perch: [x, z, 1 or -1, the tree it sits in,
  * how far above the branch it is laid]. The last is for a bird whose head would lie in the needles: plate units, the least that clears it.
  */
-export const reliefBird = (ward, id, perches) => perches.flatMap(([x, z, flip, attach, clear = 0], order) =>
-  relief(ward, `${id}-${order}`, x, z, {kind: KIND.bird, layer: 1, piece: flip < 0 ? `${id}-left` : id, group: id, attach, order, lift: clear}));
+export const reliefBird = (ward, id, perches) => perches.flatMap(([x, z, flip, attach, clear = 0, branch], order) =>
+  relief(ward, `${id}-${order}`, x, z, {kind: KIND.bird, layer: 1, piece: flip < 0 ? `${id}-left` : id, group: id, attach, order, lift: clear}).map(p => branch ? {...p, branch} : p));
 
 /** A bird's part moved onto its perch [x, z, height] in the tree that carries it. */
 export function perchRelief(p, [x, z, height]) {

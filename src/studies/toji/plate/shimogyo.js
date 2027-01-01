@@ -1,7 +1,7 @@
 // Nishi Hongan-ji in late autumn, from the court in front of the Goeido.
 import {KIND} from './vocab.js';
 import {tongues} from './doha.js';
-import {perchRelief, placed, reliefBird, reliefMist} from './reliefs.js';
+import {placed, reliefBird, reliefMist} from './reliefs.js';
 import {composition} from './compose.js';
 
 const WARD = 'W_SHIMOGYO';
@@ -15,14 +15,15 @@ const HALL_SHIFT = [30, 0];
 const LANTERN_OVER = 9, GINKGO_OVER = 13;
 // The roots spread along several lines at the front of the picture.
 const ROOT_LINE = [[24, 147], [54, 146], [95, 153], [142, 154], [180, 149], [220, 153], [242, 153], [270, 147]];
-// Measured on the bare right bough in the height sheet: x, z and the share of the tree's relief depth.
-const RIGHT_PERCH = [259, 82, .57];
+// The bare right bough, measured on the tree's height sheet: x, z and how far it stands out of the lid (.57 of the tree's relief).
+const RIGHT_PERCH = [259, 82, 4.4];
 
 const COURT = [
   // The stone footing hides the rear edge, and the powder runs out into the bare court.
-  {p: [[-354, 68], [-330, 64], [-296, 61], [-268, 63], [-227, 60], [-194, 63], [-162, 61], [-124, 60],
-    [-88, 63], [-58, 61], [-28, 64], [0, 61], [23, 65], [14, 71], [-11, 74], [-42, 72], [-76, 76],
-    [-111, 74], [-139, 77], [-181, 73], [-213, 75], [-253, 72], [-284, 74], [-321, 71], [-343, 72]],
+  {p: [[-354, 68], [-338, 61], [-321, 64], [-303, 57], [-284, 61], [-266, 56], [-248, 62], [-229, 57], [-212, 61], [-193, 56], [-176, 62], [-157, 57],
+    [-140, 61], [-121, 56], [-103, 62], [-85, 57], [-66, 61], [-48, 57], [-30, 62], [-12, 58], [6, 63], [20, 67],
+    [12, 74], [-5, 72], [-22, 79], [-41, 74], [-58, 81], [-77, 75], [-95, 83], [-114, 77], [-131, 82], [-150, 75], [-168, 80], [-187, 76],
+    [-205, 84], [-224, 78], [-241, 83], [-260, 76], [-278, 81], [-297, 74], [-315, 78], [-334, 72]],
     at: HALL_SHIFT, tone: 'gold', seed: 80, run: 10},
   // The plot the ginkgo stands on. It reaches past every root: in spring and summer no leaf lies here, and a patch that only showed at the
   // root tips read as two stray strokes. In autumn it stays inside the loose outer leaves.
@@ -34,20 +35,9 @@ const COURT = [
 ];
 export const PIECES = {COURT};
 
-function ginkgoWithBird() {
-  const trees = placed(WARD, GINKGO, {...SCENE, footLine: ROOT_LINE, over: GINKGO_OVER});
-  const [tree] = trees;
-  if (!tree?.perch) return trees;
-  const [x, z, depth] = tree.perch;
-  const [rightX, rightZ, rightDepth] = RIGHT_PERCH;
-  const [left, right] = reliefBird(WARD, 'uguisu', [[0, 0, -1, GINKGO], [0, 0, 1, GINKGO]]);
-  // Both poses ride the same hinge; preparePlate adds the baked left perch to each.
-  const rightBird = perchRelief(right, [rightX - x, rightZ - z, rightDepth * tree.relief.rise - depth]);
-  const birds = [left, rightBird].map(bird => ({
-    ...bird, ...SCENE, footLine: ROOT_LINE, relief: {...bird.relief, over: GINKGO_OVER},
-  }));
-  return [...trees, ...birds];
-}
+// Both branches are the same tree's: the bird rises with it and lies as far over the ground as it does.
+const birds = () => reliefBird(WARD, 'uguisu', [[0, 0, -1, GINKGO], [0, 0, 1, GINKGO, 0, RIGHT_PERCH]])
+  .map(bird => ({...bird, ...SCENE, footLine: ROOT_LINE, relief: {...bird.relief, over: GINKGO_OVER}}));
 
 export const shimogyo = composition([
   () => reliefMist(WARD, 'mist-west', -173, -101),
@@ -56,5 +46,6 @@ export const shimogyo = composition([
   () => placed(WARD, 'goeido', {...HALL, shift: HALL_SHIFT}),
   () => placed(WARD, 'goeido-lantern', {...HALL, over: LANTERN_OVER}),
   () => placed(WARD, 'ginkgo-leaves', {kind: KIND.still, layer: 1}),
-  ginkgoWithBird,
+  () => placed(WARD, GINKGO, {...SCENE, footLine: ROOT_LINE, over: GINKGO_OVER}),
+  birds,
 ]);

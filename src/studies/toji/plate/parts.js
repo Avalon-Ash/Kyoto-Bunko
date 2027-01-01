@@ -46,11 +46,11 @@ export const hasPlate = ward => Object.hasOwn(PLATES, ward);
 
 /** Bounds, centre and radius for each part; ids become 1-based indices (0 is the bare ground). */
 export function preparePlate(parts) {
-  // A bird sits on the perch of the tree that carries it (the bare branch its picture names).
+  // A bird sits on the perch of the tree that carries it (the bare branch its picture names), or on the one it brings itself: a second branch of that tree.
   parts = parts.map(p => {
     const carrier = p.attach && parts.find(t => t.group === p.attach && t.perch);
     if (!carrier || p.kind !== KIND.bird) return p;
-    return {...perchRelief(p, carrier.perch), anchor: [...carrier.anchor], treeRider: true};
+    return {...perchRelief(p, p.branch ?? carrier.perch), anchor: [...carrier.anchor], treeRider: true};
   });
   const errors = [], seen = new Set();
   if (parts.length > MAX_PARTS - 1) errors.push(`too many parts: ${parts.length}`);
